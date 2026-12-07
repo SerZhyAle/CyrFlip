@@ -58,13 +58,15 @@ PRODUCT FEATURES (max 200 chars each)
 
 WHAT'S NEW IN THIS VERSION
 --------------------------
-Your other devices can now control CyrFlip through your exchange server. Off by default: you turn it on, choose which devices are allowed and whether each request asks you first. An allowed device can read CyrFlip's status and keyboard layout, pause or resume its hotkeys, keep the PC awake, open the settings or close CyrFlip. Requests are encrypted and logged. You find it on the exchange server page; an account added earlier signs in once more.
+External control (off by default) lets your other devices control CyrFlip through your exchange server, and now works both ways: its window can also send commands to your devices and shows their answers under Sent commands.
 
-New command: CyrFlip.exe hotkeys pause --paused true.
+New device commands for scripts and allowed devices: status, volume, media keys, brightness, keep awake, a notification, a ring to find the PC, a screenshot kept on this PC, and lock, screen off, sleep, hibernate, restart and shutdown. Power commands start at No access for every device, show a 15-second countdown you can cancel and force nothing closed. A device can also open the symbols, notes, clipboard history or traffic light window and switch the layout.
 
-Fixed: the yt-dlp link dialog is readable on screens with large scaling.
+Quick launch hotkeys are easier to set and see: Settings → Hotkeys lists every scenario, the Quick launch page has a Shortcut button and column next to the name, a taken combination is caught before the scenario dialog closes, and the tray and taskbar menus show each scenario's hotkey.
 
-Updating from 26.11.12 or earlier? CyrFlip can also be driven from scripts and shortcuts (CyrFlip.exe commands), quick notes can sync through your exchange server (off by default), the settings window is faster, and a hotkey can use an arrow, keypad, bracket or media key.
+The hotkeys popup over the tray icon is compact (Ctrl+RMB instead of a long phrase), and every Settings page has a Guide link to its section of the online guide.
+
+Updating from 26.11.12 or earlier? Also new since then: CyrFlip.exe commands for scripts and shortcuts, quick notes sync through your exchange server, a faster settings window and more keys for hotkeys.
 
 
 SEARCH TERMS

@@ -56,7 +56,8 @@ Manager). Именно оно определяет текущую расклад
   layout's own shade. When the app exits it removes both files, and the marker disappears.
 - This extension watches that file and renders a small coloured marker (with a black outline)
   diagonally below-right of the caret, so it never shifts or covers your text. It also shows the
-  layout in the status bar.
+  layout in the status bar; a click there - or **CyrFlip: About** in the Command Palette - shows the
+  extension's version, its author and links to the websites and the documentation.
 
 Everywhere **outside** the editor, CyrFlip's own tray icon and mouse-cursor marker keep working.
 

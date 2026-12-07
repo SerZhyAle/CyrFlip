@@ -77,13 +77,15 @@ Open source - no telemetry and no data collection; the only network use is your 
 
 **What's new in this version**
 ```
-Your other devices can now control CyrFlip through your exchange server. Off by default: you turn it on, choose which devices are allowed and whether each request asks you first. An allowed device can read CyrFlip's status and keyboard layout, pause or resume its hotkeys, keep the PC awake, open the settings or close CyrFlip. Requests are encrypted and logged. You find it on the exchange server page; an account added earlier signs in once more.
+External control (off by default) lets your other devices control CyrFlip through your exchange server, and now works both ways: its window can also send commands to your devices and shows their answers under Sent commands.
 
-New command: CyrFlip.exe hotkeys pause --paused true.
+New device commands for scripts and allowed devices: status, volume, media keys, brightness, keep awake, a notification, a ring to find the PC, a screenshot kept on this PC, and lock, screen off, sleep, hibernate, restart and shutdown. Power commands start at No access for every device, show a 15-second countdown you can cancel and force nothing closed. A device can also open the symbols, notes, clipboard history or traffic light window and switch the layout.
 
-Fixed: the yt-dlp link dialog is readable on screens with large scaling.
+Quick launch hotkeys are easier to set and see: Settings → Hotkeys lists every scenario, the Quick launch page has a Shortcut button and column next to the name, a taken combination is caught before the scenario dialog closes, and the tray and taskbar menus show each scenario's hotkey.
 
-Updating from 26.11.12 or earlier? CyrFlip can also be driven from scripts and shortcuts (CyrFlip.exe commands), quick notes can sync through your exchange server (off by default), the settings window is faster, and a hotkey can use an arrow, keypad, bracket or media key.
+The hotkeys popup over the tray icon is compact (Ctrl+RMB instead of a long phrase), and every Settings page has a Guide link to its section of the online guide.
+
+Updating from 26.11.12 or earlier? Also new since then: CyrFlip.exe commands for scripts and shortcuts, quick notes sync through your exchange server, a faster settings window and more keys for hotkeys.
 ```
 
 ---
@@ -144,13 +146,15 @@ CyrFlip - набор инструментов в трее для клавиат�
 
 **Что нового в этой версии**
 ```
-Другие ваши устройства теперь могут управлять CyrFlip через ваш сервер обмена. По умолчанию выключено: вы включаете приём команд сами, выбираете разрешённые устройства и то, спрашивать ли вас перед каждым запросом. Разрешённое устройство может узнать состояние CyrFlip и раскладку клавиатуры, приостановить и снова включить его сочетания клавиш, не давать компьютеру уснуть, открыть настройки или закрыть CyrFlip. Запросы шифруются и записываются в журнал. Всё это - на странице сервера обмена; аккаунт, добавленный раньше, один раз входит снова.
+Внешнее управление (по умолчанию выключено) даёт другим вашим устройствам управлять CyrFlip через сервер обмена и теперь работает в обе стороны: из его окна можно отправлять команды вашим устройствам, а их ответы видны в «Отправленных командах».
 
-Новая команда: CyrFlip.exe hotkeys pause --paused true.
+Новые команды устройства - для скриптов и разрешённых устройств: состояние, громкость, медиаклавиши, яркость, бодрствование, уведомление, звонок для поиска ПК, снимок экрана, который остаётся на этом ПК, а также блокировка, выключение экрана, сон, гибернация, перезагрузка и выключение. Команды питания для каждого устройства начинаются с «Нет доступа», показывают 15-секундный отсчёт с отменой и ничего не закрывают принудительно. Устройство может также открыть окно символов, заметок, истории буфера или светофора и переключить раскладку.
 
-Исправлено: окно ввода ссылки для yt-dlp читается на экранах с крупным масштабом.
+Горячие клавиши быстрого запуска проще назначить и увидеть: страница «Горячие клавиши» перечисляет все сценарии, на странице «Быстрый запуск» есть кнопка и столбец «Комбинация» рядом с названием, занятое сочетание отклоняется до закрытия окна сценария, а меню в трее и на панели задач показывают комбинацию сценария.
 
-Обновляетесь с 26.11.12 или более ранней версии? CyrFlip также управляется из скриптов и ярлыков (CyrFlip.exe commands), быстрые заметки могут синхронизироваться через ваш сервер обмена (по умолчанию выключено), окно настроек работает быстрее, а в сочетании клавиш можно использовать стрелку, клавишу цифрового блока, скобку или медиаклавишу.
+Подсказка с сочетаниями над значком в трее стала компактной (Ctrl+ПКМ вместо длинной фразы), а у каждой страницы настроек есть ссылка «Руководство» на свой раздел руководства.
+
+Обновляетесь с 26.11.12 или раньше? Появились также команды CyrFlip.exe для скриптов и ярлыков, синхронизация заметок через сервер обмена, более быстрое окно настроек и больше клавиш для сочетаний.
 ```
 
 ---
@@ -209,13 +213,15 @@ CyrFlip - набір інструментів у треї для клавіат�
 
 **Що нового в цій версії**
 ```
-Інші ваші пристрої тепер можуть керувати CyrFlip через ваш сервер обміну. Типово вимкнено: ви самі вмикаєте приймання команд, обираєте дозволені пристрої й те, чи питати вас перед кожним запитом. Дозволений пристрій може дізнатися стан CyrFlip і розкладку клавіатури, призупинити та знову ввімкнути його сполучення клавіш, не давати комп'ютеру заснути, відкрити налаштування або закрити CyrFlip. Запити шифруються й записуються в журнал. Усе це - на сторінці сервера обміну; акаунт, доданий раніше, один раз входить знову.
+Зовнішнє керування (типово вимкнено) дає іншим вашим пристроям керувати CyrFlip через сервер обміну й тепер працює в обидва боки: з його вікна можна надсилати команди вашим пристроям, а їхні відповіді видно в «Надісланих командах».
 
-Нова команда: CyrFlip.exe hotkeys pause --paused true.
+Нові команди пристрою - для скриптів і дозволених пристроїв: стан, гучність, медіаклавіші, яскравість, бадьорість, сповіщення, дзвінок для пошуку ПК, знімок екрана, що лишається на цьому ПК, а також блокування, вимкнення екрана, сон, гібернація, перезавантаження й вимкнення. Команди живлення для кожного пристрою починаються з «Немає доступу», показують 15-секундний відлік зі скасуванням і нічого не закривають примусово. Пристрій може також відкрити вікно символів, нотаток, історії буфера чи світлофора й перемкнути розкладку.
 
-Виправлено: вікно введення посилання для yt-dlp читається на екранах із великим масштабом.
+Гарячі клавіші швидкого запуску легше призначити й побачити: сторінка «Гарячі клавіші» перелічує всі сценарії, на сторінці «Швидкий запуск» є кнопка «Комбінація» і стовпець «Сполучення» поруч із назвою, зайняте сполучення відхиляється до закриття вікна сценарію, а меню в треї й на панелі завдань показують сполучення сценарію.
 
-Оновлюєтеся з 26.11.12 або ранішої версії? CyrFlip також керується зі скриптів і ярликів (CyrFlip.exe commands), швидкі нотатки можуть синхронізуватися через ваш сервер обміну (типово вимкнено), вікно налаштувань працює швидше, а в сполученні клавіш можна використати стрілку, клавішу цифрового блока, дужку або медіаклавішу.
+Підказка зі сполученнями над значком у треї стала компактною (Ctrl+ПКМ замість довгої фрази), а кожна сторінка налаштувань має посилання «Посібник» на свій розділ посібника.
+
+Оновлюєтеся з 26.11.12 або раніше? З'явилися також команди CyrFlip.exe для скриптів і ярликів, синхронізація нотаток через сервер обміну, швидше вікно налаштувань і більше клавіш для сполучень.
 ```
 
 ---

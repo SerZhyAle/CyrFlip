@@ -8,8 +8,8 @@
     "sha256": "97bced363cbb6ba6c89e0d845dc5b301b37c4d03ad081550024aa05602e6a234"
   },
   "https://serzhyale.github.io/CyrFlip/ar/privacy.html": {
-    "lastmod": "2026-12-03",
-    "sha256": "eec5ae01fa20a742a00e1ab5dfffeff98cb27a0e3e48421828d3149f34ee8c21"
+    "lastmod": "2026-12-07",
+    "sha256": "b978f9258d925a9b5cd181ffedc5cdd69fa5f1f58dd04827c05596188efd5e79"
   },
   "https://serzhyale.github.io/CyrFlip/ar/trust.html": {
     "lastmod": "2026-12-03",
@@ -20,8 +20,8 @@
     "sha256": "97cf868212bf64c711f639c8e9deb448756d63d14812adb02779c66d5f543822"
   },
   "https://serzhyale.github.io/CyrFlip/bn/privacy.html": {
-    "lastmod": "2026-12-03",
-    "sha256": "6425680db99503e25009ad99e36743728e851667574022765986e401047a50f2"
+    "lastmod": "2026-12-07",
+    "sha256": "61b2b5e72aaa8073c58745740cfc1644e3dfa1d3e926a232770c51df18e77cf4"
   },
   "https://serzhyale.github.io/CyrFlip/bn/trust.html": {
     "lastmod": "2026-12-03",
@@ -32,8 +32,8 @@
     "sha256": "78bc3341d9846ebde4798dd245fc4742c0fea0c0c6ccca8313f01cd8d04650f9"
   },
   "https://serzhyale.github.io/CyrFlip/de/privacy.html": {
-    "lastmod": "2026-12-03",
-    "sha256": "ac5efa46adcaa22f9ba730f45839ee624663d8e2bb0cc75ffe2b9aef37fb9294"
+    "lastmod": "2026-12-07",
+    "sha256": "d5d6c253579f421ac072f4a9a77fd8008bcb6f3cfd8262fdf1bd4e3d25179ddf"
   },
   "https://serzhyale.github.io/CyrFlip/de/trust.html": {
     "lastmod": "2026-12-03",
@@ -44,8 +44,8 @@
     "sha256": "6d37546748c726ba9139311dcaa293a9ee28bca96a23e063b42007e0771a4f69"
   },
   "https://serzhyale.github.io/CyrFlip/es/privacy.html": {
-    "lastmod": "2026-12-03",
-    "sha256": "448f14f37e88695f1179911dc7d4f0f05aa3824b1f0dc5c43835c1ba0dd9a905"
+    "lastmod": "2026-12-07",
+    "sha256": "52358dfaa389f24a0d8e1dce8f49bb30d0ad5001220eed12d9fee699c16ded2a"
   },
   "https://serzhyale.github.io/CyrFlip/es/trust.html": {
     "lastmod": "2026-12-03",
@@ -60,24 +60,24 @@
     "sha256": "5d585f83f61cb967fc0583172f548f25c8e4a4dbf3aa7086133f9d36b58fcb4b"
   },
   "https://serzhyale.github.io/CyrFlip/fr/privacy.html": {
-    "lastmod": "2026-12-03",
-    "sha256": "9582a9ffc1698aae1097e250070647b6f0a7947628053aa9f3d25d74060a7c99"
+    "lastmod": "2026-12-07",
+    "sha256": "80b3ae40a8e6e1088d5bc8b0e8f129befe90f15045e7628316f4ea43f28cef8c"
   },
   "https://serzhyale.github.io/CyrFlip/fr/trust.html": {
     "lastmod": "2026-12-03",
     "sha256": "0425ee8b4b437cefe3e7b820a7724da8376d3a107d7ba16a69db1a4cca47721f"
   },
   "https://serzhyale.github.io/CyrFlip/guide.html": {
-    "lastmod": "2026-12-03",
-    "sha256": "bf262cd08ba0b615ddba807a64835cff7bf2321c2634eea87d451a0677a28a33"
+    "lastmod": "2026-12-07",
+    "sha256": "21537ea37b3093dadf6d4062b444c526891ed07d1204e1531c51123ea562bf0a"
   },
   "https://serzhyale.github.io/CyrFlip/hi/": {
     "lastmod": "2026-12-03",
     "sha256": "7d3117e4e78a1d9a68f15b920a9e3e15b6da73ea01778cd082cef32162c1debe"
   },
   "https://serzhyale.github.io/CyrFlip/hi/privacy.html": {
-    "lastmod": "2026-12-03",
-    "sha256": "51cc42cbda7de33f02a5050d3985571ba71301497b2603202cf19a780adde665"
+    "lastmod": "2026-12-07",
+    "sha256": "f8fab5b422a0874e63e00598e546f242c2ea8766f46a78f09d45727f1d83e9ae"
   },
   "https://serzhyale.github.io/CyrFlip/hi/trust.html": {
     "lastmod": "2026-12-03",
@@ -88,24 +88,24 @@
     "sha256": "02dce21be8d4e2f110cd32446e3e0a78ee9c883ea83e21ce166444b69c2e2970"
   },
   "https://serzhyale.github.io/CyrFlip/it/privacy.html": {
-    "lastmod": "2026-12-03",
-    "sha256": "faaf871686ce8b89f7fc0c35e983f10880b3fce6ad1d3f6609edb515ae1296c6"
+    "lastmod": "2026-12-07",
+    "sha256": "9d49d1809ecb99f8304a674dbb7d81bc68ca274279bb2295c5aaf95cd9416e76"
   },
   "https://serzhyale.github.io/CyrFlip/it/trust.html": {
     "lastmod": "2026-12-03",
     "sha256": "d9e66243964b958532af248c68397e24ed95635d0c1f118a7eaa68802f5791b3"
   },
   "https://serzhyale.github.io/CyrFlip/privacy.html": {
-    "lastmod": "2026-12-03",
-    "sha256": "2ee5c8dcfc0b714987395e1431d89935a6957de72d1e817c23fe660ad1049eea"
+    "lastmod": "2026-12-07",
+    "sha256": "297141c448cde9c1ce1612d0a4d4d3722ed146c9be0fe7acaecbe53c1826161c"
   },
   "https://serzhyale.github.io/CyrFlip/pt/": {
     "lastmod": "2026-12-03",
     "sha256": "c4d78b13875d31bf05ae08c7e3249ea589c4ed73b4a2ee1c431213681c32b034"
   },
   "https://serzhyale.github.io/CyrFlip/pt/privacy.html": {
-    "lastmod": "2026-12-03",
-    "sha256": "4d28a61f5044e2a59a8a413948f0a56be760adafb3ba07bc980fdaf7bb388a52"
+    "lastmod": "2026-12-07",
+    "sha256": "d09b1e3463ba1a1941c67cc57f4c910555cd38f56d28ec9993a9dee3d914c49b"
   },
   "https://serzhyale.github.io/CyrFlip/pt/trust.html": {
     "lastmod": "2026-12-03",
@@ -120,12 +120,12 @@
     "sha256": "92a9bdd7ef38ddc1c64c914d6265c1c1c8606592791b07f298ebf33b88bd02a3"
   },
   "https://serzhyale.github.io/CyrFlip/ru/guide.html": {
-    "lastmod": "2026-12-03",
-    "sha256": "1b769a9b6bb44b43573473bd2fcef556eb6850c015d67d153d2b8bd0d0d3e586"
+    "lastmod": "2026-12-07",
+    "sha256": "75f1be82fa8981c1a4d3f27a104eca9a28953606c0e7b08dd865524c2fbc03cf"
   },
   "https://serzhyale.github.io/CyrFlip/ru/privacy.html": {
-    "lastmod": "2026-12-03",
-    "sha256": "129d38b35cfba021805ad6c7c883da32e0e312a4b86c02bb89017eed7eb84297"
+    "lastmod": "2026-12-07",
+    "sha256": "cebbbdd64cc07c8bd3de53e6fb7bb0c6a939fc6f3e068626b3305c476f9197ba"
   },
   "https://serzhyale.github.io/CyrFlip/ru/store.html": {
     "lastmod": "2026-12-03",
@@ -160,12 +160,12 @@
     "sha256": "a57afe29a0fad16f5279d97128430c59bea4ac919111b81b20169449812e4567"
   },
   "https://serzhyale.github.io/CyrFlip/uk/guide.html": {
-    "lastmod": "2026-12-03",
-    "sha256": "bb7528d34abe4084e41639767a457a7c690f2a80ea689c0da511a0b808034e65"
+    "lastmod": "2026-12-07",
+    "sha256": "7882c9e0be94f40953cd341862a9a3578b22a80e51a0a3c4d7bc6d0cda90eaad"
   },
   "https://serzhyale.github.io/CyrFlip/uk/privacy.html": {
-    "lastmod": "2026-12-03",
-    "sha256": "6149c90a1a50a67bb294efc1c731c415580fb3109633b58054ac205c8b074351"
+    "lastmod": "2026-12-07",
+    "sha256": "8b719174d1ac39d98315116fa018d7594201fe3477f652d915df83785efc7a8d"
   },
   "https://serzhyale.github.io/CyrFlip/uk/store.html": {
     "lastmod": "2026-12-03",
@@ -184,8 +184,8 @@
     "sha256": "6f24d55a44615a85e765f3f67503c93049663255f8aa55c841f9cfcda55bebde"
   },
   "https://serzhyale.github.io/CyrFlip/ur/privacy.html": {
-    "lastmod": "2026-12-03",
-    "sha256": "ada7e7805a0212edd553b8cf83c5e49ad736f41dc17cdd2ee9a4ff6fbe98acf3"
+    "lastmod": "2026-12-07",
+    "sha256": "d7622b6673554ec4d0d8f2a7061ef6eaed4eb6573973b8028191931c99cb9b94"
   },
   "https://serzhyale.github.io/CyrFlip/ur/trust.html": {
     "lastmod": "2026-12-03",
@@ -196,8 +196,8 @@
     "sha256": "31815cc328291b812b469287411a255d4b32cb6f056a0291c0b861a27a379867"
   },
   "https://serzhyale.github.io/CyrFlip/zh/privacy.html": {
-    "lastmod": "2026-12-03",
-    "sha256": "b2f68c49e797b09e3d352703c1768201f0dd23b01b46ea28c35347c05d9cf7ed"
+    "lastmod": "2026-12-07",
+    "sha256": "d49d9033797657fc437648a6b324e056e589604901d592576458718cbd2e0ce7"
   },
   "https://serzhyale.github.io/CyrFlip/zh/trust.html": {
     "lastmod": "2026-12-03",

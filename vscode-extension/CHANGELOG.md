@@ -2,6 +2,12 @@
 
 All notable changes to the **CyrFlip - keyboard layout at the caret** extension are documented here.
 
+## [0.1.8] - 2026-12-07
+
+- **About the extension.** A new command, **CyrFlip: About** in the Command Palette - also a click on
+  the layout in the status bar - shows the extension's version, its author and links to the author's
+  website, the CyrFlip website and the documentation. The marker at the caret works as before.
+
 ## [0.1.7] - 2026-11-12
 
 - **British English has a blue of its own.** The UK keyboard (`00000809`) gets the shade `#2F8CF0`, so
