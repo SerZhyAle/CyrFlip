@@ -13,9 +13,6 @@
 {"path": "uk/", "anchor": "", "held_by": [{"surface": "in-app About resources", "file": "src/CyrFlip/AboutResources.cs"}]}
 {"path": "ru/guide.html", "anchor": "", "held_by": [{"surface": "in-app About resources", "file": "src/CyrFlip/AboutResources.cs"}]}
 {"path": "uk/guide.html", "anchor": "", "held_by": [{"surface": "in-app About resources", "file": "src/CyrFlip/AboutResources.cs"}]}
-{"path": "help/en/index.html", "anchor": "", "held_by": [{"surface": "README", "file": "README.md"}]}
-{"path": "help/ru/index.html", "anchor": "", "held_by": [{"surface": "README", "file": "README_RU.md"}]}
-{"path": "help/uk/index.html", "anchor": "", "held_by": [{"surface": "README", "file": "README_UK.md"}]}
 {"path": "guide.html", "anchor": "install", "held_by": [{"surface": "README", "file": "README.md"}, {"surface": "in-app guide links", "file": "src/CyrFlip/GuideLinks.cs"}]}
 {"path": "ru/guide.html", "anchor": "install", "held_by": [{"surface": "README (ru)", "file": "README_RU.md"}, {"surface": "in-app guide links", "file": "src/CyrFlip/GuideLinks.cs"}]}
 {"path": "uk/guide.html", "anchor": "install", "held_by": [{"surface": "README (uk)", "file": "README_UK.md"}, {"surface": "in-app guide links", "file": "src/CyrFlip/GuideLinks.cs"}]}
@@ -46,3 +43,6 @@
 {"path": "guide.html", "anchor": "editor", "held_by": [{"surface": "README", "file": "README.md"}]}
 {"path": "ru/guide.html", "anchor": "editor", "held_by": [{"surface": "README (ru)", "file": "README_RU.md"}]}
 {"path": "uk/guide.html", "anchor": "editor", "held_by": [{"surface": "README (uk)", "file": "README_UK.md"}]}
+{"path": "help/en/index.html", "anchor": "", "held_by": [{"surface": "README", "file": "README.md"}]}
+{"path": "help/ru/index.html", "anchor": "", "held_by": [{"surface": "README", "file": "README_RU.md"}]}
+{"path": "help/uk/index.html", "anchor": "", "held_by": [{"surface": "README", "file": "README_UK.md"}]}
