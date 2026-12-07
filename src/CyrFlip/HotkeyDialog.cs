@@ -106,7 +106,7 @@ namespace CyrFlip
                 Margin = new Padding(3, 6, 3, 0),
             };
 
-            _okButton = Command("OK", DialogResult.OK);
+            _okButton = Command(Localization.Translate(uiLanguage, "OK"), DialogResult.OK);
             _okButton.Enabled = false;
             _cancelButton = Command(Localization.Translate(uiLanguage, "Cancel"), DialogResult.Cancel);
 

@@ -334,6 +334,45 @@ namespace CyrFlip
 
         private static SaveToResult Saved(string path) => new SaveToResult { Outcome = SaveToOutcome.Saved, FilePath = path };
 
+        /// <summary>
+        /// Write <paramref name="png"/> into the product's own files folder under the automatic name (REMOTE-CONTROL rule
+        /// 26, ticket CYRFLP-0158): unlike a command's caller-named folder (<see cref="SaveTo"/>) this folder is the
+        /// product's, so it is created when missing; the name is <c>CAPTURE-OUTPUT</c> rule 3's with rule 5's ordinal,
+        /// and the <c>tIME</c> chunk carries the freeze. Runs on a pool thread under <see cref="Budget"/>; never throws.
+        /// </summary>
+        internal SaveToResult SaveToProductFolder(byte[] png, DateTime started, string folder)
+        {
+            byte[] payload = PngTime.Inject(png, started);
+            var abandon = new CancellationTokenSource();
+            Task<SaveToResult> attempt = Task.Run(() =>
+            {
+                try
+                {
+                    if (!_fs.DirectoryExists(folder)) _fs.CreateDirectory(folder);
+                    string? written = WriteUnique(folder, Stem(started), payload, abandon.Token);
+                    if (written != null) return Saved(written);
+                    return abandon.IsCancellationRequested
+                        ? new SaveToResult { Outcome = SaveToOutcome.Timeout, Reason = "Timeout" }
+                        : new SaveToResult { Outcome = SaveToOutcome.Failed, Reason = "NoName" };
+                }
+                catch (Exception ex)
+                {
+                    return Describe(ex);
+                }
+            });
+            bool finished;
+            try { finished = attempt.Wait(_budget); }
+            catch (Exception) { finished = true; } // a fault is read from the task below
+            if (!finished)
+            {
+                abandon.Cancel();
+                return new SaveToResult { Outcome = SaveToOutcome.Timeout, Reason = "Timeout" };
+            }
+            if (attempt.Status == TaskStatus.RanToCompletion) return attempt.Result;
+            Exception? fault = attempt.Exception?.GetBaseException();
+            return new SaveToResult { Outcome = SaveToOutcome.Failed, Reason = fault != null ? fault.GetType().Name : "Failed" };
+        }
+
         /// <summary>An exception to a save outcome: a missing folder, a full volume (Win32 39 or 112), anything else.</summary>
         private static SaveToResult Describe(Exception ex)
         {

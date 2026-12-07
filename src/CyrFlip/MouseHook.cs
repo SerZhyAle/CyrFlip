@@ -101,11 +101,21 @@ namespace CyrFlip
 
         private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
         {
+#if CYRFLIP_DEBUG_TRACE
+            long debugStart = System.Diagnostics.Stopwatch.GetTimestamp();
+            bool debugIsMove = true;
+#endif
             // A low-level hook proc must never throw - an exception here can drop the hook.
             try
             {
                 if (nCode < 0)
+                {
+#if CYRFLIP_DEBUG_TRACE
+                    return PassNextMouseHook(nCode, wParam, lParam, debugStart, false);
+#else
                     return CallNextHookEx(_hook, nCode, wParam, lParam);
+#endif
+                }
 
                 // The hot path: every WM_MOUSEMOVE and every wheel notification leaves here, before
                 // any marshalling, on a jump table over a small int.
@@ -116,9 +126,16 @@ namespace CyrFlip
                     case WM_RBUTTONUP:
                     case WM_MBUTTONDOWN:
                     case WM_MBUTTONUP:
+#if CYRFLIP_DEBUG_TRACE
+                        debugIsMove = false;
+#endif
                         break;
                     default:
+#if CYRFLIP_DEBUG_TRACE
+                        return PassNextMouseHook(nCode, wParam, lParam, debugStart, true);
+#else
                         return CallNextHookEx(_hook, nCode, wParam, lParam);
+#endif
                 }
 
                 int msg = (int)wParam;
@@ -126,7 +143,13 @@ namespace CyrFlip
 
                 // Ignore synthesized clicks - ours and anybody else's.
                 if ((data.flags & LLMHF_INJECTED) != 0)
+                {
+#if CYRFLIP_DEBUG_TRACE
+                    return PassNextMouseHook(nCode, wParam, lParam, debugStart, false);
+#else
                     return CallNextHookEx(_hook, nCode, wParam, lParam);
+#endif
+                }
 
                 bool right = _chord.Button == MouseChordButton.Right;
                 int downMsg = right ? WM_RBUTTONDOWN : WM_MBUTTONDOWN;
@@ -135,12 +158,18 @@ namespace CyrFlip
                 {
                     _swallowUp.Arm(data.time);
                     ChordPressed?.Invoke(data.pt.X, data.pt.Y);
+#if CYRFLIP_DEBUG_TRACE
+                    DebugTrace.RecordMouseHook(System.Diagnostics.Stopwatch.GetTimestamp() - debugStart, 0, false, true);
+#endif
                     return (IntPtr)1; // swallow, so the app under the pointer shows no menu of its own
                 }
 
                 if (msg == upMsg && _swallowUp.TakeUp(data.time))
                 {
                     ChordReleased?.Invoke(data.pt.X, data.pt.Y);
+#if CYRFLIP_DEBUG_TRACE
+                    DebugTrace.RecordMouseHook(System.Diagnostics.Stopwatch.GetTimestamp() - debugStart, 0, false, true);
+#endif
                     return (IntPtr)1;
                 }
 
@@ -150,8 +179,23 @@ namespace CyrFlip
             }
             catch { /* swallow - keep the hook alive */ }
 
+#if CYRFLIP_DEBUG_TRACE
+            return PassNextMouseHook(nCode, wParam, lParam, debugStart, debugIsMove);
+#else
             return CallNextHookEx(_hook, nCode, wParam, lParam);
+#endif
         }
+
+#if CYRFLIP_DEBUG_TRACE
+        private IntPtr PassNextMouseHook(int nCode, IntPtr wParam, IntPtr lParam, long startTicks, bool isMove)
+        {
+            long beforeNext = System.Diagnostics.Stopwatch.GetTimestamp();
+            IntPtr result = CallNextHookEx(_hook, nCode, wParam, lParam);
+            long afterNext = System.Diagnostics.Stopwatch.GetTimestamp();
+            DebugTrace.RecordMouseHook(beforeNext - startTicks, afterNext - beforeNext, isMove, false);
+            return result;
+        }
+#endif
 
         // The keyboard hook's physical table, not GetAsyncKeyState: after a flip our own injected
         // key-ups make the system report a held Ctrl as released (ticket S0004, KC-1).

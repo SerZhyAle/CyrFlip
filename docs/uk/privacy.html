@@ -35,7 +35,7 @@
   <link rel="alternate" hreflang="zh" href="https://serzhyale.github.io/CyrFlip/zh/privacy.html">
   <link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/CyrFlip/privacy.html">
   <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://serzhyale.github.io/CyrFlip/#website","url":"https://serzhyale.github.io/CyrFlip/","name":"CyrFlip"},{"@type":"WebPage","@id":"https://serzhyale.github.io/CyrFlip/uk/privacy.html#page","headline":"CyrFlip - політика конфіденційності","url":"https://serzhyale.github.io/CyrFlip/uk/privacy.html","description":"CyrFlip не веде щоденника набраного тексту і типово нічого не надсилає; перекладач і буфер на сервері передають дані, лише коли ввімкнені.","inLanguage":"uk","isPartOf":{"@id":"https://serzhyale.github.io/CyrFlip/#website"},"about":{"@type":"SoftwareApplication","name":"CyrFlip","operatingSystem":"Windows"}}]}</script>
-  <meta name="source-sha256" content="9bdff57280ebfddda3ea1c5c4d3954ba786179933f937b5f6352e9018c6f88a6">
+  <meta name="source-sha256" content="2ee5c8dcfc0b714987395e1431d89935a6957de72d1e817c23fe660ad1049eea">
   <!-- /doc-quality metadata -->
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#0a0f0a" />
@@ -60,7 +60,7 @@
   <header class="site-header">
     <div class="container">
       <span class="brand"><img class="brand-mark" src="../assets/icon-256.png" width="20" height="20" alt="">CyrFlip<span class="dot">.</span></span>
-      <button class="theme-btn" id="themeBtn" aria-label="Перемкнути тему">◐</button>
+      <button type="button" class="theme-btn" id="themeBtn" aria-label="Перемкнути тему" title="Перемкнути тему"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M12 22c5.52 0 10-4.48 10-10S17.52 2 12 2 2 6.48 2 12s4.48 10 10 10zm1-17.93c3.94.49 7 3.85 7 7.93s-3.05 7.44-7 7.93V4.07z" fill="currentColor"/></svg></button>
       <div class="cta">
         <a class="btn btn-ghost btn-sm" href="./">← На головну</a>
         <a class="btn btn-ghost btn-sm" href="https://github.com/SerZhyAle/CyrFlip">GitHub</a>
@@ -202,7 +202,7 @@
         буфера не записує зображення, а архів логів для автора його не містить. Власна мітка розкладки CyrFlip
         і вікно перекладу виключені з будь-якого знімка екрана.</li>
 
-        <li><strong>Команди від інших програм.</strong> Скрипт, ярлик або ШІ-агент може запустити <code>CyrFlip.exe</code> з командою, наприклад <code>status</code> чи <code>note add</code>. Команда доходить до вже запущеної копії CyrFlip через локальний канал, який може відкрити лише ваш користувач Windows: мережевий порт не відкривається, і нічого не надсилається розробнику. Команди мають чотири класи ризику. <em>Безпечні</em> (<code>safe</code>) змінюють лише власний стан або вікно CyrFlip і нічого вашого не читають. <em>Читають ваші дані</em> (<code>reads-user-data</code>) кладуть щось ваше - знімок екрана, ваші нотатки чи сценарії, архів логів - у відповідь або у файл, названий викликачем. <em>Змінюють ваші дані</em> (<code>writes-user-data</code>) діють поза власною текою CyrFlip або всередині іншої програми, наприклад запускають сценарій Швидкого запуску чи перемикають розкладку вікна, в якому ви друкували. <em>Виходять за межі цього ПК</em> (<code>leaves-machine</code>) надсилають щось із комп'ютера, наприклад буфер обміну на ваш сервер обміну. Від початку приймаються лише безпечні; решта три чекають налаштування <em>Дозволити іншим програмам просити CyrFlip працювати з моїми файлами, екраном, буфером обміну або мережею</em> на сторінці «Загальні». Воно <strong>вимкнене за замовчуванням, і ввімкнути його можете лише ви</strong> - ні команда, ні файл налаштувань, ні сервер його не вмикають. Ярлики, які були в CyrFlip до команд (<code>/clipboard-send</code>, <code>/clipboard-get</code>, <code>/launcher-run:{guid}</code>), працюють далі й залежать лише від того, чи ввімкнено їхню власну функцію. <code>app-commands.log</code> записує ім'я команди, спосіб її отримання, процес, що просив, і підсумок - але не її текст і не аргументи - і входить до описаного нижче архіву логів.</li>
+        <li><strong>Команди від інших програм.</strong> Скрипт, ярлик або ШІ-агент може запустити <code>CyrFlip.exe</code> з командою, наприклад <code>status</code> чи <code>note add</code>. Команда доходить до вже запущеної копії CyrFlip через локальний канал, який може відкрити лише ваш користувач Windows: мережевий порт не відкривається, і нічого не надсилається розробнику. Команди мають п'ять класів ризику. <em>Безпечні</em> (<code>safe</code>) змінюють лише власний стан або вікно CyrFlip і нічого вашого не читають. <em>Читають ваші дані</em> (<code>reads-user-data</code>) кладуть щось ваше - знімок екрана, ваші нотатки чи сценарії, архів логів - у відповідь або у файл, названий викликачем. <em>Змінюють ваші дані</em> (<code>writes-user-data</code>) діють поза власною текою CyrFlip або всередині іншої програми, наприклад запускають сценарій Швидкого запуску чи перемикають розкладку вікна, в якому ви друкували. <em>Виходять за межі цього ПК</em> (<code>leaves-machine</code>) надсилають щось із комп'ютера, наприклад буфер обміну на ваш сервер обміну. <em>Керують живленням пристрою</em> (<code>device-power</code>) керують екраном і живленням цього ПК: блокують сеанс, гасять екран, кладуть комп'ютер у сон і гібернацію, перезавантажують та вимикають його - нічого не закривають примусово і завжди після зворотного відліку, який можна скасувати. Від початку приймаються лише безпечні; решта чотири чекають налаштування <em>Дозволити іншим програмам просити CyrFlip працювати з моїми файлами, екраном, буфером обміну або мережею</em> на сторінці «Загальні». Воно <strong>вимкнене за замовчуванням, і ввімкнути його можете лише ви</strong> - ні команда, ні файл налаштувань, ні сервер його не вмикають. Ярлики, які були в CyrFlip до команд (<code>/clipboard-send</code>, <code>/clipboard-get</code>, <code>/launcher-run:{guid}</code>), працюють далі й залежать лише від того, чи ввімкнено їхню власну функцію. <code>app-commands.log</code> записує ім'я команди, спосіб її отримання, процес, що просив, і підсумок - але не її текст і не аргументи - і входить до описаного нижче архіву логів.</li>
 
         <li><strong>Версія з Microsoft Store.</strong> Пакет Store оголошує одну обмежену можливість -
         <code>runFullTrust</code>. Вона дає CyrFlip змогу працювати як звичайна настільна програма, а не всередині
@@ -314,7 +314,7 @@
     function applyThemeMeta(){
       var dark=doc.getAttribute('data-theme')!=='light';
       if(themeColor)themeColor.setAttribute('content',dark?'#0a0f0a':'#eef3ea');
-      themeBtn.setAttribute('aria-label',dark?'Світла тема':'Темна тема');
+      var lbl=dark?'Переключити на світлу тему':'Переключити на темну тему';themeBtn.setAttribute('aria-label',lbl);themeBtn.setAttribute('title',lbl);
     }
     themeBtn.addEventListener('click',function(){
       var next=doc.getAttribute('data-theme')==='light'?'dark':'light';

@@ -63,9 +63,10 @@ namespace CyrFlip
                 tasks.Add(new TaskSpec(translate("Get clipboard from server"), LauncherIpc.ClipboardGetCommand,
                     translate("Get clipboard from server"), probes.VocabularyIcon(AppGlyphs.ReceiveClipboard) ?? "", 0));
             }
-            // The two fixed tasks stand for their meanings - settings and exit - on a plate, never for the
-            // app's own mark (ICON-SET rule 7, S0022 A6). exePath stays in the signature: it is what the
-            // link launches, which is Apply's business. With the launcher off the settings task is plain Settings.
+            // The two fixed tasks stand for their meanings - settings and exit - in the one-tone mono look
+            // (<c>ICON-RENDER</c> rule 9), never for the app's own mark (<c>ICON-SET</c> rule 7, S0022 A6).
+            // exePath stays in the signature: it is what the link launches, which is Apply's business. With the
+            // launcher off the settings task is plain Settings.
             string manage = launcherOn ? "Manage scenarios..." : "Settings...";
             tasks.Add(new TaskSpec(translate(manage), LauncherIpc.SettingsCommand,
                 translate(manage), probes.VocabularyIcon(AppGlyphs.Settings) ?? "", 0));

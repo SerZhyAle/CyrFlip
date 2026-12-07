@@ -30,6 +30,13 @@ const OUTLINE = '-1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #
 // the app's per-user folder can be computed here without asking anyone (LAYOUT-SIGNAL 1.1 rule 1).
 const STORE_PACKAGE_FAMILY = 'SZA.CyrFlip_fdk7e19xt9z9j';
 
+// ABOUT-PAGE 1.1 rules 1-5: About command, author block, own page and documentation link.
+const ABOUT_COMMAND = 'cyrflip.about';
+const AUTHOR_NAME = 'Serhii Zhyhunenko';
+const AUTHOR_SITE_URL = 'https://sza.od.ua';
+const PRODUCT_SITE_URL = 'https://serzhyale.github.io/CyrFlip/';
+const DOCS_URL = 'https://serzhyale.github.io/CyrFlip/guide.html';
+
 let currentCode = '';
 let currentKlid = '';
 let lastEditorActivity = 0;
@@ -261,12 +268,46 @@ function restartPoll(): void {
   pollTimer = setInterval(() => { readLayout(); writeSignal(); }, interval);
 }
 
+async function showAbout(context: vscode.ExtensionContext): Promise<void> {
+  const pkg = context.extension.packageJSON as { displayName?: string; version?: string; description?: string };
+  const title = `${pkg.displayName || 'CyrFlip'} v${pkg.version || 'unknown'}`;
+  const detail = [
+    pkg.description || 'Shows the active keyboard layout right at the text caret.',
+    '',
+    `Author: ${AUTHOR_NAME}`,
+    AUTHOR_SITE_URL,
+    '',
+    `Website: ${PRODUCT_SITE_URL}`,
+    `Documentation: ${DOCS_URL}`,
+  ].join('\n');
+
+  const openAuthor = 'Author website';
+  const openSite = 'App website';
+  const openDocs = 'Documentation';
+  const picked = await vscode.window.showInformationMessage(
+    title,
+    { modal: true, detail },
+    openAuthor,
+    openSite,
+    openDocs,
+  );
+  if (picked === openAuthor) {
+    await vscode.env.openExternal(vscode.Uri.parse(AUTHOR_SITE_URL));
+  } else if (picked === openSite) {
+    await vscode.env.openExternal(vscode.Uri.parse(PRODUCT_SITE_URL));
+  } else if (picked === openDocs) {
+    await vscode.env.openExternal(vscode.Uri.parse(DOCS_URL));
+  }
+}
+
 export function activate(context: vscode.ExtensionContext): void {
   statusItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
-  statusItem.tooltip = 'CyrFlip - active keyboard layout';
+  statusItem.tooltip = 'CyrFlip - active keyboard layout (click for About)';
+  statusItem.command = ABOUT_COMMAND;
   context.subscriptions.push(statusItem);
 
   context.subscriptions.push(
+    vscode.commands.registerCommand(ABOUT_COMMAND, () => showAbout(context)),
     // Only the user's own work in the active editor renews the claim. A language server's edit, an
     // Output channel append, a reload from disk or an agent editing another file in the background
     // fire these events too, and counting them kept the claim alive all the time VS Code had the

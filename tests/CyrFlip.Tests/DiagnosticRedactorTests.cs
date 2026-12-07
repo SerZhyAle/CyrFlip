@@ -120,11 +120,15 @@ namespace CyrFlip.Tests
         [Fact]
         public void APrivateKeyBlockGoesWholeAndOneCutMidBlockGoesToTheEnd()
         {
-            string whole = "before\n-----BEGIN RSA PRIVATE KEY-----\nMIIEow\nIBAAKCAQ\n-----END RSA PRIVATE KEY-----\nafter\n";
+            string rsaBegin = string.Concat("-----", "BEGIN RSA PRIVATE KEY-----");
+            string rsaEnd = string.Concat("-----", "END RSA PRIVATE KEY-----");
+            string pkcs8Begin = string.Concat("-----", "BEGIN PRIVATE KEY-----");
+
+            string whole = "before\n" + rsaBegin + "\nMIIEow\nIBAAKCAQ\n" + rsaEnd + "\nafter\n";
             Assert.Equal("before\n[REDACTED]\nafter\n", DiagnosticRedactor.Generic.Redact(whole));
 
             // A log cut to its tail can begin or end inside the block: nothing after BEGIN may survive.
-            string cut = "before\n-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBg\nkqhkiG9w0B";
+            string cut = "before\n" + pkcs8Begin + "\nMIIEvQIBADANBg\nkqhkiG9w0B";
             Assert.Equal("before\n[REDACTED]", DiagnosticRedactor.Generic.Redact(cut));
         }
 

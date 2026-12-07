@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Verifies site conformance with PAGE-CONTENT 1.1, PAGE-STYLE 1.0, and SITE-FAMILY-MAP 1.1 contracts.
 .DESCRIPTION
@@ -81,8 +81,8 @@ try {
     $hasNormalizingScript = ($indexContent -match "l==='uk'") -and ($indexContent -match "l='ua'") -and ($indexContent -match "l!=='ru'&&l!=='en'&&l!=='ua'")
     Assert-Check "index.html normalizes 'uk' -> 'ua' and validates ru|en|ua" $hasNormalizingScript "Normalization logic missing or altered"
 
-    # A3 & A4. Family Grid across 11 Landing Pages
-    Write-Host "`n=== A3 & A4. Family Grid (8 Sibling Tools) across 13 Landing Pages ===" -ForegroundColor Yellow
+    # A3 & A4. Family Grid across 13 Landing Pages
+    Write-Host "`n=== A3 & A4. Family Grid (13 Sibling Tools) across 13 Landing Pages ===" -ForegroundColor Yellow
     $landingPages = @(
         "docs/index.html",
         "docs/ru/index.html",
@@ -107,8 +107,10 @@ try {
         "https://serzhyale.github.io/universal-agent-kit/",
         "https://serzhyale.github.io/OneClickRunner/",
         "https://serzhyale.github.io/StreamsPlayer/",
+        "https://serzhyale.github.io/StreamsPlayer_Android/",
         "https://serzhyale.github.io/DeviceInfo_Android/",
         "https://serzhyale.github.io/Tourist_Android/",
+        "https://serzhyale.github.io/Filler_Android/",
         "https://sza.od.ua"
     )
     foreach ($lp in $landingPages) {
@@ -118,7 +120,7 @@ try {
             $expectedSiblings -contains $_
         }
         $count = ($gridLinks | Select-Object -Unique).Count
-        Assert-Check "$lp has tools-grid with 11 family links" ($hasGrid -and $count -eq 11) "Found $count family links in $lp"
+        Assert-Check "$lp has tools-grid with 13 family links" ($hasGrid -and $count -eq 13) "Found $count family links in $lp"
     }
 
     # A5. Pre-paint Script Resolver Order (52 Rendered HTML Pages)
@@ -278,6 +280,39 @@ try {
         ($_.Groups[2].Value -match 'max-width\s*:\s*(?!none\b)' -or $_.Groups[2].Value -match 'margin(?:-inline)?\s*:[^;{}]*\bauto\b')
     }
     Assert-Check 'Page stylesheet does not cap or center page wrappers' ($wrapperCaps.Count -eq 0) ($wrapperCaps.Value -join ', ')
+
+    # A17. PAGE-STYLE 4.3 (3.14, CYRFLP-0152): icon-only theme button across all 52 rendered HTML pages.
+    Write-Host "`n=== A17. Icon-Only Theme Toggle (PAGE-STYLE 3.14) ===" -ForegroundColor Yellow
+    $appThemePath = 'M12 22c5.52 0 10-4.48 10-10S17.52 2 12 2 2 6.48 2 12s4.48 10 10 10zm1-17.93c3.94.49 7 3.85 7 7.93s-3.05 7.44-7 7.93V4.07z'
+    $themeErrors = @{ markup = @(); svg = @(); unicode = @(); runtime = @() }
+    foreach ($h in $allHtml) {
+        $c = Get-Content -Raw -LiteralPath $h.FullName
+        $name = $h.FullName.Substring($repoRoot.Length + 1)
+        if ($c -match [char]0x25D0) { $themeErrors.unicode += $name }
+        $mBtn = [regex]::Match($c, '<button\s+type="button"\s+class="theme-btn"\s+id="themeBtn"\s+aria-label="([^"]+)"\s+title="([^"]+)">(.*?)</button>', 'Singleline')
+        if (-not $mBtn.Success -or [string]::IsNullOrWhiteSpace($mBtn.Groups[1].Value) -or [string]::IsNullOrWhiteSpace($mBtn.Groups[2].Value)) {
+            $themeErrors.markup += $name
+        }
+        else {
+            $inner = $mBtn.Groups[3].Value
+            $plainText = ([regex]::Replace($inner, '<[^>]+>', '')).Trim()
+            if ($inner -notmatch [regex]::Escape($appThemePath) -or $plainText.Length -ne 0) {
+                $themeErrors.svg += $name
+            }
+        }
+        if ($c -notmatch "themeBtn\.setAttribute\('aria-label'," -or $c -notmatch "themeBtn\.setAttribute\('title',") {
+            $themeErrors.runtime += $name
+        }
+    }
+    Assert-Check 'No retired U+25D0 glyph in rendered pages' ($themeErrors.unicode.Count -eq 0) ($themeErrors.unicode -join ', ')
+    Assert-Check 'Theme toggle carries type=button, aria-label and title on all 52 pages' ($themeErrors.markup.Count -eq 0) ($themeErrors.markup -join ', ')
+    Assert-Check 'Theme toggle renders icon-only catalog app.theme SVG on all 52 pages' ($themeErrors.svg.Count -eq 0) ($themeErrors.svg -join ', ')
+    Assert-Check 'Theme toggle runtime script updates both aria-label and title on all 52 pages' ($themeErrors.runtime.Count -eq 0) ($themeErrors.runtime -join ', ')
+    $notFoundContent = Get-Content -Raw 'docs/404.html'
+    Assert-Check 'docs/404.html refreshes theme labels on language switch' ($notFoundContent -match '(?s)function setLang\(l\)\{.*?themeMeta\(\);.*?\}') 'setLang missing themeMeta()'
+    $hasAdapterThemeRules = ($cssContent -match 'body\s+\.theme-btn\s*\{\s*padding:\s*0;\s*width:\s*var\(--ui-target\);\s*height:\s*var\(--ui-target\);') -and
+                            ($cssContent -match 'body\s+\.theme-btn\s+svg\s*\{[^}]*width:\s*var\(--ui-glyph\);\s*height:\s*var\(--ui-glyph\);')
+    Assert-Check 'docs/style.css sets zero-padding square target and glyph size on .theme-btn' $hasAdapterThemeRules 'Missing body .theme-btn adapter rules'
 
     # Summary
     Write-Host "`n========================================================" -ForegroundColor Cyan

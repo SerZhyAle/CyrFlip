@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "product": "CyrFlip",
   "exe": "CyrFlip.exe",
-  "cliVersion": "1.1",
+  "cliVersion": "1.3",
   "commands": [
     {
       "name": "commands",
@@ -524,6 +524,7 @@
         { "name": "code", "kind": "string", "description": "its code, as layout current spells it" },
         { "name": "switched", "kind": "bool", "description": "false when that layout was already active, or when next finds only one layout installed" }
       ],
+      "remote": { "confirm": "grant", "since": "1.3" },
       "risk": "writes-user-data",
       "coldStart": "refuse",
       "wait": "done",
@@ -559,6 +560,7 @@
         { "name": "text", "kind": "string", "description": "the converted text" },
         { "name": "changed", "kind": "bool", "description": "false when nothing in the text had a counterpart" }
       ],
+      "remote": { "confirm": "grant", "since": "1.3" },
       "risk": "safe",
       "coldStart": "oneshot",
       "wait": "done",
@@ -591,6 +593,7 @@
         { "name": "text", "kind": "string", "description": "the text with each letter's case inverted" },
         { "name": "changed", "kind": "bool", "description": "false when the text has no cased letter" }
       ],
+      "remote": { "confirm": "grant", "since": "1.3" },
       "risk": "safe",
       "coldStart": "oneshot",
       "wait": "done",
@@ -900,6 +903,7 @@
         { "name": "result", "kind": "path", "required": false, "description": "Where to write the response data as JSON." }
       ],
       "returns": [],
+      "remote": { "confirm": "grant", "since": "1.3" },
       "risk": "safe",
       "coldStart": "refuse",
       "wait": "done",
@@ -928,6 +932,7 @@
         { "name": "result", "kind": "path", "required": false, "description": "Where to write the response data as JSON." }
       ],
       "returns": [],
+      "remote": { "confirm": "grant", "since": "1.3" },
       "risk": "safe",
       "coldStart": "refuse",
       "wait": "done",
@@ -1085,6 +1090,7 @@
         { "name": "result", "kind": "path", "required": false, "description": "Where to write the response data as JSON." }
       ],
       "returns": [],
+      "remote": { "confirm": "grant", "since": "1.3" },
       "risk": "safe",
       "coldStart": "refuse",
       "wait": "done",
@@ -1113,6 +1119,7 @@
         { "name": "result", "kind": "path", "required": false, "description": "Where to write the response data as JSON." }
       ],
       "returns": [],
+      "remote": { "confirm": "grant", "since": "1.3" },
       "risk": "safe",
       "coldStart": "refuse",
       "wait": "done",
@@ -1442,5 +1449,469 @@
         { "shell": "powershell", "line": "(Start-Process .\\CyrFlip.exe -ArgumentList 'selection translate --to active --window-pid 4012' -Wait -PassThru).ExitCode", "expect": "0; data holds the translation into the layout live in that window, the model it used, partial false and truncated false" }
       ],
       "since": "1.0"
-    }  ]
+    },
+    {
+      "name": "device status",
+      "aliases": [],
+      "summary": "Report the state of this device in one answer: battery and charging, uptime and idle time, screen and lock, master volume and mute, keep-awake. Read-only; nothing is changed.",
+      "synopsis": "CyrFlip.exe device status",
+      "args": [],
+      "returns": [
+        { "name": "batteryPercent", "kind": "int", "description": "the battery charge 0 to 100, or -1 when the device has no battery" },
+        { "name": "charging", "kind": "bool", "description": "whether the battery is charging now" },
+        { "name": "uptimeSeconds", "kind": "int", "description": "how long Windows has been running" },
+        { "name": "idleSeconds", "kind": "int", "description": "how long since the last input of a person on this device" },
+        { "name": "screenOn", "kind": "bool", "description": "whether the screen is on" },
+        { "name": "locked", "kind": "bool", "description": "whether the session is locked" },
+        { "name": "volume", "kind": "int", "description": "the master volume 0 to 100" },
+        { "name": "muted", "kind": "bool", "description": "whether the master volume is muted" },
+        { "name": "keepAwake", "kind": "bool", "description": "whether a keep-awake request of CyrFlip is holding this device awake" }],
+      "remote": { "confirm": "grant", "since": "1.2" },
+      "risk": "safe",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 5000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        { "code": 0, "meaning": "the state is in the answer's data" },
+        { "code": 1, "meaning": "a part of the state could not be read from Windows" },
+        { "code": 2, "meaning": "the running copy did not answer in time" },
+        { "code": 10, "meaning": "an unknown option" },
+        { "code": 12, "meaning": "Commands from other programs is off, or the running copy runs as administrator and this caller does not" }
+      ],
+      "examples": [
+        { "shell": "powershell", "line": "(Start-Process .\\CyrFlip.exe -ArgumentList 'device status' -Wait -PassThru).ExitCode", "expect": "0; data holds batteryPercent, charging, uptimeSeconds, idleSeconds, screenOn, locked, volume, muted and keepAwake" }
+      ],
+      "since": "1.2"
+    },
+    {
+      "name": "device volume-get",
+      "aliases": [],
+      "summary": "Report the master volume of this device, 0 to 100, and whether it is muted. Read-only through the Windows Core Audio endpoint, no elevation.",
+      "synopsis": "CyrFlip.exe device volume-get [--stream <media|ring|alarm|master>]",
+      "args": [
+        { "name": "stream", "kind": "enum", "required": false, "values": ["media", "ring", "alarm", "master"], "description": "The volume stream to report. Windows has one master endpoint, so this device answers the master volume whatever stream is named, and the answer says so in data." }],
+      "returns": [
+        { "name": "volume", "kind": "int", "description": "the master volume 0 to 100" },
+        { "name": "muted", "kind": "bool", "description": "whether the master volume is muted" },
+        { "name": "stream", "kind": "string", "description": "the stream the answer is about; Windows answers master" }],
+      "remote": { "confirm": "grant", "since": "1.2" },
+      "risk": "safe",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 3000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        { "code": 0, "meaning": "the volume and mute state are in the answer's data" },
+        { "code": 1, "meaning": "the audio endpoint could not be read (reason error)" },
+        { "code": 2, "meaning": "the running copy did not answer in time" },
+        { "code": 10, "meaning": "an unknown option or value" },
+        { "code": 12, "meaning": "Commands from other programs is off, or the running copy runs as administrator and this caller does not" }
+      ],
+      "examples": [
+        { "shell": "powershell", "line": "(Start-Process .\\CyrFlip.exe -ArgumentList 'device volume-get' -Wait -PassThru).ExitCode", "expect": "0; data holds volume 42 and muted false, or the same reading for whatever --stream was named" }
+      ],
+      "since": "1.2"
+    },
+    {
+      "name": "device volume-set",
+      "aliases": [],
+      "summary": "Set the master volume of this device: an absolute level 0 to 100, a relative delta, or the mute state, alone or together. No elevation; the change is the same one the volume keys make.",
+      "synopsis": "CyrFlip.exe device volume-set [--level <0-100>] [--delta <-100..100>] [--mute <true|false>] [--stream <media|ring|alarm|master>]",
+      "args": [
+        { "name": "level", "kind": "int", "required": false, "description": "The absolute master volume 0 to 100; 0 is silence." },
+        { "name": "delta", "kind": "int", "required": false, "description": "A signed change of the current master volume, -100 to 100; clamped to 0..100." },
+        { "name": "mute", "kind": "bool", "required": false, "description": "true mutes the master endpoint, false unmutes it." },
+        { "name": "stream", "kind": "enum", "required": false, "values": ["media", "ring", "alarm", "master"], "description": "The volume stream to set. Windows has one master endpoint, so this device sets the master volume whatever stream is named." }],
+      "returns": [
+        { "name": "volume", "kind": "int", "description": "the master volume now, 0 to 100" },
+        { "name": "muted", "kind": "bool", "description": "whether the master volume is muted now" }],
+      "remote": { "confirm": "grant", "since": "1.2" },
+      "risk": "safe",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 3000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        { "code": 0, "meaning": "the volume is set and the answer's data holds the new level and mute state" },
+        { "code": 1, "meaning": "the audio endpoint could not be set (reason error)" },
+        { "code": 2, "meaning": "the running copy did not answer in time" },
+        { "code": 10, "meaning": "none of --level, --delta and --mute was given, a value is out of range, or an unknown option" },
+        { "code": 12, "meaning": "Commands from other programs is off, or the running copy runs as administrator and this caller does not" }
+      ],
+      "examples": [
+        { "shell": "powershell", "line": "(Start-Process .\\CyrFlip.exe -ArgumentList 'device volume-set --delta -10 --mute false' -Wait -PassThru).ExitCode", "expect": "0; the master volume is 10 points lower and unmuted, and data holds the result" }
+      ],
+      "since": "1.2"
+    },
+    {
+      "name": "device media-control",
+      "aliases": [],
+      "summary": "Press one media key of this device: play or pause, next track, previous track, or stop. The same key a keyboard's media row presses; no elevation.",
+      "synopsis": "CyrFlip.exe device media-control --action <play-pause|next|previous|stop>",
+      "args": [
+        { "name": "action", "kind": "enum", "required": true, "values": ["play-pause", "next", "previous", "stop"], "description": "The media key to press." }],
+      "returns": [],
+      "remote": { "confirm": "grant", "since": "1.2" },
+      "risk": "safe",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 3000,
+      "interactive": false,
+      "idempotent": false,
+      "exitCodes": [
+        { "code": 0, "meaning": "the media key was sent" },
+        { "code": 1, "meaning": "the key could not be sent (reason error)" },
+        { "code": 2, "meaning": "the running copy did not answer in time" },
+        { "code": 10, "meaning": "no --action, a value outside the four, or an unknown option" },
+        { "code": 12, "meaning": "Commands from other programs is off, or the running copy runs as administrator and this caller does not" }
+      ],
+      "examples": [
+        { "shell": "powershell", "line": "(Start-Process .\\CyrFlip.exe -ArgumentList 'device media-control --action play-pause' -Wait -PassThru).ExitCode", "expect": "0; the player of this device plays or pauses its current track" }
+      ],
+      "since": "1.2"
+    },
+    {
+      "name": "device lock",
+      "aliases": [],
+      "summary": "Lock this device's session, the same moment Win+L makes. A power action of the device: it runs only after a cancellable countdown of at least 15 seconds (REMOTE-CONTROL rule 22), never force-closes anything, and can be stopped by device power-cancel from any device you allowed safe commands on.",
+      "synopsis": "CyrFlip.exe device lock",
+      "args": [],
+      "returns": [],
+      "remote": { "confirm": "grant", "since": "1.2" },
+      "risk": "device-power",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 30000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        { "code": 0, "meaning": "the session is locking" },
+        { "code": 1, "meaning": "Windows refused to lock the session" },
+        { "code": 2, "meaning": "the running copy did not answer in time" },
+        { "code": 10, "meaning": "an unknown option" },
+        { "code": 12, "meaning": "Commands from other programs is off, or the running copy runs as administrator and this caller does not" },
+        { "code": 16, "meaning": "the countdown was cancelled on this device (reason power-cancelled) and nothing ran" }
+      ],
+      "examples": [
+        { "shell": "powershell", "line": "(Start-Process .\\CyrFlip.exe -ArgumentList 'device lock' -Wait -PassThru).ExitCode", "expect": "0 after the 15-second countdown; the lock screen is up" }
+      ],
+      "since": "1.2"
+    },
+    {
+      "name": "device screen-off",
+      "aliases": [],
+      "summary": "Turn this device's screens off now; the power plan turns them back on at the next input. A power action of the device: it runs only after a cancellable countdown of at least 15 seconds (REMOTE-CONTROL rule 22), never force-closes anything, and can be stopped by device power-cancel from any device you allowed safe commands on.",
+      "synopsis": "CyrFlip.exe device screen-off",
+      "args": [],
+      "returns": [],
+      "remote": { "confirm": "grant", "since": "1.2" },
+      "risk": "device-power",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 30000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        { "code": 0, "meaning": "the screens are turning off" },
+        { "code": 1, "meaning": "Windows refused the monitor power call" },
+        { "code": 2, "meaning": "the running copy did not answer in time" },
+        { "code": 10, "meaning": "an unknown option" },
+        { "code": 12, "meaning": "Commands from other programs is off, or the running copy runs as administrator and this caller does not" },
+        { "code": 16, "meaning": "the countdown was cancelled on this device (reason power-cancelled) and nothing ran" }
+      ],
+      "examples": [
+        { "shell": "powershell", "line": "(Start-Process .\\CyrFlip.exe -ArgumentList 'device screen-off' -Wait -PassThru).ExitCode", "expect": "0 after the 15-second countdown; the screens go dark" }
+      ],
+      "since": "1.2"
+    },
+    {
+      "name": "device keep-awake",
+      "aliases": [],
+      "summary": "Hold this device awake or let it sleep again, through the same keep-awake paths the tray's two switches own. With --minutes the request is session-only and the saved switches are not touched.",
+      "synopsis": "CyrFlip.exe device keep-awake --enabled <true|false> [--minutes <1-480>]",
+      "args": [
+        { "name": "enabled", "kind": "bool", "required": true, "description": "true holds this device awake, false lets Windows' own idle timers work again." },
+        { "name": "minutes", "kind": "int", "required": false, "description": "Makes the request session-only: the keep-awake runs for this many minutes (1 to 480) and then the saved state returns on its own; nothing is written." }],
+      "returns": [
+        { "name": "system", "kind": "bool", "description": "the system keep-awake switch as it now runs" },
+        { "name": "screen", "kind": "bool", "description": "the screen keep-awake switch as it now runs" },
+        { "name": "expiresUtc", "kind": "string", "description": "only with --minutes: the moment the session request ends and the saved state returns" }],
+      "remote": { "confirm": "grant", "since": "1.2" },
+      "risk": "safe",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 5000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        { "code": 0, "meaning": "the keep-awake state is set as asked" },
+        { "code": 1, "meaning": "the request could not be applied" },
+        { "code": 2, "meaning": "the running copy did not answer in time" },
+        { "code": 10, "meaning": "no --enabled, --minutes outside 1 to 480, or an unknown option" },
+        { "code": 12, "meaning": "Commands from other programs is off, or the running copy runs as administrator and this caller does not" }
+      ],
+      "examples": [
+        { "shell": "powershell", "line": "(Start-Process .\\CyrFlip.exe -ArgumentList 'device keep-awake --enabled true --minutes 90' -Wait -PassThru).ExitCode", "expect": "0; the device stays awake for 90 minutes and data holds expiresUtc" }
+      ],
+      "since": "1.2"
+    },
+    {
+      "name": "device brightness-set",
+      "aliases": [],
+      "summary": "Set the brightness of this device's built-in display, 0 to 100, through the driver's own WMI brightness method. A machine without that method answers failed and changes nothing.",
+      "synopsis": "CyrFlip.exe device brightness-set --level <0-100>",
+      "args": [
+        { "name": "level", "kind": "int", "required": true, "description": "The brightness 0 to 100; what the value means is the driver's own scale." }],
+      "returns": [
+        { "name": "level", "kind": "int", "description": "the brightness level that was set, as the driver reported it" }],
+      "remote": { "confirm": "grant", "since": "1.2" },
+      "risk": "safe",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 10000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        { "code": 0, "meaning": "the brightness is set" },
+        { "code": 1, "meaning": "this machine or driver does not support the brightness method, or refused the level" },
+        { "code": 2, "meaning": "the running copy did not answer in time" },
+        { "code": 10, "meaning": "no --level, a value outside 0 to 100, or an unknown option" },
+        { "code": 12, "meaning": "Commands from other programs is off, or the running copy runs as administrator and this caller does not" }
+      ],
+      "examples": [
+        { "shell": "powershell", "line": "(Start-Process .\\CyrFlip.exe -ArgumentList 'device brightness-set --level 60' -Wait -PassThru).ExitCode", "expect": "0 on a machine with the brightness method; 1 on a desktop machine whose answer says the method is not supported" }
+      ],
+      "since": "1.2"
+    },
+    {
+      "name": "device notify",
+      "aliases": [],
+      "summary": "Show a notification on this device, from the tray's own balloon: a title, a text and an optional sound. It takes the focus from nothing.",
+      "synopsis": "CyrFlip.exe device notify --text <text> [--title <text>] [--sound <true|false>]",
+      "args": [
+        { "name": "title", "kind": "string", "required": false, "description": "The one-line title of the notification; without it the balloon carries the text alone." },
+        { "name": "text", "kind": "string", "required": true, "description": "The text of the notification; it is shown as it arrives." },
+        { "name": "sound", "kind": "bool", "required": false, "description": "true plays the system sound with the notification; the default is silent." }],
+      "returns": [],
+      "remote": { "confirm": "grant", "since": "1.2" },
+      "risk": "safe",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 3000,
+      "interactive": false,
+      "idempotent": false,
+      "exitCodes": [
+        { "code": 0, "meaning": "the notification is up" },
+        { "code": 1, "meaning": "the balloon could not be shown (reason error)" },
+        { "code": 2, "meaning": "the running copy did not answer in time" },
+        { "code": 10, "meaning": "no --text, an empty --text, or an unknown option" },
+        { "code": 12, "meaning": "Commands from other programs is off, or the running copy runs as administrator and this caller does not" }
+      ],
+      "examples": [
+        { "shell": "powershell", "line": "(Start-Process .\\CyrFlip.exe -ArgumentList 'device notify --title Phone --text Look at this' -Wait -PassThru).ExitCode", "expect": "0; the tray shows the balloon once" }
+      ],
+      "since": "1.2"
+    },
+    {
+      "name": "device ring",
+      "aliases": [],
+      "summary": "Ring this device: a system chime repeats on a background thread for up to 60 seconds, so a person can find the machine. One ringer at a time - a second ring replaces the first, and --stop ends it at once.",
+      "synopsis": "CyrFlip.exe device ring [--seconds <5-60>] [--stop <true|false>]",
+      "args": [
+        { "name": "seconds", "kind": "int", "required": false, "description": "How long the chime repeats, 5 to 60 seconds; the default is 15." },
+        { "name": "stop", "kind": "bool", "required": false, "description": "true stops the ringer at once; with it no new ringer starts." }],
+      "returns": [
+        { "name": "ringing", "kind": "bool", "description": "whether a ringer is running after this request" }],
+      "remote": { "confirm": "grant", "since": "1.2" },
+      "risk": "safe",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 3000,
+      "interactive": false,
+      "idempotent": false,
+      "exitCodes": [
+        { "code": 0, "meaning": "the ringer is running, or was stopped" },
+        { "code": 1, "meaning": "the chime could not be played (reason error)" },
+        { "code": 2, "meaning": "the running copy did not answer in time" },
+        { "code": 10, "meaning": "--seconds outside 5 to 60, or an unknown option" },
+        { "code": 12, "meaning": "Commands from other programs is off, or the running copy runs as administrator and this caller does not" }
+      ],
+      "examples": [
+        { "shell": "powershell", "line": "(Start-Process .\\CyrFlip.exe -ArgumentList 'device ring' -Wait -PassThru).ExitCode", "expect": "0; the device chimes for 15 seconds; device ring --stop ends it sooner" }
+      ],
+      "since": "1.2"
+    },
+    {
+      "name": "device screenshot",
+      "aliases": [],
+      "summary": "Capture the whole screen once and save one PNG into the folder files from other devices land in. The answer names only the file's path on this PC - the picture itself never travels in it (REMOTE-CONTROL rule 26).",
+      "synopsis": "CyrFlip.exe device screenshot",
+      "args": [],
+      "returns": [
+        { "name": "path", "kind": "string", "description": "the absolute path of the PNG on this PC, saved under the capture's own name with the capture time in it" }
+      ],
+      "remote": { "confirm": "grant", "since": "1.3" },
+      "risk": "reads-user-data",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 15000,
+      "interactive": false,
+      "idempotent": false,
+      "exitCodes": [
+        { "code": 0, "meaning": "the PNG exists at the path in the answer's data" },
+        { "code": 1, "meaning": "the screen could not be captured or the file could not be written; nothing is saved" },
+        { "code": 2, "meaning": "the running copy did not answer in time" },
+        { "code": 10, "meaning": "an unknown option" },
+        { "code": 11, "meaning": "another capture is under way (reason busy), or CyrFlip is not running" },
+        { "code": 12, "meaning": "Commands from other programs is off, or the running copy runs as administrator and this caller does not" }
+      ],
+      "examples": [
+        { "shell": "powershell", "line": "(Start-Process .\\CyrFlip.exe -ArgumentList 'device screenshot' -Wait -PassThru).ExitCode", "expect": "0; data holds path, the PNG saved into the folder files from other devices land in" }
+      ],
+      "since": "1.3"
+    },
+    {
+      "name": "device sleep",
+      "aliases": [],
+      "summary": "Put this device to sleep after a cancellable wait. A power action of the device: it runs only after a cancellable countdown of at least 15 seconds (REMOTE-CONTROL rule 22), never force-closes anything, and can be stopped by device power-cancel from any device you allowed safe commands on. The answer is accepted once Windows has taken the request - a sleeping device sends no final line.",
+      "synopsis": "CyrFlip.exe device sleep [--delay-seconds <0-600>]",
+      "args": [
+        { "name": "delay-seconds", "kind": "int", "required": false, "description": "How long to wait before the countdown's last 15 seconds and the suspend, 0 to 600; without it the full 15-second countdown runs at once." }],
+      "returns": [],
+      "remote": { "confirm": "grant", "since": "1.2" },
+      "risk": "device-power",
+      "coldStart": "refuse",
+      "wait": "accepted",
+      "timeoutMs": 600000,
+      "interactive": false,
+      "idempotent": false,
+      "exitCodes": [
+        { "code": 0, "meaning": "accepted: Windows has taken the suspend request (the answer is accepted, never done, because a sleeping device sends no final line)" },
+        { "code": 1, "meaning": "this device cannot sleep, or the OS refused the suspend" },
+        { "code": 2, "meaning": "no answer in time: the local caller's bound passed while the wait still ran" },
+        { "code": 10, "meaning": "--delay-seconds outside 0 to 600, or an unknown option" },
+        { "code": 12, "meaning": "Commands from other programs is off, or the running copy runs as administrator and this caller does not" },
+        { "code": 16, "meaning": "the countdown was cancelled on this device (reason power-cancelled) and nothing ran" }
+      ],
+      "examples": [
+        { "shell": "powershell", "line": "(Start-Process .\\CyrFlip.exe -ArgumentList 'device sleep' -Wait -PassThru).ExitCode", "expect": "0; accepted after the 15-second countdown, then the device sleeps" }
+      ],
+      "since": "1.2"
+    },
+    {
+      "name": "device hibernate",
+      "aliases": [],
+      "summary": "Hibernate this device after a cancellable wait, writing its state to disk first. A power action of the device: it runs only after a cancellable countdown of at least 15 seconds (REMOTE-CONTROL rule 22), never force-closes anything, and can be stopped by device power-cancel from any device you allowed safe commands on. The answer is accepted once Windows has taken the request - a hibernating device sends no final line.",
+      "synopsis": "CyrFlip.exe device hibernate [--delay-seconds <0-600>]",
+      "args": [
+        { "name": "delay-seconds", "kind": "int", "required": false, "description": "How long to wait before the countdown's last 15 seconds and the hibernate, 0 to 600; without it the full 15-second countdown runs at once." }],
+      "returns": [],
+      "remote": { "confirm": "grant", "since": "1.2" },
+      "risk": "device-power",
+      "coldStart": "refuse",
+      "wait": "accepted",
+      "timeoutMs": 600000,
+      "interactive": false,
+      "idempotent": false,
+      "exitCodes": [
+        { "code": 0, "meaning": "accepted: Windows has taken the hibernate request" },
+        { "code": 1, "meaning": "hibernation is off or unsupported on this device, or the OS refused it" },
+        { "code": 2, "meaning": "no answer in time: the local caller's bound passed while the wait still ran" },
+        { "code": 10, "meaning": "--delay-seconds outside 0 to 600, or an unknown option" },
+        { "code": 12, "meaning": "Commands from other programs is off, or the running copy runs as administrator and this caller does not" },
+        { "code": 16, "meaning": "the countdown was cancelled on this device (reason power-cancelled) and nothing ran" }
+      ],
+      "examples": [
+        { "shell": "powershell", "line": "(Start-Process .\\CyrFlip.exe -ArgumentList 'device hibernate --delay-seconds 30' -Wait -PassThru).ExitCode", "expect": "0; accepted after 30 seconds, then the device hibernates" }
+      ],
+      "since": "1.2"
+    },
+    {
+      "name": "device power-cancel",
+      "aliases": [],
+      "summary": "Cancel the pending power action of this device - a lock, screen-off, sleep, hibernate, restart or shutdown still waiting in its delay or countdown. It runs at once, ahead of every queued request, and stops that action; with no power wait standing it answers cancelled false and changes nothing.",
+      "synopsis": "CyrFlip.exe device power-cancel",
+      "args": [],
+      "returns": [
+        { "name": "cancelled", "kind": "bool", "description": "whether a power wait or countdown was standing and is stopped by this request" }],
+      "remote": { "confirm": "grant", "since": "1.2" },
+      "risk": "safe",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 10000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        { "code": 0, "meaning": "the answer's data says cancelled true or false" },
+        { "code": 1, "meaning": "the cancel could not be applied" },
+        { "code": 2, "meaning": "the running copy did not answer in time" },
+        { "code": 10, "meaning": "an unknown option" },
+        { "code": 12, "meaning": "Commands from other programs is off, or the running copy runs as administrator and this caller does not" }
+      ],
+      "examples": [
+        { "shell": "powershell", "line": "(Start-Process .\\CyrFlip.exe -ArgumentList 'device power-cancel' -Wait -PassThru).ExitCode", "expect": "0; data holds cancelled true while a countdown stands, false otherwise" }
+      ],
+      "since": "1.2"
+    },
+    {
+      "name": "device restart",
+      "aliases": [],
+      "summary": "Restart this device after a cancellable wait. A power action of the device: it runs only after a cancellable countdown of at least 15 seconds (REMOTE-CONTROL rule 22), never force-closes anything, and can be stopped by device power-cancel from any device you allowed safe commands on. Nothing is force-closed: an application with unsaved work can veto, and the answer says failed and every program keeps running.",
+      "synopsis": "CyrFlip.exe device restart [--delay-seconds <0-600>]",
+      "args": [
+        { "name": "delay-seconds", "kind": "int", "required": false, "description": "How long to wait before the countdown's last 15 seconds and the restart, 0 to 600; without it the full 15-second countdown runs at once." }],
+      "returns": [],
+      "remote": { "confirm": "grant", "since": "1.2" },
+      "risk": "device-power",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 600000,
+      "interactive": false,
+      "idempotent": false,
+      "exitCodes": [
+        { "code": 0, "meaning": "accepted: Windows signalled the session is ending for the restart" },
+        { "code": 1, "meaning": "the OS refused the restart, or an application vetoed it within the 15 seconds after the request - every program keeps running" },
+        { "code": 2, "meaning": "no answer in time: the local caller's bound passed while the wait still ran" },
+        { "code": 10, "meaning": "--delay-seconds outside 0 to 600, or an unknown option" },
+        { "code": 12, "meaning": "Commands from other programs is off, or the running copy runs as administrator and this caller does not" },
+        { "code": 16, "meaning": "the countdown was cancelled on this device (reason power-cancelled) and nothing ran" }
+      ],
+      "examples": [
+        { "shell": "powershell", "line": "(Start-Process .\\CyrFlip.exe -ArgumentList 'device restart' -Wait -PassThru).ExitCode", "expect": "0 when no application vetoes: accepted as the session ends; 1 when one does" }
+      ],
+      "since": "1.2"
+    },
+    {
+      "name": "device shutdown",
+      "aliases": [],
+      "summary": "Shut this device down after a cancellable wait. A power action of the device: it runs only after a cancellable countdown of at least 15 seconds (REMOTE-CONTROL rule 22), never force-closes anything, and can be stopped by device power-cancel from any device you allowed safe commands on. Nothing is force-closed: an application with unsaved work can veto, and the answer says failed and every program keeps running.",
+      "synopsis": "CyrFlip.exe device shutdown [--delay-seconds <0-600>]",
+      "args": [
+        { "name": "delay-seconds", "kind": "int", "required": false, "description": "How long to wait before the countdown's last 15 seconds and the shutdown, 0 to 600; without it the full 15-second countdown runs at once." }],
+      "returns": [],
+      "remote": { "confirm": "grant", "since": "1.2" },
+      "risk": "device-power",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 600000,
+      "interactive": false,
+      "idempotent": false,
+      "exitCodes": [
+        { "code": 0, "meaning": "accepted: Windows signalled the session is ending for the shutdown" },
+        { "code": 1, "meaning": "the OS refused the shutdown, or an application vetoed it within the 15 seconds after the request - every program keeps running" },
+        { "code": 2, "meaning": "no answer in time: the local caller's bound passed while the wait still ran" },
+        { "code": 10, "meaning": "--delay-seconds outside 0 to 600, or an unknown option" },
+        { "code": 12, "meaning": "Commands from other programs is off, or the running copy runs as administrator and this caller does not" },
+        { "code": 16, "meaning": "the countdown was cancelled on this device (reason power-cancelled) and nothing ran" }
+      ],
+      "examples": [
+        { "shell": "powershell", "line": "(Start-Process .\\CyrFlip.exe -ArgumentList 'device shutdown' -Wait -PassThru).ExitCode", "expect": "0 when no application vetoes: accepted as the session ends; 1 when one does" }
+      ],
+      "since": "1.2"
+    }
+  ]
 }

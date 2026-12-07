@@ -25,6 +25,10 @@ namespace CyrFlip
         public const string RightButtonName = "right mouse button";
         public const string MiddleButtonName = "middle mouse button";
 
+        /// <summary>Short English source strings for compact surfaces such as the tray hotkeys popup.</summary>
+        public const string ShortRightButtonName = "RMB";
+        public const string ShortMiddleButtonName = "MMB";
+
         public bool Ctrl { get; }
         public bool Shift { get; }
         public bool Alt { get; }
@@ -70,6 +74,10 @@ namespace CyrFlip
         public string ButtonNameKey
             => Button == MouseChordButton.Right ? RightButtonName : MiddleButtonName;
 
+        /// <summary>Short English source string for this chord's button, to be run through Localization.</summary>
+        public string ShortButtonNameKey
+            => Button == MouseChordButton.Right ? ShortRightButtonName : ShortMiddleButtonName;
+
         /// <summary>"Ctrl + right mouse button" - modifiers stay Latin, the button name is translated.</summary>
         public string Display(Func<string, string> translate)
         {
@@ -79,6 +87,17 @@ namespace CyrFlip
             if (Alt) parts.Add("Alt");
             parts.Add(translate(ButtonNameKey));
             return string.Join(" + ", parts);
+        }
+
+        /// <summary>"Ctrl+RMB" - compact form matching keyboard chords for narrow surfaces like the tray popup.</summary>
+        public string ShortDisplay(Func<string, string> translate)
+        {
+            var parts = new List<string>(4);
+            if (Ctrl) parts.Add("Ctrl");
+            if (Shift) parts.Add("Shift");
+            if (Alt) parts.Add("Alt");
+            parts.Add(translate(ShortButtonNameKey));
+            return string.Join("+", parts);
         }
 
         /// <summary>

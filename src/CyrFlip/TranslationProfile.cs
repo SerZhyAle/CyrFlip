@@ -187,9 +187,24 @@ namespace CyrFlip
                 return Localization.Translate(uiLanguage, "Active layout language");
 
             int index = Array.IndexOf(Localization.Codes, value.ToLowerInvariant());
-            // The endonym is the label everywhere else in CyrFlip's language pickers.
+            // The endonym is the label everywhere else in CyrFlip's language pickers (ICON-EXTERNAL rule 6).
             if (index >= 0) return Localization.Names[index];
-            return EnglishName(value);
+            return NativeName(value);
+        }
+
+        private static string NativeName(string value)
+        {
+            try
+            {
+                var culture = new CultureInfo(value);
+                string name = culture.NativeName;
+                int bracket = name.IndexOf(" (", StringComparison.Ordinal);
+                if (bracket > 0) name = name.Substring(0, bracket);
+                if (name.Length == 0 || name.IndexOf("Unknown", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return EnglishName(value);
+                return char.IsLower(name[0]) ? char.ToUpper(name[0], culture) + name.Substring(1) : name;
+            }
+            catch { return EnglishName(value); }
         }
 
         private static string UiCode(string? uiLanguage)

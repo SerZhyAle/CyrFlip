@@ -170,11 +170,15 @@ namespace CyrFlip.Tests
         }
 
         [Fact]
-        public void TheLabelIsTheEndonymForACuratedLanguageAndAWordForTheTwoTokens()
+        public void TheLabelIsTheEndonymForEveryLanguageAndAWordForTheTwoTokens()
         {
             Assert.Equal("English", TranslationLanguages.Label("en", "English"));
             Assert.Equal("Deutsch", TranslationLanguages.Label("de", "English"));
             Assert.Equal("Українська", TranslationLanguages.Label("uk", "Русский"));
+            // Non-curated languages also show their endonym (ICON-EXTERNAL rule 6), while EnglishName stays English.
+            Assert.Equal("Polski", TranslationLanguages.Label("pl", "English"));
+            Assert.Equal("Polish", TranslationLanguages.EnglishName("pl"));
+            Assert.Equal("QQ", TranslationLanguages.Label("qq", "English"));
 
             // The tokens are translated, so they read as words in the user's own UI language.
             Assert.NotEqual("", TranslationLanguages.Label(TranslationLanguages.UiToken, "English"));

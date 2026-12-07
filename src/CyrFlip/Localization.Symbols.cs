@@ -37,11 +37,6 @@ namespace CyrFlip
                 es: "Ventana de símbolos", fr: "Fenêtre des symboles", pt: "Janela de símbolos",
                 ar: "نافذة الرموز", hi: "प्रतीक विंडो", bn: "প্রতীক উইন্ডো", ur: "علامات کی ونڈو", zh: "符号窗口");
 
-            Add("symbols window",
-                ru: "окно символов", uk: "вікно символів", de: "Symbolfenster", it: "finestra dei simboli",
-                es: "ventana de símbolos", fr: "fenêtre des symboles", pt: "janela de símbolos",
-                ar: "نافذة الرموز", hi: "प्रतीक विंडो", bn: "প্রতীক উইন্ডো", ur: "علامات کی ونڈو", zh: "符号窗口");
-
             Add("Enable symbols window",
                 ru: "Включить окно символов", uk: "Увімкнути вікно символів", de: "Symbolfenster aktivieren", it: "Attiva la finestra dei simboli",
                 es: "Activar la ventana de símbolos", fr: "Activer la fenêtre des symboles", pt: "Ativar janela de símbolos",

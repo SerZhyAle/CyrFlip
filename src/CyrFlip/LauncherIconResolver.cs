@@ -28,10 +28,11 @@ namespace CyrFlip
         public Func<string, bool> IsRemote { get; set; } = path => LaunchTargets.IsRemotePath(path);
         public Func<string> PowerShellHost { get; set; } = LauncherScriptInterpreter.PowerShellHost;
         /// <summary>
-        /// The icon file of a vocabulary glyph on its plate (<see cref="LauncherShortcutIcons"/>), or null when
-        /// it could not be written. Writes a small file, so like the rest of this class it is pool-only.
+        /// The icon file of a vocabulary glyph in the one-tone mono look (<see cref="LauncherShortcutIcons.MonoPathFor(string)"/>,
+        /// <c>ICON-RENDER</c> rule 9), or null when it could not be written. Writes a small file, so like the rest
+        /// of this class it is pool-only.
         /// </summary>
-        public Func<string, string?> VocabularyIcon { get; set; } = id => LauncherShortcutIcons.PathFor(id);
+        public Func<string, string?> VocabularyIcon { get; set; } = id => LauncherShortcutIcons.MonoPathFor(id);
 
         public static LauncherPathProbes Real() => new LauncherPathProbes();
 
@@ -137,8 +138,8 @@ namespace CyrFlip
             => resolved != null && !probes.IsRemote(resolved) ? resolved : null;
 
         /// <summary>
-        /// The glyph of what the scenario stands for, on its plate. When the file cannot be written the path is
-        /// empty: the task has no icon (the shell draws its generic one) and the Jump List is still built.
+        /// The glyph of what the scenario stands for, in the one-tone mono look. When the file cannot be written
+        /// the path is empty: the task has no icon (the shell draws its generic one) and the Jump List is still built.
         /// </summary>
         internal static LauncherIcon Vocabulary(string glyphId, LauncherPathProbes probes)
             => new LauncherIcon(probes.VocabularyIcon(glyphId) ?? "", 0);

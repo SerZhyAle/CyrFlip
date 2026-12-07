@@ -87,18 +87,21 @@ namespace CyrFlip
         };
 
         /// <summary>
-        /// The files that are never collected, whatever else is. Each holds the user's own text:
+        /// The files that are never collected, whatever else is. Each holds the user's own text or
+        /// local debug telemetry:
         /// <c>clipboard-history.log</c> is everything they ever copied, <c>quick-notes.log</c> is
         /// everything they deliberately kept, <c>traffic-light-history.txt</c> names the hosts, folders and
-        /// addresses of their own infrastructure (ticket S0069 D19). The two <i>diagnostics</i> files are in
-        /// the whitelist above and hold no user text - only counts (records that failed to replay, marked
-        /// copies skipped).
+        /// addresses of their own infrastructure (ticket S0069 D19), <c>quick-notes-sync.json</c> lists
+        /// note identities, and <c>debug-trace.log</c> is the local DebugTrace telemetry log (CYRFLP-0147).
+        /// The two <i>diagnostics</i> files are in the whitelist above and hold no user text - only counts
+        /// (records that failed to replay, marked copies skipped).
         /// </summary>
         public static readonly string[] ExcludedFiles =
         {
             "clipboard-history.log", "quick-notes.log", "traffic-light-history.txt",
             // the notes sync state (ticket S0105): no text, but it lists which notes exist
             ExchangeNotesSyncStore.FileName,
+            DebugTrace.FileName,
         };
 
         private const string LauncherLogName = "launcher.log";

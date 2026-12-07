@@ -217,6 +217,9 @@ namespace CyrFlip
 
         private async Task RunAsyncProbe(TrafficLightTarget target, int generation)
         {
+#if CYRFLIP_DEBUG_TRACE
+            long debugStart = System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
             var cts = new CancellationTokenSource();
             Task<ProbeOutcome>? probeTask = null;
             ProbeOutcome outcome;
@@ -249,6 +252,14 @@ namespace CyrFlip
                 outcome = ProbeOutcome.Fail(TrafficReasons.Failed);
             }
 
+#if CYRFLIP_DEBUG_TRACE
+            DebugTrace.RecordTrafficLightCheck(
+                "async",
+                target.Kind.ToString(),
+                System.Diagnostics.Stopwatch.GetTimestamp() - debugStart,
+                outcome.Reason ?? (outcome.Reached ? "ok" : "fail"),
+                Volatile.Read(ref _asyncInFlight));
+#endif
             Publish(target.Id, generation, outcome);
 
             // The slot is held until the call really returned - bounded, so a probe that never comes back
@@ -300,6 +311,9 @@ namespace CyrFlip
 
         private static void Work(BlockingCollection<Action> queue)
         {
+#if CYRFLIP_DEBUG_TRACE
+            DebugTrace.RegisterThread(Thread.CurrentThread.Name ?? "TrafficLight");
+#endif
             try
             {
                 foreach (Action job in queue.GetConsumingEnumerable())
@@ -318,6 +332,9 @@ namespace CyrFlip
                 _engine.Release(target.Id, generation);
                 return;
             }
+#if CYRFLIP_DEBUG_TRACE
+            long debugStart = System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
             IBlockingTrafficProbe? probe = _probes.Blocking(target.Kind);
             int completed = 0;
             // The hard timeout starts when the worker starts the call - not when the job was queued behind
@@ -325,7 +342,17 @@ namespace CyrFlip
             var watchdog = new Timer(_ =>
             {
                 if (Interlocked.CompareExchange(ref completed, 1, 0) == 0)
+                {
+#if CYRFLIP_DEBUG_TRACE
+                    DebugTrace.RecordTrafficLightCheck(
+                        "blocking",
+                        target.Kind.ToString(),
+                        System.Diagnostics.Stopwatch.GetTimestamp() - debugStart,
+                        TrafficReasons.Timeout,
+                        Volatile.Read(ref _asyncInFlight));
+#endif
                     Publish(target.Id, generation, ProbeOutcome.Fail(TrafficReasons.Timeout));
+                }
             }, null, target.EffectiveTimeoutMs, Timeout.Infinite);
 
             ProbeOutcome outcome;
@@ -334,7 +361,17 @@ namespace CyrFlip
 
             try { watchdog.Dispose(); } catch (Exception ex) { TrafficLightLog.Fault("watchdog-dispose", ex); }
             if (Interlocked.CompareExchange(ref completed, 1, 0) == 0)
+            {
+#if CYRFLIP_DEBUG_TRACE
+                DebugTrace.RecordTrafficLightCheck(
+                    "blocking",
+                    target.Kind.ToString(),
+                    System.Diagnostics.Stopwatch.GetTimestamp() - debugStart,
+                    outcome.Reason ?? (outcome.Reached ? "ok" : "fail"),
+                    Volatile.Read(ref _asyncInFlight));
+#endif
                 Publish(target.Id, generation, outcome);
+            }
             // else: the check was abandoned at the timeout and this late answer is discarded.
 
             _engine.Release(target.Id, generation);

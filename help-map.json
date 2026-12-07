@@ -173,6 +173,13 @@
       "reason": "A 60-second confirmation with two answers; it is explained in the help of External control, whose section T2 shows the same request."
     },
     {
+      "id": "remote-power-countdown",
+      "type": "CyrFlip.RemotePowerCountdown",
+      "name": "External control",
+      "form": "none",
+      "reason": "The 15-second power countdown with one cancel (REMOTE-CONTROL rule 22, WINDOW.md 5b); it is explained in the help of External control, whose section T5 shows the refused line when it stops the action."
+    },
+    {
       "id": "screenshot-toolbar",
       "type": "CyrFlip.ScreenshotToolbar",
       "name": "Draw on capture",

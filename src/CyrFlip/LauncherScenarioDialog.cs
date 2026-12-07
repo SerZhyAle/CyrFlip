@@ -35,6 +35,9 @@ namespace CyrFlip
         private readonly Panel _typeHost;
         private readonly string _uiLanguage;
         private readonly LauncherScenario _edited;
+        /// <summary>The chord-ownership check of the caller (the settings window's registry), run before the
+        /// dialog closes so a refused chord keeps the dialog - and every edit in it - open (CYRFLP-0154).</summary>
+        private readonly Func<Hotkey, bool>? _chordIsFree;
         /// <summary>The script font this dialog created for itself - WinForms never disposes a font
         /// it was handed, so the dialog owns it (LK-3b-03 / S0066 L-5), like every other dialog.</summary>
         private readonly Font? _ownFont;
@@ -42,10 +45,11 @@ namespace CyrFlip
         /// <summary>The assembled scenario when the user confirmed, else null.</summary>
         public LauncherScenario? Scenario { get; private set; }
 
-        public LauncherScenarioDialog(LauncherScenario? existing, string uiLanguage)
+        public LauncherScenarioDialog(LauncherScenario? existing, string uiLanguage, Func<Hotkey, bool>? chordIsFree = null)
         {
             HelpLanguage = uiLanguage;
             _uiLanguage = uiLanguage;
+            _chordIsFree = chordIsFree;
             _edited = existing?.Clone() ?? new LauncherScenario();
             Text = T(existing == null ? "New scenario" : "Edit scenario");
             FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false;
@@ -122,7 +126,7 @@ namespace CyrFlip
             var hotkeyRow = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = Padding.Empty };
             hotkeyRow.Controls.Add(_hotkey); hotkeyRow.Controls.Add(setHotkey); hotkeyRow.Controls.Add(clearHotkey);
 
-            var ok = ButtonGlyphs.Answer(new Button { Text = "OK", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, MinimumSize = new Size(TextWidth("Cancel"), 0), DialogResult = DialogResult.OK });
+            var ok = ButtonGlyphs.Answer(new Button { Text = T("OK"), AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, MinimumSize = new Size(TextWidth("Cancel"), 0), DialogResult = DialogResult.OK });
             ok.Click += (_, _) => BuildScenario();
             var cancel = ButtonGlyphs.Answer(new Button { Text = T("Cancel"), AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, MinimumSize = new Size(TextWidth("Cancel"), 0), DialogResult = DialogResult.Cancel });
 
@@ -239,6 +243,15 @@ namespace CyrFlip
             bool isYtDlp = _type.SelectedIndex == TypeYtDlp;
             _edited.Name = _name.Text.Trim();
             _edited.Hotkey = Hotkey.TryParse(_hotkey.Text, out Hotkey scenarioChord) ? scenarioChord.Display : "";
+
+            // The chord is checked before the dialog closes (CYRFLP-0154): a chord another action owns is
+            // refused with the edits still on screen, instead of being accepted here and discarded by the
+            // caller after the dialog is gone. The check itself words and shows the refusal.
+            if (_edited.Hotkey.Length > 0 && _chordIsFree != null && !_chordIsFree(scenarioChord))
+            {
+                DialogResult = DialogResult.None;
+                return;
+            }
 
             if (isYtDlp)
             {

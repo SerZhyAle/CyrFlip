@@ -26,6 +26,22 @@
     <Description>CyrFlip - a tray toolkit for your keyboard and desktop</Description>
   </PropertyGroup>
 
+  <!-- Parallel DebugTrace build for local slowdown diagnostics (CYRFLP-0147).
+       Optimized like Release with PDBs and CYRFLIP_DEBUG_TRACE enabled; stamped +debug-trace so
+       release.ps1, release.yml and msix/build-msix.ps1 refuse to publish it. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'DebugTrace'">
+    <Optimize>true</Optimize>
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>pdbonly</DebugType>
+    <DefineConstants>$(DefineConstants);TRACE;CYRFLIP_DEBUG_TRACE</DefineConstants>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <InformationalVersion>$(Version)+debug-trace</InformationalVersion>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(Configuration)' == 'DebugTrace'">
+    <AssemblyMetadata Include="CyrFlip.DebugTrace" Value="true" />
+  </ItemGroup>
+
   <ItemGroup>
     <!-- net48 reference assemblies so the project builds with the .NET SDK alone,
          without a Visual Studio targeting pack installed. -->
@@ -60,6 +76,8 @@
     <Reference Include="UIAutomationClient" />
     <Reference Include="UIAutomationTypes" />
     <Reference Include="WindowsBase" />
+    <!-- WMI for the device brightness verb (REMOTE-CONTROL rule 19, CYRFLP-0156): framework assembly, no NuGet. -->
+    <Reference Include="System.Management" />
   </ItemGroup>
 
   <ItemGroup>

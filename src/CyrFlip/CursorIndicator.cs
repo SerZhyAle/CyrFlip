@@ -56,6 +56,14 @@ namespace CyrFlip
 
         internal void Poll()
         {
+#if CYRFLIP_DEBUG_TRACE
+            long debugScope = DebugTrace.EnterUiScope("CursorIndicator.Poll");
+            bool debugChanged = false;
+            string debugCode = _last;
+            bool debugCaps = _lastCaps;
+            try
+            {
+#endif
             IntPtr foreground = GetForegroundWindow();
             if (IsUserWindow(foreground)) _lastActive = foreground;
 
@@ -66,12 +74,26 @@ namespace CyrFlip
                 _last = code;
                 _lastKlid = klid;
                 _lastCaps = caps;
+#if CYRFLIP_DEBUG_TRACE
+                debugChanged = true;
+                debugCode = code;
+                debugCaps = caps;
+#endif
                 LayoutChanged?.Invoke(code, klid, caps);
             }
             else
             {
                 LayoutPublisher.RetryIfPending();
             }
+#if CYRFLIP_DEBUG_TRACE
+            }
+            finally
+            {
+                long elapsed = System.Diagnostics.Stopwatch.GetTimestamp() - debugScope;
+                DebugTrace.RecordLayoutPoll(elapsed, debugChanged, debugCode, debugCaps);
+                DebugTrace.ExitUiScope("CursorIndicator.Poll", debugScope);
+            }
+#endif
         }
 
         /// <summary>

@@ -1,14 +1,20 @@
-"""Point the site and help pages at the product's identity renditions (PRODUCT-IDENTITY rule 8, CYRFLP-0139).
+"""Point the site and help pages at the product's identity renditions (PRODUCT-IDENTITY rule 8, CYRFLP-0139;
+CONTEXT-HELP 0.7 section 12 and EXCHANGE-MARK 0.7 rule 14, CYRFLP-0151).
 
 Idempotent; run after `dotnet run --project tools/IconGen` and by tools/help/finalize.py.
 - Site pages (docs/**/*.html outside docs/help): the identity block's brand gets the `site.identity`
   rendition, docs/assets/icon-256.png, once, with an empty alt (the name beside it is the reading).
 - Help pages (docs/help/<locale>/*.html): the `help.head` rendition, docs/help/product-mark.svg, before the
-  title on its line (CONTEXT-HELP 0.6 item Q), and the favicon link to docs/help/favicon.ico. Skipped while the
-  generator has not written those files, so a page never links to a missing file.
+  title on its line (CONTEXT-HELP 0.7 section 12: alt="" only when "CyrFlip" is already in the h1, else
+  alt="CyrFlip"), and the favicon link to docs/help/favicon.ico. For server-subject help pages
+  (settings-exchangeserver.html, exchange-account-dialog.html), ensures "Media Exchange Server" appears
+  in full in <title> and <h1> (EXCHANGE-MARK 0.7 rule 14) and keeps docs/search-index.json in sync.
+  Skipped while the generator has not written those files, so a page never links to a missing file.
 The brand image is outside the translation fingerprint (tools/site/sync-doc-quality.py body_hash), so adding it
 moves no translation stamp. Only the elements named here are touched; nothing else in a page changes.
 """
+import html as html_mod
+import json
 import re
 import sys
 from pathlib import Path
@@ -18,6 +24,11 @@ DOCS = ROOT / "docs"
 HELP = DOCS / "help"
 BRAND = '<span class="brand">'
 BRAND_MARK = re.compile(r'<img class="brand-mark"[^>]*>')
+PRODUCT_HEAD_RE = re.compile(r'<img class="product-head"[^>]*>')
+H1_RE = re.compile(r'<h1>(.*?)</h1>', re.S)
+TITLE_RE = re.compile(r'<title>(.*?)</title>', re.S)
+SERVER_PAGES = {"settings-exchangeserver.html", "exchange-account-dialog.html"}
+SERVER_NAME = "Media Exchange Server"
 
 
 def write(path, old, new):
@@ -43,23 +54,59 @@ def site(changed):
     return changed
 
 
+def sync_search_index(updated_h1):
+    search_path = DOCS / "search-index.json"
+    if not updated_h1 or not search_path.exists():
+        return 0
+    old = search_path.read_bytes().decode("utf-8")
+    rows = json.loads(old.lstrip("\ufeff"))
+    touched = False
+    for row in rows:
+        for rel, h1_text in updated_h1.items():
+            if row.get("url", "").endswith("/" + rel):
+                if row.get("title") != h1_text or row.get("headings") != [h1_text]:
+                    row["title"] = h1_text
+                    row["headings"] = [h1_text]
+                    touched = True
+                break
+    if not touched:
+        return 0
+    new = json.dumps(rows, ensure_ascii=False, indent=2) + "\n"
+    return write(search_path, old, new)
+
+
 def help_pages(changed):
     head, icon = HELP / "product-mark.svg", HELP / "favicon.ico"
     if not head.exists() or not icon.exists():
         print("apply-identity: docs/help/product-mark.svg or favicon.ico missing (run tools/IconGen), help pages left alone")
         return changed
-    picture = '<img class="product-head" src="../product-mark.svg" width="32" height="32" alt="">'
+    updated_h1 = {}
     for path in sorted(HELP.glob("*/*.html")):
         old = path.read_bytes().decode("utf-8")
         new = old
         if 'rel="icon"' not in new:
             new = new.replace('</head>', '<link rel="icon" href="../favicon.ico"></head>', 1)
-        if 'class="product-head"' not in new:
-            if '<div class="title-row">' in new:
-                new = new.replace('<div class="title-row">', '<div class="title-row">' + picture, 1)
-            else:
-                new = re.sub(r'<h1>(.*?)</h1>', lambda m: '<div class="title-row">' + picture + m.group(0) + '</div>', new, count=1, flags=re.S)
+        if path.name in SERVER_PAGES:
+            h1_m = H1_RE.search(new)
+            if h1_m and SERVER_NAME not in html_mod.unescape(h1_m.group(1)):
+                new = H1_RE.sub(lambda m: '<h1>' + SERVER_NAME + ' - ' + m.group(1) + '</h1>', new, count=1)
+            title_m = TITLE_RE.search(new)
+            if title_m and SERVER_NAME not in html_mod.unescape(title_m.group(1)):
+                new = TITLE_RE.sub(lambda m: '<title>' + SERVER_NAME + ' - ' + m.group(1) + '</title>', new, count=1)
+        h1_m = H1_RE.search(new)
+        h1_text = html_mod.unescape(h1_m.group(1)) if h1_m else ""
+        if path.name in SERVER_PAGES and h1_text:
+            updated_h1[path.relative_to(DOCS).as_posix()] = h1_text
+        alt = "" if "CyrFlip" in h1_text else "CyrFlip"
+        picture = '<img class="product-head" src="../product-mark.svg" width="32" height="32" alt="' + alt + '">'
+        if PRODUCT_HEAD_RE.search(new):
+            new = PRODUCT_HEAD_RE.sub(lambda _: picture, new, count=1)
+        elif '<div class="title-row">' in new:
+            new = new.replace('<div class="title-row">', '<div class="title-row">' + picture, 1)
+        else:
+            new = H1_RE.sub(lambda m: '<div class="title-row">' + picture + m.group(0) + '</div>', new, count=1)
         changed += write(path, old, new)
+    changed += sync_search_index(updated_h1)
     return changed
 
 

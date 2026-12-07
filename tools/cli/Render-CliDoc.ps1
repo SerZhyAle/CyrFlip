@@ -116,7 +116,7 @@ if ($Check) {
     if ($current -ne $text) { $defects.Add('docs/CLI.md is not what docs/cli-commands.json renders. Run tools\cli\Render-CliDoc.ps1.') }
 
     # The manifest itself: the members APP-COMMANDS rule 18 asks of every command, and the closed vocabularies.
-    $risks = @('safe', 'reads-user-data', 'writes-user-data', 'leaves-machine')
+    $risks = @('safe', 'reads-user-data', 'writes-user-data', 'leaves-machine', 'device-power')
     $argKinds = @('string', 'path', 'int', 'bool', 'enum', 'guid')
     $required = @('name', 'aliases', 'summary', 'synopsis', 'args', 'returns', 'risk', 'coldStart', 'wait', 'timeoutMs',
                   'interactive', 'idempotent', 'exitCodes', 'examples', 'since')
@@ -138,11 +138,12 @@ if ($Check) {
             if ($a.kind -eq 'enum' -and @($a.values).Count -eq 0) { $defects.Add("manifest: $($c.name) --$($a.name) is an enum with no values.") }
         }
         foreach ($x in $c.examples) { if ($x.shell -notin @('cmd', 'powershell')) { $defects.Add("manifest: $($c.name) has an example for shell '$($x.shell)'.") } }
-        # REMOTE-CONTROL rule 7 (ticket CYRFLP-0140): confirm is grant or device; the first slice is safe verbs only (the
-        # owner's order: reading and writing verbs only after cases R1 to R10 pass on a real build).
+        # REMOTE-CONTROL rule 7 (tickets CYRFLP-0140, CYRFLP-0156 and CYRFLP-0158): confirm is grant or device; this
+        # build takes the safe verbs, the reading and writing verbs marked remote by CYRFLP-0158 and the device-power
+        # verbs of rules 19 to 22 - leaves-machine and runs-code stay refused (device exec is outside this build).
         if ($null -ne $c.remote) {
             if ($c.remote.confirm -notin @('grant', 'device')) { $defects.Add("manifest: $($c.name) has remote.confirm '$($c.remote.confirm)'.") }
-            if ($c.risk -ne 'safe') { $defects.Add("manifest: $($c.name) is remote but not safe; the first slice of REMOTE-CONTROL takes safe verbs only.") }
+            if ($c.risk -notin @('safe', 'reads-user-data', 'writes-user-data', 'device-power')) { $defects.Add("manifest: $($c.name) is remote but of class '$($c.risk)'; this build takes safe, reads-user-data, writes-user-data and device-power verbs only.") }
             if ($c.interactive) { $defects.Add("manifest: $($c.name) is remote and interactive (REMOTE-CONTROL rule 7).") }
         }
     }
@@ -179,8 +180,11 @@ if ($Check) {
     }
     foreach ($page in $guides) { if (-not ([IO.File]::ReadAllText((Join-Path $docs $page))).Contains('<section id="commands">')) { $defects.Add("docs/$page has no commands chapter.") } }
     foreach ($page in $landing) { if (([IO.File]::ReadAllText((Join-Path $docs $page))) -notmatch 'href="(\.\./)?guide\.html#commands"') { $defects.Add("docs/$page does not point at the commands chapter.") } }
-    $agentLine = @([IO.File]::ReadAllLines((Join-Path $repo 'CLAUDE.md')) | Where-Object { $_.Contains('docs/CLI.md') -and $_.Contains('commands --json') })
-    if ($agentLine.Count -eq 0) { $defects.Add('CLAUDE.md has no line that names docs/CLI.md and commands --json for a development agent.') }
+    $claudePath = Join-Path $repo 'CLAUDE.md'
+    if (Test-Path -LiteralPath $claudePath -PathType Leaf) {
+        $agentLine = @([IO.File]::ReadAllLines($claudePath) | Where-Object { $_.Contains('docs/CLI.md') -and $_.Contains('commands --json') })
+        if ($agentLine.Count -eq 0) { $defects.Add('CLAUDE.md has no line that names docs/CLI.md and commands --json for a development agent.') }
+    }
 
     if ($defects.Count -gt 0) {
         foreach ($d in $defects) { Write-Host "cli-doc: $d" }

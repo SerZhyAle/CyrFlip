@@ -255,14 +255,15 @@ namespace CyrFlip
                 rows.Add(row);
             }
 
-            // --- scenarios that carry a chord -----------------------------------------------------------
+            // --- scenarios, with or without a chord (CYRFLP-0154) ---------------------------------------
             foreach (LauncherScenario scenario in scenarioList)
             {
-                if (scenario == null || string.IsNullOrEmpty(scenario.Hotkey)) continue;
+                if (scenario == null) continue;
                 ChordOverviewRow row = Row(config, registry, uiLanguage, layoutName, ChordGroup.Launcher,
                     ChordKind.Launcher, scenario.Id.ToString(), scenario.Hotkey, true, config.EnableScenarioLauncher,
                     SettingsPageKey.Launcher, scenario);
-                row.Differs = true; // a scenario ships with no chord: any chord is the user's
+                // A scenario ships with no chord: only a chord it carries is the user's.
+                row.Differs = !string.IsNullOrEmpty(scenario.Hotkey);
                 rows.Add(row);
             }
 

@@ -145,5 +145,38 @@ namespace CyrFlip.Tests
                 Assert.Equal(new[] { "T:Manage scenarios...", "T:Import from OneClickRunner..." }, Captions(menu));
             });
         }
+
+        /// <summary>
+        /// A scenario's assigned chord rides beside its name (CYRFLP-0154) - and only a chord that parses:
+        /// an unparsable token is inert (it would promise a shortcut that never fires).
+        /// </summary>
+        [Fact]
+        public void AnAssignedShortcutIsDisplayedAndAnInertOneIsNot()
+        {
+            var scenarios = new List<LauncherScenario>
+            {
+                new LauncherScenario { Name = "First", Path = "calc.exe", Hotkey = "Ctrl+Shift+F6" },
+                new LauncherScenario { Name = "Second", Path = "notepad.exe" },
+                new LauncherScenario { Name = "Broken", Path = "cmd.exe", Hotkey = "Ctrl+Shift+Hyper+F5" },
+            };
+
+            OnUiThread(() =>
+            {
+                using var menu = new ToolStripMenuItem();
+                LauncherTrayMenu.Rebuild(menu, scenarios, _ => { }, () => { }, null, ru => ru);
+                var items = menu.DropDownItems.Cast<ToolStripMenuItem>().ToList();
+                Assert.Equal("Ctrl+Shift+F6", items[0].ShortcutKeyDisplayString);
+                Assert.Null(items[1].ShortcutKeyDisplayString);
+                Assert.Null(items[2].ShortcutKeyDisplayString);
+
+                // The taskbar button's left-click menu is the same list: same display strings.
+                using var standalone = new ContextMenuStrip();
+                LauncherTrayMenu.Rebuild(standalone, scenarios, _ => { }, () => { }, null, ru => ru);
+                var standaloneItems = standalone.Items.Cast<ToolStripMenuItem>().ToList();
+                Assert.Equal("Ctrl+Shift+F6", standaloneItems[0].ShortcutKeyDisplayString);
+                Assert.Null(standaloneItems[1].ShortcutKeyDisplayString);
+                Assert.Null(standaloneItems[2].ShortcutKeyDisplayString);
+            });
+        }
     }
 }

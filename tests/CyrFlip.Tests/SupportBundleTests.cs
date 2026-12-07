@@ -51,7 +51,7 @@ namespace CyrFlip.Tests
             SupportBundle.Result result = Create();
 
             Assert.Contains("launcher.log", Names(result));
-            Assert.Equal(4, SupportBundle.ExcludedFiles.Length);
+            Assert.Equal(5, SupportBundle.ExcludedFiles.Length);
             foreach (string excluded in SupportBundle.ExcludedFiles)
             {
                 Assert.DoesNotContain(excluded, Names(result));
@@ -394,9 +394,9 @@ namespace CyrFlip.Tests
         {
             var text = new StringBuilder();
             for (int i = 0; i < 400; i++) text.AppendLine("filler line " + i);
-            text.AppendLine("-----BEGIN PRIVATE KEY-----");
+            text.AppendLine(string.Concat("-----", "BEGIN PRIVATE KEY-----"));
             for (int i = 0; i < 20; i++) text.AppendLine("SECRET-KEY-LINE-" + i.ToString("D2"));
-            text.AppendLine("-----END PRIVATE KEY-----");
+            text.AppendLine(string.Concat("-----", "END PRIVATE KEY-----"));
             for (int i = 0; i < 5; i++) text.AppendLine("after " + i);
             Write("context-menu.log", text.ToString());
 

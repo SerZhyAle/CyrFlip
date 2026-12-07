@@ -58,14 +58,28 @@ namespace CyrFlip.Tests
         {
             var scenario = Scenario("Calc", "Ctrl+Shift+F6");
             var withoutChord = Scenario("Silent", "");
-            List<ChordOverviewRow> rows = Build(WithRows(), new[] { scenario, withoutChord },
+            AppConfig config = WithRows();
+            config.EnableScenarioLauncher = true;   // the launcher is opt-in, off by default
+            List<ChordOverviewRow> rows = Build(config, new[] { scenario, withoutChord },
                 new[] { WindowsEntry("Ctrl+Shift+5") }, "1");
 
             Assert.Equal(2, rows.Count(r => r.Group == ChordGroup.Conversions));
             Assert.Single(rows, r => r.Group == ChordGroup.Translations);
-            // Only a scenario that has a chord is a binding.
-            ChordOverviewRow launcher = Assert.Single(rows, r => r.Group == ChordGroup.Launcher);
-            Assert.Equal("Calc", launcher.Caption);
+            // Every scenario is listed, with or without a chord (CYRFLP-0154) - an unassigned one
+            // is the overview's way of saying "a shortcut can be given to this row".
+            Assert.Equal(2, rows.Count(r => r.Group == ChordGroup.Launcher));
+            ChordOverviewRow assigned = rows.Single(r => r.Group == ChordGroup.Launcher && r.Caption == "Calc");
+            ChordOverviewRow silent = rows.Single(r => r.Group == ChordGroup.Launcher && r.Caption == "Silent");
+            Assert.Equal(ChordBindingState.Active, assigned.State);
+            Assert.Equal(ChordBindingState.NoChord, silent.State);
+            Assert.Equal("Ctrl+Shift+F6", assigned.ChordText);
+            Assert.Equal("", silent.ChordText);
+            Assert.True(assigned.CanClear);
+            Assert.False(silent.CanClear);
+            // A scenario ships chordless: only a chord it carries is the user's (nothing to reset otherwise).
+            Assert.True(assigned.Differs);
+            Assert.False(silent.Differs);
+            Assert.False(silent.ReadOnly);
             // Windows: the direct-language chord and the layout-cycle line.
             Assert.Equal(2, rows.Count(r => r.Group == ChordGroup.Windows));
             Assert.Equal(Enum.GetValues(typeof(ChordGroup)).Length, rows.Select(r => r.Group).Distinct().Count());

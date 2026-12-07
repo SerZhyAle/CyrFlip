@@ -66,20 +66,6 @@ namespace CyrFlip
                 ur: "اسکرین کے حصے کا اسکرین شاٹ",
                 zh: "屏幕区域截图");
 
-            Add("screen region capture",
-                ru: "снимок области экрана",
-                uk: "знімок області екрана",
-                de: "Bildschirmausschnitt",
-                it: "cattura di un'area dello schermo",
-                es: "captura de una zona de la pantalla",
-                fr: "capture d'une zone de l'écran",
-                pt: "captura de uma área do ecrã",
-                ar: "لقطة لجزء من الشاشة",
-                hi: "स्क्रीन के हिस्से का स्क्रीनशॉट",
-                bn: "স্ক্রিনের অংশের স্ক্রিনশট",
-                ur: "اسکرین کے حصے کا اسکرین شاٹ",
-                zh: "屏幕区域截图");
-
             Add("The screen freezes, you drag a rectangle with the mouse, and the picture is on the clipboard at once. Esc or the right button cancels. One chord cannot belong to two CyrFlip actions.",
                 ru: "Экран замирает, вы выделяете прямоугольник мышью, и картинка сразу в буфере обмена. Esc или правая кнопка - отмена. Одну комбинацию нельзя отдать двум действиям CyrFlip.",
                 uk: "Екран завмирає, ви виділяєте прямокутник мишею, і зображення одразу в буфері обміну. Esc або права кнопка - скасування. Одну комбінацію не можна віддати двом діям CyrFlip.",
@@ -334,48 +320,6 @@ namespace CyrFlip
                 bn: "স্ক্রিনশটটি ক্লিপবোর্ডে আছে, কিন্তু ফাইলটি কোনো ফোল্ডারেই সংরক্ষণ করা গেল না।",
                 ur: "اسکرین شاٹ کلپ بورڈ پر ہے، لیکن فائل کسی بھی فولڈر میں محفوظ نہیں کی جا سکی۔",
                 zh: "截图已在剪贴板中，但文件无法保存到任何文件夹。");
-
-            Add("full screen capture",
-                ru: "снимок всего экрана",
-                uk: "знімок усього екрана",
-                de: "Ganzer Bildschirm",
-                it: "cattura di tutto lo schermo",
-                es: "captura de toda la pantalla",
-                fr: "capture de tout l'écran",
-                pt: "captura de todo o ecrã",
-                ar: "لقطة لكامل الشاشة",
-                hi: "पूरी स्क्रीन का स्क्रीनशॉट",
-                bn: "পুরো স্ক্রিনের স্ক্রিনশট",
-                ur: "پوری اسکرین کا اسکرین شاٹ",
-                zh: "全屏截图");
-
-            Add("area capture with drawing",
-                ru: "снимок области с рисованием",
-                uk: "знімок області з малюванням",
-                de: "Ausschnitt mit Zeichnen",
-                it: "cattura di un'area con disegno",
-                es: "captura de una zona con dibujo",
-                fr: "capture d'une zone avec dessin",
-                pt: "captura de uma área com desenho",
-                ar: "لقطة جزء مع رسم",
-                hi: "चित्र बनाने के साथ हिस्से का स्क्रीनशॉट",
-                bn: "আঁকার সঙ্গে অংশের স্ক্রিনশট",
-                ur: "رنائی کے ساتھ حصے کا اسکرین شاٹ",
-                zh: "区域截图并绘图");
-
-            Add("full screen capture with drawing",
-                ru: "снимок всего экрана с рисованием",
-                uk: "знімок усього екрана з малюванням",
-                de: "Ganzen Bildschirm mit Zeichnen",
-                it: "cattura di tutto lo schermo con disegno",
-                es: "captura de toda la pantalla con dibujo",
-                fr: "capture de tout l'écran avec dessin",
-                pt: "captura de todo o ecrã com desenho",
-                ar: "لقطة كامل الشاشة مع رسم",
-                hi: "चित्र बनाने के साथ पूरी स्क्रीन का स्क्रीनशॉट",
-                bn: "আঁকার সঙ্গে পুরো স্ক্রিনের স্ক্রিনশট",
-                ur: "رنائی کے ساتھ پوری اسکرین کا اسکرین شاٹ",
-                zh: "全屏截图并绘图");
 
             // ---- The full capture and the draw-on-capture module (S0071) ----
             Add("Captures of a screen region or of the whole screen, with optional drawing on them; everything stays on this computer.",

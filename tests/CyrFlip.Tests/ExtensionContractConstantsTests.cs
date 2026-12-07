@@ -83,6 +83,22 @@ namespace CyrFlip.Tests
             Assert.True(m.Success, "cyrflip.pollIntervalMs default not found in package.json");
             Assert.Equal(200, int.Parse(m.Groups[1].Value));
         }
+
+        /// <summary>ABOUT-PAGE 1.1 rules 1-5: the extension exposes an About command with author, site and docs.</summary>
+        [Fact]
+        public void TheExtensionDeclaresTheAboutSurface()
+        {
+            string manifest = Read("package.json");
+            Assert.Contains("\"command\": \"cyrflip.about\"", manifest);
+
+            string source = Read(@"src\extension.ts");
+            Assert.Contains("const ABOUT_COMMAND = 'cyrflip.about';", source);
+            Assert.Contains("const AUTHOR_NAME = 'Serhii Zhyhunenko';", source);
+            Assert.Contains("const AUTHOR_SITE_URL = 'https://sza.od.ua';", source);
+            Assert.Contains("const PRODUCT_SITE_URL = 'https://serzhyale.github.io/CyrFlip/';", source);
+            Assert.Contains("const DOCS_URL = 'https://serzhyale.github.io/CyrFlip/guide.html';", source);
+            Assert.Contains("registerCommand(ABOUT_COMMAND", source);
+        }
     }
 
     /// <summary>

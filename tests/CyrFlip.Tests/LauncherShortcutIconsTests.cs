@@ -97,6 +97,51 @@ namespace CyrFlip.Tests
             string blocker = Path.Combine(_folder, "icons");
             File.WriteAllText(blocker, "a file where the folder should be");
             Assert.Null(LauncherShortcutIcons.PathFor(AppGlyphs.Settings, blocker));
+            Assert.Null(LauncherShortcutIcons.MonoPathFor(AppGlyphs.Settings, blocker));
+        }
+
+        [Fact]
+        public void AMonoJumpListIconIsWrittenOnceAsAFourSizeMonoIcoAndReusedAfterwards()
+        {
+            string? path = LauncherShortcutIcons.MonoPathFor(AppGlyphs.Settings, _folder);
+            Assert.NotNull(path);
+            Assert.StartsWith(_folder, path!);
+            Assert.Contains("mono" + LauncherShortcutIcons.MonoRevision + "-app.settings", Path.GetFileName(path));
+
+            byte[] bytes = File.ReadAllBytes(path);
+            Assert.Equal(0, BitConverter.ToInt16(bytes, 0));     // reserved
+            Assert.Equal(1, BitConverter.ToInt16(bytes, 2));     // icon
+            Assert.Equal(LauncherShortcutIcons.MonoSizes.Length, BitConverter.ToInt16(bytes, 4));
+            for (int i = 0; i < LauncherShortcutIcons.MonoSizes.Length; i++)
+            {
+                int entry = 6 + 16 * i;
+                Assert.Equal(LauncherShortcutIcons.MonoSizes[i], bytes[entry]);
+                Assert.Equal(LauncherShortcutIcons.MonoSizes[i], bytes[entry + 1]);
+                int length = BitConverter.ToInt32(bytes, entry + 8), offset = BitConverter.ToInt32(bytes, entry + 12);
+                Assert.Equal(0x89, bytes[offset]);               // a PNG payload
+                Assert.Equal((byte)'P', bytes[offset + 1]);
+                Assert.True(offset + length <= bytes.Length);
+            }
+
+            DateTime written = File.GetLastWriteTimeUtc(path);
+            Assert.Equal(path, LauncherShortcutIcons.MonoPathFor(AppGlyphs.Settings, _folder));
+            Assert.Equal(written, File.GetLastWriteTimeUtc(path));   // reused, not rewritten
+
+            using var icon32 = new Icon(path, 32, 32);
+            Assert.Equal(32, icon32.Width);
+            using var icon16 = new Icon(path, 16, 16);
+            Assert.Equal(16, icon16.Width);
+        }
+
+        [Fact]
+        public void TheMonoJumpListToneHoldsThreeToOneOnLightAndDarkShellMenusAndDrawsWithoutAPlate()
+        {
+            Assert.True(ThemePalette.Contrast(LauncherShortcutIcons.MonoTone, Color.White) >= 3.0);
+            Assert.True(ThemePalette.Contrast(LauncherShortcutIcons.MonoTone, Color.FromArgb(0x2B, 0x2B, 0x2B)) >= 3.0);
+            using Bitmap? mono = GlyphRenderer.Render(AppGlyphs.Apps, 32, LauncherShortcutIcons.MonoTone);
+            Assert.NotNull(mono);
+            Assert.Equal(0, mono!.GetPixel(0, 0).A);
+            Assert.Equal(0, mono.GetPixel(2, 16).A);
         }
 
         // -- the resolver -------------------------------------------------------------------------------

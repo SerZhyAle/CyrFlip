@@ -403,42 +403,113 @@ namespace CyrFlip
 
         protected override void WndProc(ref Message m)
         {
-            if (m.Msg == WmClipboardUpdate) Capture();
-            else if (m.Msg == WmRunQueued) RunQueued();
+            if (m.Msg == WmClipboardUpdate)
+            {
+#if CYRFLIP_DEBUG_TRACE
+                long debugScope = DebugTrace.EnterUiScope("ClipboardHistory.Capture");
+                try { Capture(); }
+                finally { DebugTrace.ExitUiScope("ClipboardHistory.Capture", debugScope); }
+#else
+                Capture();
+#endif
+            }
+            else if (m.Msg == WmRunQueued)
+            {
+#if CYRFLIP_DEBUG_TRACE
+                long debugScope = DebugTrace.EnterUiScope("ClipboardHistory.RunQueued");
+                try { RunQueued(); }
+                finally { DebugTrace.ExitUiScope("ClipboardHistory.RunQueued", debugScope); }
+#else
+                RunQueued();
+#endif
+            }
             base.WndProc(ref m);
         }
 
         private void Capture()
         {
+#if CYRFLIP_DEBUG_TRACE
+            long debugStart = System.Diagnostics.Stopwatch.GetTimestamp();
+            uint seq = GetClipboardSequenceNumber();
+            if (!_enabled || _paused || !_gate.ShouldCapture(seq))
+            {
+                string skipOutcome = !_enabled ? "disabled" : (_paused ? "paused" : "gated");
+                DebugTrace.RecordClipboardUpdate("ui", seq, System.Diagnostics.Stopwatch.GetTimestamp() - debugStart, skipOutcome, IntPtr.Zero, 0);
+                return;
+            }
+#else
             if (!_enabled || _paused || !_gate.ShouldCapture(GetClipboardSequenceNumber())) return;
+#endif
             IntPtr hwnd = GetForegroundWindow();
             ThreadPool.QueueUserWorkItem(_ => CaptureAsync(hwnd));
         }
 
         private void CaptureAsync(IntPtr hwnd)
         {
+#if CYRFLIP_DEBUG_TRACE
+            long debugStart = System.Diagnostics.Stopwatch.GetTimestamp();
+            uint debugSeq = 0;
+            int debugChars = 0;
+            string debugOutcome = "ok";
+#endif
             try
             {
                 // Text over the cap is refused by its allocation size, before a character of it is
                 // marshalled into this process (S0009 FP-6).
                 if (!Win32Clipboard.TryReadForHistory(MaxTextBytes, out string text, out ClipboardPrivacyMarkers markers,
-                        out uint sequence, out bool tooLarge)) return;
+                        out uint sequence, out bool tooLarge))
+                {
+#if CYRFLIP_DEBUG_TRACE
+                    debugOutcome = "unreadable";
+                    DebugTrace.RecordClipboardUpdate("pool", 0, System.Diagnostics.Stopwatch.GetTimestamp() - debugStart, debugOutcome, hwnd, 0);
+#endif
+                    return;
+                }
+#if CYRFLIP_DEBUG_TRACE
+                debugSeq = sequence;
+                debugChars = text.Length;
+#endif
                 // The clipboard may have moved on since the message: judge what was actually read.
-                if (!_gate.ShouldCapture(sequence)) return;
+                if (!_gate.ShouldCapture(sequence))
+                {
+#if CYRFLIP_DEBUG_TRACE
+                    debugOutcome = "gated";
+                    DebugTrace.RecordClipboardUpdate("pool", debugSeq, System.Diagnostics.Stopwatch.GetTimestamp() - debugStart, debugOutcome, hwnd, debugChars);
+#endif
+                    return;
+                }
                 if (ClipboardPrivacy.ShouldSkip(markers))
                 {
                     Interlocked.Increment(ref _skippedMarked);
+#if CYRFLIP_DEBUG_TRACE
+                    debugOutcome = "privacy-skip";
+                    DebugTrace.RecordClipboardUpdate("pool", debugSeq, System.Diagnostics.Stopwatch.GetTimestamp() - debugStart, debugOutcome, hwnd, debugChars);
+#endif
                     return;
                 }
                 if (tooLarge || Encoding.Unicode.GetByteCount(text) > MaxTextBytes)
                 {
                     PostToOwner(() => ItemTooLarge?.Invoke(this, EventArgs.Empty));
+#if CYRFLIP_DEBUG_TRACE
+                    debugOutcome = "too-large";
+                    DebugTrace.RecordClipboardUpdate("pool", debugSeq, System.Diagnostics.Stopwatch.GetTimestamp() - debugStart, debugOutcome, hwnd, debugChars);
+#endif
                     return;
                 }
-                if (text.Length == 0) return;
+                if (text.Length == 0)
+                {
+#if CYRFLIP_DEBUG_TRACE
+                    debugOutcome = "empty";
+                    DebugTrace.RecordClipboardUpdate("pool", debugSeq, System.Diagnostics.Stopwatch.GetTimestamp() - debugStart, debugOutcome, hwnd, 0);
+#endif
+                    return;
+                }
 
                 ReadSource(hwnd, out string sourceApp, out string sourceTitle);
                 DeliverCapture(sequence, text, sourceApp, sourceTitle);
+#if CYRFLIP_DEBUG_TRACE
+                DebugTrace.RecordClipboardUpdate("pool", debugSeq, System.Diagnostics.Stopwatch.GetTimestamp() - debugStart, debugOutcome, hwnd, debugChars);
+#endif
             }
             catch { /* history must never affect the clipboard or crash */ }
         }

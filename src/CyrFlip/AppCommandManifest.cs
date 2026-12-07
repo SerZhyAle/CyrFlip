@@ -190,6 +190,7 @@ namespace CyrFlip
             foreach (AppCommandSpec c in Commands)
                 text.Append("  ").Append(c.Name.PadRight(width)).Append("  ").Append(c.Summary).Append('\n');
             text.Append("Run \"CyrFlip.exe commands --json\" for the whole manifest.").Append('\n');
+            text.Append(AboutResources.CliAuthorLine).Append('\n');
             return text.ToString();
         }
     }

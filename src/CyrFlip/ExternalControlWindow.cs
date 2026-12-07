@@ -37,7 +37,7 @@ namespace CyrFlip
             FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
             Margin = new Padding(6, 0, 6, 6),
         };
-        private readonly CollapsibleGroup _t1, _t2, _t3, _t4, _t5;
+        private readonly CollapsibleGroup _t1, _t2, _t3, _t4, _t5, _c1, _c2, _c3;
         private readonly CheckBox _listen = new BooleanOptionCheckBox { AutoSize = true, Margin = new Padding(3, 6, 3, 2) };
         private readonly Label _state = MutedLabel();
         private readonly Button _stateAction = new Button { AutoSize = true, Margin = new Padding(3, 3, 3, 6), Visible = false };
@@ -51,7 +51,11 @@ namespace CyrFlip
         // A handler of a control in a section is running: a refresh then waits one turn, since it replaces that control.
         private int _handling;
         private bool _placed;
-        private string _t1Shown = "", _t2Shown = "", _t3Shown = "", _t5Shown = "";
+        private string _t1Shown = "", _t2Shown = "", _t3Shown = "", _t5Shown = "", _c1Shown = "", _c2Shown = "", _c3Shown = "";
+        /// <summary>The verb selected in C2; reset when another device is chosen.</summary>
+        private string _chosenVerb = "";
+        /// <summary>The person's own argument values, kept across redraws: <c>device|verb|arg</c> to the typed value.</summary>
+        private readonly Dictionary<string, string> _argValues = new Dictionary<string, string>(StringComparer.Ordinal);
         private Action? _stateActionHandler;
 
         public ExternalControlWindow(AppConfig config, string uiLanguage, Func<RemoteCommandsView> source)
@@ -77,7 +81,13 @@ namespace CyrFlip
             _t3 = new CollapsibleGroup("external-control/t3", T("Who can control this device"));
             _t4 = new CollapsibleGroup("external-control/t4", T("Commands this program accepts"));
             _t5 = new CollapsibleGroup("external-control/t5", T("Recent requests"));
+            // The controller half (REMOTE-CONTROL rule 25, `WINDOW.md` section 4): C1 to C3 after T1 to T5.
+            _c1 = new CollapsibleGroup("external-control/c1", T("Devices you can control"));
+            _c2 = new CollapsibleGroup("external-control/c2", T("Commands"));
+            _c3 = new CollapsibleGroup("external-control/c3", T("Sent commands"));
             _t4.Expanded = false; // WINDOW.md section 4 T4: collapsed when the window opens
+            _c2.Expanded = false;
+            _c3.Expanded = false;
 
             _title.Text = T("External control");
             _title.Font = _titleFont;
@@ -118,6 +128,15 @@ namespace CyrFlip
         /// <summary>T1's <c>open-exchange</c> and <c>sign-in</c>: the Exchange server page of the settings.</summary>
         public Action? OpenExchangeSettings { get; set; }
 
+        /// <summary>C1's pick (rule 14): a device of the account that declares <c>command-v1</c> was chosen (entry id, device id).</summary>
+        public Action<string, string>? PickTarget { get; set; }
+
+        /// <summary>
+        /// C2's <c>send</c> (entry id, device id, verb, argument values by name): the window has asked its own person for
+        /// a class that needs it (rule 14); false when the send could not begin.
+        /// </summary>
+        public Func<string, string, string, Dictionary<string, string>, bool>? SendToTarget { get; set; }
+
         /// <summary>Scrolls to T3, the list rule 9 says turning the switch on opens (`WINDOW.md` section 2 item 5).</summary>
         public void ShowDevices()
         {
@@ -153,7 +172,7 @@ namespace CyrFlip
             openLog.Click += (_, _) => OpenLog();
             _t5.Body.Controls.Add(_log);
             _t5.Body.Controls.Add(openLog);
-            foreach (CollapsibleGroup g in new[] { _t1, _t2, _t3, _t4, _t5 }) _sections.Controls.Add(g);
+            foreach (CollapsibleGroup g in new[] { _t1, _t2, _t3, _t4, _t5, _c1, _c2, _c3 }) _sections.Controls.Add(g);
             BuildT4();
         }
 
@@ -191,6 +210,7 @@ namespace CyrFlip
                 RefreshT2(view);
                 RefreshT3(view);
                 RefreshT5(view);
+                RefreshController(view);
             }
             finally
             {
@@ -408,10 +428,240 @@ namespace CyrFlip
             _log.Text = text;
         }
 
+        // ---- the controller half (REMOTE-CONTROL rule 25, `WINDOW.md` sections C1 to C3)
+
+        /// <summary>C1: one row per device of the account that declares <c>command-v1</c>, with presence, the transport that reaches it and, once asked, its status line (rule 14).</summary>
+        private void RefreshC1(RemoteCommandsView view)
+        {
+            var sb = new StringBuilder();
+            foreach (RemoteTargetRowView row in view.Targets)
+                sb.Append('|').Append(row.EntryId).Append(';').Append(row.Device.DeviceId).Append(',').Append(row.Device.Name)
+                  .Append(',').Append(row.Device.Product).Append(',').Append(row.Device.Online).Append(',').Append(row.Device.LastSeenUtcTicks)
+                  .Append(',').Append(row.Device.StatusData != null).Append(',').Append(StatusLineOf(row.Device));
+            if (sb.Length == 0) sb.Append("none");
+            string signature = sb.ToString();
+            if (signature == _c1Shown) return;
+            _c1Shown = signature;
+            ClearBody(_c1);
+            if (view.Targets.Count == 0)
+            {
+                _c1.Body.Controls.Add(MutedLabel(T("No device of your account accepts commands yet. On that device open External control and turn on listening.")));
+                return;
+            }
+            bool several = view.Targets.Select(t => t.EntryId).Distinct().Count() > 1;
+            foreach (RemoteTargetRowView row in view.Targets)
+            {
+                var block = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Margin = new Padding(3, 6, 3, 6) };
+                string name = RemoteControlWords.CleanName(row.Device.Name);
+                var pick = new LinkLabel
+                {
+                    Text = name, AutoSize = true, Font = _boldFont, Margin = new Padding(3, 2, 3, 0),
+                    Name = "external-control.target." + Safe(row.Device.DeviceId), AccessibleName = T("Devices you can control") + ": " + name,
+                };
+                string entryId = row.EntryId, deviceId = row.Device.DeviceId;
+                pick.Click += (_, _) =>
+                {
+                    if (_refreshing) return;
+                    _handling++;
+                    try { PickTarget?.Invoke(entryId, deviceId); }
+                    finally { _handling--; }
+                    _c2.Expanded = true;
+                    _scroll.ScrollControlIntoView(_c2);
+                };
+                block.Controls.Add(pick);
+                string sub = string.Join(" - ", new[]
+                {
+                    RemoteControlWords.ProgramName(row.Device.Product),
+                    T("Exchange server"), // every device is reached through the exchange server (rule 25; no Drive channel)
+                    Presence(row.Device.Online, row.Device.LastSeenUtcTicks),
+                }.Where(s => s.Length > 0));
+                if (sub.Length > 0) block.Controls.Add(MutedLabel(sub));
+                string status = StatusLineOf(row.Device);
+                if (status.Length > 0) block.Controls.Add(MutedLabel(status));
+                if (several) block.Controls.Add(MutedLabel(row.Label));
+                _c1.Body.Controls.Add(block);
+            }
+        }
+
+        /// <summary>C2: the chosen device's verbs with their arguments as fields, <c>send</c>, the waiting line and the answer under the verb.</summary>
+        private void RefreshC2(RemoteCommandsView view)
+        {
+            RemoteController.ControllerSnapshot? controller = view.Controller;
+            RemoteController.RemoteTargetDevice? device = controller?.Chosen;
+            string answer = device?.LastAnswer == null ? "" : AnswerText(device.LastAnswer!);
+            var sb = new StringBuilder(controller == null ? "none" : controller.ChosenDevice + "/" + controller.ChosenEntry);
+            if (device != null)
+            {
+                sb.Append('/').Append(device.CliVersion);
+                foreach (RemoteTargetVerb verb in device.Verbs) sb.Append(';').Append(verb.Name).Append(',').Append(verb.Risk);
+                sb.Append("/w:").Append(controller!.WaitingVerb).Append("/a:").Append(answer).Append("/s:").Append(_chosenVerb);
+            }
+            string signature = sb.ToString();
+            if (signature == _c2Shown) return;
+            _c2Shown = signature;
+            ClearBody(_c2);
+            if (controller == null || device == null)
+            {
+                _c2.Body.Controls.Add(MutedLabel(T("Pick a device in Devices you can control.")));
+                return;
+            }
+            if (device.Verbs.Count == 0)
+            {
+                _c2.Body.Controls.Add(MutedLabel(controller.WaitingVerb.Length > 0 || device.LastAnswer == null
+                    ? T("Waiting for the answer..")
+                    : AnswerText(device.LastAnswer!)));
+                return;
+            }
+            if (_chosenVerb.Length == 0 || device.Verbs.All(v => v.Name != _chosenVerb)) _chosenVerb = device.Verbs[0].Name;
+            RemoteTargetVerb chosen = device.Verbs.First(v => v.Name == _chosenVerb);
+            string deviceKey = controller.ChosenDevice + "|" + chosen.Name;
+            foreach (RemoteTargetVerb verb in device.Verbs)
+            {
+                var radio = new RadioButton
+                {
+                    Text = VerbLine(verb), AutoSize = true, UseMnemonic = false, Checked = verb.Name == _chosenVerb,
+                    Name = "external-control.verb." + Safe(verb.Name), AccessibleName = T("Commands") + ": " + verb.Name,
+                    Tag = "verb", Margin = new Padding(3, 2, 3, 2),
+                };
+                string name = verb.Name;
+                radio.CheckedChanged += (_, _) =>
+                {
+                    if (_refreshing || !radio.Checked) return;
+                    _chosenVerb = name;
+                    RefreshFromSourceLater(force: true);
+                };
+                _c2.Body.Controls.Add(radio);
+            }
+            foreach (RemoteTargetArg arg in chosen.Args)
+                _c2.Body.Controls.Add(ArgField(deviceKey, arg));
+            var actions = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true, Margin = new Padding(3, 4, 3, 2) };
+            var send = new Button { Text = T("Send"), AutoSize = true, Name = "external-control.send", Enabled = controller.WaitingVerb.Length == 0 };
+            send.Click += (_, _) => SendChosen(controller.ChosenEntry, controller.ChosenDevice, device, chosen);
+            actions.Controls.Add(send);
+            _c2.Body.Controls.Add(actions);
+            if (controller.WaitingVerb.Length > 0) _c2.Body.Controls.Add(MutedLabel(T("Waiting for the answer..")));
+            if (answer.Length > 0) _c2.Body.Controls.Add(MutedLabel(answer));
+        }
+
+        /// <summary>C3: the controller's own record of what it sent, newest first, in the line shape of T5 (rule 14).</summary>
+        private void RefreshC3(RemoteCommandsView view)
+        {
+            List<string> lines = view.Controller == null
+                ? new List<string>()
+                : view.Controller.Sent.Select(l => RemoteControlWords.Display(l, T)).ToList();
+            string text = lines.Count == 0 ? T("No commands sent yet.") : string.Join("\n", lines);
+            if (text == _c3Shown) return;
+            _c3Shown = text;
+            var label = _c3.Body.Controls.OfType<Label>().FirstOrDefault();
+            if (label == null)
+            {
+                label = new Label { AutoSize = true, UseMnemonic = false, Margin = new Padding(3, 4, 3, 4) };
+                _c3.Body.Controls.Add(label);
+            }
+            label.Text = text;
+        }
+
+        private void RefreshController(RemoteCommandsView view)
+        {
+            RefreshC1(view);
+            RefreshC2(view);
+            RefreshC3(view);
+        }
+
+        /// <summary>C2's <c>send</c>: the rule 14 confirmation of a class that needs it, then the context's send.</summary>
+        private void SendChosen(string entryId, string deviceId, RemoteController.RemoteTargetDevice device, RemoteTargetVerb verb)
+        {
+            if (verb.Risk != "safe" && verb.Risk != "reads-user-data")
+            {
+                // Rule 14: a verb of class writes-user-data, leaves-machine, device-power or runs-code asks the person first.
+                string message = T("Send this command?") + "\n\n" + T(RemoteControlWords.ClassCaption(verb.Risk));
+                if (ConfirmDialog.Show(this, _language, message, MessageBoxButtons.YesNo, MessageBoxIcon.Question, danger: verb.Risk == RemoteControl.DevicePowerClass) != DialogResult.Yes)
+                    return;
+            }
+            var args = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (RemoteTargetArg arg in verb.Args)
+                if (_argValues.TryGetValue(deviceId + "|" + verb.Name + "|" + arg.Name, out string? value) && value.Length > 0)
+                    args[arg.Name] = value;
+            _handling++;
+            try { SendToTarget?.Invoke(entryId, deviceId, verb.Name, args); }
+            finally { _handling--; }
+        }
+
+        /// <summary>One argument as a field: a check box for a flag, a list for an enum, a text box for the rest.</summary>
+        private Control ArgField(string deviceKey, RemoteTargetArg arg)
+        {
+            var row = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, WrapContents = false, AutoSize = true, Margin = new Padding(24, 2, 3, 2) };
+            string key = deviceKey + "|" + arg.Name;
+            Control field;
+            if (arg.Kind == "bool")
+            {
+                var check = new BooleanOptionCheckBox { Text = "--" + arg.Name, AutoSize = true, Name = "external-control.arg." + Safe(arg.Name) };
+                if (_argValues.TryGetValue(key, out string? was) && bool.TryParse(was, out bool on)) check.Checked = on;
+                check.CheckedChanged += (_, _) => { if (!_refreshing) _argValues[key] = check.Checked ? "true" : "false"; };
+                field = check;
+            }
+            else if (arg.Kind == "enum" && arg.Values.Count > 0)
+            {
+                var list = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 160, Name = "external-control.arg." + Safe(arg.Name) };
+                foreach (string value in arg.Values) list.Items.Add(value);
+                string? was = _argValues.TryGetValue(key, out string? stored) ? stored : null;
+                int index = was != null ? list.Items.IndexOf(was) : -1;
+                list.SelectedIndex = index >= 0 ? index : 0;
+                list.SelectedIndexChanged += (_, _) => { if (!_refreshing) _argValues[key] = (string)list.SelectedItem!; };
+                field = list;
+            }
+            else
+            {
+                var text = new TextBox { Width = 220, Name = "external-control.arg." + Safe(arg.Name) };
+                if (_argValues.TryGetValue(key, out string? was2)) text.Text = was2;
+                text.TextChanged += (_, _) => { if (!_refreshing) _argValues[key] = text.Text; };
+                field = text;
+            }
+            row.Controls.Add(new Label { Text = "--" + arg.Name + (arg.Required ? "*" : ""), AutoSize = true, UseMnemonic = false, Margin = new Padding(3, 4, 3, 2) });
+            row.Controls.Add(field);
+            return row;
+        }
+
+        /// <summary>A verb's line in C2: its summary in the words of this product, the verb named beside it.</summary>
+        private string VerbLine(RemoteTargetVerb verb)
+            => RemoteControlWords.HasSummary(verb.Name) ? T(RemoteControlWords.VerbSummary(verb.Name)) + " (" + verb.Name + ")" : verb.Name;
+
+        /// <summary>C1's state line, once the target answered <c>status</c> (rule 14): running, and whether it listens.</summary>
+        private string StatusLineOf(RemoteController.RemoteTargetDevice device)
+        {
+            if (device.StatusData == null) return "";
+            bool listens = device.StatusData.TryGetValue("remoteCommands", out object? on) && on is bool b && b;
+            return listens ? T("Running; commands on") : T("Running; commands off");
+        }
+
+        /// <summary>The answer under the verb (C2): its <c>data</c>, or the refusal in the words of the outcome table with its next step - never the answer's message.</summary>
+        private string AnswerText(RemoteTargetAnswer answer)
+        {
+            if (answer.TimedOut || answer.Reason == "timeout") return T("no answer in time");
+            string outcome = RemoteControlWords.OutcomeKey(answer.Outcome, out bool known);
+            string word = known ? T(outcome) : outcome;
+            if (answer.Status == "refused")
+            {
+                if (answer.Reason == RemoteControl.NotPermitted) return word + " - " + T("Turn on listening on that device");
+                if (answer.Reason == RemoteControl.Declined) return word + " - " + T("Confirm on that device");
+                return word;
+            }
+            if (answer.Data != null && answer.Data.Count > 0 && (answer.Status == "done" || answer.Status == "accepted"))
+                return word + " - " + string.Join(", ", answer.Data.Take(6).Select(p => p.Key + ": " + Convert.ToString(p.Value, CultureInfo.InvariantCulture)));
+            return word;
+        }
+
+        private string Presence(bool online, long lastSeenUtcTicks)
+            => online
+                ? T("Online")
+                : lastSeenUtcTicks > 0
+                    ? Localization.Format(T, "Offline since {0}", new DateTime(lastSeenUtcTicks, DateTimeKind.Utc).ToLocalTime().ToString("g", CultureInfo.CurrentCulture))
+                    : "";
+
         /// <summary>A change made from a handler of a control that the refresh is about to replace: redrawn one turn later.</summary>
         private void RefreshFromSourceLater(bool force = false)
         {
-            if (force) _t3Shown = "";
+            if (force) { _t3Shown = ""; _c2Shown = ""; }
             if (!IsHandleCreated) { RefreshFromSource(); return; }
             BeginInvoke(new Action(RefreshFromSource));
         }

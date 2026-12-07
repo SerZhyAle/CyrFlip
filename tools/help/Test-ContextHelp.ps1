@@ -43,6 +43,7 @@ try {
         if (@($map.surfaces | Where-Object id -eq "welcome.$step").Count -ne 1) { Add-CheckFinding -Severity fail -Name 'tour-map' -Reason "Missing/duplicate welcome.$step" }
     }
     foreach ($duplicate in $map.surfaces | Group-Object id | Where-Object Count -gt 1) { Add-CheckFinding -Severity fail -Name 'duplicate-id' -Reason $duplicate.Name }
+    $helpTitles = Get-Content (Join-Path $root 'titles.json') -Raw | ConvertFrom-Json
     foreach ($surface in $map.surfaces) {
         if ($surface.form -in @('none','inherit') -and -not $surface.reason) { Add-CheckFinding -Severity fail -Name 'missing-reason' -Reason $surface.id }
         if ($surface.form -eq 'inherit' -and $surface.parent -notin $map.surfaces.id) { Add-CheckFinding -Severity fail -Name 'missing-parent' -Reason $surface.id }
@@ -68,19 +69,23 @@ try {
                 if (-not (Test-Path -LiteralPath $resolved)) { Add-CheckFinding -Severity fail -Name 'broken-link' -Reason "$path -> $target" }
                 elseif ($parts.Count -gt 1 -and [IO.File]::ReadAllText($resolved) -notmatch ('id="' + [regex]::Escape($parts[1]) + '"')) { Add-CheckFinding -Severity fail -Name 'broken-anchor' -Reason "$path -> $target" }
             }
-            # CONTEXT-HELP 0.6 item Q, PRODUCT-IDENTITY rule 8 (CYRFLP-0139): once tools/IconGen has written the help.head
-            # rendition, every title is preceded by it on its line and the page names the product's favicon.
+            # CONTEXT-HELP 0.7 section 12 / PRODUCT-IDENTITY rule 11 (CYRFLP-0151): once tools/IconGen has written the
+            # help.head rendition, every title is preceded by it on its line with alt="" only when "CyrFlip" is already
+            # visible in the heading, else alt="CyrFlip", and the page names the product's favicon.
             if (Test-Path -LiteralPath (Join-Path $root 'product-mark.svg')) {
-                $headed = $html.Contains('<div class="title-row"><img class="product-head" src="../product-mark.svg" width="32" height="32" alt="">')
+                $h1Match = [regex]::Match($html, '<h1>(.*?)</h1>', [System.Text.RegularExpressions.RegexOptions]::Singleline)
+                $h1Text = if ($h1Match.Success) { [System.Net.WebUtility]::HtmlDecode($h1Match.Groups[1].Value) } else { '' }
+                $expectedAlt = if ($h1Text.Contains('CyrFlip')) { '' } else { 'CyrFlip' }
+                $headed = $html.Contains("<div class=`"title-row`"><img class=`"product-head`" src=`"../product-mark.svg`" width=`"32`" height=`"32`" alt=`"$expectedAlt`">")
                 if (-not $headed -or $html -notmatch '<link rel="icon" href="\.\./favicon\.ico">') {
-                    Add-CheckFinding -Severity fail -Name 'product-head' -Reason "$path : the product's picture before the title and the favicon link (run tools/site/apply-identity.py)"
+                    Add-CheckFinding -Severity fail -Name 'product-head' -Reason "$path : expected product-head alt='$expectedAlt' before the title and the favicon link (run tools/site/apply-identity.py)"
                 }
             }
-            # EXCHANGE-MARK rules 10 and 11 (S0079). A page about the exchange server opens with the full form: the first image
-            # of <main>, the vendored file, 128 CSS px or more, once, with the full name as its alt (rule 14). The page of a
-            # surface that merely shows the mark carries the flat drawing inline beside its title, 24 to 32 px, its alt the
-            # term of DEVICE-EXCHANGE item CW in the page's language - read off this locale's own page of the server's settings.
-            # Every other page shows nothing, the open exchange file's included (a different thing that shares a word).
+            # EXCHANGE-MARK rules 10, 11 and 0.7 rule 14 (S0079, CYRFLP-0151). A page about the exchange server opens with
+            # the full form: the first image of <main>, the vendored file, 128 CSS px or more, once, with the full name as
+            # its alt and in both <title> and <h1>. The page of a surface that merely shows the mark carries the flat drawing
+            # inline beside its title, 24 to 32 px, its alt the term of DEVICE-EXCHANGE item CW in the page's language - read
+            # off titles.json for settings.ExchangeServer. Every other page shows nothing, the open exchange file's included.
             $mainAt = $html.IndexOf('<main>')
             $main = if ($mainAt -ge 0) { $html.Substring($mainAt) } else { $html }
             $markImages = @([regex]::Matches($main, '<img\b[^>]*exchange-mark/[^>]*>') | ForEach-Object { $_.Value })
@@ -91,9 +96,13 @@ try {
                     -and $first -match 'width="(\d+)"' -and [int]$Matches[1] -ge 128 `
                     -and $first -match 'alt="Media Exchange Server"'
                 if (-not $okHead) { Add-CheckFinding -Severity fail -Name 'exchange-mark-head' -Reason "$path : the full form must be the first and only mark of <main>, 128 px or more, alt = the full name" }
+                $titleText = [System.Net.WebUtility]::HtmlDecode([regex]::Match($html, '<title>(.*?)</title>', [System.Text.RegularExpressions.RegexOptions]::Singleline).Groups[1].Value)
+                $h1Server = [System.Net.WebUtility]::HtmlDecode([regex]::Match($html, '<h1>(.*?)</h1>', [System.Text.RegularExpressions.RegexOptions]::Singleline).Groups[1].Value)
+                if (-not $titleText.Contains('Media Exchange Server') -or -not $h1Server.Contains('Media Exchange Server')) {
+                    Add-CheckFinding -Severity fail -Name 'exchange-mark-title' -Reason "$path : EXCHANGE-MARK 0.7 requires 'Media Exchange Server' in full in <title> and <h1>"
+                }
             } elseif ($surface.id -eq 'settings.About') {
-                $serverPage = [IO.File]::ReadAllText((Join-Path $root "$locale/settings-exchangeserver.html"))
-                $term = [System.Net.WebUtility]::HtmlDecode([regex]::Match($serverPage, '<h1>(.*?)</h1>').Groups[1].Value)
+                $term = [string]$helpTitles.'settings.ExchangeServer'.$locale
                 $inline = if ($markImages.Count -eq 1) { $markImages[0] } else { '' }
                 $okInline = $inline -ne '' -and $inline -match 'src="\.\./exchange-mark/exchange-mark-small\.svg"' `
                     -and $inline -match 'width="(\d+)"' -and [int]$Matches[1] -ge 24 -and [int]$Matches[1] -le 32 `

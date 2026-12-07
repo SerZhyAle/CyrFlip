@@ -44,9 +44,44 @@ namespace CyrFlip
         public const string NotPermitted = "not-permitted";
         public const string Declined = "declined";
         public const string Expired = "expired";
+        /// <summary>Rule 22: a power action stopped in its delay or countdown. <c>refused</c>, exit 16 (rule 13).</summary>
+        public const string PowerCancelled = "power-cancelled";
 
-        /// <summary>The four risk classes of APP-COMMANDS rule 13, the unit a grant is made of (rule 9).</summary>
-        public static readonly IReadOnlyList<string> Classes = new[] { "safe", "reads-user-data", "writes-user-data", "leaves-machine" };
+        /// <summary>The fifth risk class of rule 21, granted to no controller by default.</summary>
+        public const string DevicePowerClass = "device-power";
+
+        /// <summary>The inclusive countdown floor of rule 22: <c>effectiveWait = max(15, delaySeconds)</c>, 15 to 600 seconds.</summary>
+        public const int PowerFloorSeconds = 15;
+        /// <summary>The highest <c>--delay-seconds</c> a power verb takes (rule 22).</summary>
+        public const int MaxPowerDelaySeconds = 600;
+        /// <summary>The possible confirmation a controller's wait budget adds (rule 13).</summary>
+        public const int ConsentMarginSeconds = 60;
+        /// <summary>The execution/observation margin a controller's wait budget adds (rule 13).</summary>
+        public const int ExecutionMarginSeconds = 30;
+        /// <summary>How long a <c>restart</c>/<c>shutdown</c> is observed for a veto after submission (rule 22).</summary>
+        public const int EndSessionObserveSeconds = 15;
+        /// <summary>The bounded veto observation window of <c>sleep</c>/<c>hibernate</c>: no window, the answer flushes first.</summary>
+        public const int SuspendObserveSeconds = 15;
+
+        /// <summary>Rule 22: the inclusive effective wait of a power verb - at least 15 seconds, the countdown its final 15.</summary>
+        public static int EffectiveWaitSeconds(int delaySeconds)
+            => Math.Max(PowerFloorSeconds, Math.Min(MaxPowerDelaySeconds, delaySeconds));
+
+        /// <summary>Rule 13: how long a controller waits for a <c>device-power</c> answer over the exchange server.</summary>
+        public static int PowerWaitBudgetSeconds(int delaySeconds)
+            => EffectiveWaitSeconds(delaySeconds) + ConsentMarginSeconds + ExecutionMarginSeconds;
+
+        /// <summary>Rule 13: how long a controller waits for an ordinary verb - its timeout plus the confirmation margin.</summary>
+        public static int VerbWaitBudgetSeconds(int timeoutMs)
+            => Math.Max(1, timeoutMs / 1000) + ConsentMarginSeconds;
+
+        /// <summary>
+        /// The risk classes a grant is made of (rules 9 and 21): the four of APP-COMMANDS rule 13 in their order, then the
+        /// fifth class <c>device-power</c> this contract adds after <c>leaves-machine</c> (REMOTE-CONTROL 0.11, rule 21).
+        /// The sixth, <c>runs-code</c>, is 0.12's and outside this ticket (CYRFLP-0158).
+        /// </summary>
+        public static readonly IReadOnlyList<string> Classes = new[]
+            { "safe", "reads-user-data", "writes-user-data", "leaves-machine", "device-power" };
 
         public const string ConsentAlways = "always";
         public const string ConsentAsk = "ask";
@@ -456,6 +491,11 @@ namespace CyrFlip
         public AppCommandSpec? Spec { get; private set; }
         /// <summary>The arguments as command-line tokens, ready for the same parser a local caller meets.</summary>
         public string[] Tokens { get; private set; } = new string[0];
+        /// <summary>
+        /// The listener's power guard of a <c>device-power</c> request (ticket CYRFLP-0156): what rule 22's re-check of
+        /// rules 8 and 9 reads, and the wait an out-of-band <c>device power-cancel</c> stops; null for every other class.
+        /// </summary>
+        public RemotePowerGuard? Guard { get; internal set; }
 
         public static RemoteControlVerdict Refuse(RemoteControlAnswer answer) => new RemoteControlVerdict { Kind = RemoteControlVerdictKind.Refuse, Refusal = answer };
         public static RemoteControlVerdict Go(RemoteControlVerdictKind kind, AppCommandSpec spec, string[] tokens)

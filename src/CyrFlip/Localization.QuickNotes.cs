@@ -319,11 +319,6 @@ namespace CyrFlip
                 hi: "त्वरित नोट्स की हॉटकी तय करें", bn: "দ্রুত নোটের হটকি নির্ধারণ করুন",
                 ur: "فوری نوٹس کی ہاٹ کی مقرر کریں", zh: "设置快速笔记的快捷键");
 
-            Add("quick notes",
-                ru: "быстрые заметки", uk: "швидкі нотатки", de: "Schnellnotizen", it: "note rapide",
-                es: "notas rápidas", fr: "notes rapides", pt: "notas rápidas",
-                ar: "ملاحظات سريعة", hi: "त्वरित नोट्स", bn: "দ্রুত নোট", ur: "فوری نوٹس", zh: "快速笔记");
-
             Add("the quick notes",
                 ru: "быстрыми заметками", uk: "швидкими нотатками", de: "den Schnellnotizen", it: "le note rapide",
                 es: "las notas rápidas", fr: "les notes rapides", pt: "as notas rápidas",

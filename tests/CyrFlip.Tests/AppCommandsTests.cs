@@ -38,9 +38,9 @@ namespace CyrFlip.Tests
         [Fact]
         public void EveryCommandDeclaresWhatTheContractAsks()
         {
-            var risks = new[] { "safe", "reads-user-data", "writes-user-data", "leaves-machine" };
+            var risks = new[] { "safe", "reads-user-data", "writes-user-data", "leaves-machine", "device-power" };
             var cold = new[] { "start", "oneshot", "refuse" };
-            Assert.Equal("1.1", Manifest.CliVersion); // 1.1: the remote member of REMOTE-CONTROL rule 7 (CYRFLP-0140), a MINOR
+            Assert.Equal("1.3", Manifest.CliVersion); // 1.3: the normal verbs and device screenshot marked remote of REMOTE-CONTROL 0.12 (CYRFLP-0158), a MINOR
             foreach (AppCommandSpec c in Manifest.Commands)
             {
                 Assert.Contains(c.Risk, risks);
@@ -79,6 +79,7 @@ namespace CyrFlip.Tests
         {
             string list = Manifest.ReadableList();
             foreach (AppCommandSpec c in Manifest.Commands) Assert.Contains(c.Name, list);
+            Assert.Contains(AboutResources.CliAuthorLine, list);
         }
 
         // ------------------------------------------------------------------ the parser (C4, C13)

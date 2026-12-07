@@ -18,6 +18,8 @@ namespace CyrFlip
     internal sealed partial class CyrFlipContext
     {
         private ExchangeCommandListener? _remoteListener;
+        /// <summary>The controller half of REMOTE-CONTROL rule 25 (ticket CYRFLP-0156): C1 to C3 of the External control window.</summary>
+        private RemoteController? _remoteController;
         private volatile bool _remoteListening;
         private volatile IReadOnlyList<RemoteControlGrant> _remoteGrants = new RemoteControlGrant[0];
         /// <summary>The trusted other devices of each entry, as its directory last listed them (UI thread).</summary>
@@ -46,6 +48,8 @@ namespace CyrFlip
             List<ExchangeAccountEntry> candidates = RemoteCandidates(_config);
             if (candidates.Count == 0)
             {
+                _remoteController?.Dispose();
+                _remoteController = null;
                 _remoteListener?.Dispose();
                 _remoteListener = null;
             }
@@ -55,6 +59,7 @@ namespace CyrFlip
                 {
                     _remoteListener = new ExchangeCommandListener(new ExchangeClient(), new RemoteCommandHost(this),
                         AppCommandManifest.Shipped, RemoteControlRingFile.Default());
+                    _remoteController = new RemoteController(_remoteListener);
                     if (!_remoteLogHooked)
                     {
                         _remoteLogHooked = true;
@@ -89,6 +94,8 @@ namespace CyrFlip
             foreach (RemoteConsentPending pending in _remotePending.ToList()) pending.Answer?.Invoke(false);
             _externalControl?.Dispose();
             _externalControl = null;
+            _remoteController?.Dispose();
+            _remoteController = null;
             _remoteListener?.Dispose();
             _remoteListener = null;
         }
@@ -107,6 +114,8 @@ namespace CyrFlip
                 window.SetDeviceAllowed = SetRemoteDeviceAllowed;
                 window.SetClassConsent = SetRemoteClassConsent;
                 window.OpenExchangeSettings = () => ShowSettings(SettingsPageKey.ExchangeServer);
+                window.PickTarget = PickRemoteTarget;
+                window.SendToTarget = SendRemoteCommand;
                 window.FormClosed += (_, _) => { if (ReferenceEquals(_externalControl, window)) _externalControl = null; };
                 _externalControl = window;
                 window.Show();
@@ -185,6 +194,19 @@ namespace CyrFlip
                 }
             view.Pending.AddRange(_remotePending);
             view.Log = RemoteCommandsLog.Last();
+            RemoteController? controller = _remoteController;
+            if (controller != null)
+            {
+                view.Controller = controller.Snapshot();
+                foreach (RemoteCommandsEntryView entryRow in view.Entries)
+                {
+                    ExchangeAccountEntry? entry = RemoteEntry(entryRow.EntryId);
+                    if (entry == null) continue;
+                    foreach (RemoteController.RemoteTargetDevice target in controller.TargetsOf(
+                                 _remoteListener?.Peers(entryRow.EntryId) ?? new List<ExchangePeer>(), entry.DeviceId))
+                        view.Targets.Add(new RemoteTargetRowView { EntryId = entryRow.EntryId, Label = entryRow.Label, Device = target });
+                }
+            }
             return view;
         }
 
@@ -233,6 +255,72 @@ namespace CyrFlip
             return saved;
         }
 
+        // ---- the controller half (REMOTE-CONTROL rule 25, `WINDOW.md` C1 to C3)
+
+        /// <summary>
+        /// C1's pick (rule 14): the person chose a target, so the controller asks its <c>status</c> - C1's state line -
+        /// and its <c>commands</c> - C2's verb cache - on a pool thread; the window redraws when each lands.
+        /// </summary>
+        private void PickRemoteTarget(string entryId, string deviceId)
+        {
+            RemoteController? controller = _remoteController;
+            ExchangeAccountEntry? entry = RemoteEntry(entryId);
+            if (controller == null || entry == null || _disposed) return;
+            controller.Choose(entryId, deviceId);
+            RefreshRemoteSurfaces();
+            ExchangeAccountEntry captured = entry;
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    ExchangePeer? target = RemotePeer(entryId, deviceId);
+                    if (target != null) await controller.SendAsync(captured, target, "status", null).ConfigureAwait(false);
+                    PostUi(RefreshRemoteSurfaces);
+                    target = RemotePeer(entryId, deviceId) ?? target;
+                    if (target != null) await controller.SendAsync(captured, target, "commands", null).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (!(ex is OutOfMemoryException))
+                {
+                    RemoteCommandsLog.Fault("controller-pick", ex);
+                }
+                finally { PostUi(RefreshRemoteSurfaces); }
+            });
+        }
+
+        /// <summary>
+        /// C2's <c>send</c>: one verb to the chosen target with the arguments the person filled. The window asked its
+        /// own person first for a class that needs it (rule 14); the target's own rules 8 to 10 still apply there.
+        /// </summary>
+        private bool SendRemoteCommand(string entryId, string deviceId, string verb, Dictionary<string, string> args)
+        {
+            RemoteController? controller = _remoteController;
+            ExchangeAccountEntry? entry = RemoteEntry(entryId);
+            if (controller == null || entry == null || _disposed) return false;
+            var plain = new Dictionary<string, object>(StringComparer.Ordinal);
+            foreach (KeyValuePair<string, string> pair in args) plain[pair.Key] = pair.Value;
+            ExchangeAccountEntry captured = entry;
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    ExchangePeer? target = RemotePeer(entryId, deviceId);
+                    if (target != null) await controller.SendAsync(captured, target, verb, plain).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (!(ex is OutOfMemoryException))
+                {
+                    RemoteCommandsLog.Fault("controller-send", ex);
+                }
+                finally { PostUi(RefreshRemoteSurfaces); }
+            });
+            return true; // the send began; its answer redraws C2 and C3
+        }
+
+        private ExchangeAccountEntry? RemoteEntry(string entryId)
+            => _config.ExchangeClipboardAccounts.FirstOrDefault(e => e.Id == entryId);
+
+        private ExchangePeer? RemotePeer(string entryId, string deviceId)
+            => _remoteListener?.Peers(entryId).FirstOrDefault(p => p.DeviceId == deviceId);
+
         /// <summary>
         /// The switch of rule 8, only from the Settings group or the window. Turned on from Settings it opens the window at
         /// T3 (`WINDOW.md` section 2 item 5); turned off it opens nothing.
@@ -251,6 +339,18 @@ namespace CyrFlip
         {
             AppCommandSpec spec = verdict.Spec!;
             if (ask && !AskOnUi(spec, verdict.Tokens, controllerName)) return new RemoteCommandRun { Declined = true };
+            if (spec.Risk == RemoteControl.DevicePowerClass)
+            {
+                // Rule 22: the countdown opens after rule 10 said yes; rules 8 and 9 are re-checked before the OS call.
+                // The power flow blocks for effectiveWait (the listener's turn is held, rule 12), so the ordinary
+                // dispatcher - whose own bound and UI pickup are wrong for a 600-second wait - is not asked at all.
+                AppCommandLineResult parsed = AppCommandLine.ParseOptions(spec, verdict.Tokens);
+                AppCommandResponse powerResponse = parsed.Kind != AppCommandLineKind.Command || parsed.Invocation == null
+                    ? AppCommandResponse.Refused(AppCommandReasons.BadArgument, AppCommandExit.Usage, "An argument of the command does not fit it.")
+                    : RunRemotePower(parsed.Invocation, verdict.Guard, controllerName);
+                AppCommandsLog.Log(spec.Name, "remote", 0, powerResponse);
+                return new RemoteCommandRun { Response = powerResponse };
+            }
             switch (spec.Name)
             {
                 case "commands":
@@ -272,6 +372,20 @@ namespace CyrFlip
             AppCommandResponse response = AnswerAppCommand(local, remote: true);
             AppCommandsLog.Log(spec.Name, "remote", 0, response);
             return new RemoteCommandRun { Response = response };
+        }
+
+        /// <summary>
+        /// A remote <c>device-power</c> verb's run of rule 22 (ticket CYRFLP-0156): the cancellable countdown with the 5b
+        /// window in its final 15 seconds, the rules 8 and 9 re-check before the OS is touched (a request whose grant or
+        /// switch was removed mid-wait is aborted <c>not-permitted</c> and nothing runs), and the strictly non-forced
+        /// Windows outcomes. A cancel that arrived while the consent asked answers <c>power-cancelled</c> at once.
+        /// </summary>
+        private AppCommandResponse RunRemotePower(AppCommandInvocation invocation, RemotePowerGuard? guard, string controllerName)
+        {
+            var words = new RemotePowerWords { RequesterName = RemoteControlWords.CleanName(controllerName) };
+            Func<bool>? stillPermitted = guard == null ? null : () => _remoteListening
+                && RemoteControlGrants.Find(_remoteGrants, guard.EntryId, guard.DeviceId)?.ConsentFor(RemoteControl.DevicePowerClass) != null;
+            return RemotePowerFlow.Run(invocation, words, guard?.Wait, stillPermitted, _ui, _config.UiLanguage, T);
         }
 
         /// <summary>Rule 10's confirmation, answered on the UI thread; false when the person declined or did not answer in 60 s.</summary>
@@ -386,6 +500,10 @@ namespace CyrFlip
         /// <summary>The confirmations open now (section T2).</summary>
         public List<RemoteConsentPending> Pending { get; } = new List<RemoteConsentPending>();
         public IReadOnlyList<string> Log { get; set; } = new string[0];
+        /// <summary>The controller half's own state (C1 to C3), or null while no listener runs.</summary>
+        public RemoteController.ControllerSnapshot? Controller { get; set; }
+        /// <summary>C1's rows: the account's devices that declare <c>command-v1</c> (rule 14).</summary>
+        public List<RemoteTargetRowView> Targets { get; } = new List<RemoteTargetRowView>();
 
         /// <summary>T1's state line: off; no entry whose server lists <c>command</c>; an entry to sign in again; unreachable; ready.</summary>
         public static RemoteThisDeviceState StateOf(RemoteCommandsView view)
@@ -422,5 +540,15 @@ namespace CyrFlip
         public long LastSeenUtcTicks { get; set; }
         /// <summary>The granted classes and their consent (<c>ask</c> / <c>always</c>); a class absent is No access.</summary>
         public Dictionary<string, string> Classes { get; } = new Dictionary<string, string>(StringComparer.Ordinal);
+    }
+
+    /// <summary>One C1 row: a device of the account that declares <c>command-v1</c>, on the entry it belongs to.</summary>
+    internal sealed class RemoteTargetRowView
+    {
+        public string EntryId { get; set; } = "";
+        /// <summary>The account entry's label, when C1 must say which account a device is of.</summary>
+        public string Label { get; set; } = "";
+        /// <summary>The target's own state: presence, the verb cache, the status line, the last answer.</summary>
+        public RemoteController.RemoteTargetDevice Device { get; set; } = null!;
     }
 }

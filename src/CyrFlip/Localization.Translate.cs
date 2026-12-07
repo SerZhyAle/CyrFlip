@@ -824,7 +824,7 @@ namespace CyrFlip
                 pt: "Copiar",
                 ar: "نسخ",
                 hi: "कॉपी करें",
-                bn: "কপি করুন",
+                bn: "অনুলিপি",
                 ur: "کاپی کریں",
                 zh: "复制");
 
@@ -837,9 +837,9 @@ namespace CyrFlip
                 fr: "Coller",
                 pt: "Colar",
                 ar: "لصق",
-                hi: "चिपकाएँ",
-                bn: "পেস্ট করুন",
-                ur: "چسپاں کریں",
+                hi: "पेस्ट करें",
+                bn: "পেস্ট",
+                ur: "پیسٹ کریں",
                 zh: "粘贴");
 
             Add("Again",
@@ -861,9 +861,9 @@ namespace CyrFlip
                 uk: "Налаштування",
                 de: "Einstellungen",
                 it: "Impostazioni",
-                es: "Configuración",
+                es: "Ajustes",
                 fr: "Paramètres",
-                pt: "Definições",
+                pt: "Configurações",
                 ar: "الإعدادات",
                 hi: "सेटिंग्स",
                 bn: "সেটিংস",

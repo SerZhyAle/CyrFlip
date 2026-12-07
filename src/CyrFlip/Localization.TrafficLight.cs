@@ -776,11 +776,6 @@ namespace CyrFlip
                 es: "no es un servidor SSH", fr: "ce n'est pas un serveur SSH", pt: "não é um servidor SSH", ar: "هذا ليس خادم SSH",
                 hi: "यह SSH सर्वर नहीं है", bn: "এটি SSH সার্ভার নয়", ur: "یہ SSH سرور نہیں ہے", zh: "不是 SSH 服务器");
 
-            Add("availability traffic light",
-                ru: "светофор доступности", uk: "світлофор доступності", de: "Verfügbarkeits-Ampel", it: "semaforo di disponibilità",
-                es: "semáforo de disponibilidad", fr: "feu de disponibilité", pt: "semáforo de disponibilidade", ar: "إشارة التوفر",
-                hi: "उपलब्धता ट्रैफ़िक लाइट", bn: "প্রাপ্যতার ট্রাফিক লাইট", ur: "دستیابی کی ٹریفک لائٹ", zh: "可用性信号灯");
-
             Add("Type an address, name, folder or drive; CyrFlip works out what it is. Enter adds, Shift+Enter opens details.",
                 ru: "Введите адрес, имя, папку или диск - CyrFlip сам поймёт, что это. Enter добавляет цель, Shift+Enter открывает подробности.", uk: "Введіть адресу, ім'я, папку або диск - CyrFlip сам зрозуміє, що це. Enter додає ціль, Shift+Enter відкриває подробиці.", de: "Adresse, Name, Ordner oder Laufwerk eingeben - CyrFlip erkennt selbst, was es ist. Enter fügt hinzu, Umschalt+Enter öffnet Details.", it: "Scrivi un indirizzo, un nome, una cartella o un'unità: CyrFlip capisce da solo che cos'è. Invio aggiunge, Maiusc+Invio apre i dettagli.",
                 es: "Escriba una dirección, un nombre, una carpeta o una unidad: CyrFlip averigua qué es. Intro añade, Mayús+Intro abre los detalles.", fr: "Saisissez une adresse, un nom, un dossier ou un lecteur : CyrFlip reconnaît de quoi il s'agit. Entrée ajoute, Maj+Entrée ouvre les détails.", pt: "Digite um endereço, um nome, uma pasta ou uma unidade: o CyrFlip descobre o que é. Enter adiciona, Shift+Enter abre os detalhes.", ar: "اكتب عنوانًا أو اسمًا أو مجلدًا أو محرك أقراص - يتعرف CyrFlip على نوعه بنفسه. Enter يضيف، وShift+Enter يفتح التفاصيل.",

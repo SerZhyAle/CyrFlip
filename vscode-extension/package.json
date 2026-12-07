@@ -49,6 +49,13 @@
     "ui"
   ],
   "contributes": {
+    "commands": [
+      {
+        "command": "cyrflip.about",
+        "title": "About",
+        "category": "CyrFlip"
+      }
+    ],
     "configuration": {
       "title": "CyrFlip",
       "properties": {

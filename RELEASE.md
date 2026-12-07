@@ -63,7 +63,7 @@ GitHub-минуты **не тратятся**.
 2. Ставит тег `vX.Y.Z` и пушит ветку + тег.
 3. Тег запускает `release.yml` → подписанный ZIP + `.sha256` + GitHub Release.
 4. Записывает в учёт релизов (`releases/builds.json`, kind `release`) и событие канала
-   GitHub `submitted` — остальные шаги каналов записывает чек-лист (см. `tools\release-ledger.ps1`).
+   GitHub `submitted` - остальные шаги каналов записывает чек-лист (см. `tools\release-ledger.ps1`).
 
 ### Защита от двойной оплаты
 - `ci.yml` запускается только вручную (Actions -> CI -> Run workflow, S0081): ни пуш в `main`, ни

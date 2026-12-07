@@ -55,7 +55,7 @@ namespace CyrFlip
             set.Click += (_, _) => SetHotkey();
             ButtonGlyphs.Attach(set, AppGlyphs.Edit);
 
-            var ok = ButtonGlyphs.Answer(new Button { Text = "OK", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, MinimumSize = new Size(TextWidth("Cancel"), 0), DialogResult = DialogResult.OK });
+            var ok = ButtonGlyphs.Answer(new Button { Text = T("OK"), AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, MinimumSize = new Size(TextWidth("Cancel"), 0), DialogResult = DialogResult.OK });
             ok.Click += (_, _) => BuildProfile(existing);
             var cancel = ButtonGlyphs.Answer(new Button { Text = T("Cancel"), AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, MinimumSize = new Size(TextWidth("Cancel"), 0), DialogResult = DialogResult.Cancel });
 

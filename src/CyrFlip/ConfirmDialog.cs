@@ -177,7 +177,7 @@ namespace CyrFlip
                 }
                 case MessageBoxButtons.OKCancel:
                 {
-                    Button ok = Answer("OK", DialogResult.OK, AppGlyphs.Confirm, danger ? ButtonLook.Acting : ButtonLook.Affirmative);
+                    Button ok = Answer(T("OK"), DialogResult.OK, AppGlyphs.Confirm, danger ? ButtonLook.Acting : ButtonLook.Affirmative);
                     Button cancel = Answer(T("Cancel"), DialogResult.Cancel, AppGlyphs.Cancel, danger ? ButtonLook.DismissingSafe : ButtonLook.Dismissing);
                     if (danger) MarkDanger(ok);
                     Buttons = new[] { ok, cancel };
@@ -187,7 +187,7 @@ namespace CyrFlip
                 }
                 default:
                 {
-                    Button ok = Answer("OK", DialogResult.OK, AppGlyphs.Confirm, ButtonLook.Affirmative);
+                    Button ok = Answer(T("OK"), DialogResult.OK, AppGlyphs.Confirm, ButtonLook.Affirmative);
                     Buttons = new[] { ok };
                     AcceptButton = ok;
                     CancelButton = ok;

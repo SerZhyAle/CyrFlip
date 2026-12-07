@@ -120,6 +120,7 @@ jobs:
           Write-Host "exe FileVersion=$($vi.FileVersion) ProductVersion=$($vi.ProductVersion)"
           # Compared as [version], not as strings: the SDK normalizes HHmm '0152' to '152' in FileVersion.
           if ([version]$vi.FileVersion -ne [version]$want) { throw "exe FileVersion '$($vi.FileVersion)' is not the tag version '$want'." }
+          if ($vi.ProductVersion -match 'debug-trace') { throw "exe ProductVersion '$($vi.ProductVersion)' carries debug-trace instrumentation." }
           if ($vi.ProductVersion -ne "$want+$commit") { throw "exe ProductVersion '$($vi.ProductVersion)' is not '$want+$commit'." }
 
       # CI already runs the full suite on every push/PR to main before a tag is cut, so
@@ -212,6 +213,7 @@ jobs:
           $probe = Join-Path $env:RUNNER_TEMP 'zip-probe'
           Expand-Archive -Path $zip -DestinationPath $probe -Force
           $vi = (Get-Item (Join-Path $probe 'CyrFlip.exe')).VersionInfo
+          if ($vi.ProductVersion -match 'debug-trace') { throw "exe inside the ZIP carries debug-trace instrumentation ('$($vi.ProductVersion)')." }
           if ([version]$vi.FileVersion -ne [version]$version -or $vi.ProductVersion -ne "$version+${{ steps.ver.outputs.commit }}") {
             throw "exe inside the ZIP is $($vi.FileVersion) / $($vi.ProductVersion), expected $version+${{ steps.ver.outputs.commit }}."
           }

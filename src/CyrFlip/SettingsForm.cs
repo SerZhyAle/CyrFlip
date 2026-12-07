@@ -380,13 +380,15 @@ namespace CyrFlip
                 Setting(_keepAwake, "While on, Windows will not sleep or hibernate on idle - handy for long downloads, copies or renders. The state is saved: a switch left on keeps the computer awake after a restart too - CyrFlip will not watch your battery for you."),
                 Setting(_keepScreen, "The screen does not turn off or lock on idle, just like while watching a video. It does not override a password lock (Win+L or a security policy). The state is saved: a switch left on keeps the screen alive after a restart too.")),
                 Group("general/commands", "Commands from other programs",
-                    Setting(_externalCommands, "Off by default. When on, scripts may ask CyrFlip to use your files, screen, clipboard or the network.")),
+                    Setting(_externalCommands, "Off by default. When on, scripts may ask CyrFlip to use your files, screen, clipboard or the network."),
+                    GuideLink("commands", "guide.commands")),
                 Group("general/transfer", "Settings transfer",
                     Button("Export settings...", AppGlyphs.Export, () => SettingsTransferRequested?.Invoke("export")),
                     Button("Import settings...", AppGlyphs.Import, () => SettingsTransferRequested?.Invoke("import")),
                     _restoreSettings = Button("Restore settings before import...", AppGlyphs.Undo, () => SettingsTransferRequested?.Invoke("restore")),
                     Setting(_settingsBackup, "While on, CyrFlip keeps a rolling backup of every setting in Documents\\CyrFlip\\Backups - the three newest are kept. The backup survives a Microsoft Store reinstall: a fresh install finds it and offers to restore. The file carries your hosts, sites and scenarios - keep it private."),
-                    Setting(BackupFolderRow(), "The backups are plain settings files named by date. Open the folder to copy one or to take it to another computer."))), 0);
+                    Setting(BackupFolderRow(), "The backups are plain settings files named by date. Open the folder to copy one or to take it to another computer."),
+                    GuideLink("settings-transfer", "guide.settings-transfer"))), 0);
             OpenTrace.End("SettingsForm", "page:General", generalStart);
             _restoreSettings.Name = "group.transfer";
             _cursor.Name = "setting.cursor-marker";
@@ -724,6 +726,12 @@ namespace CyrFlip
             _exchangeMarks.Add(_headerMark);
             titleBlock.Controls.Add(_headerMark);
             titleBlock.Controls.Add(_headerTitle);
+            // The guide section of the selected page's function, beside its title (SITE-STRUCTURE 0.5 section 10, CYRFLP-0146):
+            // shown only for a page a guide section covers (SyncPageHeader), opened in the interface language when the guide
+            // has it. Centred on the title's row like the mark, so the band keeps one height.
+            _headerGuide = new LinkLabel { Name = "settingsGuide", Text = "Guide", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(12, 0, 3, 4), UseMnemonic = false, TabStop = true, Visible = false };
+            _headerGuide.LinkClicked += (_, _) => OpenGuideSection(_headerGuideAnchor);
+            titleBlock.Controls.Add(_headerGuide);
 
             // The button that opens the page menu when it does not fit beside the content (SETTINGS-NAVIGATION
             // section 2 rule 6): shown only in the drawer mode, a plain captioned command. The vocabulary has no record for a
@@ -762,6 +770,8 @@ namespace CyrFlip
 
         private TableLayoutPanel? _header;
         private Label? _headerTitle;
+        private LinkLabel? _headerGuide;
+        private string? _headerGuideAnchor;
         private ExchangeMarkPicture? _headerMark;
         // The marks that live as long as the window (the band's and the About credit's); the account rows' own are
         // rebuilt with the list and found by walking it (NameExchangeMarks).
@@ -802,6 +812,27 @@ namespace CyrFlip
             if (page == null) return;
             _headerTitle.Text = page.Text;
             if (_headerMark != null) _headerMark.Visible = Equals(page.Tag, SettingsPageKey.ExchangeServer);
+            if (_headerGuide != null)
+            {
+                _headerGuideAnchor = page.Tag is SettingsPageKey key ? GuideLinks.ForSurface("settings." + key) : null;
+                _headerGuide.Visible = _headerGuideAnchor != null;
+            }
+        }
+
+        /// <summary>Opens a guide section (an anchor of <see cref="GuideLinks"/>) in the interface language, English where
+        /// the guide has no such language (SITE-STRUCTURE section 8 item C).</summary>
+        private void OpenGuideSection(string? anchor)
+        {
+            string? address = anchor == null ? null : GuideLinks.ForLanguage(anchor, _config.UiLanguage);
+            if (address != null) OpenAddress(address);
+        }
+
+        /// <summary>A "Guide" link row of a group: the section of the guide that covers the group's function.</summary>
+        private LinkLabel GuideLink(string anchor, string name)
+        {
+            var link = new LinkLabel { Name = name, Text = "Guide", AutoSize = true, Margin = new Padding(3, 4, 3, 4), UseMnemonic = false };
+            link.LinkClicked += (_, _) => OpenGuideSection(anchor);
+            return link;
         }
         private Button? _expandAllButton, _collapseAllButton;
 
@@ -3971,7 +4002,8 @@ namespace CyrFlip
             panel.Controls.Add(Group("launcher/enable", "Enable",
                 Setting(_launcherEnabled, "Adds a scenario submenu to the tray menu and tasks to the taskbar Jump List (right-click the CyrFlip taskbar icon). Scenarios are stored one XML file each and are kept when the feature is switched off."),
                 new Label { Text = "Taskbar button: left-click for the scenario list, right-click for the Windows Jump List.", AutoSize = true, MaximumSize = new Size(890, 0), ForeColor = ThemePalette.Light.TextMuted, Margin = new Padding(31, 0, 3, 2) },
-                new Label { Text = "While the switch is off, CyrFlip behaves exactly as before - no tray entry and no Jump List tasks.", AutoSize = true, UseMnemonic = false, MaximumSize = new Size(890, 0), ForeColor = ThemePalette.Light.TextMuted, Margin = new Padding(31, 0, 3, 6) }));
+                new Label { Text = "While the switch is off, CyrFlip behaves exactly as before - no tray entry and no Jump List tasks.", AutoSize = true, UseMnemonic = false, MaximumSize = new Size(890, 0), ForeColor = ThemePalette.Light.TextMuted, Margin = new Padding(31, 0, 3, 2) },
+                new Label { Text = "Every scenario can have its own global shortcut: assign it with the Shortcut button or the row's context menu, and it runs the scenario from anywhere.", AutoSize = true, UseMnemonic = false, MaximumSize = new Size(890, 0), ForeColor = ThemePalette.Light.TextMuted, Margin = new Padding(31, 0, 3, 6) }));
 
             var searchRow = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, Margin = new Padding(3, 2, 3, 2) };
             searchRow.Controls.Add(new Label { Text = "Search:", AutoSize = true, Padding = new Padding(0, 6, 8, 0) });
@@ -3980,6 +4012,7 @@ namespace CyrFlip
             var row1 = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, Margin = new Padding(3, 2, 3, 0) };
             row1.Controls.Add(LauncherButton("Add...", AppGlyphs.Add, LauncherAdd));
             row1.Controls.Add(LauncherButton("Edit...", AppGlyphs.Edit, LauncherEdit));
+            row1.Controls.Add(LauncherButton("Shortcut...", AppGlyphs.ShortcutOverview, LauncherShortcut));
             row1.Controls.Add(LauncherButton("Run", AppGlyphs.Run, LauncherRun));
             row1.Controls.Add(LauncherButton("Clone", AppGlyphs.Copy, LauncherClone));
             row1.Controls.Add(LauncherButton("Delete", AppGlyphs.Delete, LauncherRemove));
@@ -4020,6 +4053,7 @@ namespace CyrFlip
                 if (SelectedLauncherScenario() == null) { e.Cancel = true; return; }
                 context.Items.Add(new ToolStripMenuItem(Translate("Run"), null, (_, _) => LauncherRun()));
                 context.Items.Add(new ToolStripMenuItem(Translate("Edit..."), null, (_, _) => LauncherEdit()));
+                context.Items.Add(new ToolStripMenuItem(Translate("Shortcut..."), null, (_, _) => LauncherShortcut()));
                 context.Items.Add(new ToolStripMenuItem(Translate("Clone"), null, (_, _) => LauncherClone()));
                 context.Items.Add(new ToolStripMenuItem(Translate("Export... (short form)"), null, (_, _) => LauncherExport()));
                 context.Items.Add(new ToolStripSeparator());
@@ -4101,23 +4135,25 @@ namespace CyrFlip
             if (_launcherList.Columns.Count < 6) return;
             int others = 0;
             for (int i = 0; i < _launcherList.Columns.Count; i++)
-                if (i != 1) others += _launcherList.Columns[i].Width;
+                if (i != 2) others += _launcherList.Columns[i].Width;
             // Leave room for the vertical scroll bar unconditionally: it appears as soon as the list
             // fills up, and claiming its width back is what puts a horizontal scroll bar under a table
             // that already fits.
             int free = _launcherList.ClientSize.Width - others - SystemInformation.VerticalScrollBarWidth - 4;
-            _launcherList.Columns[1].Width = Math.Max(_launcherPathMinimum, free);
+            _launcherList.Columns[2].Width = Math.Max(_launcherPathMinimum, free);
         }
 
         // The nominal widths of the scenario table's columns, measured against the Russian headers at 100 %
-        // (Name, Path, Arguments, Working folder, Admin, Shortcut) - a floor, never the answer (see MeasureLauncherColumns).
-        private static readonly int[] LauncherColumnNominal = { 190, 250, 140, 130, 70, 115 };
+        // (Name, Shortcut, Path, Arguments, Working folder, Admin) - a floor, never the answer (see MeasureLauncherColumns).
+        // The shortcut column sits beside the name (CYRFLP-0154): at the table's typical width it is inside
+        // the first ~300 px, so it is read without the horizontal scroll the tail columns live behind.
+        private static readonly int[] LauncherColumnNominal = { 190, 115, 250, 140, 130, 70 };
 
         private int _launcherPathMinimum = 250;
 
         internal string[] LauncherColumnHeads() => new[]
         {
-            Translate("Name"), Translate("Path"), Translate("Arguments"), Translate("Working folder"), Translate("Admin"), Translate("Shortcut"),
+            Translate("Name"), Translate("Shortcut"), Translate("Path"), Translate("Arguments"), Translate("Working folder"), Translate("Admin"),
         };
 
         /// <summary>
@@ -4137,8 +4173,8 @@ namespace CyrFlip
             int chord = 0;
             foreach (LauncherScenario scenario in _launcherStore.All)
                 chord = Math.Max(chord, TextWidth(scenario.Hotkey, _launcherList.Font));
-            widths[5] = Math.Max(widths[5], chord);
-            _launcherPathMinimum = widths[1];
+            widths[1] = Math.Max(widths[1], chord);
+            _launcherPathMinimum = widths[2];
             return widths;
         }
 
@@ -4197,11 +4233,11 @@ namespace CyrFlip
                     continue;
 
                 var item = new ListViewItem(scenario.Name) { Tag = scenario };
+                item.SubItems.Add(scenario.Hotkey);
                 item.SubItems.Add(scenario.IsYtDlp ? "yt-dlp" : scenario.Path);
                 item.SubItems.Add(scenario.IsYtDlp ? scenario.YtDlpFormat : scenario.Arguments);
                 item.SubItems.Add(scenario.IsYtDlp ? scenario.YtDlpOutputFolder : scenario.WorkingDirectory);
                 item.SubItems.Add(scenario.RunAsAdmin ? Translate("Yes") : "");   // a word, not a private tick (CYRFLP-0060 I-M7)
-                item.SubItems.Add(scenario.Hotkey);
                 System.Drawing.Icon? icon = withIcons ? _launcherIcons.Get(scenario, OnLauncherIconReady) : null;
                 if (icon != null)
                     SetLauncherRowIcon(item, scenario.Id, icon);
@@ -4307,7 +4343,9 @@ namespace CyrFlip
 
         private void LauncherAdd()
         {
-            using var dialog = new LauncherScenarioDialog(null, _config.UiLanguage);
+            // A new scenario owns no chord yet, so the conflict check excludes nothing.
+            using var dialog = new LauncherScenarioDialog(null, _config.UiLanguage,
+                chord => ChordIsFree(chord, ChordKind.Launcher, null));
             if (dialog.ShowDialog(this) != DialogResult.OK || dialog.Scenario == null) return;
             if (!LauncherHotkeyIsFree(dialog.Scenario)) return;
             SaveNewScenario(dialog.Scenario);
@@ -4325,7 +4363,9 @@ namespace CyrFlip
         {
             LauncherScenario? selected = SelectedLauncherScenario();
             if (selected == null) return;
-            using var dialog = new LauncherScenarioDialog(selected, _config.UiLanguage);
+            // The scenario being edited keeps its own chord: the check ignores its row (CYRFLP-0154).
+            using var dialog = new LauncherScenarioDialog(selected, _config.UiLanguage,
+                chord => ChordIsFree(chord, ChordKind.Launcher, selected.Id.ToString()));
             if (dialog.ShowDialog(this) != DialogResult.OK || dialog.Scenario == null) return;
             if (!LauncherHotkeyIsFree(dialog.Scenario)) return;
             SaveEditedScenario(dialog.Scenario);
@@ -4337,6 +4377,27 @@ namespace CyrFlip
             if (!ReportScenarioSave(_launcherStore.Update(scenario), () => SaveEditedScenario(scenario))) return;
             LauncherNotifyChanged();
             LauncherReselect(scenario.Id);
+        }
+
+        /// <summary>
+        /// The toolbar's and the context menu's direct shortcut action (CYRFLP-0154): capture, check, save -
+        /// no detour through the editor. The same one-ownership check and the same store update the
+        /// overview's edit goes through, so the two surfaces cannot disagree.
+        /// </summary>
+        private void LauncherShortcut()
+        {
+            LauncherScenario? selected = SelectedLauncherScenario();
+            if (selected == null) return;
+            string start = Hotkey.TryParse(selected.Hotkey, out Hotkey current) ? current.Display : selected.Hotkey;
+            using var dialog = new HotkeyDialog(start, Translate("Scenario launch shortcut"), _config.UiLanguage);
+            if (dialog.ShowDialog(this) != DialogResult.OK || dialog.CapturedHotkey == null) return;
+            if (!Hotkey.TryParse(dialog.CapturedHotkey, out Hotkey next)
+                || !ChordIsFree(next, ChordKind.Launcher, selected.Id.ToString())) return;
+            LauncherScenario edited = selected.Clone();
+            edited.Hotkey = next.Display;
+            if (!ReportScenarioSave(_launcherStore.Update(edited), () => SaveEditedScenario(edited))) return;
+            LauncherNotifyChanged();
+            LauncherReselect(edited.Id);
         }
 
         private void LauncherClone()
@@ -4918,7 +4979,8 @@ namespace CyrFlip
                     AutoSize = true, UseMnemonic = false, MaximumSize = new Size(890, 0), ForeColor = ThemePalette.Light.TextMuted,
                     Margin = new Padding(3, 8, 3, 4),
                 },
-                new Label { Text = "Developer: SerZhyAle", AutoSize = true, Font = BoldFont, Margin = new Padding(3, 14, 3, 4) },
+                new Label { Text = "Author: Serhii Zhyhunenko", Name = "about.author", AutoSize = true, Font = BoldFont, Margin = new Padding(3, 14, 3, 2) },
+                AuthorSiteLink(),
                 ResourceLinks(AboutResources.Product),
                 new Label { Text = "CyrFlip runs locally, with no telemetry and no network sync of clipboard history.", AutoSize = true, MaximumSize = new Size(690, 0), Padding = new Padding(0, 14, 0, 0), ForeColor = ThemePalette.Light.TextMuted }));
             panel.Controls.Add(Group("about/support", "Help and support",
@@ -4933,6 +4995,21 @@ namespace CyrFlip
             panel.Controls.Add(Group("about/resources", "Resources", ResourceLinks(AboutResources.Dependencies)));
             panel.Controls.Add(Group("about/related", "Related products", ResourceLinks(AboutResources.Related)));
             return page;
+        }
+
+        /// <summary>Author website link in the author block (ABOUT-PAGE 1.1 rules 3-4): readable as text, opens only on click.</summary>
+        private LinkLabel AuthorSiteLink()
+        {
+            var link = new LinkLabel
+            {
+                Text = AboutResources.AuthorSiteUrl,
+                Name = "about.author-site",
+                AutoSize = true,
+                Margin = new Padding(3, 0, 3, 8),
+                MaximumSize = new Size(890, 0),
+            };
+            link.LinkClicked += (_, _) => OpenAddress(AboutResources.AuthorSiteUrl);
+            return link;
         }
 
         private Control ResourceLinks(AboutResources.Resource[] resources)

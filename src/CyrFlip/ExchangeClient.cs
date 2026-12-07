@@ -66,6 +66,8 @@ namespace CyrFlip
         public string Name = "";
         /// <summary>The record declares <c>e2e-v1</c>.</summary>
         public bool Capable;
+        /// <summary>The record declares <c>command-v1</c> - a device the controller half may ask (REMOTE-CONTROL rule 14).</summary>
+        public bool CommandCapable;
         /// <summary><c>e2eKey.kem</c>, base64url, or empty when the record carries none.</summary>
         public string Kem = "";
         /// <summary><c>updatedAt</c> as UTC ticks; 0 when absent or unreadable.</summary>
@@ -370,6 +372,7 @@ namespace CyrFlip
                     DeviceId = d.Str("deviceId"),
                     Name = d.Str("deviceName"),
                     Capable = d.Strings("capabilities").Contains(ExchangeWire.CapabilityE2e),
+                    CommandCapable = d.Strings("capabilities").Contains(ExchangeWire.CapabilityCommand),
                     Kem = key != null && key.Long("v") == 1 ? key.Str("kem") : "",
                     UpdatedAtUtcTicks = TicksOf(d.Str("updatedAt")),
                     Roles = d.Strings("roles").ToList(),

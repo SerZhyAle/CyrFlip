@@ -183,13 +183,25 @@ namespace CyrFlip.Tests
             finally { RuntimeRegistry.UserOverride.Value = originalRegistry; }
         }
 
-        /// <summary>CONTEXT-HELP 0.6 item Q: the help.head rendition before every title; tools/site/apply-identity.py writes the same bytes.</summary>
-        internal const string ProductHead = "<img class=\"product-head\" src=\"../product-mark.svg\" width=\"32\" height=\"32\" alt=\"\">";
+        /// <summary>CONTEXT-HELP 0.7 section 12 / PRODUCT-IDENTITY rule 11: empty alt only when the heading already shows the product's full name; tools/site/apply-identity.py writes the same bytes.</summary>
+        internal static string ProductHeadFor(string title)
+        {
+            string alt = title.IndexOf("CyrFlip", StringComparison.Ordinal) >= 0 ? "" : "CyrFlip";
+            return "<img class=\"product-head\" src=\"../product-mark.svg\" width=\"32\" height=\"32\" alt=\"" + alt + "\">";
+        }
+
+        /// <summary>EXCHANGE-MARK 0.7 (rule 14): pages whose subject is the server-backed clipboard or server accounts carry the full server name in their title.</summary>
+        internal static string PageTitleFor(string surfaceId, string surfaceTitle)
+            => (surfaceId == "settings.ExchangeServer" || surfaceId == "exchange-account-dialog")
+                && surfaceTitle.IndexOf(ExchangeMark.FullName, StringComparison.Ordinal) < 0
+                ? ExchangeMark.FullName + " - " + surfaceTitle
+                : surfaceTitle;
+
         private static string H(string value) => HttpUtility.HtmlEncode(value);
         private static string Shell(string title, string locale, string body, string beforeTitle = "", string besideTitle = "")
             => "<!doctype html>\n<html lang=\"" + locale + "\" dir=\"" + (locale == "ar" || locale == "ur" ? "rtl" : "ltr") + "\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"referrer\" content=\"no-referrer\"><meta name=\"robots\" content=\"noindex\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'\"><title>" + H(title) + " - CyrFlip</title><link rel=\"stylesheet\" href=\"../sza-kit.css\"><link rel=\"stylesheet\" href=\"../help.css\"><link rel=\"stylesheet\" href=\"../app-theme.css\"><link rel=\"icon\" href=\"../favicon.ico\"></head><body><main>" + beforeTitle
-               // CONTEXT-HELP 0.6 item Q: the product's help.head rendition before the title (tools/IconGen writes it).
-               + "<div class=\"title-row\">" + ProductHead + besideTitle + "<h1>" + H(title) + "</h1></div>"
+               // CONTEXT-HELP 0.7 section 12: the product's help.head rendition before the title (tools/IconGen writes it).
+               + "<div class=\"title-row\">" + ProductHeadFor(title) + besideTitle + "<h1>" + H(title) + "</h1></div>"
                + body + "</main></body></html>\n";
 
         /// <summary>
@@ -224,7 +236,7 @@ namespace CyrFlip.Tests
             html.Append("</section><nav id=\"related\"><h2>" + T("Related") + "</h2><a href=\"index.html\">" + T("Help") + "</a> · <a href=\"settings-hotkeys.html\">" + T("Your shortcuts") + "</a> · <a href=\"https://serzhyale.github.io/CyrFlip/" + (locale == "ru" || locale == "uk" ? locale + "/" : "") + "guide.html\">" + T("Guide") + "</a></nav>");
             html.Append("<footer>CyrFlip " + H(SupportBundle.AppVersion()) + " · " + T("Captured") + " " + DateTime.UtcNow.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + " · <a href=\"index.html\">" + T("Help") + "</a> · <a href=\"mailto:sza@ukr.net\">" + T("Support") + "</a></footer>");
             ExchangeMarkFor(surface.id, language, out string beforeTitle, out string besideTitle);
-            return Shell(title, locale, html.ToString(), beforeTitle, besideTitle);
+            return Shell(PageTitleFor(surface.id, title), locale, html.ToString(), beforeTitle, besideTitle);
         }
     }
 }

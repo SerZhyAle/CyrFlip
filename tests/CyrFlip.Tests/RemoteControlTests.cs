@@ -436,5 +436,70 @@ namespace CyrFlip.Tests
             Assert.Equal("?", RemoteCommandsLog.Clean("\u0007", 40));
             Assert.Equal("abc", RemoteCommandsLog.Clean("abcdef", 3));
         }
+
+        // ------------------------------------------------------------------ the 0.12 normal verbs and device screenshot (CYRFLP-0158)
+
+        [Fact]
+        public void TheShippedManifestMarksTheNormalVerbsAndDeviceScreenshotRemote()
+        {
+            AppCommandManifest manifest = AppCommandManifest.Shipped;
+            string[] marked =
+            {
+                "symbols show", "trafficlight show", "note show", "clipboard-history show",
+                "layout switch", "text convert", "text flip-case", "device screenshot",
+            };
+            foreach (string verb in marked)
+                Assert.True(manifest.Find(verb)!.RemoteConfirm == RemoteControl.ConfirmGrant, verb + " is not remote with confirm grant");
+            // Rule 7: no verb that names another program's window, leaves the machine or is interactive is remote,
+            // and device exec is outside this build entirely (the 2026-12-05 scope decision).
+            foreach (string verb in new[] { "selection convert", "selection flip-case", "clipboard send", "clipboard get", "translate text", "scenario run" })
+                Assert.True(manifest.Find(verb)!.RemoteConfirm == null, verb + " is marked remote");
+            Assert.Null(manifest.Find("device exec"));
+            Assert.False(manifest.Find("device screenshot")!.Interactive);
+        }
+
+        [Fact]
+        public void ANewlyTickedControllerIsNotPermittedTheNewClassesUntilTheyAreGranted()
+        {
+            RemoteControlVerdict layoutSwitch = RemoteControlPolicy.Decide(
+                Parsed(Request("layout switch", new Dictionary<string, object> { ["to"] = "en" })), "", true,
+                RemoteControlGrant.Ticked("e", "c", "Phone"), AppCommandManifest.Shipped, Now);
+            AssertRefused(layoutSwitch, RemoteControl.NotPermitted, AppCommandExit.Permission);
+
+            RemoteControlVerdict screenshot = RemoteControlPolicy.Decide(
+                Parsed(Request("device screenshot")), "", true,
+                RemoteControlGrant.Ticked("e", "c", "Phone"), AppCommandManifest.Shipped, Now);
+            AssertRefused(screenshot, RemoteControl.NotPermitted, AppCommandExit.Permission);
+        }
+
+        [Fact]
+        public void LayoutSwitchRunsUnderAlwaysAndAsksUnderAskConsent()
+        {
+            RemoteControlRequest request = Parsed(Request("layout switch", new Dictionary<string, object> { ["to"] = "en" }));
+            RemoteControlGrant always = RemoteControlGrant.Ticked("e", "c", "Phone");
+            always.Classes["writes-user-data"] = RemoteControl.ConsentAlways;
+            Assert.Equal(RemoteControlVerdictKind.Run,
+                RemoteControlPolicy.Decide(request, "", true, always, AppCommandManifest.Shipped, Now).Kind);
+
+            RemoteControlGrant ask = RemoteControlGrant.Ticked("e", "c", "Phone");
+            ask.Classes["writes-user-data"] = RemoteControl.ConsentAsk;
+            Assert.Equal(RemoteControlVerdictKind.Ask,
+                RemoteControlPolicy.Decide(request, "", true, ask, AppCommandManifest.Shipped, Now).Kind);
+        }
+
+        [Fact]
+        public void DeviceScreenshotAsksUnderAskConsentAndRunsUnderAlways()
+        {
+            RemoteControlRequest request = Parsed(Request("device screenshot"));
+            RemoteControlGrant always = RemoteControlGrant.Ticked("e", "c", "Phone");
+            always.Classes["reads-user-data"] = RemoteControl.ConsentAlways;
+            Assert.Equal(RemoteControlVerdictKind.Run,
+                RemoteControlPolicy.Decide(request, "", true, always, AppCommandManifest.Shipped, Now).Kind);
+
+            RemoteControlGrant ask = RemoteControlGrant.Ticked("e", "c", "Phone");
+            ask.Classes["reads-user-data"] = RemoteControl.ConsentAsk;
+            Assert.Equal(RemoteControlVerdictKind.Ask,
+                RemoteControlPolicy.Decide(request, "", true, ask, AppCommandManifest.Shipped, Now).Kind);
+        }
     }
 }

@@ -16,11 +16,11 @@ namespace CyrFlip
         public static Color ActionColor(ThemePalette palette) => palette.TextPrimary;
 
         /// <summary>
-        /// A toggle shows its state (ICON-RENDER rule 4): pinned is the filled pin in the danger role the
-        /// strip has always used for it, not pinned is the outlined pin in the muted text colour - never a
+        /// A toggle shows its state (ICON-RENDER rule 4): pinned is the filled pin in the accent role
+        /// (active state, never danger), not pinned is the outlined pin in the muted text colour - never a
         /// colour baked white, which drew nothing on the light rows.
         /// </summary>
-        public static Color PinColor(bool pinned, ThemePalette palette) => pinned ? palette.Danger : palette.TextMuted;
+        public static Color PinColor(bool pinned, ThemePalette palette) => pinned ? palette.Accent : palette.TextMuted;
 
         public static string PinId(bool pinned) => pinned ? AppGlyphs.Pin : AppGlyphs.PinOff;
 

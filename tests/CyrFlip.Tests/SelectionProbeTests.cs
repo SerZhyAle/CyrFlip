@@ -331,6 +331,129 @@ namespace CyrFlip.Tests
         public void AnUnansweredProbeReportsNoSourcesRatherThanGuessing()
             => Assert.Equal("n/a", TextMenuLog.DescribeSources(SelectionSnapshot.Unknown));
 
+        // ---- Chromium read-only selection probe fixes ------------------------------------
+
+        /// <summary>
+        /// Measured live in VS Code's chat view and editor: a single hit-tested IA2 node reports
+        /// nSelections == 0 for a selection spanning other nodes or containers. Degrading that
+        /// pointer-only "nothing" to Unknown keeps Copy enabled while ia2@focus stays Absent.
+        /// </summary>
+        [Fact]
+        public void Ia2PointerNothingDegradesToUnknownWhileFocusStaysAbsent()
+        {
+            Assert.Equal(SelectionState.Unknown, SelectionProbe.FromPointerIa2(Ia2Caret.Ia2Selection.Nothing).State);
+            Assert.Equal(SelectionState.Unknown, SelectionProbe.FromPointerIa2(Ia2Caret.Ia2Selection.Unknown).State);
+
+            SelectionAnswer present = SelectionProbe.FromPointerIa2(Ia2Caret.Ia2Selection.Selected("chat"));
+            Assert.Equal(SelectionState.Present, present.State);
+            Assert.Equal("chat", present.Text);
+
+            Assert.Equal(SelectionState.Absent, SelectionProbe.FromAnswer(Ia2Caret.Ia2Selection.Nothing).State);
+
+            SelectionSnapshot combined = SelectionProbe.Decide(new Func<SelectionAnswer>[]
+            {
+                Unknown(),
+                () => SelectionProbe.FromPointerIa2(Ia2Caret.Ia2Selection.Nothing),
+                Unknown(),
+            });
+            Assert.Equal(SelectionState.Unknown, combined.State);
+        }
+
+        /// <summary>
+        /// In Chromium/Electron read-only views (such as VS Code's chat transcript), leaf text nodes
+        /// sit well beyond four hops below the Document node that exposes TextPattern.
+        /// </summary>
+        [Fact]
+        public void FindAncestorPatternReachesDeepDocumentPastFourHops()
+        {
+            var doc = new FakeUiaNode("doc-pattern");
+            FakeUiaNode current = doc;
+            for (int i = 0; i < 9; i++)
+                current = new FakeUiaNode(null, current);
+
+            string? found = SelectionProbe.FindAncestorPattern(
+                current,
+                node => node.Pattern,
+                node => node.IsBoundary,
+                node => node.Parent);
+
+            Assert.Equal("doc-pattern", found);
+        }
+
+        [Fact]
+        public void FindAncestorPatternStopsAtWindowBoundary()
+        {
+            var desktop = new FakeUiaNode("desktop-pattern");
+            var window = new FakeUiaNode(null, desktop, isBoundary: true);
+            var pane = new FakeUiaNode(null, window);
+            var leaf = new FakeUiaNode(null, pane);
+
+            bool inspectedDesktop = false;
+            string? found = SelectionProbe.FindAncestorPattern(
+                leaf,
+                node =>
+                {
+                    if (ReferenceEquals(node, desktop)) inspectedDesktop = true;
+                    return node.Pattern;
+                },
+                node => node.IsBoundary,
+                node => node.Parent);
+
+            Assert.Null(found);
+            Assert.False(inspectedDesktop);
+        }
+
+        [Fact]
+        public void FindAncestorPatternHonoursDepthCapAndThrowingParent()
+        {
+            var root = new FakeUiaNode("root-pattern");
+            FakeUiaNode deep = root;
+            for (int i = 0; i < 6; i++)
+                deep = new FakeUiaNode(null, deep);
+
+            int visited = 0;
+            string? capped = SelectionProbe.FindAncestorPattern(
+                deep,
+                node => { visited++; return node.Pattern; },
+                node => node.IsBoundary,
+                node => node.Parent,
+                maxDepth: 5);
+            Assert.Null(capped);
+            Assert.Equal(5, visited);
+
+            var leafWithThrowingParent = new FakeUiaNode(null, root);
+            string? parentFailed = SelectionProbe.FindAncestorPattern(
+                leafWithThrowingParent,
+                node => node.Pattern,
+                node => node.IsBoundary,
+                _ => throw new InvalidOperationException("detached"));
+            Assert.Null(parentFailed);
+
+            var leafWithThrowingPattern = new FakeUiaNode("ignored", root);
+            string? survivedPatternThrow = SelectionProbe.FindAncestorPattern(
+                leafWithThrowingPattern,
+                node => ReferenceEquals(node, leafWithThrowingPattern)
+                    ? throw new InvalidOperationException("pattern unavailable")
+                    : node.Pattern,
+                node => node.IsBoundary,
+                node => node.Parent);
+            Assert.Equal("root-pattern", survivedPatternThrow);
+        }
+
+        private sealed class FakeUiaNode
+        {
+            public readonly string? Pattern;
+            public readonly FakeUiaNode? Parent;
+            public readonly bool IsBoundary;
+
+            public FakeUiaNode(string? pattern, FakeUiaNode? parent = null, bool isBoundary = false)
+            {
+                Pattern = pattern;
+                Parent = parent;
+                IsBoundary = isBoundary;
+            }
+        }
+
         private static bool SpinUntil(Func<bool> condition, int timeoutMs)
         {
             int waited = 0;

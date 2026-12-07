@@ -57,6 +57,17 @@ purpose_pages = {
     'launcher-scenario-dialog': 'settings.Launcher', 'exchange-account-dialog': 'settings.ExchangeServer',
 }
 
+# SITE-STRUCTURE 0.5 section 10 (CYRFLP-0146): a help page links the guide section that covers its screen, never the top
+# of the manual. The map is the program's own (src/CyrFlip/GuideLinks.cs, its surface table), read here so the settings
+# window and the help set cannot disagree; a page with no entry stops the run instead of linking the whole guide.
+GUIDE_SECTIONS = dict(re.findall(r'\["([^"]+)"\]\s*=\s*"([^"]+)"', (ROOT / 'src/CyrFlip/GuideLinks.cs').read_text(encoding='utf-8-sig')))
+
+
+def guide_section(surface_id):
+    if surface_id not in GUIDE_SECTIONS:
+        raise SystemExit('No guide section for help surface ' + surface_id + ': add it to src/CyrFlip/GuideLinks.cs')
+    return GUIDE_SECTIONS[surface_id]
+
 for surface in inventory['surfaces']:
     if surface['id'] in titles:
         surface['name'] = titles[surface['id']]['en']
@@ -79,7 +90,7 @@ for surface in inventory['surfaces']:
                 target = rows[related]
                 if target['form'] == 'page':
                     links.append('<a href="' + target['help'] + '.html">' + html.escape(titles[related][locale]) + '</a>')
-            guide = BASE + (locale + '/' if locale in ('ru', 'uk') else '') + 'guide.html'
+            guide = BASE + (locale + '/' if locale in ('ru', 'uk') else '') + 'guide.html#' + guide_section(surface['id'])
             links += ['<a href="settings-hotkeys.html">' + html.escape(deck['Your shortcuts'][locale]) + '</a>',
                       '<a href="' + guide + '">' + html.escape(deck['Guide'][locale]) + '</a>',
                       '<a href="https://sza.od.ua/">SZA</a>']

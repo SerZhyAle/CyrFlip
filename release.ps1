@@ -1,4 +1,4 @@
-<#
+﻿<#
     CyrFlip РЕЛИЗ orchestrator.
 
     A РЕЛИЗ (release) is the paid, outward-facing path (vs a local "сборка" = build.ps1):
@@ -268,6 +268,9 @@ try {
             $exeInfo = (Get-Item (Join-Path $preflightRoot 'src\CyrFlip\bin\Release\net48\CyrFlip.exe')).VersionInfo
             if ([version]$exeInfo.FileVersion -ne [version]$Version) {
                 $preflightFails.Add("exe FileVersion '$($exeInfo.FileVersion)' does not read back as '$Version'")
+            }
+            if ($exeInfo.ProductVersion -match 'debug-trace') {
+                $preflightFails.Add("exe ProductVersion '$($exeInfo.ProductVersion)' carries debug-trace instrumentation - a release must ship the normal Release build")
             }
 
             if ($SkipTests) {

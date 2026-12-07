@@ -210,6 +210,16 @@ namespace CyrFlip
                 .Add("requestId", requestId)
                 .Add("box", new ExchangeRawJson(boxJson));
 
+        /// <summary>
+        /// Item GC, the controller's hop of <c>command-request</c> (REMOTE-CONTROL rule 25, ticket CYRFLP-0156): the
+        /// request sealed under <c>command:&lt;requestId&gt;</c> to the one target device alone.
+        /// </summary>
+        public static ExchangeMembers CommandRequest(string toDeviceId, string requestId, string boxJson)
+            => new ExchangeMembers("command-request")
+                .Add("toDeviceId", toDeviceId)
+                .Add("requestId", requestId)
+                .Add("box", new ExchangeRawJson(boxJson));
+
         public static ExchangeMembers List() => new ExchangeMembers("list");
 
         public static ExchangeMembers Revoke(string deviceId) => new ExchangeMembers("revoke").Add("deviceId", deviceId);

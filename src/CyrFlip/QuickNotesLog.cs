@@ -21,6 +21,6 @@ namespace CyrFlip
         public const string FileName = "quick-notes-diagnostics.log";
 
         public static void Log(string message)
-            => DiagnosticLog.Append(DiagnosticLog.Path(FileName), DateTime.Now.ToString("HH:mm:ss.fff") + " - " + message);
+            => DiagnosticLog.Append(DiagnosticLog.Path(FileName), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture) + " - " + message);
     }
 }

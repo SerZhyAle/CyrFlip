@@ -121,5 +121,15 @@ namespace CyrFlip.Tests
             Assert.Equal(MouseChord.RightButtonName, MouseChord.Parse("Ctrl+RightClick").ButtonNameKey);
             Assert.Equal(MouseChord.MiddleButtonName, MouseChord.Parse("MiddleClick").ButtonNameKey);
         }
+
+        [Fact]
+        public void ShortDisplayUsesCompactNoSpaceFormat()
+        {
+            Assert.Equal("Ctrl+RMB", MouseChord.Parse("Ctrl+RightClick").ShortDisplay(_ => "RMB"));
+            Assert.Equal("Shift+MMB", MouseChord.Parse("Shift+MiddleClick").ShortDisplay(_ => "MMB"));
+            Assert.Equal("MMB", MouseChord.Parse("MiddleClick").ShortDisplay(_ => "MMB"));
+            Assert.Equal(MouseChord.ShortRightButtonName, MouseChord.Parse("Ctrl+RightClick").ShortButtonNameKey);
+            Assert.Equal(MouseChord.ShortMiddleButtonName, MouseChord.Parse("MiddleClick").ShortButtonNameKey);
+        }
     }
 }

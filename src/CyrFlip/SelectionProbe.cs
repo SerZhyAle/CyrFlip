@@ -160,6 +160,12 @@ namespace CyrFlip
         /// </summary>
         public const int MaxTextChars = 65536;
 
+        /// <summary>
+        /// Maximum parent hops when walking UIA ancestors from a hit-tested leaf to its enclosing
+        /// <c>TextPattern</c> container (e.g. Chromium's <c>Document</c>).
+        /// </summary>
+        internal const int MaxUiaAncestorDepth = 24;
+
         private const uint SendTimeoutMs = 100;
 
         /// <summary>
@@ -230,7 +236,7 @@ namespace CyrFlip
             yield return Traced(trace, "edit@pointer", () => FromEditControl(pointerWindow));
             if (focusWindow != pointerWindow)
                 yield return Traced(trace, "edit@focus", () => FromEditControl(focusWindow));
-            yield return Traced(trace, "ia2@pointer", () => FromAnswer(Ia2Caret.ReadSelectionAt(x, y)));
+            yield return Traced(trace, "ia2@pointer", () => FromPointerIa2(Ia2Caret.ReadSelectionAt(x, y)));
             yield return Traced(trace, "ia2@focus", () => FromAnswer(Ia2Caret.ReadFocusedSelection()));
             yield return Traced(trace, "uia@pointer", () => FromUia(AutomationElementAt(x, y)));
             yield return Traced(trace, "uia@focus", () => FromUia(AutomationElement.FocusedElement));
@@ -546,10 +552,24 @@ namespace CyrFlip
         /// IAccessible2 - the only source that answers inside Chromium/Electron (the VS Code chat
         /// box, browsers, and every page of text a browser shows), exactly as for the caret.
         /// </summary>
-        private static SelectionAnswer FromAnswer(Ia2Caret.Ia2Selection selection)
+        internal static SelectionAnswer FromAnswer(Ia2Caret.Ia2Selection selection)
         {
             if (!selection.Known) return SelectionAnswer.Unknown;
             return selection.HasSelection ? SelectionAnswer.Present(Cap(selection.Text)) : SelectionAnswer.Absent;
+        }
+
+        /// <summary>
+        /// IAccessible2 at the <b>pointer</b>: a single hit-tested node in Chromium/Electron reports
+        /// only selections intersecting that node, not the window or document - measured live in VS Code's
+        /// chat view and editor, <c>ia2@pointer</c> returned <c>nSelections == 0</c> over live selections.
+        /// A sighting still counts as <see cref="SelectionState.Present"/> and supplies text, while
+        /// "nothing on this hit-tested element" degrades to <see cref="SelectionState.Unknown"/> instead
+        /// of voting <see cref="SelectionState.Absent"/>.
+        /// </summary>
+        internal static SelectionAnswer FromPointerIa2(Ia2Caret.Ia2Selection selection)
+        {
+            if (!selection.Known || !selection.HasSelection) return SelectionAnswer.Unknown;
+            return SelectionAnswer.Present(Cap(selection.Text));
         }
 
         /// <summary>
@@ -579,17 +599,49 @@ namespace CyrFlip
 
         /// <summary>
         /// The element under the pointer carries the text pattern only in the simple cases; in a
-        /// document it is a run inside one. Walk a few ancestors before giving up - but only a few,
-        /// since every step is a cross-process call.
+        /// Chromium/Electron document (such as VS Code's chat view) a leaf text or code node sits well
+        /// beyond four parents below the <c>Document</c> that exposes <c>TextPattern</c>. Walk ancestors
+        /// up to <see cref="MaxUiaAncestorDepth"/>, stopping at the enclosing window boundary so the walk
+        /// never leaves the target window for the desktop root.
         /// </summary>
         private static TextPattern? TextPatternOf(AutomationElement element)
+            => FindAncestorPattern(
+                element,
+                node => node.TryGetCurrentPattern(TextPattern.Pattern, out object pattern) ? (TextPattern)pattern : null,
+                IsUiaWalkBoundary,
+                node => TreeWalker.ControlViewWalker.GetParent(node),
+                MaxUiaAncestorDepth);
+
+        private static bool IsUiaWalkBoundary(AutomationElement element)
+            => element.Current.ControlType == ControlType.Window;
+
+        /// <summary>
+        /// Pure ancestor walk behind <see cref="TextPatternOf"/>, extracted so deep-tree traversal,
+        /// window-boundary stopping, depth capping and provider exceptions are unit-tested without UIA.
+        /// </summary>
+        internal static TPattern? FindAncestorPattern<TNode, TPattern>(
+            TNode? start,
+            Func<TNode, TPattern?> tryPattern,
+            Func<TNode, bool> isBoundary,
+            Func<TNode, TNode?> getParent,
+            int maxDepth = MaxUiaAncestorDepth)
+            where TNode : class
+            where TPattern : class
         {
-            AutomationElement? current = element;
-            for (int depth = 0; depth < 4 && current != null; depth++)
+            TNode? current = start;
+            for (int depth = 0; depth < maxDepth && current != null; depth++)
             {
-                if (current.TryGetCurrentPattern(TextPattern.Pattern, out object pattern))
-                    return (TextPattern)pattern;
-                try { current = TreeWalker.ControlViewWalker.GetParent(current); }
+                TPattern? pattern;
+                try { pattern = tryPattern(current); }
+                catch { pattern = null; }
+                if (pattern != null) return pattern;
+
+                bool stop;
+                try { stop = isBoundary(current); }
+                catch { stop = true; }
+                if (stop) return null;
+
+                try { current = getParent(current); }
                 catch { return null; }
             }
             return null;

@@ -91,7 +91,7 @@ namespace CyrFlip
 
             _ok = ButtonGlyphs.Answer(new Button
             {
-                Text = "OK", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Text = T("OK"), AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 MinimumSize = new Size(TextWidth("Cancel"), 0), DialogResult = DialogResult.OK,
             });
             _ok.Click += (_, _) => Accept();

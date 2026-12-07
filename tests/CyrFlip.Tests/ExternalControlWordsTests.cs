@@ -49,7 +49,8 @@ namespace CyrFlip.Tests
 
         [Fact]
         public void OnlyClassesWithARemoteVerbAreShown()
-            => Assert.Equal(new[] { "safe" }, RemoteControlWords.ShownClasses(AppCommandManifest.Shipped));
+            => Assert.Equal(new[] { "safe", "reads-user-data", "writes-user-data", "device-power" },
+                RemoteControlWords.ShownClasses(AppCommandManifest.Shipped));
 
         [Fact]
         public void ANameLosesItsBidiControls()

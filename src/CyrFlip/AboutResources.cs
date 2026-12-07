@@ -11,6 +11,11 @@ namespace CyrFlip
             internal string Url { get; }
         }
 
+        /// <summary>Author block and CLI attribution constants (ABOUT-PAGE 1.1 rules 3, 4 and 6).</summary>
+        internal const string AuthorName = "Serhii Zhyhunenko";
+        internal const string AuthorSiteUrl = "https://sza.od.ua";
+        internal const string CliAuthorLine = "Author: Serhii Zhyhunenko - https://sza.od.ua";
+
         internal static readonly Resource[] Product =
         {
             new Resource("site", "App website: serzhyale.github.io/CyrFlip", "https://serzhyale.github.io/CyrFlip/"),
@@ -20,7 +25,6 @@ namespace CyrFlip
             new Resource("notices", "Third-party notices: Material Icons glyphs (Apache-2.0)", "https://github.com/SerZhyAle/CyrFlip/blob/main/THIRD-PARTY-NOTICES.txt"),
             new Resource("downloads", "Downloads and updates", "https://github.com/SerZhyAle/CyrFlip/releases/latest"),
             new Resource("contact", "Support", "mailto:sza@ukr.net"),
-            new Resource("developer", "Developer website: sza.od.ua", "https://sza.od.ua/"),
         };
 
         internal static readonly Resource[] Dependencies =

@@ -179,6 +179,15 @@ namespace CyrFlip.Tests
                 Assert.Contains(uri!.Scheme, new[] { "https", "mailto" });
                 Assert.True(Localization.All.Any(p => p.Key == resource.Caption && p.Value.All(v => !string.IsNullOrWhiteSpace(v))), "Missing authored locale: " + resource.Caption);
             }
+            // ABOUT-PAGE 1.1 rule 3: one author credit, once, in the author block - not duplicated in Product links.
+            Assert.DoesNotContain(resources, r => r.Id == "developer");
+            Assert.Equal("Serhii Zhyhunenko", AboutResources.AuthorName);
+            Assert.Equal("https://sza.od.ua", AboutResources.AuthorSiteUrl);
+            Assert.Equal("Author: Serhii Zhyhunenko - https://sza.od.ua", AboutResources.CliAuthorLine);
+            string[] authorLocales = Localization.All.Single(p => p.Key == "Author: Serhii Zhyhunenko").Value;
+            Assert.Equal(Localization.Names.Length, authorLocales.Length);
+            foreach (string text in authorLocales)
+                Assert.Contains("Serhii Zhyhunenko", text);
         }
 
         [Fact]

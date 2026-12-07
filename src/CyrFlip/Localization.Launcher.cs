@@ -8,8 +8,8 @@ namespace CyrFlip
             // ---- Tab, master switch, table ----
             Add("Quick launch",
                 ru: "Быстрый запуск", uk: "Швидкий запуск", de: "Schnellstart", it: "Avvio rapido",
-                es: "Inicio rápido", fr: "Lancement rapide", pt: "Início rápido", ar: "تشغيل سريع",
-                hi: "त्वरित लॉन्च", bn: "দ্রুত চালু", ur: "فوری لانچ", zh: "快速启动");
+                es: "Inicio rápido", fr: "Lancement rapide", pt: "Início rápido", ar: "التشغيل السريع",
+                hi: "त्वरित लॉन्च", bn: "দ্রুত চালু", ur: "فوری آغاز", zh: "快速启动");
 
             // S0060 M7: a one-sentence description; "what changes while the switch is off" is the note of the
             // Enable group, where the switch is (the long two-sentence key below is no longer shown).
@@ -40,6 +40,20 @@ namespace CyrFlip
                 bn: "সুইচ বন্ধ থাকা পর্যন্ত CyrFlip আগের মতোই আচরণ করে - ট্রেতে কোনো আইটেম নেই, Jump List-এ কোনো কাজ নেই।",
                 ur: "جب تک سوئچ بند ہے، CyrFlip پہلے جیسا ہی رہتا ہے - نہ ٹرے میں کوئی اندراج، نہ Jump List میں کام۔",
                 zh: "开关关闭时，CyrFlip 的行为与以前完全相同 - 托盘中没有该项，Jump List 中也没有任务。");
+
+            Add("Every scenario can have its own global shortcut: assign it with the Shortcut button or the row's context menu, and it runs the scenario from anywhere.",
+                ru: "У каждого сценария может быть своя глобальная комбинация: назначьте её кнопкой «Комбинация...» или через контекстное меню строки, и сценарий будет запускаться откуда угодно.",
+                uk: "У кожного сценарію може бути своя глобальна комбінація: призначте її кнопкою «Комбінація...» або через контекстне меню рядка, і сценарій запускатиметься звідки завгодно.",
+                de: "Jedes Szenario kann ein eigenes globales Tastenkürzel haben: weisen Sie es über die Schaltfläche „Tastenkürzel...“ oder das Kontextmenü der Zeile zu, und das Szenario läuft von überall.",
+                it: "Ogni scenario può avere una sua scorciatoia globale: assegnala con il pulsante «Scorciatoia...» o con il menu contestuale della riga, e lo scenario parte da qualsiasi punto.",
+                es: "Cada escenario puede tener su propio atajo global: asígnelo con el botón «Atajo...» o con el menú contextual de la fila, y el escenario se ejecutará desde cualquier lugar.",
+                fr: "Chaque scénario peut avoir son propre raccourci global : attribuez-le avec le bouton « Raccourci... » ou le menu contextuel de la ligne, et le scénario se lancera depuis n'importe où.",
+                pt: "Cada cenário pode ter seu próprio atalho global: atribua-o com o botão «Atalho...» ou o menu de contexto da linha, e o cenário será executado de qualquer lugar.",
+                ar: "يمكن لكل سيناريو أن يكون له اختصار عام خاص: عيّنه بزر «اختصار...» أو من قائمة سياق الصف، وسيعمل السيناريو من أي مكان.",
+                hi: "हर परिदृश्य का अपना ग्लोबल शॉर्टकट हो सकता है: इसे «शॉर्टकट...» बटन या पंक्ति के कॉन्टेक्स्ट मेनू से दें, और परिदृश्य कहीं से भी चलेगा।",
+                bn: "প্রতিটি দৃশ্যপটের নিজস্ব গ্লোবাল শর্টকাট থাকতে পারে: «শর্টকাট...» বোতাম বা সারির কনটেক্সট মেনু দিয়ে দিন, তাহলে দৃশ্যপট যেকোনো জায়গা থেকে চলবে।",
+                ur: "ہر منظرنامے کا اپنا عالمی شارٹ کٹ ہو سکتا ہے: «شارٹ کٹ...» بٹن یا قطار کے کانٹیکسٹ مینو سے دیں، اور منظرنامہ کہیں سے بھی چلے گا۔",
+                zh: "每个场景都可以有自己的全局快捷键：通过“快捷键...”按钮或行的上下文菜单指定，即可在任何地方运行该场景。");
 
             Add("Your programs, scripts and yt-dlp downloads: run them from the tray menu, from this table, with a global shortcut, or from the Jump List of the CyrFlip taskbar icon. While the switch is off, CyrFlip behaves exactly as before - no tray entry and no Jump List tasks.",
                 ru: "Ваши программы, скрипты и загрузки yt-dlp: запуск из меню в трее, из этой таблицы, по глобальной комбинации и из Jump List значка CyrFlip на панели задач. Пока выключатель снят, CyrFlip ведёт себя как раньше - ни пункта в трее, ни задач в Jump List.",
@@ -128,8 +142,13 @@ namespace CyrFlip
                 ur: "شامل کریں...", zh: "添加...");
 
             Add("Run",
-                ru: "Запустить", uk: "Запустити", de: "Ausführen", it: "Esegui", es: "Ejecutar", fr: "Exécuter",
-                pt: "Executar", ar: "تشغيل", hi: "चलाएँ", bn: "চালান", ur: "چلائیں", zh: "运行");
+                ru: "Запустить", uk: "Запустити", de: "Starten", it: "Avvia", es: "Ejecutar", fr: "Lancer",
+                pt: "Executar", ar: "تنفيذ", hi: "चालू करें", bn: "চালু করুন", ur: "چالو کریں", zh: "运行");
+
+            Add("Shortcut...",
+                ru: "Комбинация...", uk: "Комбінація...", de: "Tastenkürzel...", it: "Scorciatoia...",
+                es: "Atajo...", fr: "Raccourci...", pt: "Atalho...", ar: "اختصار...", hi: "शॉर्टकट...",
+                bn: "শর্টকাট...", ur: "شارٹ کٹ...", zh: "快捷键...");
 
             Add("Clone",
                 ru: "Клонировать", uk: "Клонувати", de: "Duplizieren", it: "Clona", es: "Clonar", fr: "Cloner",

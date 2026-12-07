@@ -60,7 +60,7 @@
 
   <header class="site-header">
     <span class="brand"><img class="brand-mark" src="assets/icon-256.png" width="20" height="20" alt="">CyrFlip<span class="dot">.</span></span>
-    <button class="theme-btn" id="themeBtn" aria-label="Switch theme">◐</button>
+    <button type="button" class="theme-btn" id="themeBtn" aria-label="Switch theme" title="Switch theme"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M12 22c5.52 0 10-4.48 10-10S17.52 2 12 2 2 6.48 2 12s4.48 10 10 10zm1-17.93c3.94.49 7 3.85 7 7.93s-3.05 7.44-7 7.93V4.07z" fill="currentColor"/></svg></button>
     <a class="btn btn-primary btn-sm" href="#get"><span>Install</span></a>
   </header>
 
@@ -175,6 +175,8 @@
       <a href="https://serzhyale.github.io/StreamsPlayer/"><b>STREAMS Player</b><span>Windows stream player</span></a>
       <a href="https://serzhyale.github.io/DeviceInfo_Android/"><b>DeviceInfo</b><span>Android and Wear OS device information</span></a>
       <a href="https://serzhyale.github.io/Tourist_Android/"><b>Tourist</b><span>Android and Wear OS hiking kit</span></a>
+      <a href="https://serzhyale.github.io/Filler_Android/"><b>Filler</b><span>Android and Wear OS storage filler</span></a>
+      <a href="https://serzhyale.github.io/StreamsPlayer_Android/"><b>StreamsPlayer</b><span>Android and Wear OS stream player</span></a>
       <a href="https://sza.od.ua"><b>SZA</b><span>Portfolio hub</span></a>
     </div>
     <div class="footer-bottom"><span>© 2026 Serhii Zhyhunenko · MIT</span><span><a href="https://sza.od.ua">sza.od.ua</a> · <a href="https://github.com/SerZhyAle">GitHub</a> · <a href="trust.html">Windows warning</a> · <a href="support.html">Support</a> · <a href="faq.html">FAQ</a> · <a href="https://github.com/SerZhyAle/CyrFlip/issues">Report a bug</a> · <a href="mailto:sza@ukr.net?subject=CyrFlip">sza@ukr.net</a></span></div>
@@ -184,7 +186,7 @@
   <script>
   (function(){
     var doc=document.documentElement, themeBtn=document.getElementById('themeBtn'), themeColor=document.querySelector('meta[name="theme-color"]');
-    function themeMeta(){var dark=doc.getAttribute('data-theme')!=='light';themeColor.content=dark?'#0a0f0a':'#eef3ea';themeBtn.setAttribute('aria-label',dark?'Switch to light theme':'Switch to dark theme');}
+    function themeMeta(){var dark=doc.getAttribute('data-theme')!=='light';themeColor.content=dark?'#0a0f0a':'#eef3ea';var lbl=dark?'Switch to light theme':'Switch to dark theme';themeBtn.setAttribute('aria-label',lbl);themeBtn.setAttribute('title',lbl);}
     themeBtn.addEventListener('click',function(){var next=doc.getAttribute('data-theme')==='light'?'dark':'light';doc.setAttribute('data-theme',next);try{localStorage.setItem('sza-theme',next);}catch(e){}themeMeta();});themeMeta();
     function fallback(text,done){var area=document.createElement('textarea');area.value=text;area.style.cssText='position:fixed;opacity:0';document.body.appendChild(area);area.select();try{document.execCommand('copy');done();}catch(e){}document.body.removeChild(area);}
     var COPIED={ru:'Скопировано',en:'Copied',ua:'Скопійовано'};

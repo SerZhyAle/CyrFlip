@@ -344,5 +344,46 @@ namespace CyrFlip.Tests
             Assert.Contains(@"C:\fresh\chosen", fs.Created);
             Assert.Equal(@"C:\fresh\chosen\screenshot_261115_090807.png", result.FilePath);
         }
+
+        // ------------------------------------------------------------------ the product's own files folder (REMOTE-CONTROL rule 26, CYRFLP-0158)
+
+        [Fact]
+        public void TheProductFolderSaveCreatesTheFolderAndUsesTheAutomaticNameWithTheFreezeInside()
+        {
+            var fs = new CommandFs();
+
+            ScreenshotSaver.SaveToResult result = Saver(fs).SaveToProductFolder(TinyPng(), Instant, @"C:\device");
+
+            Assert.Equal(ScreenshotSaver.SaveToOutcome.Saved, result.Outcome);
+            Assert.Equal(@"C:\device\screenshot_261115_090807.png", result.FilePath);
+            Assert.Contains(@"C:\device", fs.Created);
+            Assert.Equal(Instant, TimeChunk(fs.Read(result.FilePath!)!));
+            Assert.False(fs.AnyTemp());
+        }
+
+        [Fact]
+        public void TheProductFolderSaveTakesTheNextOrdinalAndNeverReplaces()
+        {
+            var fs = new CommandFs();
+            fs.Files[@"C:\device\screenshot_261115_090807.png"] = new byte[] { 5 };
+
+            ScreenshotSaver.SaveToResult result = Saver(fs).SaveToProductFolder(TinyPng(), Instant, @"C:\device");
+
+            Assert.Equal(@"C:\device\screenshot_261115_090807 (2).png", result.FilePath);
+            Assert.Equal(new byte[] { 5 }, fs.Read(@"C:\device\screenshot_261115_090807.png"));
+            Assert.False(fs.AnyTemp());
+        }
+
+        [Fact]
+        public void AWriteThatFailsInTheProductFolderAnswersFailedAndLeavesNoTemporaryFile()
+        {
+            var fs = new CommandFs { WriteFailure = new IOException("no room") };
+
+            ScreenshotSaver.SaveToResult result = Saver(fs).SaveToProductFolder(TinyPng(), Instant, @"C:\device");
+
+            Assert.Equal(ScreenshotSaver.SaveToOutcome.Failed, result.Outcome);
+            Assert.Null(result.FilePath);
+            Assert.False(fs.AnyTemp());
+        }
     }
 }

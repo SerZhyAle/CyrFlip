@@ -140,6 +140,9 @@ if ([version]$fileVer -ne [version]$Version) {
 # no tag names.
 $tagCommit = (git -C $RepoRoot rev-parse --verify --quiet "v$Version^{commit}")
 if ($LASTEXITCODE -ne 0 -or -not $tagCommit) { throw "Tag v$Version is not known here - run 'git fetch --tags' first." }
+if ($versionInfo.ProductVersion -match 'debug-trace') {
+    throw "Payload ProductVersion '$($versionInfo.ProductVersion)' carries debug-trace instrumentation - Store packages must use the normal Release build."
+}
 $wantProduct = "$Version+$($tagCommit.Trim())"
 if ($versionInfo.ProductVersion -ne $wantProduct) {
     throw "Payload ProductVersion '$($versionInfo.ProductVersion)' is not '$wantProduct' - it was not built from tag v$Version."
@@ -167,13 +170,23 @@ if ($ExtractedRelease) {
 
 # Copy the logo PNGs: renditions of the product mark, cut at their native sizes by the identity generator
 # (dotnet run --project tools/IconGen; PRODUCT-IDENTITY 0.3, CYRFLP-0139) and listed with their SHA-256 in
-# assets/identity/identity-manifest.json. They are never resampled here.
-foreach ($logo in @('Square44x44Logo.png', 'StoreLogo.png', 'Square71x71Logo.png', 'Square150x150Logo.png')) {
+# assets/identity/identity-manifest.json. They are never resampled here. Includes the Square44x44Logo
+# targetsize/altform set (ICON-RENDER rule 9) resolved through resources.pri.
+$TargetSizes = @(16, 24, 32, 48, 256)
+$MsixLogoFiles = [System.Collections.Generic.List[string]]@(
+    'Square44x44Logo.png', 'StoreLogo.png', 'Square71x71Logo.png', 'Square150x150Logo.png'
+)
+foreach ($sz in $TargetSizes) {
+    $MsixLogoFiles.Add("Square44x44Logo.targetsize-$sz.png")
+    $MsixLogoFiles.Add("Square44x44Logo.targetsize-${sz}_altform-unplated.png")
+    $MsixLogoFiles.Add("Square44x44Logo.targetsize-${sz}_altform-lightunplated.png")
+}
+foreach ($logo in $MsixLogoFiles) {
     $from = Join-Path $LogoDir $logo
     if (-not (Test-Path -LiteralPath $from)) { throw "MSIX logo not found: $from - run the identity generator: dotnet run --project tools/IconGen" }
     Copy-Item -LiteralPath $from -Destination (Join-Path $Stage "Assets\$logo") -Force
 }
-Write-Host 'Copied logo assets.'
+Write-Host "Copied $($MsixLogoFiles.Count) logo assets."
 
 # --- 4. Fill the manifest placeholders --------------------------------------
 $xml = Get-Content $Manifest -Raw
@@ -182,7 +195,22 @@ $xml = $xml.Replace('__PUBLISHER__',         $Publisher)
 $xml = $xml.Replace('__PUBLISHER_DISPLAY__', $PublisherDisplayName)
 $xml = $xml.Replace('__VERSION__',           $MsixVersion)
 # AppxManifest.xml must be at the package root.
-Set-Content -Path (Join-Path $Stage 'AppxManifest.xml') -Value $xml -Encoding UTF8
+$StagedManifest = Join-Path $Stage 'AppxManifest.xml'
+Set-Content -Path $StagedManifest -Value $xml -Encoding UTF8
+
+# --- 4b. Index Square44x44Logo targetsize/altform qualifiers into resources.pri (ICON-RENDER rule 9) ---
+$makepri = Find-SdkTool 'makepri.exe'
+$priConfig = Join-Path ([IO.Path]::GetTempPath()) ('CyrFlip-priconfig-' + [Guid]::NewGuid().ToString('N') + '.xml')
+try {
+    & $makepri createconfig /cf $priConfig /dq en-US /pv 10.0.0 /o | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "makepri createconfig failed (exit $LASTEXITCODE)." }
+    & $makepri new /pr $Stage /cf $priConfig /mn $StagedManifest /in $IdentityName /of (Join-Path $Stage 'resources.pri') /o | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "makepri new failed (exit $LASTEXITCODE)." }
+}
+finally {
+    if (Test-Path -LiteralPath $priConfig) { Remove-Item -LiteralPath $priConfig -Force -ErrorAction SilentlyContinue }
+}
+Write-Host 'Generated resources.pri.'
 
 # --- 5. Pack ----------------------------------------------------------------
 New-Item -ItemType Directory -Path $Dist -Force | Out-Null
@@ -232,7 +260,7 @@ Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archive = [System.IO.Compression.ZipFile]::OpenRead($MsixPath)
 try {
-    $entryNames = @($archive.Entries | ForEach-Object { $_.FullName })
+    $entryNames = @($archive.Entries | ForEach-Object { $_.FullName.Replace('\', '/') })
     if ($SelfSign) {
         if ($entryNames -notcontains 'AppxSignature.p7x') {
             throw "Read-back: the self-signed package carries no AppxSignature.p7x - signtool did not sign it."
@@ -243,6 +271,14 @@ try {
     }
     if ($entryNames -notcontains 'THIRD-PARTY-NOTICES.txt') {
         throw 'Read-back: THIRD-PARTY-NOTICES.txt is not in the packed archive (WINDOWS-STORE rule 4).'
+    }
+    if ($entryNames -notcontains 'resources.pri') {
+        throw 'Read-back: resources.pri is not in the packed archive (ICON-RENDER rule 9).'
+    }
+    foreach ($logo in $MsixLogoFiles) {
+        if ($entryNames -notcontains "Assets/$logo") {
+            throw "Read-back: Assets/$logo is not in the packed archive (ICON-RENDER rule 9)."
+        }
     }
     $manifestEntry = $archive.GetEntry('AppxManifest.xml')
     if (-not $manifestEntry) { throw 'Read-back: no AppxManifest.xml in the packed archive.' }

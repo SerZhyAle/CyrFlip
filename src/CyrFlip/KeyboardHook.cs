@@ -236,6 +236,11 @@ namespace CyrFlip
 
         private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
         {
+#if CYRFLIP_DEBUG_TRACE
+            long debugStart = System.Diagnostics.Stopwatch.GetTimestamp();
+            bool debugDown = false;
+            bool debugInjected = false;
+#endif
             // A low-level hook proc must never throw - an exception here can drop the hook.
             try
             {
@@ -246,17 +251,37 @@ namespace CyrFlip
                     if (down || message == WM_KEYUP || message == WM_SYSKEYUP)
                     {
                         var data = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(lParam);
+#if CYRFLIP_DEBUG_TRACE
+                        debugDown = down;
+                        debugInjected = (data.flags & LLKHF_INJECTED) != 0;
+#endif
                         // The caret overlay follows the caret only while somebody is typing (S0011
                         // LI-1) - one field write, well inside the callback's budget.
                         if (down && (data.flags & LLKHF_INJECTED) == 0)
                             CaretQueryGate.NoteKey();
-                        if (Decide(data, down)) return (IntPtr)1;
+                        if (Decide(data, down))
+                        {
+#if CYRFLIP_DEBUG_TRACE
+                            DebugTrace.RecordKeyboardHook(
+                                System.Diagnostics.Stopwatch.GetTimestamp() - debugStart, 0, debugDown, debugInjected, true);
+#endif
+                            return (IntPtr)1;
+                        }
                     }
                 }
             }
             catch { /* swallow - keep the hook alive */ }
 
+#if CYRFLIP_DEBUG_TRACE
+            long debugBeforeNext = System.Diagnostics.Stopwatch.GetTimestamp();
+            IntPtr debugResult = CallNextHookEx(_hook, nCode, wParam, lParam);
+            long debugAfterNext = System.Diagnostics.Stopwatch.GetTimestamp();
+            DebugTrace.RecordKeyboardHook(
+                debugBeforeNext - debugStart, debugAfterNext - debugBeforeNext, debugDown, debugInjected, false);
+            return debugResult;
+#else
             return CallNextHookEx(_hook, nCode, wParam, lParam);
+#endif
         }
 
         /// <summary>

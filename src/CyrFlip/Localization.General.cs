@@ -450,11 +450,11 @@ namespace CyrFlip
                 pt: "Versão {0}", ar: "الإصدار {0}", hi: "संस्करण {0}",
                 bn: "সংস্করণ {0}", ur: "ورژن {0}", zh: "版本 {0}");
 
-            Add("Developer: SerZhyAle",
-                ru: "Разработчик: SerZhyAle", uk: "Розробник: SerZhyAle", de: "Entwickler: SerZhyAle",
-                it: "Sviluppatore: SerZhyAle", es: "Desarrollador: SerZhyAle", fr: "Développeur : SerZhyAle",
-                pt: "Desenvolvedor: SerZhyAle", ar: "المطوّر: SerZhyAle", hi: "डेवलपर: SerZhyAle",
-                bn: "ডেভেলপার: SerZhyAle", ur: "ڈویلپر: SerZhyAle", zh: "开发者：SerZhyAle");
+            Add("Author: Serhii Zhyhunenko",
+                ru: "Автор: Serhii Zhyhunenko", uk: "Автор: Serhii Zhyhunenko", de: "Autor: Serhii Zhyhunenko",
+                it: "Autore: Serhii Zhyhunenko", es: "Autor: Serhii Zhyhunenko", fr: "Auteur : Serhii Zhyhunenko",
+                pt: "Autor: Serhii Zhyhunenko", ar: "المؤلف: Serhii Zhyhunenko", hi: "लेखक: Serhii Zhyhunenko",
+                bn: "লেখক: Serhii Zhyhunenko", ur: "مصنف: Serhii Zhyhunenko", zh: "作者：Serhii Zhyhunenko");
 
             Add("App website: serzhyale.github.io/CyrFlip",
                 ru: "Сайт программы: serzhyale.github.io/CyrFlip", uk: "Сайт програми: serzhyale.github.io/CyrFlip",
@@ -471,14 +471,6 @@ namespace CyrFlip
                 pt: "Componentes de terceiros: ícones Material Icons (Apache-2.0)", ar: "مكوّنات الجهات الخارجية: أيقونات Material Icons (Apache-2.0)",
                 hi: "तृतीय-पक्ष घटक: Material Icons के चिह्न (Apache-2.0)", bn: "তৃতীয় পক্ষের উপাদান: Material Icons-এর চিহ্ন (Apache-2.0)",
                 ur: "تھرڈ پارٹی اجزا: Material Icons کے نشانات (Apache-2.0)", zh: "第三方组件：Material Icons 图标 (Apache-2.0)");
-
-            Add("Developer website: sza.od.ua",
-                ru: "Сайт разработчика: sza.od.ua", uk: "Сайт розробника: sza.od.ua",
-                de: "Website des Entwicklers: sza.od.ua", it: "Sito dello sviluppatore: sza.od.ua",
-                es: "Sitio del desarrollador: sza.od.ua", fr: "Site du développeur : sza.od.ua",
-                pt: "Site do desenvolvedor: sza.od.ua", ar: "موقع المطوّر: sza.od.ua",
-                hi: "डेवलपर की वेबसाइट: sza.od.ua", bn: "ডেভেলপারের ওয়েবসাইট: sza.od.ua",
-                ur: "ڈویلپر کی ویب سائٹ: sza.od.ua", zh: "开发者网站：sza.od.ua");
 
             Add("CyrFlip runs locally, with no telemetry and no network sync of clipboard history.",
                 ru: "CyrFlip работает локально, без телеметрии и сетевой синхронизации истории буфера.",

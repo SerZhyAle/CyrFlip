@@ -1,6 +1,6 @@
 # Ship-together surfaces
 
-The existing surface list in `CLAUDE.md` remains authoritative. This table extends it with S0075 help.
+This table is the authoritative surface list: `CLAUDE.md` ("Rules for every code change") sends every user-visible change here. The S0075 column marks the help surfaces.
 
 | Surface | Source / render target | Locales | S0075 |
 | --- | --- | --- | --- |

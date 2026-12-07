@@ -17,7 +17,7 @@ namespace CyrFlip
         {
             try
             {
-                string line = $"{DateTime.Now:HH:mm:ss.fff} - {site} kind={kind} size={size} entry={entryOrdinal} reason={reason}";
+                string line = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture) + $" - {site} kind={kind} size={size} entry={entryOrdinal} reason={reason}";
                 DiagnosticLog.Append(DiagnosticLog.Path(FileName), line);
             }
             catch
@@ -31,7 +31,7 @@ namespace CyrFlip
             try
             {
                 string err = ex != null ? (" " + ex.GetType().Name) : "";
-                string line = $"{DateTime.Now:HH:mm:ss.fff} - {site}{err}";
+                string line = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture) + $" - {site}{err}";
                 DiagnosticLog.Append(DiagnosticLog.Path(FileName), line);
             }
             catch

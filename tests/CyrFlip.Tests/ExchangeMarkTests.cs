@@ -23,7 +23,7 @@ namespace CyrFlip.Tests
         private static readonly string Root = Path.GetFullPath(Path.Combine(
             AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", ".."));
 
-        /// <summary>SHA-256 of each vendored file, copied from the catalog's <c>artwork/MANIFEST.json</c> (0.3): a clone has no catalog.</summary>
+        /// <summary>SHA-256 of each vendored file, copied from the catalog's <c>artwork/MANIFEST.json</c> (0.3; the full form 0.6, rule 16): a clone has no catalog.</summary>
         internal static readonly Dictionary<string, string> Pinned = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["mark-16.png"] = "032138cc7785d733c204d19c4f5505c361455ce7fc7e1d655651eafb0cb0d8b4",
@@ -44,7 +44,7 @@ namespace CyrFlip.Tests
             ["exchange-mark.svg"] = "8b1f37b5bb19efbbafc431c0b54f8a650cb7f95f428b0d81b25fc9999bac517a",
             ["exchange-mark-small.svg"] = "2e1e685017a553e48cdfaf1f7529b559d0cce96d9240df987057e284b80fe7cc",
             ["exchange-mark-mono.svg"] = "124cc6f3136351e2c1bd064bd8c69aaf398f578a836d6565c1831abab3399b89",
-            ["exchange-mark-full.svg"] = "420351bf93ea109af614c601d8a8ed026eb9ffa514ce59e46b51db7b5d495ef9",
+            ["exchange-mark-full.svg"] = "b6e09c0268d4fb5da690032348e0b6d6123a83095faec58db9e4923c03c9cc93",
         };
 
         private static readonly string[] Svgs = { "exchange-mark.svg", "exchange-mark-small.svg", "exchange-mark-mono.svg", "exchange-mark-full.svg" };
@@ -433,9 +433,10 @@ namespace CyrFlip.Tests
                 ["exchange-account-dialog"] = "exchange-account-dialog",
                 ["settings.About"] = "settings-about",
             };
-            // CONTEXT-HELP 0.6 item Q (CYRFLP-0139): once tools/IconGen has written the help.head rendition, every title
-            // is preceded by it; the exchange mark keeps its place around it.
-            string head = File.Exists(Path.Combine(help, "product-mark.svg")) ? HelpArtifacts.ProductHead : "";
+            // CONTEXT-HELP 0.7 section 12 / PRODUCT-IDENTITY rule 11 (CYRFLP-0151): once tools/IconGen has written the
+            // help.head rendition, every title is preceded by it with alt="" only when "CyrFlip" is in the heading; the
+            // exchange mark keeps its place around it.
+            bool hasProductMark = File.Exists(Path.Combine(help, "product-mark.svg"));
             foreach (string locale in Localization.Codes)
             {
                 string language = Localization.Names[Localization.IndexOf(locale)];
@@ -443,6 +444,9 @@ namespace CyrFlip.Tests
                 {
                     string text = File.ReadAllText(Path.Combine(help, locale, page.Value + ".html"));
                     string main = text.Substring(text.IndexOf("<main>", StringComparison.Ordinal));
+                    string h1 = System.Web.HttpUtility.HtmlDecode(Regex.Match(text, @"<h1>(.*?)</h1>", RegexOptions.Singleline).Groups[1].Value);
+                    string pageTitle = System.Web.HttpUtility.HtmlDecode(Regex.Match(text, @"<title>(.*?)</title>", RegexOptions.Singleline).Groups[1].Value);
+                    string head = hasProductMark ? HelpArtifacts.ProductHeadFor(h1) : "";
                     HelpArtifacts.ExchangeMarkFor(page.Key, language, out string before, out string beside);
                     Assert.Single(Regex.Matches(main, @"<img\b[^>]*exchange-mark/"));
                     if (page.Key == "settings.About")
@@ -454,9 +458,12 @@ namespace CyrFlip.Tests
                     }
                     else
                     {
-                        // rule 10: the head of a page about the server - the full form, 128 px, once, first in <main>, the full name as its alt (rule 14)
+                        // rule 10 and 0.7 (rule 14): the head of a page about the server - the full form, 128 px, once, first in <main>, the full name as its alt and in <title> and <h1>
                         Assert.StartsWith("<main>" + before + (head.Length == 0 ? "<h1>" : "<div class=\"title-row\">" + head + "<h1>"), main);
                         Assert.Contains("exchange-mark-full.svg\" width=\"128\" height=\"128\" alt=\"Media Exchange Server\"", before);
+                        Assert.Contains(ExchangeMark.FullName, pageTitle);
+                        Assert.Contains(ExchangeMark.FullName, h1);
+                        Assert.Equal(HelpArtifacts.PageTitleFor(page.Key, h1), h1);
                     }
                     Assert.True(File.Exists(Path.Combine(help, "exchange-mark", before.Length > 0 ? "exchange-mark-full.svg" : "exchange-mark-small.svg")));
                 }

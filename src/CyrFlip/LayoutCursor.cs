@@ -69,7 +69,13 @@ namespace CyrFlip
         public void OnSystemCursorsChanged(bool cursorsReloaded)
         {
             if (Volatile.Read(ref s_reloading) != 0) return;
+#if CYRFLIP_DEBUG_TRACE
+            long debugStart = System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
             Rebuild(force: cursorsReloaded);
+#if CYRFLIP_DEBUG_TRACE
+            DebugTrace.RecordCursorOp("system-cursors-changed", _current, _currentCaps, System.Diagnostics.Stopwatch.GetTimestamp() - debugStart, _applied);
+#endif
         }
 
         private void Rebuild(bool force)
@@ -94,9 +100,17 @@ namespace CyrFlip
             if (code == _current && klid == _currentKlid && capsOn == _currentCaps && _applied)
                 return;
 
+#if CYRFLIP_DEBUG_TRACE
+            long debugStart = System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
             IntPtr hcur = BuildCursor(code, klid, capsOn);
             if (hcur == IntPtr.Zero)
+            {
+#if CYRFLIP_DEBUG_TRACE
+                DebugTrace.RecordCursorOp("apply", code, capsOn, System.Diagnostics.Stopwatch.GetTimestamp() - debugStart, false);
+#endif
                 return;
+            }
 
             // SetSystemCursor copies the cursor contents then destroys the handle we pass.
             if (SetSystemCursor(hcur, OCR_IBEAM))
@@ -107,10 +121,16 @@ namespace CyrFlip
                 _currentKlid = klid;
                 _currentCaps = capsOn;
                 ForceCursorRefresh();
+#if CYRFLIP_DEBUG_TRACE
+                DebugTrace.RecordCursorOp("apply", code, capsOn, System.Diagnostics.Stopwatch.GetTimestamp() - debugStart, true);
+#endif
             }
             else
             {
                 DestroyCursor(hcur);
+#if CYRFLIP_DEBUG_TRACE
+                DebugTrace.RecordCursorOp("apply", code, capsOn, System.Diagnostics.Stopwatch.GetTimestamp() - debugStart, false);
+#endif
             }
         }
 
@@ -134,10 +154,16 @@ namespace CyrFlip
         {
             if (_applied)
             {
+#if CYRFLIP_DEBUG_TRACE
+                long debugStart = System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
                 // Cleared first: the reload below broadcasts WM_SETTINGCHANGE, which reaches our own
                 // watcher window synchronously when this runs on the UI thread.
                 _applied = false;
                 ForceRestore();
+#if CYRFLIP_DEBUG_TRACE
+                DebugTrace.RecordCursorOp("restore", _current, _currentCaps, System.Diagnostics.Stopwatch.GetTimestamp() - debugStart, true);
+#endif
             }
         }
 

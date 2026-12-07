@@ -882,10 +882,10 @@
   {
     "url": "https://serzhyale.github.io/CyrFlip/help/ar/exchange-account-dialog.html",
     "lang": "ar",
-    "title": "إضافة حساب على خادم تبادل",
+    "title": "Media Exchange Server - إضافة حساب على خادم تبادل",
     "description": "المساعدة متاحة دون اتصال. اضغط F1 في نافذة CyrFlip أو استخدم زر المساعدة.",
     "headings": [
-      "إضافة حساب على خادم تبادل"
+      "Media Exchange Server - إضافة حساب على خادم تبادل"
     ]
   },
   {
@@ -981,10 +981,10 @@
   {
     "url": "https://serzhyale.github.io/CyrFlip/help/ar/settings-exchangeserver.html",
     "lang": "ar",
-    "title": "خادم التبادل",
+    "title": "Media Exchange Server - خادم التبادل",
     "description": "المساعدة متاحة دون اتصال. اضغط F1 في نافذة CyrFlip أو استخدم زر المساعدة.",
     "headings": [
-      "خادم التبادل"
+      "Media Exchange Server - خادم التبادل"
     ]
   },
   {
@@ -1269,10 +1269,10 @@
   {
     "url": "https://serzhyale.github.io/CyrFlip/help/bn/exchange-account-dialog.html",
     "lang": "bn",
-    "title": "এক্সচেঞ্জ সার্ভারে অ্যাকাউন্ট যোগ করুন",
+    "title": "Media Exchange Server - এক্সচেঞ্জ সার্ভারে অ্যাকাউন্ট যোগ করুন",
     "description": "সহায়তা অফলাইনে পাওয়া যায়। CyrFlip উইন্ডোতে F1 চাপুন বা সহায়তা বোতাম ব্যবহার করুন।",
     "headings": [
-      "এক্সচেঞ্জ সার্ভারে অ্যাকাউন্ট যোগ করুন"
+      "Media Exchange Server - এক্সচেঞ্জ সার্ভারে অ্যাকাউন্ট যোগ করুন"
     ]
   },
   {
@@ -1368,10 +1368,10 @@
   {
     "url": "https://serzhyale.github.io/CyrFlip/help/bn/settings-exchangeserver.html",
     "lang": "bn",
-    "title": "এক্সচেঞ্জ সার্ভার",
+    "title": "Media Exchange Server - এক্সচেঞ্জ সার্ভার",
     "description": "সহায়তা অফলাইনে পাওয়া যায়। CyrFlip উইন্ডোতে F1 চাপুন বা সহায়তা বোতাম ব্যবহার করুন।",
     "headings": [
-      "এক্সচেঞ্জ সার্ভার"
+      "Media Exchange Server - এক্সচেঞ্জ সার্ভার"
     ]
   },
   {
@@ -1656,10 +1656,10 @@
   {
     "url": "https://serzhyale.github.io/CyrFlip/help/de/exchange-account-dialog.html",
     "lang": "de",
-    "title": "Konto auf einem Austauschserver hinzufügen",
+    "title": "Media Exchange Server - Konto auf einem Austauschserver hinzufügen",
     "description": "Die Hilfe ist offline verfügbar. Drücken Sie F1 in einem CyrFlip-Fenster oder nutzen Sie die Hilfeschaltfläche.",
     "headings": [
-      "Konto auf einem Austauschserver hinzufügen"
+      "Media Exchange Server - Konto auf einem Austauschserver hinzufügen"
     ]
   },
   {
@@ -1755,10 +1755,10 @@
   {
     "url": "https://serzhyale.github.io/CyrFlip/help/de/settings-exchangeserver.html",
     "lang": "de",
-    "title": "Austauschserver",
+    "title": "Media Exchange Server - Austauschserver",
     "description": "Die Hilfe ist offline verfügbar. Drücken Sie F1 in einem CyrFlip-Fenster oder nutzen Sie die Hilfeschaltfläche.",
     "headings": [
-      "Austauschserver"
+      "Media Exchange Server - Austauschserver"
     ]
   },
   {
@@ -2043,10 +2043,10 @@
   {
     "url": "https://serzhyale.github.io/CyrFlip/help/en/exchange-account-dialog.html",
     "lang": "en",
-    "title": "Add an account on an exchange server",
+    "title": "Media Exchange Server - Add an account on an exchange server",
     "description": "Help is available offline. Press F1 in a CyrFlip window or use its help button.",
     "headings": [
-      "Add an account on an exchange server"
+      "Media Exchange Server - Add an account on an exchange server"
     ]
   },
   {
@@ -2142,10 +2142,10 @@
   {
     "url": "https://serzhyale.github.io/CyrFlip/help/en/settings-exchangeserver.html",
     "lang": "en",
-    "title": "Exchange server",
+    "title": "Media Exchange Server - Exchange server",
     "description": "Help is available offline. Press F1 in a CyrFlip window or use its help button.",
     "headings": [
-      "Exchange server"
+      "Media Exchange Server - Exchange server"
     ]
   },
   {
@@ -2430,10 +2430,10 @@
   {
     "url": "https://serzhyale.github.io/CyrFlip/help/es/exchange-account-dialog.html",
     "lang": "es",
-    "title": "Añadir una cuenta en un servidor de intercambio",
+    "title": "Media Exchange Server - Añadir una cuenta en un servidor de intercambio",
     "description": "La ayuda está disponible sin conexión. Pulsa F1 en una ventana de CyrFlip o usa su botón de ayuda.",
     "headings": [
-      "Añadir una cuenta en un servidor de intercambio"
+      "Media Exchange Server - Añadir una cuenta en un servidor de intercambio"
     ]
   },
   {
@@ -2529,10 +2529,10 @@
   {
     "url": "https://serzhyale.github.io/CyrFlip/help/es/settings-exchangeserver.html",
     "lang": "es",
-    "title": "Servidor de intercambio",
+    "title": "Media Exchange Server - Servidor de intercambio",
     "description": "La ayuda está disponible sin conexión. Pulsa F1 en una ventana de CyrFlip o usa su botón de ayuda.",
     "headings": [
-      "Servidor de intercambio"
+      "Media Exchange Server - Servidor de intercambio"
     ]
   },
   {
@@ -2817,10 +2817,10 @@
   {
     "url": "https://serzhyale.github.io/CyrFlip/help/fr/exchange-account-dialog.html",
     "lang": "fr",
-    "title": "Ajouter un compte sur un serveur d'échange",
+    "title": "Media Exchange Server - Ajouter un compte sur un serveur d'échange",
     "description": "L’aide est disponible hors connexion. Appuyez sur F1 dans une fenêtre CyrFlip ou utilisez son bouton d’aide.",
     "headings": [
-      "Ajouter un compte sur un serveur d'échange"
+      "Media Exchange Server - Ajouter un compte sur un serveur d'échange"
     ]
   },
   {
@@ -2916,10 +2916,10 @@
   {
     "url": "https://serzhyale.github.io/CyrFlip/help/fr/settings-exchangeserver.html",
     "lang": "fr",
-    "title": "Serveur d'échange",
+    "title": "Media Exchange Server - Serveur d'échange",
     "description": "L’aide est disponible hors connexion. Appuyez sur F1 dans une fenêtre CyrFlip ou utilisez son bouton d’aide.",
     "headings": [
-      "Serveur d'échange"
+      "Media Exchange Server - Serveur d'échange"
     ]
   },
   {
@@ -3204,10 +3204,10 @@
   {
     "url": "https://serzhyale.github.io/CyrFlip/help/hi/exchange-account-dialog.html",
     "lang": "hi",
-    "title": "एक्सचेंज सर्वर पर खाता जोड़ें",
+    "title": "Media Exchange Server - एक्सचेंज सर्वर पर खाता जोड़ें",
     "description": "सहायता ऑफ़लाइन उपलब्ध है। CyrFlip विंडो में F1 दबाएँ या सहायता बटन उपयोग करें।",
     "headings": [
-      "एक्सचेंज सर्वर पर खाता जोड़ें"
+      "Media Exchange Server - एक्सचेंज सर्वर पर खाता जोड़ें"
     ]
   },
   {
@@ -3303,10 +3303,10 @@
   {
     "url": "https://serzhyale.github.io/CyrFlip/help/hi/settings-exchangeserver.html",
     "lang": "hi",
-    "title": "एक्सचेंज सर्वर",
+    "title": "Media Exchange Server - एक्सचेंज सर्वर",
     "description": "सहायता ऑफ़लाइन उपलब्ध है। CyrFlip विंडो में F1 दबाएँ या सहायता बटन उपयोग करें।",
     "headings": [
-      "एक्सचेंज सर्वर"
+      "Media Exchange Server - एक्सचेंज सर्वर"
     ]
   },
   {
@@ -3591,10 +3591,10 @@
   {
     "url": "https://serzhyale.github.io/CyrFlip/help/it/exchange-account-dialog.html",
     "lang": "it",
-    "title": "Aggiungi un account su un server di scambio",
+    "title": "Media Exchange Server - Aggiungi un account su un server di scambio",
     "description": "L’aiuto è disponibile senza rete. Premi F1 in una finestra CyrFlip o usa il pulsante di aiuto.",
     "headings": [
-      "Aggiungi un account su un server di scambio"
+      "Media Exchange Server - Aggiungi un account su un server di scambio"
     ]
   },
   {
@@ -3690,10 +3690,10 @@
   {
     "url": "https://serzhyale.github.io/CyrFlip/help/it/settings-exchangeserver.html",
     "lang": "it",
-    "title": "Server di scambio",
+    "title": "Media Exchange Server - Server di scambio",
     "description": "L’aiuto è disponibile senza rete. Premi F1 in una finestra CyrFlip o usa il pulsante di aiuto.",
     "headings": [
-      "Server di scambio"
+      "Media Exchange Server - Server di scambio"
     ]
   },
   {
@@ -3978,10 +3978,10 @@
   {
     "url": "https://serzhyale.github.io/CyrFlip/help/pt/exchange-account-dialog.html",
     "lang": "pt",
-    "title": "Adicionar uma conta em um servidor de troca",
+    "title": "Media Exchange Server - Adicionar uma conta em um servidor de troca",
     "description": "A ajuda está disponível sem ligação. Prima F1 numa janela CyrFlip ou use o botão de ajuda.",
     "headings": [
-      "Adicionar uma conta em um servidor de troca"
+      "Media Exchange Server - Adicionar uma conta em um servidor de troca"
     ]
   },
   {
@@ -4077,10 +4077,10 @@
   {
     "url": "https://serzhyale.github.io/CyrFlip/help/pt/settings-exchangeserver.html",
     "lang": "pt",
-    "title": "Servidor de troca",
+    "title": "Media Exchange Server - Servidor de troca",
     "description": "A ajuda está disponível sem ligação. Prima F1 numa janela CyrFlip ou use o botão de ajuda.",
     "headings": [
-      "Servidor de troca"
+      "Media Exchange Server - Servidor de troca"
     ]
   },
   {
@@ -4365,10 +4365,10 @@
   {
     "url": "https://serzhyale.github.io/CyrFlip/help/ru/exchange-account-dialog.html",
     "lang": "ru",
-    "title": "Добавить аккаунт на сервере обмена",
+    "title": "Media Exchange Server - Добавить аккаунт на сервере обмена",
     "description": "Справка доступна без сети. Нажмите F1 в окне CyrFlip или кнопку справки.",
     "headings": [
-      "Добавить аккаунт на сервере обмена"
+      "Media Exchange Server - Добавить аккаунт на сервере обмена"
     ]
   },
   {
@@ -4464,10 +4464,10 @@
   {
     "url": "https://serzhyale.github.io/CyrFlip/help/ru/settings-exchangeserver.html",
     "lang": "ru",
-    "title": "Сервер обмена",
+    "title": "Media Exchange Server - Сервер обмена",
     "description": "Справка доступна без сети. Нажмите F1 в окне CyrFlip или кнопку справки.",
     "headings": [
-      "Сервер обмена"
+      "Media Exchange Server - Сервер обмена"
     ]
   },
   {
@@ -4752,10 +4752,10 @@
   {
     "url": "https://serzhyale.github.io/CyrFlip/help/uk/exchange-account-dialog.html",
     "lang": "uk",
-    "title": "Додати акаунт на сервері обміну",
+    "title": "Media Exchange Server - Додати акаунт на сервері обміну",
     "description": "Довідка доступна без мережі. Натисніть F1 у вікні CyrFlip або кнопку довідки.",
     "headings": [
-      "Додати акаунт на сервері обміну"
+      "Media Exchange Server - Додати акаунт на сервері обміну"
     ]
   },
   {
@@ -4851,10 +4851,10 @@
   {
     "url": "https://serzhyale.github.io/CyrFlip/help/uk/settings-exchangeserver.html",
     "lang": "uk",
-    "title": "Сервер обміну",
+    "title": "Media Exchange Server - Сервер обміну",
     "description": "Довідка доступна без мережі. Натисніть F1 у вікні CyrFlip або кнопку довідки.",
     "headings": [
-      "Сервер обміну"
+      "Media Exchange Server - Сервер обміну"
     ]
   },
   {
@@ -5139,10 +5139,10 @@
   {
     "url": "https://serzhyale.github.io/CyrFlip/help/ur/exchange-account-dialog.html",
     "lang": "ur",
-    "title": "ایکسچینج سرور پر اکاؤنٹ شامل کریں",
+    "title": "Media Exchange Server - ایکسچینج سرور پر اکاؤنٹ شامل کریں",
     "description": "مدد آف لائن دستیاب ہے۔ CyrFlip ونڈو میں F1 دبائیں یا مدد کا بٹن استعمال کریں۔",
     "headings": [
-      "ایکسچینج سرور پر اکاؤنٹ شامل کریں"
+      "Media Exchange Server - ایکسچینج سرور پر اکاؤنٹ شامل کریں"
     ]
   },
   {
@@ -5238,10 +5238,10 @@
   {
     "url": "https://serzhyale.github.io/CyrFlip/help/ur/settings-exchangeserver.html",
     "lang": "ur",
-    "title": "تبادلہ سرور",
+    "title": "Media Exchange Server - تبادلہ سرور",
     "description": "مدد آف لائن دستیاب ہے۔ CyrFlip ونڈو میں F1 دبائیں یا مدد کا بٹن استعمال کریں۔",
     "headings": [
-      "تبادلہ سرور"
+      "Media Exchange Server - تبادلہ سرور"
     ]
   },
   {
@@ -5526,10 +5526,10 @@
   {
     "url": "https://serzhyale.github.io/CyrFlip/help/zh/exchange-account-dialog.html",
     "lang": "zh",
-    "title": "在交换服务器上添加账户",
+    "title": "Media Exchange Server - 在交换服务器上添加账户",
     "description": "帮助支持离线阅读。在 CyrFlip 窗口中按 F1 或使用帮助按钮。",
     "headings": [
-      "在交换服务器上添加账户"
+      "Media Exchange Server - 在交换服务器上添加账户"
     ]
   },
   {
@@ -5625,10 +5625,10 @@
   {
     "url": "https://serzhyale.github.io/CyrFlip/help/zh/settings-exchangeserver.html",
     "lang": "zh",
-    "title": "交换服务器",
+    "title": "Media Exchange Server - 交换服务器",
     "description": "帮助支持离线阅读。在 CyrFlip 窗口中按 F1 或使用帮助按钮。",
     "headings": [
-      "交换服务器"
+      "Media Exchange Server - 交换服务器"
     ]
   },
   {

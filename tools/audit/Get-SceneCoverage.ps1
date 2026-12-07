@@ -28,10 +28,15 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repository = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-if (-not $Manifest) { $Manifest = Join-Path $repository 'PLAN\CYRFLP-0061_runtime-quality-audit\scenes.json' }
+$s0061Dir = Join-Path $repository 'PLAN\CYRFLP-0061_runtime-quality-audit'
+if (-not (Test-Path -LiteralPath $s0061Dir)) {
+    $doneDir = Join-Path $repository 'PLAN\done\CYRFLP-0061_runtime-quality-audit'
+    if (Test-Path -LiteralPath $doneDir) { $s0061Dir = $doneDir }
+}
+if (-not $Manifest) { $Manifest = Join-Path $s0061Dir 'scenes.json' }
 if (-not $ClaudeMd) { $ClaudeMd = Join-Path $repository 'CLAUDE.md' }
 $manifestPath = (Resolve-Path -LiteralPath $Manifest).Path
-$evidenceRoot = Join-Path $repository 'PLAN\CYRFLP-0061_runtime-quality-audit'
+$evidenceRoot = $s0061Dir
 $data = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
 $problems = New-Object System.Collections.Generic.List[string]
 function Out([string]$s) { if (-not $Quiet) { Write-Output $s } }

@@ -98,40 +98,40 @@ namespace CyrFlip
                     textRows.Add(new TrayChordRow(TrayChordGroupKind.Text, caseChord.Display, T("case flip"), kind: ChordKind.Case, parsedChord: caseChord));
 
                 if (ChordBinding.IsHistoryActive(config) && Hotkey.TryParse(config.ClipboardHistoryHotkey, out Hotkey histChord))
-                    textRows.Add(new TrayChordRow(TrayChordGroupKind.Text, histChord.Display, T("clipboard history"), kind: ChordKind.History, parsedChord: histChord));
+                    textRows.Add(new TrayChordRow(TrayChordGroupKind.Text, histChord.Display, T("clipboard"), kind: ChordKind.History, parsedChord: histChord));
 
                 if (ChordBinding.IsQuickNotesActive(config) && Hotkey.TryParse(config.QuickNotesHotkey, out Hotkey qnChord))
-                    textRows.Add(new TrayChordRow(TrayChordGroupKind.Text, qnChord.Display, T("quick notes"), kind: ChordKind.QuickNotes, parsedChord: qnChord));
+                    textRows.Add(new TrayChordRow(TrayChordGroupKind.Text, qnChord.Display, T("notes"), kind: ChordKind.QuickNotes, parsedChord: qnChord));
 
                 if (ChordBinding.IsSymbolsActive(config) && Hotkey.TryParse(config.SymbolsHotkey, out Hotkey symChord))
-                    textRows.Add(new TrayChordRow(TrayChordGroupKind.Text, symChord.Display, T("symbols window"), kind: ChordKind.Symbols, parsedChord: symChord));
+                    textRows.Add(new TrayChordRow(TrayChordGroupKind.Text, symChord.Display, T("symbols"), kind: ChordKind.Symbols, parsedChord: symChord));
 
                 if (ChordBinding.IsTrafficLightActive(config) && Hotkey.TryParse(config.TrafficLightHotkey, out Hotkey tlChord))
-                    textRows.Add(new TrayChordRow(TrayChordGroupKind.Text, tlChord.Display, T("availability traffic light"), kind: ChordKind.TrafficLight, parsedChord: tlChord));
+                    textRows.Add(new TrayChordRow(TrayChordGroupKind.Text, tlChord.Display, T("traffic light"), kind: ChordKind.TrafficLight, parsedChord: tlChord));
 
                 if (ChordBinding.IsScreenshotActive(config) && Hotkey.TryParse(config.ScreenshotHotkey, out Hotkey scChord))
-                    textRows.Add(new TrayChordRow(TrayChordGroupKind.Text, scChord.Display, T("screen region capture"), kind: ChordKind.Screenshot, parsedChord: scChord));
+                    textRows.Add(new TrayChordRow(TrayChordGroupKind.Text, scChord.Display, T("area capture"), kind: ChordKind.Screenshot, parsedChord: scChord));
 
                 if (ChordBinding.IsScreenshotFullActive(config) && Hotkey.TryParse(config.ScreenshotFullHotkey, out Hotkey sfChord))
-                    textRows.Add(new TrayChordRow(TrayChordGroupKind.Text, sfChord.Display, T("full screen capture"), kind: ChordKind.ScreenshotFull, parsedChord: sfChord));
+                    textRows.Add(new TrayChordRow(TrayChordGroupKind.Text, sfChord.Display, T("screen capture"), kind: ChordKind.ScreenshotFull, parsedChord: sfChord));
 
                 if (ChordBinding.IsScreenshotAnnotateAreaActive(config) && Hotkey.TryParse(config.ScreenshotAnnotateAreaHotkey, out Hotkey saaChord))
-                    textRows.Add(new TrayChordRow(TrayChordGroupKind.Text, saaChord.Display, T("area capture with drawing"), kind: ChordKind.ScreenshotAnnotateArea, parsedChord: saaChord));
+                    textRows.Add(new TrayChordRow(TrayChordGroupKind.Text, saaChord.Display, T("area + draw"), kind: ChordKind.ScreenshotAnnotateArea, parsedChord: saaChord));
 
                 if (ChordBinding.IsScreenshotFullAnnotateActive(config) && Hotkey.TryParse(config.ScreenshotFullAnnotateHotkey, out Hotkey sfaChord))
-                    textRows.Add(new TrayChordRow(TrayChordGroupKind.Text, sfaChord.Display, T("full screen capture with drawing"), kind: ChordKind.ScreenshotFullAnnotate, parsedChord: sfaChord));
+                    textRows.Add(new TrayChordRow(TrayChordGroupKind.Text, sfaChord.Display, T("screen + draw"), kind: ChordKind.ScreenshotFullAnnotate, parsedChord: sfaChord));
 
                 if (ChordBinding.IsScreenshotFolderActive(config) && Hotkey.TryParse(config.ScreenshotFolderHotkey, out Hotkey scfChord))
                     textRows.Add(new TrayChordRow(TrayChordGroupKind.Text, scfChord.Display, T("screenshots folder"), kind: ChordKind.ScreenshotFolder, parsedChord: scfChord));
 
                 if (ChordBinding.IsTextMenuActive(config) && Hotkey.TryParse(config.TextMenuHotkey, out Hotkey tmChord))
-                    textRows.Add(new TrayChordRow(TrayChordGroupKind.Text, tmChord.Display, T("text context menu"), kind: ChordKind.TextMenu, parsedChord: tmChord));
+                    textRows.Add(new TrayChordRow(TrayChordGroupKind.Text, tmChord.Display, T("text menu"), kind: ChordKind.TextMenu, parsedChord: tmChord));
 
                 if (ChordBinding.IsExchangeSendActive(config) && Hotkey.TryParse(config.ExchangeClipboardSendHotkey, out Hotkey exSendChord))
-                    textRows.Add(new TrayChordRow(TrayChordGroupKind.Text, exSendChord.Display, T("Send clipboard to server"), kind: ChordKind.ExchangeSend, parsedChord: exSendChord));
+                    textRows.Add(new TrayChordRow(TrayChordGroupKind.Text, exSendChord.Display, T("send clipboard"), kind: ChordKind.ExchangeSend, parsedChord: exSendChord));
 
                 if (ChordBinding.IsExchangeGetActive(config) && Hotkey.TryParse(config.ExchangeClipboardGetHotkey, out Hotkey exGetChord))
-                    textRows.Add(new TrayChordRow(TrayChordGroupKind.Text, exGetChord.Display, T("Get clipboard from server"), kind: ChordKind.ExchangeGet, parsedChord: exGetChord));
+                    textRows.Add(new TrayChordRow(TrayChordGroupKind.Text, exGetChord.Display, T("get clipboard"), kind: ChordKind.ExchangeGet, parsedChord: exGetChord));
             }
 
             if (textRows.Count > 0)
@@ -203,7 +203,7 @@ namespace CyrFlip
             var mouseRows = new List<TrayChordRow>();
             if (config.EnableContextMenu && MouseChord.TryParse(config.ContextMenuChord, out MouseChord mChord))
             {
-                mouseRows.Add(new TrayChordRow(TrayChordGroupKind.Mouse, mChord.Display(T), T("text context menu")));
+                mouseRows.Add(new TrayChordRow(TrayChordGroupKind.Mouse, mChord.ShortDisplay(T), T("text menu")));
             }
             mouseRows.Add(new TrayChordRow(TrayChordGroupKind.Mouse, T("Left Click"), T("next layout")));
             mouseRows.Add(new TrayChordRow(TrayChordGroupKind.Mouse, T("Double Click"), T("settings")));
@@ -293,34 +293,34 @@ namespace CyrFlip
                     lines.Add(caseChord.Display + " - " + T("case flip"));
 
                 if (config.EnableHistoryHotkey && Hotkey.TryParse(config.ClipboardHistoryHotkey, out Hotkey histChord))
-                    lines.Add(histChord.Display + " - " + T("clipboard history"));
+                    lines.Add(histChord.Display + " - " + T("clipboard"));
 
                 if (ChordBinding.IsQuickNotesActive(config) && Hotkey.TryParse(config.QuickNotesHotkey, out Hotkey qnChord))
-                    lines.Add(qnChord.Display + " - " + T("quick notes"));
+                    lines.Add(qnChord.Display + " - " + T("notes"));
 
                 if (ChordBinding.IsSymbolsActive(config) && Hotkey.TryParse(config.SymbolsHotkey, out Hotkey symChord))
-                    lines.Add(symChord.Display + " - " + T("symbols window"));
+                    lines.Add(symChord.Display + " - " + T("symbols"));
 
                 if (ChordBinding.IsTrafficLightActive(config) && Hotkey.TryParse(config.TrafficLightHotkey, out Hotkey tlChord))
-                    lines.Add(tlChord.Display + " - " + T("availability traffic light"));
+                    lines.Add(tlChord.Display + " - " + T("traffic light"));
 
                 if (ChordBinding.IsScreenshotActive(config) && Hotkey.TryParse(config.ScreenshotHotkey, out Hotkey scChord))
-                    lines.Add(scChord.Display + " - " + T("screen region capture"));
+                    lines.Add(scChord.Display + " - " + T("area capture"));
 
                 if (ChordBinding.IsScreenshotFullActive(config) && Hotkey.TryParse(config.ScreenshotFullHotkey, out Hotkey sfChord))
-                    lines.Add(sfChord.Display + " - " + T("full screen capture"));
+                    lines.Add(sfChord.Display + " - " + T("screen capture"));
 
                 if (ChordBinding.IsScreenshotAnnotateAreaActive(config) && Hotkey.TryParse(config.ScreenshotAnnotateAreaHotkey, out Hotkey saaChord))
-                    lines.Add(saaChord.Display + " - " + T("area capture with drawing"));
+                    lines.Add(saaChord.Display + " - " + T("area + draw"));
 
                 if (ChordBinding.IsScreenshotFullAnnotateActive(config) && Hotkey.TryParse(config.ScreenshotFullAnnotateHotkey, out Hotkey sfaChord))
-                    lines.Add(sfaChord.Display + " - " + T("full screen capture with drawing"));
+                    lines.Add(sfaChord.Display + " - " + T("screen + draw"));
 
                 if (ChordBinding.IsScreenshotFolderActive(config) && Hotkey.TryParse(config.ScreenshotFolderHotkey, out Hotkey scfChord))
                     lines.Add(scfChord.Display + " - " + T("screenshots folder"));
 
                 if (ChordBinding.IsTextMenuActive(config) && Hotkey.TryParse(config.TextMenuHotkey, out Hotkey tmChord))
-                    lines.Add(tmChord.Display + " - " + T("text context menu"));
+                    lines.Add(tmChord.Display + " - " + T("text menu"));
 
                 if (config.LayoutConversionProfiles != null)
                 {

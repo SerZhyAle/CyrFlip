@@ -150,6 +150,13 @@ namespace CyrFlip
         public static readonly Color CaptureLabelText = Color.FromArgb(255, 255, 255);
 
         /// <summary>
+        /// The one-tone mono ink for Windows shell-menu surfaces (<c>ICON-RENDER</c> rule 9: Jump List tasks
+        /// and Explorer context-menu entries), which the shell draws on a light or dark menu the app cannot
+        /// see - holds 3.9 : 1 on white and 3.6 : 1 on Windows' #2B2B2B dark menu.
+        /// </summary>
+        public static readonly Color ShellMenuMono = Color.FromArgb(0x80, 0x80, 0x80);
+
+        /// <summary>
         /// The design-time palette: what every control is built with and what the app looked like before
         /// there was a theme. The neutral roles are live system colours, so a customized colour scheme is
         /// honoured exactly as it was; the accent and warning are the two literals the settings window

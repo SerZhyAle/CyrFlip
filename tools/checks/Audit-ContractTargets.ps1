@@ -33,7 +33,7 @@ foreach ($file in Get-ChildItem -LiteralPath $root -Filter '*.md' -Recurse) {
 $missing = @($ids | Where-Object { -not $records.ContainsKey($_) })
 if ($missing.Count) { Write-Host "Missing contract metadata: $($missing -join ', ')"; Write-Host 'contract-targets: COULD NOT VERIFY'; exit 2 }
 $registry = Join-Path $root '_meta/REGISTRY.md'
-$ownRows = @([IO.File]::ReadAllLines($registry) | Where-Object { $_ -match '^\|.*\| CyrFlip(?: \([^|]*\))? \|' })
+$ownRows = @([IO.File]::ReadAllLines($registry) | Where-Object { $_ -match '^\|.*\| cyrflip(?: \([^|]*\))? \|' })
 $pointerRoot = Join-Path $PSScriptRoot '../../docs/contracts'
 $pointers = @(Get-ChildItem -LiteralPath $pointerRoot -Filter '*.md' | ForEach-Object {
     $text = [IO.File]::ReadAllText($_.FullName)

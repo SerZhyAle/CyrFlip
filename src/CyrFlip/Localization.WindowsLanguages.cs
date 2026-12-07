@@ -152,12 +152,12 @@ namespace CyrFlip
                 zh: "输入语言或布局名称以筛选");
 
             Add("Add",
-                ru: "Добавить", uk: "Додати", de: "Hinzufügen", it: "Aggiungi", es: "Añadir", fr: "Ajouter",
+                ru: "Добавить", uk: "Додати", de: "Hinzufügen", it: "Aggiungere", es: "Agregar", fr: "Ajouter",
                 pt: "Adicionar", ar: "إضافة", hi: "जोड़ें", bn: "যোগ করুন", ur: "شامل کریں", zh: "添加");
 
             Add("Cancel",
                 ru: "Отмена", uk: "Скасувати", de: "Abbrechen", it: "Annulla", es: "Cancelar",
-                fr: "Annuler", pt: "Cancelar", ar: "إلغاء", hi: "रद्द करें", bn: "বাতিল",
+                fr: "Annuler", pt: "Cancelar", ar: "إلغاء", hi: "रद्द करें", bn: "বাতিল করুন",
                 ur: "منسوخ کریں", zh: "取消");
 
             Add("Set default",
@@ -172,8 +172,8 @@ namespace CyrFlip
                 hi: "{0} (डिफ़ॉल्ट)", bn: "{0} (ডিফল্ট)", ur: "{0} (طے شدہ)", zh: "{0}（默认）");
 
             Add("Delete",
-                ru: "Удалить", uk: "Видалити", de: "Entfernen", it: "Elimina", es: "Eliminar",
-                fr: "Supprimer", pt: "Excluir", ar: "حذف", hi: "हटाएँ", bn: "মুছুন",
+                ru: "Удалить", uk: "Видалити", de: "Löschen", it: "Eliminare", es: "Eliminar",
+                fr: "Supprimer", pt: "Excluir", ar: "حذف", hi: "मिटाना", bn: "মুছে ফেলুন",
                 ur: "حذف کریں", zh: "删除");
 
             Add("Remove the «{0}» layout from Windows?",
@@ -294,8 +294,8 @@ namespace CyrFlip
                 hi: "निर्धारित करें...", bn: "নির্ধারণ করুন...", ur: "مقرر کریں...", zh: "分配...");
 
             Add("Clear",
-                ru: "Очистить", uk: "Очистити", de: "Löschen", it: "Cancella", es: "Borrar",
-                fr: "Effacer", pt: "Limpar", ar: "مسح", hi: "साफ़ करें", bn: "মুছে ফেলুন",
+                ru: "Очистить", uk: "Очистити", de: "Leeren", it: "Cancella", es: "Borrar",
+                fr: "Vider", pt: "Limpar", ar: "مسح", hi: "साफ़ करें", bn: "পরিষ্কার করুন",
                 ur: "صاف کریں", zh: "清除");
 
             Add("{0} → layout {1} (not installed)",

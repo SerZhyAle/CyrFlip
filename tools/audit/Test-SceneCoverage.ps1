@@ -6,11 +6,18 @@ with no scene must each give the exit code the script promises, and a fully deci
 Same shape as Test-AuditCoverage.ps1.
 #>
 [CmdletBinding()]
-param([string]$Manifest = (Join-Path $PSScriptRoot '..\..\PLAN\CYRFLP-0061_runtime-quality-audit\scenes.json'))
+param([string]$Manifest)
 
 $ErrorActionPreference = 'Stop'
 $coverage = Join-Path $PSScriptRoot 'Get-SceneCoverage.ps1'
 $repository = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+if (-not $Manifest) {
+    $candidate = Join-Path $repository 'PLAN\CYRFLP-0061_runtime-quality-audit\scenes.json'
+    if (-not (Test-Path -LiteralPath $candidate)) {
+        $candidate = Join-Path $repository 'PLAN\done\CYRFLP-0061_runtime-quality-audit\scenes.json'
+    }
+    $Manifest = $candidate
+}
 $temporary = Join-Path ([IO.Path]::GetTempPath()) ('CyrFlip-scenes-' + [guid]::NewGuid().ToString('N') + '.json')
 $tmpClaude = Join-Path ([IO.Path]::GetTempPath()) ('CyrFlip-claude-' + [guid]::NewGuid().ToString('N') + '.md')
 $failed = $false

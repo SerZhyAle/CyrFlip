@@ -50,13 +50,16 @@ namespace CyrFlip.Tests
             // Tray menu and tooltip (no control tree at all).
             "Show history", "Hide history", "Clipboard history", "Cursor: layout indicator",
             "Caret: overlay label", "Caret: dot style", "Settings...", "Exit",
-            "hotkeys are off", "case flip", "clipboard history",
+            "hotkeys are off", "case flip", "clipboard",
             "screen stays on", "keeping awake",
             "Set case shortcut", "Set clipboard history shortcut",
             // Tray hotkeys hover popup (S0059).
             "Text", "Conversion", "Translation", "Scenarios", "Mouse",
             "next layout", "settings", "Left Click", "Double Click", "switch layout",
             "screenshots folder", "open screenshots folder", "Hotkeys (tray menu)", "{0} more in Settings",
+            "RMB", "MMB", "notes", "symbols", "traffic light",
+            "area capture", "screen capture", "area + draw", "screen + draw",
+            "text menu", "send clipboard", "get clipboard",
             // The screenshots folder chord (S0057): its dialog title and the two balloons - none of
             // which the walk over the settings control tree can reach.
             "Set the screenshots folder shortcut", "The screenshots folder is unavailable: {0}",
@@ -196,7 +199,7 @@ namespace CyrFlip.Tests
             "Delete every quick note, the journal and its backup? There is no undo.",
             "Notes live only on this computer and are encrypted with DPAPI. Do not keep passwords, production tokens or private keys here.",
             "Save the selection to quick notes", "Set the quick-notes shortcut",
-            "quick notes", "the quick notes",
+            "the quick notes",
             "Unreadable quick-note records: {0}. Every other note is there.",
             "Notes live only on this computer, in a file encrypted with the DPAPI of your Windows account. CyrFlip never sends them anywhere and indexes them with nothing.",
             "This is not a secret store: do not keep passwords, production tokens or private keys here.",

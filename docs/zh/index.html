@@ -35,7 +35,7 @@
   <link rel="alternate" hreflang="zh" href="https://serzhyale.github.io/CyrFlip/zh/">
   <link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/CyrFlip/">
   <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://serzhyale.github.io/CyrFlip/#website","url":"https://serzhyale.github.io/CyrFlip/","name":"CyrFlip"},{"@type":"WebPage","@id":"https://serzhyale.github.io/CyrFlip/zh/#page","headline":"CyrFlip - 托盘里的键盘与桌面工具箱","url":"https://serzhyale.github.io/CyrFlip/zh/","description":"Windows 托盘工具箱：在插入点旁显示当前键盘布局，一键修正用错布局输入的文本，另有可选的选区菜单、翻译器、笔记和快速启动。","inLanguage":"zh","isPartOf":{"@id":"https://serzhyale.github.io/CyrFlip/#website"},"about":{"@id":"https://serzhyale.github.io/CyrFlip/zh/#app"}},{"@type":"SoftwareApplication","@id":"https://serzhyale.github.io/CyrFlip/zh/#app","name":"CyrFlip","operatingSystem":"Windows","applicationCategory":"UtilitiesApplication","url":"https://serzhyale.github.io/CyrFlip/zh/","downloadUrl":"https://github.com/SerZhyAle/CyrFlip/releases/latest","installUrl":"https://apps.microsoft.com/detail/9NB4W41NGQJ4","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://github.com/SerZhyAle/CyrFlip/blob/main/LICENSE","author":{"@type":"Person","name":"Serhii Zhyhunenko","url":"https://github.com/SerZhyAle"},"softwareHelp":{"@type":"CreativeWork","url":"https://serzhyale.github.io/CyrFlip/guide.html"},"releaseNotes":"https://github.com/SerZhyAle/CyrFlip/releases/tag/v26.11.27.1135","screenshot":"https://serzhyale.github.io/CyrFlip/assets/guide-settings-3-en.png","softwareVersion":"26.11.27.1135"}]}</script>
-  <meta name="source-sha256" content="d4e25ee9241c129e739209738f1a10c635042ef6df2b833af36473fa9c8b22eb">
+  <meta name="source-sha256" content="9c2cb175dacf02fd02751882f451c81c4e6cfffe1124fea41501d3a12d32ccb2">
   <!-- /doc-quality metadata -->
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0a0f0a">
@@ -59,7 +59,7 @@
 
   <header class="site-header">
     <span class="brand"><img class="brand-mark" src="../assets/icon-256.png" width="20" height="20" alt="">CyrFlip<span class="dot">.</span></span>
-    <button class="theme-btn" id="themeBtn" aria-label="切换主题">◐</button>
+    <button type="button" class="theme-btn" id="themeBtn" aria-label="切换主题" title="切换主题"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M12 22c5.52 0 10-4.48 10-10S17.52 2 12 2 2 6.48 2 12s4.48 10 10 10zm1-17.93c3.94.49 7 3.85 7 7.93s-3.05 7.44-7 7.93V4.07z" fill="currentColor"/></svg></button>
     <a class="btn btn-primary btn-sm" href="#get">安装</a>
   </header>
 
@@ -126,6 +126,8 @@
       <a href="https://serzhyale.github.io/StreamsPlayer/"><b>STREAMS Player</b><span>Windows stream player</span></a>
       <a href="https://serzhyale.github.io/DeviceInfo_Android/"><b>DeviceInfo</b><span>Android and Wear OS device information</span></a>
       <a href="https://serzhyale.github.io/Tourist_Android/"><b>Tourist</b><span>Android and Wear OS hiking kit</span></a>
+      <a href="https://serzhyale.github.io/Filler_Android/"><b>Filler</b><span>Android and Wear OS storage filler</span></a>
+      <a href="https://serzhyale.github.io/StreamsPlayer_Android/"><b>StreamsPlayer</b><span>Android and Wear OS stream player</span></a>
       <a href="https://sza.od.ua"><b>SZA</b><span>Portfolio hub</span></a>
     </div>
     <div class="footer-bottom"><span>© 2026 Serhii Zhyhunenko · MIT</span><span><a href="https://sza.od.ua">sza.od.ua</a> · <a href="https://github.com/SerZhyAle">GitHub</a> · <a href="../support.html" hreflang="en">支持</a> · <a href="../faq.html" hreflang="en">常见问题</a> · <a href="https://github.com/SerZhyAle/CyrFlip/issues">报告问题</a> · <a href="mailto:sza@ukr.net?subject=CyrFlip">sza@ukr.net</a></span></div>
@@ -134,7 +136,7 @@
   <script>
   (function(){
     var doc=document.documentElement, themeBtn=document.getElementById('themeBtn'), themeColor=document.querySelector('meta[name="theme-color"]');
-    function themeMeta(){var dark=doc.getAttribute('data-theme')!=='light';themeColor.content=dark?'#0a0f0a':'#eef3ea';themeBtn.setAttribute('aria-label',dark?'切换到浅色主题':'切换到深色主题');}
+    function themeMeta(){var dark=doc.getAttribute('data-theme')!=='light';themeColor.content=dark?'#0a0f0a':'#eef3ea';var lbl=dark?'切换到浅色主题':'切换到深色主题';themeBtn.setAttribute('aria-label',lbl);themeBtn.setAttribute('title',lbl);}
     themeBtn.addEventListener('click',function(){var next=doc.getAttribute('data-theme')==='light'?'dark':'light';doc.setAttribute('data-theme',next);try{localStorage.setItem('sza-theme',next);}catch(e){}themeMeta();});themeMeta();
     function fallback(text,done){var area=document.createElement('textarea');area.value=text;area.style.cssText='position:fixed;opacity:0';document.body.appendChild(area);area.select();try{document.execCommand('copy');done();}catch(e){}document.body.removeChild(area);}
     var CHECK='<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true" focusable="false" class="copy-state-glyph"><path d="M9,16.17L4.83,12l-1.42,1.41L9,19 21,7l-1.41,-1.41z"/></svg>';

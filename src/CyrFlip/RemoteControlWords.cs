@@ -23,6 +23,7 @@ namespace CyrFlip
                 case "reads-user-data": return "Commands that read your data";
                 case "writes-user-data": return "Commands that change your data";
                 case "leaves-machine": return "Commands that send your data off this device";
+                case RemoteControl.DevicePowerClass: return "Commands that control this device's power and screen";
                 default: return riskClass;
             }
         }
@@ -40,6 +41,8 @@ namespace CyrFlip
             ["unknown-verb"] = "no such command",
             ["bad-argument"] = "wrong arguments",
             ["sealed-failed"] = "could not be opened",
+            [RemoteControl.PowerCancelled] = "cancelled on the device",
+            ["timeout"] = "no answer in time",
         };
 
         /// <summary>The English outcome word for a logged <c>status</c> or <c>status:reason</c>, and whether it is a key of the table.</summary>
@@ -69,6 +72,33 @@ namespace CyrFlip
                 case "layout current": return "Tell the current keyboard layout";
                 case "hotkeys pause": return "Pause or resume the key combinations";
                 case "keepawake set": return "Keep this PC awake";
+                // The program's own "normal" verbs of REMOTE-CONTROL 0.12 rule 6 (ticket CYRFLP-0158): window control of
+                // the running program and the layout/flip actions that make sense remotely.
+                case "symbols show": return "Open the symbols window";
+                case "trafficlight show": return "Open the traffic light board";
+                case "note show": return "Open the quick notes";
+                case "clipboard-history show": return "Open the clipboard history";
+                case "layout switch": return "Switch the keyboard layout";
+                case "text convert": return "Convert a text between layouts";
+                case "text flip-case": return "Flip the case of a text";
+                // The Windows device verbs of REMOTE-CONTROL rule 19 (ticket CYRFLP-0156): a product words its own
+                // summary; the verb set and the args are the contract's.
+                case "device status": return "Report the device's state";
+                case "device volume-get": return "Tell the volume";
+                case "device volume-set": return "Set the volume";
+                case "device media-control": return "Press a media key";
+                case "device lock": return "Lock the device";
+                case "device screen-off": return "Turn the screen off";
+                case "device keep-awake": return "Keep the device awake";
+                case "device brightness-set": return "Set the screen brightness";
+                case "device notify": return "Show a notification";
+                case "device ring": return "Ring the device";
+                case "device screenshot": return "Take a screenshot of the device";
+                case "device sleep": return "Sleep";
+                case "device hibernate": return "Hibernate";
+                case "device power-cancel": return "Cancel the power action";
+                case "device restart": return "Restart";
+                case "device shutdown": return "Shut down";
                 default: return verb;
             }
         }

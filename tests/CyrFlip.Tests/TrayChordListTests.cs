@@ -86,20 +86,20 @@ namespace CyrFlip.Tests
                                                                 if (caseOn) Assert.Contains(lines, l => l.Contains("регистр"));
                                                                 else Assert.DoesNotContain(lines, l => l.Contains("регистр"));
 
-                                                                if (histOn) Assert.Contains(lines, l => l.Contains("менеджер буфера"));
-                                                                else Assert.DoesNotContain(lines, l => l.Contains("менеджер буфера"));
+                                                                if (histOn) Assert.Contains(lines, l => l.Contains("буфер обмена"));
+                                                                else Assert.DoesNotContain(lines, l => l.Contains("буфер обмена"));
 
-                                                                if (qnModule && qnRow) Assert.Contains(lines, l => l.Contains("быстрые заметки"));
-                                                                else Assert.DoesNotContain(lines, l => l.Contains("быстрые заметки"));
+                                                                if (qnModule && qnRow) Assert.Contains(lines, l => l.Contains("заметки"));
+                                                                else Assert.DoesNotContain(lines, l => l.Contains("заметки"));
 
-                                                                if (symModule && symRow) Assert.Contains(lines, l => l.Contains("окно символов"));
-                                                                else Assert.DoesNotContain(lines, l => l.Contains("окно символов"));
+                                                                if (symModule && symRow) Assert.Contains(lines, l => l.Contains("символы"));
+                                                                else Assert.DoesNotContain(lines, l => l.Contains("символы"));
 
-                                                                if (shotRow) Assert.Contains(lines, l => l.Contains("снимок области экрана"));
-                                                                else Assert.DoesNotContain(lines, l => l.Contains("снимок области экрана"));
+                                                                if (shotRow) Assert.Contains(lines, l => l.Contains("снимок области"));
+                                                                else Assert.DoesNotContain(lines, l => l.Contains("снимок области"));
 
-                                                                if (menuModule && menuRow) Assert.Contains(lines, l => l.Contains("контекстное меню текста"));
-                                                                else Assert.DoesNotContain(lines, l => l.Contains("контекстное меню текста"));
+                                                                if (menuModule && menuRow) Assert.Contains(lines, l => l.Contains("меню текста"));
+                                                                else Assert.DoesNotContain(lines, l => l.Contains("меню текста"));
 
                                                                 Assert.Contains(lines, l => l.Contains("EN ⇄ RU"));
                                                                 Assert.DoesNotContain(lines, l => l.Contains("UK"));
@@ -168,11 +168,12 @@ namespace CyrFlip.Tests
             // Mouse group present
             TrayChordGroup mouseGroup = Assert.Single(list.Groups, g => g.Group == TrayChordGroupKind.Mouse);
             Assert.Contains(mouseGroup.Rows, r => r.ActionDisplay == "следующая раскладка");
+            Assert.Contains(mouseGroup.Rows, r => r.ChordDisplay == "Ctrl+ПКМ" && r.ActionDisplay == "меню текста");
 
             // Windows group present
             TrayChordGroup winGroup = Assert.Single(list.Groups, g => g.Group == TrayChordGroupKind.Windows);
             Assert.Contains(winGroup.Rows, r => r.ChordDisplay == "Ctrl+1");
-            Assert.Contains(winGroup.Rows, r => r.ChordDisplay == "Alt+Shift");
+            Assert.Contains(winGroup.Rows, r => r.ChordDisplay == "Alt+Shift" && r.ActionDisplay == "смена раскладки");
         }
 
         [Fact]

@@ -35,7 +35,7 @@
   <link rel="alternate" hreflang="zh" href="https://serzhyale.github.io/CyrFlip/zh/privacy.html">
   <link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/CyrFlip/privacy.html">
   <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://serzhyale.github.io/CyrFlip/#website","url":"https://serzhyale.github.io/CyrFlip/","name":"CyrFlip"},{"@type":"WebPage","@id":"https://serzhyale.github.io/CyrFlip/hi/privacy.html#page","headline":"CyrFlip - गोपनीयता नीति","url":"https://serzhyale.github.io/CyrFlip/hi/privacy.html","description":"CyrFlip आपके टाइप किए का कोई रिकॉर्ड नहीं रखता और डिफ़ॉल्ट रूप से कुछ नहीं भेजता; अनुवादक और सर्वर पर क्लिपबोर्ड केवल चालू होने पर डेटा भेजते हैं।","inLanguage":"hi","isPartOf":{"@id":"https://serzhyale.github.io/CyrFlip/#website"},"about":{"@type":"SoftwareApplication","name":"CyrFlip","operatingSystem":"Windows"}}]}</script>
-  <meta name="source-sha256" content="9bdff57280ebfddda3ea1c5c4d3954ba786179933f937b5f6352e9018c6f88a6">
+  <meta name="source-sha256" content="2ee5c8dcfc0b714987395e1431d89935a6957de72d1e817c23fe660ad1049eea">
   <!-- /doc-quality metadata -->
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#0a0f0a" />
@@ -60,7 +60,7 @@
   <header class="site-header">
     <div class="container">
       <span class="brand"><img class="brand-mark" src="../assets/icon-256.png" width="20" height="20" alt="">CyrFlip<span class="dot">.</span></span>
-      <button class="theme-btn" id="themeBtn" aria-label="थीम बदलें">◐</button>
+      <button type="button" class="theme-btn" id="themeBtn" aria-label="थीम बदलें" title="थीम बदलें"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M12 22c5.52 0 10-4.48 10-10S17.52 2 12 2 2 6.48 2 12s4.48 10 10 10zm1-17.93c3.94.49 7 3.85 7 7.93s-3.05 7.44-7 7.93V4.07z" fill="currentColor"/></svg></button>
       <div class="cta">
         <a class="btn btn-ghost btn-sm" href="./">← मुख्य पृष्ठ</a>
         <a class="btn btn-ghost btn-sm" href="https://github.com/SerZhyAle/CyrFlip">GitHub</a>
@@ -207,7 +207,7 @@
         क्लिपबोर्ड इतिहास चित्र दर्ज नहीं करता, और लेखक के लिए लॉग संग्रह में यह कभी नहीं होता। CyrFlip का अपना
         लेआउट मार्कर और अनुवाद विंडो किसी भी स्क्रीनशॉट से बाहर रखे जाते हैं।</li>
 
-        <li><strong>दूसरे प्रोग्रामों से आदेश।</strong> कोई स्क्रिप्ट, शॉर्टकट या AI एजेंट <code>CyrFlip.exe</code> को <code>status</code> या <code>note add</code> जैसे आदेश के साथ चला सकता है। आदेश पहले से चल रही CyrFlip की प्रति तक एक स्थानीय पाइप से पहुँचता है, जिसे केवल आपका अपना Windows उपयोगकर्ता खोल सकता है: कोई नेटवर्क पोर्ट नहीं खुलता और डेवलपर को कुछ नहीं भेजा जाता। आदेशों के चार जोखिम वर्ग हैं। <em>सुरक्षित</em> (<code>safe</code>) आदेश केवल CyrFlip की अपनी स्थिति या विंडो बदलते हैं और आपका कुछ नहीं पढ़ते। <em>आपका डेटा पढ़ने वाले</em> (<code>reads-user-data</code>) आदेश आपका कुछ - स्क्रीनशॉट, आपके नोट या परिदृश्य, लॉग का संग्रह - उत्तर में या बुलाने वाले की बताई फ़ाइल में रखते हैं। <em>आपका डेटा बदलने वाले</em> (<code>writes-user-data</code>) आदेश CyrFlip के अपने फ़ोल्डर के बाहर या किसी दूसरे प्रोग्राम के भीतर काम करते हैं, जैसे त्वरित प्रारंभ का कोई परिदृश्य चलाना या जिस विंडो में आपने टाइप किया उसका कीबोर्ड लेआउट बदलना। <em>इस पीसी से बाहर जाने वाले</em> (<code>leaves-machine</code>) आदेश कुछ कंप्यूटर के बाहर भेजते हैं, जैसे क्लिपबोर्ड आपके एक्सचेंज सर्वर को। शुरू में केवल सुरक्षित आदेश स्वीकार होते हैं; बाकी तीन सामान्य पेज की सेटिंग <em>दूसरे प्रोग्रामों को CyrFlip से मेरी फ़ाइलों, स्क्रीन, क्लिपबोर्ड या नेटवर्क पर काम करवाने दें</em> का इंतज़ार करते हैं। यह <strong>डिफ़ॉल्ट रूप से बंद है और इसे केवल आप चालू कर सकते हैं</strong>: कोई आदेश, सेटिंग फ़ाइल या सर्वर इसे चालू नहीं करता। आदेशों से पहले CyrFlip में जो शॉर्टकट थे (<code>/clipboard-send</code>, <code>/clipboard-get</code>, <code>/launcher-run:{guid}</code>) वे चलते रहते हैं और केवल इस पर निर्भर करते हैं कि उनकी अपनी सुविधा चालू है या नहीं। <code>app-commands.log</code> आदेश का नाम, वह कैसे पहुँचा, किस प्रक्रिया ने माँगा और नतीजा दर्ज करता है - उसका पाठ या तर्क कभी नहीं - और यह नीचे बताए लॉग संग्रह का हिस्सा है।</li>
+        <li><strong>दूसरे प्रोग्रामों से आदेश।</strong> कोई स्क्रिप्ट, शॉर्टकट या AI एजेंट <code>CyrFlip.exe</code> को <code>status</code> या <code>note add</code> जैसे आदेश के साथ चला सकता है। आदेश पहले से चल रही CyrFlip की प्रति तक एक स्थानीय पाइप से पहुँचता है, जिसे केवल आपका अपना Windows उपयोगकर्ता खोल सकता है: कोई नेटवर्क पोर्ट नहीं खुलता और डेवलपर को कुछ नहीं भेजा जाता। आदेशों के पाँच जोखिम वर्ग हैं। <em>सुरक्षित</em> (<code>safe</code>) आदेश केवल CyrFlip की अपनी स्थिति या विंडो बदलते हैं और आपका कुछ नहीं पढ़ते। <em>आपका डेटा पढ़ने वाले</em> (<code>reads-user-data</code>) आदेश आपका कुछ - स्क्रीनशॉट, आपके नोट या परिदृश्य, लॉग का संग्रह - उत्तर में या बुलाने वाले की बताई फ़ाइल में रखते हैं। <em>आपका डेटा बदलने वाले</em> (<code>writes-user-data</code>) आदेश CyrFlip के अपने फ़ोल्डर के बाहर या किसी दूसरे प्रोग्राम के भीतर काम करते हैं, जैसे त्वरित प्रारंभ का कोई परिदृश्य चलाना या जिस विंडो में आपने टाइप किया उसका कीबोर्ड लेआउट बदलना। <em>इस पीसी से बाहर जाने वाले</em> (<code>leaves-machine</code>) आदेश कुछ कंप्यूटर के बाहर भेजते हैं, जैसे क्लिपबोर्ड आपके एक्सचेंज सर्वर को। <em>डिवाइस की बिजली को नियंत्रित करने वाले</em> (<code>device-power</code>) आदेश इस पीसी की स्क्रीन और बिजली नियंत्रित करते हैं: सत्र लॉक करना, स्क्रीन बंद करना, स्लीप और हाइबरनेट, रीस्टार्ट और शटडाउन - कुछ भी जबरदस्ती बंद नहीं करते और हमेशा एक ऐसी उल्टी गिनती के बाद जिसे आप रद्द कर सकते हैं। शुरू में केवल सुरक्षित आदेश स्वीकार होते हैं; बाकी चार सामान्य पेज की सेटिंग <em>दूसरे प्रोग्रामों को CyrFlip से मेरी फ़ाइलों, स्क्रीन, क्लिपबोर्ड या नेटवर्क पर काम करवाने दें</em> का इंतज़ार करते हैं। यह <strong>डिफ़ॉल्ट रूप से बंद है और इसे केवल आप चालू कर सकते हैं</strong>: कोई आदेश, सेटिंग फ़ाइल या सर्वर इसे चालू नहीं करता। आदेशों से पहले CyrFlip में जो शॉर्टकट थे (<code>/clipboard-send</code>, <code>/clipboard-get</code>, <code>/launcher-run:{guid}</code>) वे चलते रहते हैं और केवल इस पर निर्भर करते हैं कि उनकी अपनी सुविधा चालू है या नहीं। <code>app-commands.log</code> आदेश का नाम, वह कैसे पहुँचा, किस प्रक्रिया ने माँगा और नतीजा दर्ज करता है - उसका पाठ या तर्क कभी नहीं - और यह नीचे बताए लॉग संग्रह का हिस्सा है।</li>
 
         <li><strong>Microsoft Store संस्करण।</strong> Store पैकेज केवल एक प्रतिबंधित क्षमता घोषित करता है,
         <code>runFullTrust</code>। यह CyrFlip को Store के ऐप सैंडबॉक्स के भीतर नहीं, बल्कि एक सामान्य डेस्कटॉप
@@ -318,7 +318,7 @@
     function applyThemeMeta(){
       var dark=doc.getAttribute('data-theme')!=='light';
       if(themeColor)themeColor.setAttribute('content',dark?'#0a0f0a':'#eef3ea');
-      themeBtn.setAttribute('aria-label',dark?'हल्की थीम':'गहरी थीम');
+      var lbl=dark?'हल्की थीम चुनें':'गहरी थीम चुनें';themeBtn.setAttribute('aria-label',lbl);themeBtn.setAttribute('title',lbl);
     }
     themeBtn.addEventListener('click',function(){
       var next=doc.getAttribute('data-theme')==='light'?'dark':'light';

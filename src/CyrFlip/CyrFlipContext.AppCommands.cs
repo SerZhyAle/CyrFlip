@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Drawing;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -157,6 +158,23 @@ namespace CyrFlip
                 case "autostart set":
                 case "cursor restore":
                     return RunStateSwitchCommand(invocation);
+                case "device status":
+                case "device volume-get":
+                case "device volume-set":
+                case "device media-control":
+                case "device lock":
+                case "device screen-off":
+                case "device keep-awake":
+                case "device brightness-set":
+                case "device notify":
+                case "device ring":
+                case "device screenshot":
+                case "device sleep":
+                case "device hibernate":
+                case "device power-cancel":
+                case "device restart":
+                case "device shutdown":
+                    return RunDeviceCommand(invocation);
                 case "hotkeys pause":
                     return Done(RunHotkeysPause(invocation));
                 case "translate text":
@@ -446,6 +464,107 @@ namespace CyrFlip
                 default:
                     return Done(AppCommandsStateSwitches.CursorRestore(LayoutCursor.ReloadScheme, T));
             }
+        }
+
+        // ------------------------------------------------------------------ the fifteen device verbs (ticket CYRFLP-0156)
+
+        /// <summary>
+        /// The Windows <c>device *</c> verbs of REMOTE-CONTROL rule 19: every one OS action over
+        /// <see cref="DeviceInterop"/> and the tray's own surfaces, through <see cref="IDeviceCommandsHost"/>. The
+        /// read verbs answer at once on the UI thread; the power six block on their countdown (rule 22), so they run
+        /// on the pool while the dispatcher holds only the local caller's bound.
+        /// </summary>
+        private Task<AppCommandResponse> RunDeviceCommand(AppCommandInvocation invocation)
+        {
+            var host = new DeviceCommandsHost(this);
+            return AppCommandsDevice.Run(invocation.Spec.Name, invocation, host, _ui, _config.UiLanguage, T);
+        }
+
+        /// <summary>The standing power wait of a local <c>device-power</c> run (the remote one is the listener's); null when none runs.</summary>
+        private volatile RemotePowerWait? _devicePowerWait;
+
+        /// <summary>The find-my-device ringer: one background thread at a time, stopped by a flag or by its own timer.</summary>
+        private sealed class DeviceRinger
+        {
+            public readonly ManualResetEventSlim Stop = new ManualResetEventSlim(false);
+            public readonly Thread Thread;
+            public DeviceRinger(int seconds)
+            {
+                Thread = new Thread(() =>
+                {
+                    DateTime ends = DateTime.UtcNow.AddSeconds(seconds);
+                    while (!Stop.IsSet && DateTime.UtcNow < ends)
+                    {
+                        try { System.Media.SystemSounds.Asterisk.Play(); }
+                        catch (Exception ex) when (ex is InvalidOperationException || ex is System.Runtime.InteropServices.ExternalException)
+                        {
+                            RemoteCommandsLog.Fault("ringer", ex);
+                            return;
+                        }
+                        if (Stop.Wait(1000)) return;
+                    }
+                }) { IsBackground = true, Name = "CyrFlip device ringer" };
+                Thread.Start();
+            }
+        }
+
+        private DeviceRinger? _deviceRinger;
+
+        /// <summary>The live surfaces behind the device verbs: the tray balloon, the ringer thread, the keep-awake paths, the power wait.</summary>
+        private sealed class DeviceCommandsHost : IDeviceCommandsHost
+        {
+            private readonly CyrFlipContext _owner;
+
+            public DeviceCommandsHost(CyrFlipContext owner) { _owner = owner; }
+
+            public void ShowDeviceBalloon(string title, string text, bool sound)
+                => _owner._tray.ShowBalloonTip(4000, title, text, sound ? ToolTipIcon.Info : ToolTipIcon.None);
+
+            public void StartDeviceRinger(int seconds)
+            {
+                _owner.StopDeviceRinger();
+                _owner._deviceRinger = new DeviceRinger(seconds);
+            }
+
+            public void StopDeviceRinger() => _owner.StopDeviceRinger();
+
+            public bool DeviceRinging => _owner._deviceRinger != null;
+
+            public IKeepAwakeCommandsHost KeepAwake => new StateSwitchCommandsHost(_owner);
+
+            public RemotePowerWait? BeginPowerWait()
+            {
+                var wait = new RemotePowerWait("local");
+                _owner._devicePowerWait = wait;
+                return wait;
+            }
+
+            public bool CancelStandingPowerWait()
+            {
+                RemotePowerWait? standing = _owner._remoteListener?.StandingPowerWait ?? _owner._devicePowerWait;
+                if (standing == null || standing.IsCancelled) return false;
+                standing.Cancel();
+                return true;
+            }
+
+            public DeviceScreenFreeze FreezeScreen()
+            {
+                // The capture core the chord and screenshot full share: the busy check and one freeze of the virtual
+                // screen in one turn of the thread the dispatcher holds (REMOTE-CONTROL rule 26).
+                CaptureStart start = _owner.BeginFullCapture(out Bitmap? frame, out _, out DateTime started, out _);
+                return new DeviceScreenFreeze(start, frame, started);
+            }
+
+            public string FilesFolder => ExchangeClipboardSink.FolderOf(_owner._config);
+
+            public ScreenshotSaver ScreenshotSaver { get; } = new ScreenshotSaver();
+        }
+
+        private void StopDeviceRinger()
+        {
+            DeviceRinger? ringer = _deviceRinger;
+            _deviceRinger = null;
+            ringer?.Stop.Set();
         }
 
         /// <summary>The pending session-only keep-awake request's timer, on the tray UI thread; null when none runs.</summary>

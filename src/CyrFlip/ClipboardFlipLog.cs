@@ -14,7 +14,7 @@ namespace CyrFlip
 
         public static void Log(string message)
         {
-            try { DiagnosticLog.Append(DiagnosticLog.Path(FileName), DateTime.Now.ToString("HH:mm:ss.fff") + " - " + message); }
+            try { DiagnosticLog.Append(DiagnosticLog.Path(FileName), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture) + " - " + message); }
             catch { /* diagnostics must never affect a flip */ }
         }
     }

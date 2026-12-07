@@ -174,6 +174,9 @@ namespace CyrFlip
             // Before anything reads the notes journal or writes a log: the Store build's one-time move out
             // of the machine-wide %ProgramData%\CyrFlip (ticket S0016). A no-op unpackaged and after the first run.
             DataFolderMigration.RunOnce(_config);
+#if CYRFLIP_DEBUG_TRACE
+            DebugTrace.Start(SupportBundle.AppVersion(), _config);
+#endif
             _launcherStore = new LauncherScenarioStore();
             // The rolling backup (S0072): subscribed from the start, but the restore question of the
             // startup offer keeps it silent until it is settled - see OfferBackupRestore.
@@ -697,6 +700,11 @@ namespace CyrFlip
 
         private void OnLayoutChanged(string code, string klid, bool capsOn)
         {
+#if CYRFLIP_DEBUG_TRACE
+            long debugScope = DebugTrace.EnterUiScope("OnLayoutChanged");
+            try
+            {
+#endif
             _currentLayout = code;
             _currentKlid = klid;
             _capsOn = capsOn;
@@ -716,6 +724,10 @@ namespace CyrFlip
             _tray.Icon = icon;
             _trayIcon?.Dispose();
             _trayIcon = icon;
+#if CYRFLIP_DEBUG_TRACE
+            }
+            finally { DebugTrace.ExitUiScope("OnLayoutChanged", debugScope); }
+#endif
         }
 
         private void OnCaseHotkeyPressed(object? sender, EventArgs e)
@@ -840,10 +852,22 @@ namespace CyrFlip
 
         private void OnHookWatchdogTick()
         {
+#if CYRFLIP_DEBUG_TRACE
+            long debugScope = DebugTrace.EnterUiScope("HookWatchdog");
+#endif
             // The system's modifier state is false while a clipboard operation is synthesizing keys,
             // so the physical table is only re-read from it while none is (ticket S0004, KC-1).
-            bool ok = _hook.Reinstall(refreshModifiers: Volatile.Read(ref _busy) == 0);
-            ok &= _mouseHook.Reinstall();
+            bool kbdOk = _hook.Reinstall(refreshModifiers: Volatile.Read(ref _busy) == 0);
+            bool mouseOk = _mouseHook.Reinstall();
+            bool ok = kbdOk & mouseOk;
+#if CYRFLIP_DEBUG_TRACE
+            DebugTrace.RecordHookWatchdog(
+                Stopwatch.GetTimestamp() - debugScope,
+                kbdOk,
+                mouseOk,
+                _mouseHook.Installed);
+            DebugTrace.ExitUiScope("HookWatchdog", debugScope);
+#endif
 
             if (ok)
             {
@@ -2861,6 +2885,9 @@ namespace CyrFlip
 
         private void RenderTrayPopup(Point? anchor = null)
         {
+#if CYRFLIP_DEBUG_TRACE
+            long debugScope = DebugTrace.EnterUiScope("RenderTrayPopup");
+#endif
             try
             {
                 // This runs on the thread both low-level hooks share: one render over the hook-safety
@@ -2886,12 +2913,20 @@ namespace CyrFlip
                     _trayPopup.Show();
                 if (sw.ElapsedMilliseconds > 100)
                     TrayLog.Log("hover popup render took " + sw.ElapsedMilliseconds + " ms on the UI thread");
+#if CYRFLIP_DEBUG_TRACE
+                int rowCount = 0;
+                foreach (TrayChordGroup group in model.Groups) rowCount += group.Rows.Count;
+                DebugTrace.RecordTrayPopup(sw.ElapsedTicks, model.Groups.Count, rowCount);
+#endif
             }
             catch (Exception ex)
             {
                 TrayLog.Log("failed to show: " + ex.GetType().Name);
                 UpdateTrayTooltip();
             }
+#if CYRFLIP_DEBUG_TRACE
+            finally { DebugTrace.ExitUiScope("RenderTrayPopup", debugScope); }
+#endif
         }
 
         private void HideTrayPopup()
@@ -3734,7 +3769,13 @@ namespace CyrFlip
                 RestoreCursor = LayoutCursor.ForceRestore,
                 CompactionRunning = () => _quickNotes?.CompactionTask is System.Threading.Tasks.Task running && !running.IsCompleted,
                 Compact = () => _quickNotes?.CompactIfNeeded(),
-                FlushLogs = wait => DiagnosticLog.Flush(wait),
+                FlushLogs = wait =>
+                {
+#if CYRFLIP_DEBUG_TRACE
+                    DebugTrace.Shutdown(wait);
+#endif
+                    DiagnosticLog.Flush(wait);
+                },
             }.Run(() => clock.Elapsed);
         }
 
@@ -3834,6 +3875,9 @@ namespace CyrFlip
                 CleanupTray();
                 ThemeManager.Shutdown();   // after every window: nothing left for it to hold
                 UiProfileManager.Shutdown();
+#if CYRFLIP_DEBUG_TRACE
+                DebugTrace.Shutdown(SessionEndSequence.LogDrain);
+#endif
                 DiagnosticLog.Flush(SessionEndSequence.LogDrain); // last: everything above may still have logged
             }
             base.Dispose(disposing);

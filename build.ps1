@@ -1,4 +1,4 @@
-<#
+﻿<#
     CyrFlip local build + deploy  ==  a "СБОРКА" (build) in this project's vocabulary.
 
     The default СБОРКА is fully LOCAL and costs no GitHub Actions minutes:
@@ -12,7 +12,9 @@
                     it to the touched area (placement, help, positioning, site, listing, cli, store - the last only when asked for, to keep the default under 5 s). Each gate was
                     timed at 0.4-2.5 s on 2026-10-29.
     Everything slower runs only when the owner names that run, or at the release:
-      (default)     the app-only build + stage + deploy - the owner's СБОРКА
+      (default)     the app-only build (normal Release + parallel DebugTrace) + stage + deploy
+      -DeployDebug  deploy the local DebugTrace build (with PDB) to C:\GD\i\; C:\GD\tc\SZA\_APP\ keeps normal Release
+      -NoDebugTrace skip building the parallel DebugTrace binary
       -Tests        build the whole solution -> dotnet test -> Assert-TestRun -> the static checks
       release.ps1   the preflight before every release runs the full validation
 
@@ -37,6 +39,10 @@ param(
     [string] $Message,
     [switch] $Push,
     [switch] $NoRun,
+    # Deploy the DebugTrace build to C:\GD\i\ for local diagnostics (C:\GD\tc\SZA\_APP\ keeps normal Release).
+    [switch] $DeployDebug,
+    # Skip building the parallel DebugTrace binary alongside Release.
+    [switch] $NoDebugTrace,
     # Full validation: the whole solution + dotnet test + the static checks (the slow path).
     [switch] $Tests,
     # The between-release tier: the static gates only, each 5 s or less (S0081).
@@ -47,8 +53,9 @@ param(
 $ErrorActionPreference = 'Stop'
 
 if ($Area -and -not $Fast) { throw '-Area narrows -Fast; pass -Fast as well.' }
+if ($DeployDebug -and $NoDebugTrace) { throw 'Cannot combine -DeployDebug and -NoDebugTrace.' }
 if ($Fast) {
-    if ($Tests -or $Commit) { throw '-Fast runs the static gates only; it does not combine with -Tests or -Commit.' }
+    if ($Tests -or $Commit -or $DeployDebug) { throw '-Fast runs the static gates only; it does not combine with -Tests, -Commit, or -DeployDebug.' }
     # No build, no test, no deploy and the running tray app is left alone: this is what an agent runs
     # after an edit between releases. A gate's exit code 1 is a defect, anything else non-zero is unverified.
     $gates = [ordered]@{
@@ -96,8 +103,12 @@ if ($Push   -and -not $Commit)  { throw '-Push requires -Commit (nothing to push
 $SolutionDir = $PSScriptRoot
 $Solution    = Join-Path $SolutionDir 'CyrFlip.sln'
 $OutDir      = Join-Path $SolutionDir 'src\CyrFlip\bin\Release\net48'
+$DebugOutDir = Join-Path $SolutionDir 'src\CyrFlip\bin\DebugTrace\net48'
 $ExeName     = 'CyrFlip.exe'
+$PdbName     = 'CyrFlip.pdb'
 $SingleDir   = Join-Path $SolutionDir 'bin\SingleFile'
+$DebugSingleDir = Join-Path $SolutionDir 'bin\SingleFile-DebugTrace'
+$DebugDeployDir = 'C:\GD\i\DebugTrace\'
 $Destinations = @(
     'C:\GD\i\',
     'C:\GD\tc\SZA\_APP\'
@@ -135,15 +146,31 @@ try {
 # solution build, and the suite itself (~1200 net48/WinForms tests) took minutes on this tray app.
 # -Tests, the release preflight and CI still run everything.
 $AppProject = Join-Path $SolutionDir 'src\CyrFlip\CyrFlip.csproj'
+$BuildVersion = (Get-Date).ToString('yy.M.d.HHmm')
 if ($Tests) {
-    Write-Host 'Building Release (full solution for tests)..' -ForegroundColor Cyan
-    dotnet build $Solution -c Release --nologo
+    Write-Host "Building Release $BuildVersion (full solution for tests).." -ForegroundColor Cyan
+    dotnet build $Solution -c Release -p:Version=$BuildVersion --nologo
 }
 else {
-    Write-Host 'Building Release (app only - fast path, pass -Tests for the full validation)..' -ForegroundColor Cyan
-    dotnet build $AppProject -c Release --nologo
+    Write-Host "Building Release $BuildVersion (app only - fast path, pass -Tests for the full validation).." -ForegroundColor Cyan
+    dotnet build $AppProject -c Release -p:Version=$BuildVersion --nologo
 }
 if ($LASTEXITCODE -ne 0) { throw "Build failed (exit $LASTEXITCODE)." }
+
+$DebugExePath = $null
+$DebugPdbPath = $null
+if (-not $NoDebugTrace) {
+    Write-Host "Building DebugTrace $BuildVersion (parallel full-logging build).." -ForegroundColor Cyan
+    dotnet build $AppProject -c DebugTrace -p:Version=$BuildVersion --nologo
+    if ($LASTEXITCODE -ne 0) { throw "DebugTrace build failed (exit $LASTEXITCODE)." }
+    $DebugExePath = Join-Path $DebugOutDir $ExeName
+    $DebugPdbPath = Join-Path $DebugOutDir $PdbName
+    if (-not (Test-Path $DebugExePath)) { throw "DebugTrace output not found: $DebugExePath" }
+    $debugProductVer = (Get-Item $DebugExePath).VersionInfo.ProductVersion
+    if ($debugProductVer -notmatch 'debug-trace') {
+        throw "DebugTrace build '$DebugExePath' does not carry debug-trace in ProductVersion ('$debugProductVer')."
+    }
+}
 
 if ($Tests) {
 Write-Host 'Running tests..' -ForegroundColor Cyan
@@ -209,13 +236,49 @@ New-Item -ItemType Directory -Path $SingleDir -Force | Out-Null
 Copy-Item $ExePath (Join-Path $SingleDir $ExeName) -Force
 Write-Host "Staged single-file build at: $SingleDir"
 
-# Deploy to local sync folders.
-foreach ($Destination in $Destinations) {
-    if (-not (Test-Path $Destination)) {
-        New-Item -ItemType Directory -Path $Destination -Force | Out-Null
+if ($DebugExePath) {
+    New-Item -ItemType Directory -Path $DebugSingleDir -Force | Out-Null
+    Copy-Item $DebugExePath (Join-Path $DebugSingleDir $ExeName) -Force
+    if (Test-Path $DebugPdbPath) { Copy-Item $DebugPdbPath (Join-Path $DebugSingleDir $PdbName) -Force }
+    Write-Host "Staged DebugTrace build at: $DebugSingleDir"
+
+    if (-not (Test-Path $DebugDeployDir)) {
+        New-Item -ItemType Directory -Path $DebugDeployDir -Force | Out-Null
     }
-    Copy-Item (Join-Path $SingleDir $ExeName) (Join-Path $Destination $ExeName) -Force
-    Write-Host "Deployed -> $Destination$ExeName"
+    Copy-Item (Join-Path $DebugSingleDir $ExeName) (Join-Path $DebugDeployDir $ExeName) -Force
+    if (Test-Path (Join-Path $DebugSingleDir $PdbName)) {
+        Copy-Item (Join-Path $DebugSingleDir $PdbName) (Join-Path $DebugDeployDir $PdbName) -Force
+    }
+    Write-Host "Deployed DebugTrace -> $DebugDeployDir$ExeName"
+}
+
+# Deploy to local sync folders.
+if ($DeployDebug) {
+    foreach ($Destination in $Destinations) {
+        if (-not (Test-Path $Destination)) {
+            New-Item -ItemType Directory -Path $Destination -Force | Out-Null
+        }
+    }
+    Copy-Item (Join-Path $DebugSingleDir $ExeName) (Join-Path $Destinations[0] $ExeName) -Force
+    if (Test-Path (Join-Path $DebugSingleDir $PdbName)) {
+        Copy-Item (Join-Path $DebugSingleDir $PdbName) (Join-Path $Destinations[0] $PdbName) -Force
+    }
+    Write-Host "Deployed DebugTrace -> $($Destinations[0])$ExeName" -ForegroundColor Yellow
+    Write-Host "NOTE: $($Destinations[0])$ExeName is the local DebugTrace build writing %LOCALAPPDATA%\CyrFlip\debug-trace.log. Run .\build.ps1 to restore normal Release." -ForegroundColor Yellow
+
+    Copy-Item (Join-Path $SingleDir $ExeName) (Join-Path $Destinations[1] $ExeName) -Force
+    Write-Host "Deployed Release -> $($Destinations[1])$ExeName"
+}
+else {
+    foreach ($Destination in $Destinations) {
+        if (-not (Test-Path $Destination)) {
+            New-Item -ItemType Directory -Path $Destination -Force | Out-Null
+        }
+        Copy-Item (Join-Path $SingleDir $ExeName) (Join-Path $Destination $ExeName) -Force
+        Write-Host "Deployed -> $Destination$ExeName"
+    }
+    $stalePdb = Join-Path $Destinations[0] $PdbName
+    if (Test-Path $stalePdb) { Remove-Item $stalePdb -Force -ErrorAction SilentlyContinue }
 }
 
 if (-not $NoRun) {

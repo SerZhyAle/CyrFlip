@@ -41,14 +41,28 @@ namespace IconGen
             public string? Licence { get; }
         }
 
-        /// <summary>The MSIX logo set the package manifest names, at the size Windows asks for each.</summary>
-        internal static readonly (string File, int Size, string Surface)[] MsixLogos =
+        internal static readonly int[] MsixTargetSizes = { 16, 24, 32, 48, 256 };
+
+        /// <summary>The MSIX logo set the package manifest names, plus the Square44x44Logo targetsize/altform set (<c>ICON-RENDER</c> rule 9).</summary>
+        internal static readonly (string File, int Size, string Surface)[] MsixLogos = BuildMsixLogos();
+
+        private static (string File, int Size, string Surface)[] BuildMsixLogos()
         {
-            ("Square44x44Logo.png", 44, "msix.square44"),
-            ("StoreLogo.png", 50, "msix.storelogo"),
-            ("Square71x71Logo.png", 71, "msix.square71"),
-            ("Square150x150Logo.png", 150, "msix.square150"),
-        };
+            var list = new List<(string File, int Size, string Surface)>
+            {
+                ("Square44x44Logo.png", 44, "msix.square44"),
+                ("StoreLogo.png", 50, "msix.storelogo"),
+                ("Square71x71Logo.png", 71, "msix.square71"),
+                ("Square150x150Logo.png", 150, "msix.square150"),
+            };
+            foreach (int size in MsixTargetSizes)
+            {
+                list.Add(($"Square44x44Logo.targetsize-{size}.png", size, "msix.square44"));
+                list.Add(($"Square44x44Logo.targetsize-{size}_altform-unplated.png", size, "msix.square44"));
+                list.Add(($"Square44x44Logo.targetsize-{size}_altform-lightunplated.png", size, "msix.square44"));
+            }
+            return list.ToArray();
+        }
 
         /// <summary>Writes the master SVG, its reduced forms and the MSIX logos.</summary>
         internal static void WriteMasters(string root)

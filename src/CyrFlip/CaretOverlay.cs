@@ -52,12 +52,18 @@ namespace CyrFlip
         /// </summary>
         private sealed class Tracker
         {
+#if CYRFLIP_DEBUG_TRACE
+            internal int Id;
+#endif
             internal volatile bool Running = true;
             /// <summary>Set when the watchdog gave up on this worker: it decrements the cap when it exits.</summary>
             internal bool Abandoned;
             internal long HeartbeatMs;
             internal Thread? Thread;
         }
+#if CYRFLIP_DEBUG_TRACE
+        private int _nextTrackerId;
+#endif
         private volatile Tracker? _tracker;
         /// <summary>Workers the watchdog parked inside a call that never returned - capped, and freed
         /// again by the worker itself if its call ever does return.</summary>
@@ -125,7 +131,13 @@ namespace CyrFlip
 
         private void StartTracker()
         {
-            var tracker = new Tracker { HeartbeatMs = _clock.ElapsedMilliseconds };
+            var tracker = new Tracker
+            {
+#if CYRFLIP_DEBUG_TRACE
+                Id = Interlocked.Increment(ref _nextTrackerId),
+#endif
+                HeartbeatMs = _clock.ElapsedMilliseconds,
+            };
             var thread = new Thread(() => Loop(tracker)) { IsBackground = true, Name = "CyrFlip.CaretTracker" };
             thread.SetApartmentState(ApartmentState.MTA); // UIA client prefers MTA
             tracker.Thread = thread;
@@ -216,6 +228,9 @@ namespace CyrFlip
 
         private void Loop(Tracker tracker)
         {
+#if CYRFLIP_DEBUG_TRACE
+            DebugTrace.RegisterThread("CaretTracker#" + tracker.Id);
+#endif
             try
             {
                 while (tracker.Running && _running)
@@ -244,12 +259,22 @@ namespace CyrFlip
             if (!_running) return;
             Tracker? tracker = _tracker;
             if (tracker == null) return;
-            if (_clock.ElapsedMilliseconds - Volatile.Read(ref tracker.HeartbeatMs) <= WatchdogAfterMs) return;
+            long silentMs = _clock.ElapsedMilliseconds - Volatile.Read(ref tracker.HeartbeatMs);
+            if (silentMs <= WatchdogAfterMs) return;
             if (Volatile.Read(ref _abandonedTrackers) >= MaxAbandonedTrackers) return;
             tracker.Running = false;
             tracker.Abandoned = true;
-            Interlocked.Increment(ref _abandonedTrackers);
+            int abandoned = Interlocked.Increment(ref _abandonedTrackers);
             StartTracker();
+#if CYRFLIP_DEBUG_TRACE
+            Tracker? replacement = _tracker;
+            DebugTrace.RecordCaretTrackerReplaced(
+                tracker.Id,
+                replacement != null ? replacement.Id : 0,
+                silentMs,
+                abandoned,
+                GetForegroundWindow());
+#endif
         }
 
         private void Tick()
@@ -306,6 +331,11 @@ namespace CyrFlip
             {
                 _form.BeginInvoke((Action)(() =>
                 {
+#if CYRFLIP_DEBUG_TRACE
+                    long debugScope = DebugTrace.EnterUiScope("CaretOverlay.Apply");
+                    try
+                    {
+#endif
                     // Measured for a window that is no longer in front, or overtaken by a hide the UI
                     // thread made since: showing it now would put the badge over the wrong window.
                     bool current = generation == Volatile.Read(ref _generation) && fg == GetForegroundWindow();
@@ -318,6 +348,10 @@ namespace CyrFlip
                     {
                         _form.HideOverlay();
                     }
+#if CYRFLIP_DEBUG_TRACE
+                    }
+                    finally { DebugTrace.ExitUiScope("CaretOverlay.Apply", debugScope); }
+#endif
                 }));
             }
             catch (InvalidOperationException) { /* form disposing */ }
@@ -367,19 +401,35 @@ namespace CyrFlip
             // Our own windows have a real caret already, and a VS Code editor has the companion
             // extension's marker at Monaco's caret - drawing over either is how the user ends up
             // looking at two markers a few pixels apart.
-            if (IsOwnWindow(fg) || EditorCaretSignal.ShouldYield())
+#if CYRFLIP_DEBUG_TRACE
+            long yieldStart = Stopwatch.GetTimestamp();
+#endif
+            bool shouldYield = IsOwnWindow(fg) || EditorCaretSignal.ShouldYield();
+            if (shouldYield)
             {
+#if CYRFLIP_DEBUG_TRACE
+                DebugTrace.RecordCaretQuery("yield", CaretQueryStats.SlotYield, "yield", Stopwatch.GetTimestamp() - yieldStart, fg, false);
+#endif
                 _haveUia = false;
                 caret = default;
                 return false;
             }
 
             // 1) System caret (classic Win32 edit controls) - cheap, run every tick.
+#if CYRFLIP_DEBUG_TRACE
+            long win32Start = Stopwatch.GetTimestamp();
+#endif
             if (TrySystemCaret(fg, out caret))
             {
+#if CYRFLIP_DEBUG_TRACE
+                DebugTrace.RecordCaretQuery("win32", CaretQueryStats.SlotWin32, "hit", Stopwatch.GetTimestamp() - win32Start, fg, false);
+#endif
                 _haveUia = false; // a real system caret supersedes any cached UIA position
                 return true;
             }
+#if CYRFLIP_DEBUG_TRACE
+            DebugTrace.RecordCaretQuery("win32", CaretQueryStats.SlotWin32, "miss", Stopwatch.GetTimestamp() - win32Start, fg, false);
+#endif
 
             // A cached position belongs to the window it was measured in.
             if (_haveUia && _uiaForeground != fg)
@@ -390,8 +440,14 @@ namespace CyrFlip
             // marker in every other window too (LK-3a-03 / S0066 L-4). The window is skipped with
             // the same cheap USER check <see cref="ForegroundActivator"/> makes; the watchdog
             // covers a window that goes bad between the check and the call.
+#if CYRFLIP_DEBUG_TRACE
+            long hungStart = Stopwatch.GetTimestamp();
+#endif
             if (IsHungAppWindow(fg))
             {
+#if CYRFLIP_DEBUG_TRACE
+                DebugTrace.RecordCaretQuery("hung", CaretQueryStats.SlotHung, "hung", Stopwatch.GetTimestamp() - hungStart, fg, true);
+#endif
                 _haveUia = false;
                 caret = default;
                 return false;
@@ -413,9 +469,30 @@ namespace CyrFlip
                 // a second instead of 8.3 times a second, so a terminal or custom-drawn editor
                 // stops pinning thousands of nodes in the target process while the user types.
                 bool managedAllowed = fg != _managedUiaFailedWindow || now - _managedUiaFailedMs >= ManagedUiaRetryMs;
+#if CYRFLIP_DEBUG_TRACE
+                long uiaComStart = Stopwatch.GetTimestamp();
+                bool uiaComHit = UiaCaretCom.TryGetCaretRange(out CaretRect found);
+                DebugTrace.RecordCaretQuery("uia-com", CaretQueryStats.SlotUiaCom, uiaComHit ? "hit" : "miss", Stopwatch.GetTimestamp() - uiaComStart, fg, true);
+                bool ia2Hit = false;
+                if (!uiaComHit)
+                {
+                    long ia2Start = Stopwatch.GetTimestamp();
+                    ia2Hit = Ia2Caret.TryGetCaret(out found);
+                    DebugTrace.RecordCaretQuery("ia2", CaretQueryStats.SlotIa2, ia2Hit ? "hit" : "miss", Stopwatch.GetTimestamp() - ia2Start, fg, true);
+                }
+                bool managedHit = false;
+                if (!uiaComHit && !ia2Hit && managedAllowed)
+                {
+                    long managedStart = Stopwatch.GetTimestamp();
+                    managedHit = TryUiaCaret(out found);
+                    DebugTrace.RecordCaretQuery("uia-managed", CaretQueryStats.SlotUiaManaged, managedHit ? "hit" : "miss", Stopwatch.GetTimestamp() - managedStart, fg, true);
+                }
+                if (uiaComHit || ia2Hit || managedHit)
+#else
                 if (UiaCaretCom.TryGetCaretRange(out CaretRect found)
                     || Ia2Caret.TryGetCaret(out found)
                     || (managedAllowed && TryUiaCaret(out found)))
+#endif
                 {
                     _haveUia = true;
                     _uiaCaret = found;

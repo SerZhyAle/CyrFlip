@@ -75,11 +75,44 @@ namespace CyrFlip
         private readonly AppCommandManifest _manifest;
         private readonly RemoteControlRingFile _ringFile;
         private readonly object _gate = new object();
+        /// <summary>Guards every read and write of the ring: the out-of-band path of rule 12 touches it beside the worker.</summary>
+        private readonly object _ringGate = new object();
         private readonly Dictionary<string, Worker> _workers = new Dictionary<string, Worker>(StringComparer.Ordinal);
         private readonly BlockingCollection<Pending> _queue = new BlockingCollection<Pending>(new ConcurrentQueue<Pending>(), 64);
         private RemoteControlRing? _ring;
         private Thread? _processor;
         private volatile bool _disposed;
+        /// <summary>Set while the one worker handles a request: a <c>device power-cancel</c> arriving then is admitted out of band.</summary>
+        private volatile bool _handling;
+        /// <summary>The device-power request whose turn is open (rule 12's narrow exception); null when none waits.</summary>
+        private volatile StandingPower? _power;
+
+        /// <summary>The standing power wait of a <c>device-power</c> request, or null - what <c>device power-cancel</c> stops.</summary>
+        internal RemotePowerWait? StandingPowerWait => _power?.Wait;
+
+        /// <summary>
+        /// The in-flight <c>device-power</c> request (rule 12's narrow out-of-band exception, ticket CYRFLP-0156): while
+        /// it waits in its delay or countdown, <c>device power-cancel</c> is admitted and processed at once, and a
+        /// duplicate of the same <c>(controller, requestId)</c> is registered here to receive the single final answer.
+        /// </summary>
+        internal sealed class StandingPower
+        {
+            public RemotePowerWait Wait = null!;
+            public string RequestId = "";
+            public string Controller = "";
+            /// <summary>The duplicates of the same key, answered with the single final answer when the wait ends.</summary>
+            public List<Pending> AlsoAnswer = new List<Pending>();
+        }
+
+        private static string PowerKeyOf(string entryId, string controller, string requestId)
+            => entryId + "|" + controller + "|" + requestId;
+
+        /// <summary>
+        /// A <c>command-result</c> frame arrived on one of this device's resident streams (the controller half of
+        /// REMOTE-CONTROL rule 25, ticket CYRFLP-0156): (entry id, requestId, box json). Raised on the entry's worker
+        /// thread; the box is still sealed - opening it is the controller's.
+        /// </summary>
+        internal event Action<string, string, string>? ResultArrived;
 
         public ExchangeCommandListener(ExchangeClient client, IRemoteCommandHost host, AppCommandManifest manifest, RemoteControlRingFile ringFile)
         {
@@ -134,6 +167,41 @@ namespace CyrFlip
             lock (_gate) return _workers.TryGetValue(entryId, out Worker? w) ? w.Controllers : new List<ExchangePeer>();
         }
 
+        /// <summary>
+        /// Every device of an entry as its directory last listed them - the controller's C1 list is read from this
+        /// (REMOTE-CONTROL rule 14: the devices that declare <c>command-v1</c>, trusted or not).
+        /// </summary>
+        public IReadOnlyList<ExchangePeer> Peers(string entryId)
+        {
+            lock (_gate) return _workers.TryGetValue(entryId, out Worker? w) ? w.AllPeers : new List<ExchangePeer>();
+        }
+
+        /// <summary>
+        /// The controller's send (rule 25): one <c>command-request</c> frame on the entry's resident stream, the same
+        /// stream the target role holds. False when the entry holds no live stream (the controller's wait then ends
+        /// in <c>timeout</c>, the honest outcome of a request that could not leave).
+        /// </summary>
+        internal bool SendControllerFrame(string entryId, ExchangeMembers frame)
+        {
+            Worker? w;
+            lock (_gate) _workers.TryGetValue(entryId, out w);
+            return w != null && w.SendCurrent(frame);
+        }
+
+        /// <summary>Asks the entry's directory again and waits for it (the controller learns a target's key this way).</summary>
+        internal bool WaitForDirectory(string entryId, TimeSpan timeout)
+        {
+            Worker? w;
+            lock (_gate) _workers.TryGetValue(entryId, out w);
+            return w != null && w.ListAndWait(timeout);
+        }
+
+        /// <summary>The entry a worker holds now, or null - the controller opens its results with this device's own key.</summary>
+        internal ExchangeAccountEntry? EntryOf(string entryId)
+        {
+            lock (_gate) return _workers.TryGetValue(entryId, out Worker? w) ? w.Entry : null;
+        }
+
         /// <summary>Ask every live stream for its directory again (the page's "refresh the list").</summary>
         public void Relist()
         {
@@ -162,7 +230,8 @@ namespace CyrFlip
 
         // ------------------------------------------------------------------ the requests, one at a time (rule 12)
 
-        private sealed class Pending
+        /// <summary>One arrived request, waiting for its turn (internal: <see cref="StandingPower"/> hands it to the duplicates).</summary>
+        internal sealed class Pending
         {
             public Worker Worker = null!;
             public ExchangeSession Session = null!;
@@ -171,17 +240,20 @@ namespace CyrFlip
             public string BoxJson = "";
         }
 
+
         private void ProcessLoop()
         {
             try
             {
                 foreach (Pending p in _queue.GetConsumingEnumerable())
                 {
+                    _handling = true;
                     try { Handle(p); }
                     catch (Exception ex) when (!(ex is OutOfMemoryException))
                     {
                         RemoteCommandsLog.Fault("handle", ex);
                     }
+                    finally { _handling = false; }
                 }
             }
             catch (ObjectDisposedException) { }
@@ -219,9 +291,20 @@ namespace CyrFlip
             string controller = from!;
             string controllerName = p.Worker.NameOf(controller);
             DateTime now = DateTime.UtcNow;
+            string powerKey = PowerKeyOf(entry.Id, controller, p.RequestId);
+
+            // Rule 12's deduplication: a duplicate of the request whose turn is open receives the single final answer
+            // when the wait ends - it opens no second wait and is never answered from the interrupted entry.
+            StandingPower? standing = _power;
+            if (standing != null && standing.Wait.Key == powerKey)
+            {
+                lock (standing) standing.AlsoAnswer.Add(p);
+                return;
+            }
 
             RemoteControlRing ring = Ring();
-            string? stored = ring.Find(entry.Id, controller, p.RequestId, now);
+            string? stored;
+            lock (_ringGate) stored = ring.Find(entry.Id, controller, p.RequestId, now);
             if (stored != null)
             {
                 RemoteControlAnswer.TryReadOutcome(stored, out string storedStatus, out int storedExit);
@@ -229,7 +312,9 @@ namespace CyrFlip
                 Answer(p, entry, key, controller, stored);
                 return;
             }
-            if (!ring.HasRoom(now))
+            bool hasRoom;
+            lock (_ringGate) hasRoom = ring.HasRoom(now);
+            if (!hasRoom)
             {
                 Answer(p, entry, key, controller, RemoteControlAnswer.Refused(AppCommandReasons.Busy, AppCommandExit.NotReady,
                     "Too many commands are being remembered; try again later.").ToJson());
@@ -250,16 +335,17 @@ namespace CyrFlip
             {
                 RemoteControlAnswer refusal = verdict.Refusal ?? RemoteControlAnswer.Refused(AppCommandReasons.BadArgument, AppCommandExit.Usage, "The request does not read.");
                 string json = refusal.ToJson();
-                ring.Put(entry.Id, controller, p.RequestId, keepUntil, json);
-                _ringFile.Save(ring);
+                lock (_ringGate) { ring.Put(entry.Id, controller, p.RequestId, keepUntil, json); _ringFile.Save(ring); }
                 RemoteCommandsLog.Request(controllerName, controller, verb, risk, refusal.Status + ":" + refusal.Reason, refusal.Exit, argNames);
                 Answer(p, entry, key, controller, json);
                 return;
             }
 
             // Written before the verb runs: a crash or a repeated box after this point never runs it a second time.
-            ring.Put(entry.Id, controller, p.RequestId, keepUntil, RemoteControlRing.InterruptedAnswer);
-            if (!_ringFile.Save(ring))
+            lock (_ringGate) ring.Put(entry.Id, controller, p.RequestId, keepUntil, RemoteControlRing.InterruptedAnswer);
+            bool saved;
+            lock (_ringGate) saved = _ringFile.Save(ring);
+            if (!saved)
             {
                 string json = RemoteControlAnswer.Refused(AppCommandReasons.IoError, AppCommandExit.IoError,
                     "The list of handled commands could not be written, so nothing was run.").ToJson();
@@ -268,15 +354,32 @@ namespace CyrFlip
                 return;
             }
 
+            // Rule 12's narrow exception: a device-power request's wait is held open from its turn to its answer, so
+            // an out-of-band device power-cancel can stop it and a duplicate can wait on the single final answer.
+            bool isPower = verdict.Spec!.Risk == RemoteControl.DevicePowerClass;
+            if (isPower)
+            {
+                var wait = new RemotePowerWait(powerKey);
+                _power = new StandingPower { Wait = wait, RequestId = p.RequestId, Controller = controller };
+                verdict.Guard = new RemotePowerGuard { EntryId = entry.Id, DeviceId = controller, Wait = wait };
+            }
+
             RemoteCommandRun run = _host.Run(verdict, request, controllerName, verdict.Kind == RemoteControlVerdictKind.Ask);
             RemoteControlAnswer answer = run.Declined || run.Response == null
                 ? RemoteControlAnswer.Refused(RemoteControl.Declined, AppCommandExit.Cancelled, "The person on the other device did not accept the command.")
                 : RemoteControlAnswer.From(run.Response);
             string answerJson = answer.ToJson();
-            ring.Put(entry.Id, controller, p.RequestId, keepUntil, answerJson);
-            _ringFile.Save(ring);
+            lock (_ringGate) { ring.Put(entry.Id, controller, p.RequestId, keepUntil, answerJson); _ringFile.Save(ring); }
             RemoteCommandsLog.Request(controllerName, controller, verb, risk,
                 answer.Status + (string.IsNullOrEmpty(answer.Reason) ? "" : ":" + answer.Reason), answer.Exit, argNames);
+            if (isPower && _power != null && _power.Wait.Key == powerKey)
+            {
+                // The single final answer reaches every duplicate that arrived while the wait stood (rule 12).
+                List<Pending> also;
+                lock (_power) also = _power.AlsoAnswer.ToList();
+                _power = null;
+                foreach (Pending extra in also) Answer(extra, entry, key, controller, answerJson);
+            }
             Answer(p, entry, key, controller, answerJson);
             run.Response?.AfterSent?.Invoke();
         }
@@ -289,6 +392,40 @@ namespace CyrFlip
             return ExchangeE2e.TryOpenBox(context, boxJson, entry.DeviceId, key,
                 from => ExchangeRecipients.TrustedKemOf(trusted, from, ExchangeClipboardService.DecodeKem),
                 out payload, out contentKey, out failure);
+        }
+
+        /// <summary>
+        /// One frame's way in (rule 12): the arrival queue, save for the narrow out-of-band exception - while a
+        /// <c>device-power</c> request waits in its delay or countdown, a <c>device power-cancel</c> is processed at
+        /// once instead of waiting for the pending request to finish, and a duplicate of the same
+        /// <c>(controller, requestId)</c> is registered to receive the single final answer. Everything else - and
+        /// anything the quick look cannot read - keeps its place in the queue.
+        /// </summary>
+        private bool TryQueue(Pending p)
+        {
+            StandingPower? standing = _power;
+            if (standing != null || _handling)
+            {
+                if (p.Worker.TryPeek(p, out string controller, out string verb))
+                {
+                    if (standing != null && standing.Wait.Key == PowerKeyOf(p.Worker.Entry.Id, controller, p.RequestId))
+                    {
+                        lock (standing) standing.AlsoAnswer.Add(p); // deduplicated (rule 12): the single final answer comes when the wait ends
+                        return true;
+                    }
+                    if (verb == "device power-cancel")
+                    {
+                        System.Threading.Tasks.Task.Run(() =>
+                        {
+                            try { Handle(p); }
+                            catch (Exception ex) when (!(ex is OutOfMemoryException)) { RemoteCommandsLog.Fault("handle", ex); }
+                        });
+                        return true;
+                    }
+                }
+            }
+            try { return _queue.TryAdd(p); }
+            catch (InvalidOperationException) { return false; } // the listener is being disposed
         }
 
         /// <summary>Seals <paramref name="answerJson"/> to the controller alone and sends it on the stream the request came on.</summary>
@@ -314,7 +451,8 @@ namespace CyrFlip
 
         // ------------------------------------------------------------------ one entry's resident stream
 
-        private sealed class Worker
+        /// <summary>One entry's resident stream (internal: <see cref="Pending"/> names it, and the out-of-band peek reads it).</summary>
+        internal sealed class Worker
         {
             private readonly ExchangeCommandListener _owner;
             private readonly CancellationTokenSource _stop = new CancellationTokenSource();
@@ -332,6 +470,14 @@ namespace CyrFlip
             public volatile ExchangeAccountEntry Entry;
             public RemoteStreamState State => _state;
             public List<ExchangePeer> Controllers { get { lock (this) return _controllers.ToList(); } }
+            public List<ExchangePeer> AllPeers { get { lock (this) return _allPeers.ToList(); } }
+
+            /// <summary>Sends on the stream this worker holds now, when it is the live resident one (the controller's send).</summary>
+            public bool SendCurrent(ExchangeMembers frame)
+            {
+                ExchangeSession? s = _session;
+                return s != null && _state == RemoteStreamState.Online && TrySend(s, frame, 10000);
+            }
 
             public void Start() => Task.Run(RunAsync);
 
@@ -511,6 +657,10 @@ namespace CyrFlip
                             case "command-request":
                                 OnRequest(session, frame);
                                 break;
+                            case "command-result":
+                                // The controller half (rule 25): an answer of our own request, still sealed to us.
+                                OnResult(entry, frame);
+                                break;
                         }
                         if (DateTime.UtcNow - lastList > RelistEvery)
                         {
@@ -576,10 +726,47 @@ namespace CyrFlip
                 }
                 var pending = new Pending { Worker = this, Session = session, ClearFrom = clearFrom, RequestId = requestId, BoxJson = box };
                 // The queue is bounded: a flood waits for nothing and is dropped unanswered, like a box that does not open.
-                bool queued;
-                try { queued = _owner._queue.TryAdd(pending); }
-                catch (InvalidOperationException) { queued = false; } // the listener is being disposed
+                bool queued = _owner.TryQueue(pending);
                 if (!queued) RemoteCommandsLog.SealedFailed(clearFrom, "queue-full");
+            }
+
+            /// <summary>
+            /// A <c>command-result</c> of our own request: handed to the controller unopened - only the controller
+            /// knows which request it waits for, and the box is sealed to this device alone.
+            /// </summary>
+            private void OnResult(ExchangeAccountEntry entry, ExchangeFrame frame)
+            {
+                string requestId = frame.Str("requestId");
+                string box = frame.JsonOf("box");
+                if (!RemoteControl.IsRequestId(requestId) || box.Length == 0) return;
+                try { _owner.ResultArrived?.Invoke(entry.Id, requestId, box); }
+                catch (Exception ex) when (!(ex is OutOfMemoryException)) { RemoteCommandsLog.Fault("result-route", ex); }
+            }
+
+            /// <summary>
+            /// Opens a frame's box far enough to learn its sender and verb - the out-of-band classification of rule 12
+            /// (a power-cancel admitted while a power request waits; a duplicate registered on the standing wait). A
+            /// best effort: anything this cannot read keeps its place in the queue.
+            /// </summary>
+            public bool TryPeek(Pending p, out string controller, out string verb)
+            {
+                controller = ""; verb = "";
+                ExchangeAccountEntry entry = Entry;
+                using ExchangeDeviceKey? key = ExchangeClipboardService.LoadDeviceKey(entry);
+                if (key == null) return false;
+                string context = RemoteControl.RequestContext(p.RequestId);
+                bool opened = TryOpen(entry, key, context, p.BoxJson, out byte[]? payload, out byte[]? contentKey, out string failure);
+                if (!opened && failure == "untrusted-key" && ListAndWait(TimeSpan.FromSeconds(5)))
+                    opened = TryOpen(entry, key, context, p.BoxJson, out payload, out contentKey, out failure);
+                ExchangeE2e.Wipe(contentKey);
+                if (!opened || payload == null) return false;
+                RemoteControlRequest? request = RemoteControlRequest.TryParse(payload, out _);
+                Array.Clear(payload, 0, payload.Length);
+                if (request == null) return false;
+                if (!ExchangeE2e.TryReadSender(p.BoxJson, out string? from, out _) || string.IsNullOrEmpty(from)) return false;
+                controller = from!;
+                verb = request.Verb;
+                return true;
             }
         }
     }

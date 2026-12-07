@@ -237,6 +237,9 @@ body .btn-primary:hover, body .btn-primary:active { background: var(--acc-strong
 body .btn:disabled, body .theme-btn:disabled, body .copybox .copy:disabled {
   color: var(--muted); cursor: default;
 }
+/* PAGE-STYLE 4.3 (3.14, CYRFLP-0152): icon-only theme toggle - square var(--ui-target), zero padding, catalog app.theme SVG sized to var(--ui-glyph). */
+body .theme-btn { padding: 0; width: var(--ui-target); height: var(--ui-target); }
+body .theme-btn svg { display: block; width: var(--ui-glyph); height: var(--ui-glyph); }
 body .channels, body .details-ctrl { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--ui-gap); }
 body .seg { border-radius: 4px; align-items: stretch; }
 body .seg button[aria-pressed="true"], body .seg button.on {

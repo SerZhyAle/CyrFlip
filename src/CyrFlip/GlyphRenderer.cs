@@ -91,9 +91,8 @@ namespace CyrFlip
         }
 
         /// <summary>
-        /// The decorated look (ICON-RENDER section 10 B, E): the glyph in the on-plate colour, centred on a
-        /// flat round plate, the 24 grid spanning 0.6 of the plate's side. Used where the surface brings no
-        /// background of its own - a Jump List task, a shortcut.
+        /// The decorated look (ICON-RENDER rule 6 and section 10 B, E): the glyph in the on-plate colour,
+        /// centred on a flat round plate, the 24 grid spanning 0.6 of the plate's side. Used for desktop shortcuts.
         /// </summary>
         public static Bitmap? RenderOnPlate(string id, int size, Color plate, Color onPlate)
         {

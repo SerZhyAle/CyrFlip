@@ -33,6 +33,8 @@ namespace CyrFlip
         public string? Option(string name) => Options.TryGetValue(name, out string? v) ? v : null;
         public bool Flag(string name)
             => Options.TryGetValue(name, out string? v) && string.Equals(v, "true", StringComparison.OrdinalIgnoreCase);
+        /// <summary>Whether the caller wrote the option at all (a bool given bare reads <c>true</c>, so <c>false</c> needs this).</summary>
+        public bool HasOption(string name) => Options.ContainsKey(name);
     }
 
     /// <summary>The outcome of reading a command line.</summary>

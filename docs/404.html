@@ -30,7 +30,7 @@
     <div class="seg" role="group" aria-label="Language">
       <button data-lang="ru">RU</button><button data-lang="en">EN</button><button data-lang="ua">UA</button>
     </div>
-    <button class="theme-btn" id="themeBtn" aria-label="Switch theme">◐</button>
+    <button type="button" class="theme-btn" id="themeBtn" aria-label="Switch theme" title="Switch theme"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M12 22c5.52 0 10-4.48 10-10S17.52 2 12 2 2 6.48 2 12s4.48 10 10 10zm1-17.93c3.94.49 7 3.85 7 7.93s-3.05 7.44-7 7.93V4.07z" fill="currentColor"/></svg></button>
   </header>
 
   <main class="wrap" id="main-content" tabindex="-1">
@@ -55,6 +55,8 @@
   (function(){
     var doc=document.documentElement, themeBtn=document.getElementById('themeBtn'), themeColor=document.querySelector('meta[name="theme-color"]');
     var TITLE={ru:'CyrFlip - страница не найдена',en:'CyrFlip - page not found',ua:'CyrFlip - сторінку не знайдено'};
+    var THEME_LBL={ru:['Переключить на светлую тему','Переключить на тёмную тему'],en:['Switch to light theme','Switch to dark theme'],ua:['Переключити на світлу тему','Переключити на темну тему']};
+    function themeMeta(){var dark=doc.getAttribute('data-theme')!=='light',l=doc.getAttribute('data-lang')||'en',p=THEME_LBL[l]||THEME_LBL.en,lbl=dark?p[0]:p[1];if(themeColor)themeColor.content=dark?'#0a0f0a':'#eef3ea';themeBtn.setAttribute('aria-label',lbl);themeBtn.setAttribute('title',lbl);}
     function setLang(l){
       if(l==='uk')l='ua';
       if(l!=='ru'&&l!=='en'&&l!=='ua')l='en';
@@ -63,12 +65,11 @@
       try{localStorage.setItem('sza-lang',l);}catch(e){}
       document.title=TITLE[l];
       document.querySelectorAll('.seg button[data-lang]').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.lang===l?'true':'false');});
+      themeMeta();
     }
     document.querySelectorAll('.seg button[data-lang]').forEach(function(b){b.addEventListener('click',function(){setLang(b.dataset.lang);});});
-    setLang(doc.getAttribute('data-lang')||'en');
-    function themeMeta(){var dark=doc.getAttribute('data-theme')!=='light';themeColor.content=dark?'#0a0f0a':'#eef3ea';themeBtn.setAttribute('aria-label',dark?'Switch to light theme':'Switch to dark theme');}
     themeBtn.addEventListener('click',function(){var next=doc.getAttribute('data-theme')==='light'?'dark':'light';doc.setAttribute('data-theme',next);try{localStorage.setItem('sza-theme',next);}catch(e){}themeMeta();});
-    themeMeta();
+    setLang(doc.getAttribute('data-lang')||'en');
   })();
   </script>
 </body>

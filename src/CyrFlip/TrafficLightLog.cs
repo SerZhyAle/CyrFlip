@@ -27,7 +27,7 @@ namespace CyrFlip
                     Last[site] = now;
                 }
                 DiagnosticLog.Append(DiagnosticLog.Path(FileName),
-                    DateTime.Now.ToString("HH:mm:ss.fff") + " - " + site + (ex != null ? " " + ex.GetType().Name : ""));
+                    DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture) + " - " + site + (ex != null ? " " + ex.GetType().Name : ""));
             }
             catch { /* a diagnostic must never throw into the code it describes */ }
         }

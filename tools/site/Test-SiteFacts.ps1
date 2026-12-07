@@ -1,4 +1,4 @@
-<#
+﻿<#
     Test-SiteFacts.ps1 - holds the site's public facts to tools/site/site-facts.json
     (ticket S0054 D2-D3, SITE-REPRESENTATION rules 3 and 4).
 
@@ -52,9 +52,10 @@ $facts = Get-Content $factsPath -Raw | ConvertFrom-Json
 if (@($facts.editions).Count -ne 1) {
     Add-CheckFinding -Severity fail -Name 'editions' -Reason "the facts file declares $(@($facts.editions).Count) editions; the site copy and the Store listing present one"
 }
-$stamp = Read-Text '.sza-canon.json'
-if ($null -ne $stamp) {
-    $stampChannels = @((Get-Content (Join-Path $RepoRoot '.sza-canon.json') -Raw | ConvertFrom-Json).channels)
+# .sza-canon.json is local-only per REPO-LAYOUT 0.12 rule 8: verify channel parity when present on disk, skip cleanly in a fresh clone.
+$stampPath = Join-Path $RepoRoot '.sza-canon.json'
+if (Test-Path -LiteralPath $stampPath -PathType Leaf) {
+    $stampChannels = @((Get-Content -LiteralPath $stampPath -Raw | ConvertFrom-Json).channels)
     $factChannels = @($facts.channels | ForEach-Object { $_.id })
     $missing = @($stampChannels | Where-Object { $_ -notin $factChannels })
     $extra = @($factChannels | Where-Object { $_ -notin $stampChannels })

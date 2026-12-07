@@ -35,7 +35,7 @@
   <link rel="alternate" hreflang="zh" href="https://serzhyale.github.io/CyrFlip/zh/privacy.html">
   <link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/CyrFlip/privacy.html">
   <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://serzhyale.github.io/CyrFlip/#website","url":"https://serzhyale.github.io/CyrFlip/","name":"CyrFlip"},{"@type":"WebPage","@id":"https://serzhyale.github.io/CyrFlip/zh/privacy.html#page","headline":"CyrFlip - 隐私政策","url":"https://serzhyale.github.io/CyrFlip/zh/privacy.html","description":"CyrFlip 不记录你输入的内容，默认不发送任何东西；翻译和服务器上的剪贴板只有在开启后才会发送数据。","inLanguage":"zh","isPartOf":{"@id":"https://serzhyale.github.io/CyrFlip/#website"},"about":{"@type":"SoftwareApplication","name":"CyrFlip","operatingSystem":"Windows"}}]}</script>
-  <meta name="source-sha256" content="9bdff57280ebfddda3ea1c5c4d3954ba786179933f937b5f6352e9018c6f88a6">
+  <meta name="source-sha256" content="2ee5c8dcfc0b714987395e1431d89935a6957de72d1e817c23fe660ad1049eea">
   <!-- /doc-quality metadata -->
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#0a0f0a" />
@@ -60,7 +60,7 @@
   <header class="site-header">
     <div class="container">
       <span class="brand"><img class="brand-mark" src="../assets/icon-256.png" width="20" height="20" alt="">CyrFlip<span class="dot">.</span></span>
-      <button class="theme-btn" id="themeBtn" aria-label="切换主题">◐</button>
+      <button type="button" class="theme-btn" id="themeBtn" aria-label="切换主题" title="切换主题"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M12 22c5.52 0 10-4.48 10-10S17.52 2 12 2 2 6.48 2 12s4.48 10 10 10zm1-17.93c3.94.49 7 3.85 7 7.93s-3.05 7.44-7 7.93V4.07z" fill="currentColor"/></svg></button>
       <div class="cta">
         <a class="btn btn-ghost btn-sm" href="./">← 首页</a>
         <a class="btn btn-ghost btn-sm" href="https://github.com/SerZhyAle/CyrFlip">GitHub</a>
@@ -167,7 +167,7 @@
         <em>下载</em>，CyrFlip 会当即告诉您写到了哪里）。CyrFlip 从不删除、上传或索引这些文件，剪贴板历史不会记录该图片，
         发给作者的日志存档也从不包含它。CyrFlip 自己的布局标记和翻译窗口不会出现在任何屏幕截图中。</li>
 
-        <li><strong>来自其他程序的命令。</strong>脚本、快捷方式或 AI 代理可以用 <code>CyrFlip.exe</code> 加上命令来运行它，例如 <code>status</code> 或 <code>note add</code>。命令通过只有你自己的 Windows 用户才能打开的本地管道，送达已在运行的 CyrFlip：不会打开任何网络端口，也不会向开发者发送任何内容。命令分为四个风险类别。<em>安全</em>命令（<code>safe</code>）只改变 CyrFlip 自身的状态或窗口，不读取你的任何内容。<em>读取你的数据</em>的命令（<code>reads-user-data</code>）会把属于你的内容（截图、你的笔记或方案、日志压缩包）放进回答，或放进调用方指定的文件。<em>写入你的数据</em>的命令（<code>writes-user-data</code>）作用于 CyrFlip 自己的文件夹之外或另一个程序之内，例如启动一个快速启动方案，或切换你刚才输入的窗口的键盘布局。<em>离开这台电脑</em>的命令（<code>leaves-machine</code>）会把内容发到电脑之外，例如把剪贴板发送到你的交换服务器。一开始只接受安全命令；其余三类要等“常规”页面上的设置<em>允许其他程序让 CyrFlip 处理我的文件、屏幕、剪贴板或网络</em>。该设置<strong>默认关闭，只有你能打开它</strong>：任何命令、设置文件或服务器都不能。CyrFlip 在加入命令之前就有的快捷方式（<code>/clipboard-send</code>、<code>/clipboard-get</code>、<code>/launcher-run:{guid}</code>）继续有效，只取决于各自的功能是否开启。<code>app-commands.log</code> 记录命令的名称、到达的方式、发出请求的进程和结果，从不记录其文本或参数，它属于下文所述的日志压缩包的一部分。</li>
+        <li><strong>来自其他程序的命令。</strong>脚本、快捷方式或 AI 代理可以用 <code>CyrFlip.exe</code> 加上命令来运行它，例如 <code>status</code> 或 <code>note add</code>。命令通过只有你自己的 Windows 用户才能打开的本地管道，送达已在运行的 CyrFlip：不会打开任何网络端口，也不会向开发者发送任何内容。命令分为五个风险类别。<em>安全</em>命令（<code>safe</code>）只改变 CyrFlip 自身的状态或窗口，不读取你的任何内容。<em>读取你的数据</em>的命令（<code>reads-user-data</code>）会把属于你的内容（截图、你的笔记或方案、日志压缩包）放进回答，或放进调用方指定的文件。<em>写入你的数据</em>的命令（<code>writes-user-data</code>）作用于 CyrFlip 自己的文件夹之外或另一个程序之内，例如启动一个快速启动方案，或切换你刚才输入的窗口的键盘布局。<em>离开这台电脑</em>的命令（<code>leaves-machine</code>）会把内容发到电脑之外，例如把剪贴板发送到你的交换服务器。<em>控制设备电源</em>的命令（<code>device-power</code>）控制这台电脑的屏幕和电源：锁定会话、关闭屏幕、睡眠、休眠、重启和关机——从不强制关闭任何程序，并且总是在可以取消的倒计时之后进行。一开始只接受安全命令；其余四类要等“常规”页面上的设置<em>允许其他程序让 CyrFlip 处理我的文件、屏幕、剪贴板或网络</em>。该设置<strong>默认关闭，只有你能打开它</strong>：任何命令、设置文件或服务器都不能。CyrFlip 在加入命令之前就有的快捷方式（<code>/clipboard-send</code>、<code>/clipboard-get</code>、<code>/launcher-run:{guid}</code>）继续有效，只取决于各自的功能是否开启。<code>app-commands.log</code> 记录命令的名称、到达的方式、发出请求的进程和结果，从不记录其文本或参数，它属于下文所述的日志压缩包的一部分。</li>
 
         <li><strong>Microsoft Store 版本。</strong>Store 安装包只声明了一项受限功能：<code>runFullTrust</code>。
         它让 CyrFlip 作为普通桌面程序运行，而不是运行在 Store 的应用沙盒中，上文所述的键盘钩子、剪贴板和布局指示器
@@ -261,7 +261,7 @@
     function applyThemeMeta(){
       var dark=doc.getAttribute('data-theme')!=='light';
       if(themeColor)themeColor.setAttribute('content',dark?'#0a0f0a':'#eef3ea');
-      themeBtn.setAttribute('aria-label',dark?'浅色主题':'深色主题');
+      var lbl=dark?'切换到浅色主题':'切换到深色主题';themeBtn.setAttribute('aria-label',lbl);themeBtn.setAttribute('title',lbl);
     }
     themeBtn.addEventListener('click',function(){
       var next=doc.getAttribute('data-theme')==='light'?'dark':'light';

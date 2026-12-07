@@ -57,7 +57,12 @@ namespace CyrFlip
             foreach (LauncherScenario scenario in scenarios)
             {
                 LauncherScenario captured = scenario;
-                items.Add(new ToolStripMenuItem(scenario.Name, null, (_, _) => run(captured)));
+                var item = new ToolStripMenuItem(scenario.Name, null, (_, _) => run(captured));
+                // The assigned chord rides beside the name (CYRFLP-0154) - the display spelling of a chord
+                // that parses, never a token that does not (it would promise a shortcut that never fires).
+                if (Hotkey.TryParse(scenario.Hotkey, out Hotkey chord))
+                    item.ShortcutKeyDisplayString = chord.Display;
+                items.Add(item);
             }
 
             if (scenarios.Count > 0)
