@@ -35,6 +35,8 @@ namespace CyrFlip
             { "CaretOverlay", "Click-through caret layout indicator; does not receive input or obscure selections." },
             { "RegionSelectionOverlay", "Fullscreen region selection canvas active only while dragging selection." },
             { "SettingsLoadingNotice", "Transient startup notice living under 1 second before any picker can open." },
+            { "RemoteConsentPrompt", "A remote device's request waiting for the person's answer (REMOTE-CONTROL rule 10); it must stay in sight until answered or timed out, and it never takes the focus." },
+            { "RemotePowerCountdown", "The countdown before a remote sleep, restart or shutdown (REMOTE-CONTROL rule 22); its Cancel button must stay in sight for the final 15 seconds." },
             { "ClipboardHistorySearchWindow", "Selection surface / picker dialog; satellites yield topmost to it." },
         };
 

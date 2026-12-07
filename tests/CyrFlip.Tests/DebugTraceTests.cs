@@ -89,11 +89,11 @@ namespace CyrFlip.Tests
             stats.Record(t6Ms, t12Ms, secondary: true, isButton: true, swallowed: false);
             stats.Record(t25Ms, t2Ms, secondary: false, isButton: false, swallowed: false);
 
-            string formatted = stats.Format("kbd", "injected");
+            string formatted = stats.Summarize("kbd", "injected");
             Assert.Contains("hook-kbd count=3 injected=1 btn=2 swallowed=1", formatted);
             Assert.Contains("work>=1ms=3 work>=5ms=2 work>=20ms=1 next>=10ms=1", formatted);
 
-            Assert.Equal(string.Empty, stats.Format("kbd", "injected"));
+            Assert.Equal(string.Empty, stats.Summarize("kbd", "injected"));
         }
 
         [Fact]

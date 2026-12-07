@@ -125,20 +125,21 @@ for locale in locales:
         continue
     page = path.read_text(encoding='utf-8-sig')
     snippet = '<p class="context-help-link"><a href="../help/' + locale + '/index.html">' + html.escape(deck['Help'][locale]) + '</a></p>'
-    page = re.sub(r'<p class="context-help-link">.*?</p>', '', page, flags=re.S)
+    # The link goes with the newline written after it, so a second run puts back exactly what it took away.
+    page = re.sub(r'<p class="context-help-link">.*?</p>\n?', '', page, flags=re.S)
     page = page.replace('</main>', snippet + '\n</main>', 1)
     path.write_text(page, encoding='utf-8')
 path = ROOT / 'docs/index.html'
 page = path.read_text(encoding='utf-8-sig')
-page = re.sub(r'<p class="context-help-link">.*?</p>', '', page, flags=re.S)
+page = re.sub(r'<p class="context-help-link">.*?</p>\n?', '', page, flags=re.S)
 snippet = '<p class="context-help-link"><a href="help/en/index.html">' + html.escape(deck['Help']['en']) + '</a></p>'
 page = page.replace('</main>', snippet + '\n</main>', 1)
 path.write_text(page, encoding='utf-8')
 for locale in ('en', 'ru', 'uk'):
     path = ROOT / 'docs' / ('' if locale == 'en' else locale) / 'guide.html'
     page = path.read_text(encoding='utf-8-sig')
-    page = re.sub(r'<p class="context-help-link">.*?</p>', '', page, flags=re.S)
-    target = ('help/' if locale == 'en' else '../help/') + locale + '/index.html'
+    page = re.sub(r'<p class="context-help-link">.*?</p>\n?', '', page, flags=re.S)
+    target =('help/' if locale == 'en' else '../help/') + locale + '/index.html'
     page = page.replace('</main>', '<p class="context-help-link"><a href="' + target + '">' + html.escape(deck['Help'][locale]) + '</a></p>\n</main>', 1)
     path.write_text(page, encoding='utf-8')
 
@@ -163,7 +164,8 @@ refresh_source_digest(ROOT / 'docs/guide.html', [ROOT / 'docs' / locale / 'guide
 for locale, filename in [('en', 'README.md'), ('ru', 'README_RU.md'), ('uk', 'README_UK.md')]:
     path = ROOT / filename
     page = path.read_text(encoding='utf-8-sig')
-    page = re.sub(r'\n<!-- S0075 -->.*?<!-- /S0075 -->\n', '\n', page, flags=re.S)
+    # The block is appended with one leading newline; taking that newline away with it keeps a rerun from adding one.
+    page = re.sub(r'\n<!-- S0075 -->.*?<!-- /S0075 -->\n', '', page, flags=re.S)
     page += '\n<!-- S0075 -->\n' + deck['Help is available offline. Press F1 in a CyrFlip window or use its help button.'][locale] + ' [' + deck['Help'][locale] + '](' + BASE + 'help/' + locale + '/index.html).\n<!-- /S0075 -->\n'
     path.write_text(page, encoding='utf-8')
 

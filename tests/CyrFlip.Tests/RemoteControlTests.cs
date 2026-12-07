@@ -363,19 +363,34 @@ namespace CyrFlip.Tests
         private static readonly string[] FirstSlice =
             { "commands", "version", "status", "show", "quit", "layout current", "layout list", "keepawake set", "hotkeys pause" };
 
+        // CLI 1.2 added the device namespace (REMOTE-CONTROL rules 19 to 22, CYRFLP-0156), 1.3 the product verbs and
+        // device screenshot (rule 26, CYRFLP-0158). A verb joins this list on purpose, with its manifest entry.
+        private static readonly string[] RemoteSet = FirstSlice.Concat(new[]
+        {
+            "device status", "device volume-get", "device volume-set", "device media-control", "device lock",
+            "device screen-off", "device keep-awake", "device brightness-set", "device notify", "device ring",
+            "device sleep", "device hibernate", "device power-cancel", "device restart", "device shutdown",
+            "layout switch", "text convert", "text flip-case", "note show", "clipboard-history show",
+            "symbols show", "trafficlight show", "device screenshot",
+        }).ToArray();
+
         [Fact]
-        public void TheShippedFirstSliceIsSafeAndConfirmedByTheGrant()
+        public void TheShippedRemoteVerbsAreTheDeclaredSetConfirmedByTheGrant()
         {
             AppCommandManifest m = AppCommandManifest.Shipped;
-            Assert.Equal("1.1", m.CliVersion);
+            Assert.Equal("1.3", m.CliVersion);
             string[] remote = m.Commands.Where(c => c.RemoteConfirm != null).Select(c => c.Name).OrderBy(n => n).ToArray();
-            Assert.Equal(FirstSlice.OrderBy(n => n).ToArray(), remote);
+            Assert.Equal(RemoteSet.OrderBy(n => n).ToArray(), remote);
             foreach (AppCommandSpec spec in m.Commands.Where(c => c.RemoteConfirm != null))
             {
-                Assert.Equal("safe", spec.Risk);
+                // Every remote verb carries a risk class the grant can name (rule 9), and none waits for a person.
+                Assert.Contains(spec.Risk, RemoteControl.Classes);
                 Assert.Equal(RemoteControl.ConfirmGrant, spec.RemoteConfirm);
                 Assert.False(spec.Interactive);
             }
+            // The first slice (CLI 1.1) stays safe: a grant ticked before 1.2 never widened.
+            foreach (string name in FirstSlice)
+                Assert.Equal("safe", m.Commands.Single(c => c.Name == name).Risk);
         }
 
         [Fact]
@@ -383,7 +398,7 @@ namespace CyrFlip.Tests
         {
             Dictionary<string, object> view = AppCommandManifest.Shipped.RemoteView();
             var commands = ((object[])view["commands"]).Cast<Dictionary<string, object>>().ToList();
-            Assert.Equal(FirstSlice.OrderBy(n => n).ToArray(), commands.Select(c => (string)c["name"]).OrderBy(n => n).ToArray());
+            Assert.Equal(RemoteSet.OrderBy(n => n).ToArray(), commands.Select(c => (string)c["name"]).OrderBy(n => n).ToArray());
             foreach (Dictionary<string, object> c in commands)
                 foreach (Dictionary<string, object> a in ((object[])c["args"]).Cast<Dictionary<string, object>>())
                 {
@@ -391,7 +406,7 @@ namespace CyrFlip.Tests
                     Assert.NotEqual("result", a["name"]);
                     Assert.NotEqual("path", a["kind"]);
                 }
-            Assert.Equal("1.1", view["cliVersion"]);
+            Assert.Equal("1.3", view["cliVersion"]);
             Assert.True(Encoding.UTF8.GetByteCount(new JavaScriptSerializer().Serialize(view)) < RemoteControl.MaxPayloadBytes);
         }
 

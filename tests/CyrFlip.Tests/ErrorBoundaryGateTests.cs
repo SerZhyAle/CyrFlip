@@ -38,7 +38,9 @@ namespace CyrFlip.Tests
         {
             // +2 (S0069): SaveTrafficLightWindow and SaveTrafficLightVisible - the same "a registry that cannot be
             // written costs this one cheap value" shape as every incremental save above.
-            { "AppConfig.cs", 21 },
+            // +1 (reviewed 2026-12-07, release 26.12.7.1150): the External control window's bounds - a position that
+            // cannot be written opens the window at its default place next time, as the catch's own comment says.
+            { "AppConfig.cs", 22 },
             // +1 each (S0120 / S0121, reviewed 2026-11-19): the command's own write path deletes its dot-temp file
             // after a failed write - a best effort, the write's own failure is the answer the caller gets, and the
             // only thing a log line could add is the caller's folder, which app-commands.log never carries.
@@ -73,6 +75,10 @@ namespace CyrFlip.Tests
             { "ExchangeClipboardService.cs", 1 },
             { "ExchangeConnection.cs", 2 },
             { "ExchangeClipboardLog.cs", 2 },
+            // Reviewed 2026-12-07 (release 26.12.7.1150): the listener's read loop ends on ObjectDisposedException when
+            // its stream is closed at shutdown, and the session's finally awaits a heartbeat it has just cancelled -
+            // both are the normal end of the work, and the handler's own faults go to RemoteCommandsLog.Fault.
+            { "ExchangeCommandListener.cs", 2 },
             { "ExchangeExportDialog.cs", 1 },
             { "FaultContainment.cs", 2 },
             { "HotkeyDialog.cs", 1 },
@@ -104,6 +110,12 @@ namespace CyrFlip.Tests
             { "QuickNotesService.cs", 3 },
             { "QuickNotesStore.cs", 4 },
             { "QuickNotesWindow.cs", 7 },
+            // Reviewed 2026-12-07 (release 26.12.7.1150): the remote commands log is a diagnostic - a log that cannot be
+            // written or read never stops a command, each catch says so beside it (the TrafficLightLog reason).
+            { "RemoteCommandsLog.cs", 3 },
+            // Reviewed 2026-12-07 (release 26.12.7.1150): a malformed stored answer ring or grant list reads as empty -
+            // the safe side, since no grant means no remote command runs (REMOTE-CONTROL rule 9).
+            { "RemoteControl.cs", 4 },
             { "ScreenCapture.cs", 1 },
             { "ScreenshotFolderOpener.cs", 1 },
             { "ScreenshotLog.cs", 1 },
@@ -133,7 +145,9 @@ namespace CyrFlip.Tests
             // decoration lost, the tour reads fine without the mark (the same best-effort as
             // LauncherBrand's three).
             { "WelcomeDialog.cs", 2 },
-            { "YtDlpLinkDialog.cs", 1 },
+            // +1 (reviewed 2026-12-07, release 26.12.7.1150): the dialog's font shrink - a font that cannot be built
+            // keeps the authored one, a small dialog beats none (the catch's own comment).
+            { "YtDlpLinkDialog.cs", 2 },
         };
 
         [Fact]

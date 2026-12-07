@@ -384,8 +384,8 @@ namespace CyrFlip
         {
             return new[]
             {
-                KeyboardStats.Format("kbd", "injected"),
-                MouseStats.Format("mouse", "move"),
+                KeyboardStats.Summarize("kbd", "injected"),
+                MouseStats.Summarize("mouse", "move"),
                 CaretStats.DrainAndFormat(),
                 LayoutStats.DrainAndFormat(),
                 stall != null ? stall.DrainSummary() : string.Empty,

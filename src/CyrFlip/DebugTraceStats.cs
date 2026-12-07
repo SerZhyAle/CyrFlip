@@ -116,7 +116,7 @@ namespace CyrFlip
                 nextGe10);
         }
 
-        public string Format(string kind, string secondaryName)
+        public string Summarize(string kind, string secondaryName)
         {
             HookStatsSnapshot s = Drain();
             if (s.Count == 0) return string.Empty;

@@ -41,7 +41,7 @@ namespace CyrFlip
                 ur: "جب تک سوئچ بند ہے، CyrFlip پہلے جیسا ہی رہتا ہے - نہ ٹرے میں کوئی اندراج، نہ Jump List میں کام۔",
                 zh: "开关关闭时，CyrFlip 的行为与以前完全相同 - 托盘中没有该项，Jump List 中也没有任务。");
 
-            Add("Every scenario can have its own global shortcut: assign it with the Shortcut button or the row's context menu, and it runs the scenario from anywhere.",
+            Add("A global shortcut runs the scenario from anywhere: assign it with the Shortcut button or the row's context menu.",
                 ru: "У каждого сценария может быть своя глобальная комбинация: назначьте её кнопкой «Комбинация...» или через контекстное меню строки, и сценарий будет запускаться откуда угодно.",
                 uk: "У кожного сценарію може бути своя глобальна комбінація: призначте її кнопкою «Комбінація...» або через контекстне меню рядка, і сценарій запускатиметься звідки завгодно.",
                 de: "Jedes Szenario kann ein eigenes globales Tastenkürzel haben: weisen Sie es über die Schaltfläche „Tastenkürzel...“ oder das Kontextmenü der Zeile zu, und das Szenario läuft von überall.",

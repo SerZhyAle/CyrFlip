@@ -164,7 +164,8 @@ namespace CyrFlip.Tests
             {
                 using var menu = new ToolStripMenuItem();
                 LauncherTrayMenu.Rebuild(menu, scenarios, _ => { }, () => { }, null, ru => ru);
-                var items = menu.DropDownItems.Cast<ToolStripMenuItem>().ToList();
+                // The scenarios come first; the separator and "Manage scenarios..." follow them.
+                var items = menu.DropDownItems.OfType<ToolStripMenuItem>().ToList();
                 Assert.Equal("Ctrl+Shift+F6", items[0].ShortcutKeyDisplayString);
                 Assert.Null(items[1].ShortcutKeyDisplayString);
                 Assert.Null(items[2].ShortcutKeyDisplayString);
@@ -172,7 +173,7 @@ namespace CyrFlip.Tests
                 // The taskbar button's left-click menu is the same list: same display strings.
                 using var standalone = new ContextMenuStrip();
                 LauncherTrayMenu.Rebuild(standalone, scenarios, _ => { }, () => { }, null, ru => ru);
-                var standaloneItems = standalone.Items.Cast<ToolStripMenuItem>().ToList();
+                var standaloneItems = standalone.Items.OfType<ToolStripMenuItem>().ToList();
                 Assert.Equal("Ctrl+Shift+F6", standaloneItems[0].ShortcutKeyDisplayString);
                 Assert.Null(standaloneItems[1].ShortcutKeyDisplayString);
                 Assert.Null(standaloneItems[2].ShortcutKeyDisplayString);

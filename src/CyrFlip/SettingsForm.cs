@@ -4003,7 +4003,7 @@ namespace CyrFlip
                 Setting(_launcherEnabled, "Adds a scenario submenu to the tray menu and tasks to the taskbar Jump List (right-click the CyrFlip taskbar icon). Scenarios are stored one XML file each and are kept when the feature is switched off."),
                 new Label { Text = "Taskbar button: left-click for the scenario list, right-click for the Windows Jump List.", AutoSize = true, MaximumSize = new Size(890, 0), ForeColor = ThemePalette.Light.TextMuted, Margin = new Padding(31, 0, 3, 2) },
                 new Label { Text = "While the switch is off, CyrFlip behaves exactly as before - no tray entry and no Jump List tasks.", AutoSize = true, UseMnemonic = false, MaximumSize = new Size(890, 0), ForeColor = ThemePalette.Light.TextMuted, Margin = new Padding(31, 0, 3, 2) },
-                new Label { Text = "Every scenario can have its own global shortcut: assign it with the Shortcut button or the row's context menu, and it runs the scenario from anywhere.", AutoSize = true, UseMnemonic = false, MaximumSize = new Size(890, 0), ForeColor = ThemePalette.Light.TextMuted, Margin = new Padding(31, 0, 3, 6) }));
+                new Label { Text = "A global shortcut runs the scenario from anywhere: assign it with the Shortcut button or the row's context menu.", AutoSize = true, UseMnemonic = false, MaximumSize = new Size(890, 0), ForeColor = ThemePalette.Light.TextMuted, Margin = new Padding(31, 0, 3, 6) }));
 
             var searchRow = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, Margin = new Padding(3, 2, 3, 2) };
             searchRow.Controls.Add(new Label { Text = "Search:", AutoSize = true, Padding = new Padding(0, 6, 8, 0) });
