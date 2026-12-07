@@ -257,14 +257,20 @@ namespace CyrFlip.Tests
             var lines = new List<string>();
             using var linked = new CancellationTokenSource(5000);
 
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => HttpOllamaTransport.PumpAsync(async token =>
+            async Task<string?> Silence(CancellationToken token)
             {
-                if (sent == 5) await Task.Delay(Timeout.Infinite, token);
-                await Task.Delay(10, token);
-                return "line " + sent++;
-            }, lines.Add, linked, idleTimeoutMs: 500, maxAnswerMs: 0));
+                await Task.Delay(Timeout.Infinite, token);
+                return null;
+            }
 
-            Assert.Equal(5, lines.Count);
+            // The five lines arrive back to back: a busy test host can stretch a 10 ms delay past the idle timeout and
+            // cut the stream before the fifth line (the release preflight of 26.12.7.1150 saw 4), which is the
+            // machine's silence, not the model's. Only the silence after the fifth line is timed.
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => HttpOllamaTransport.PumpAsync(
+                token => sent == 5 ? Silence(token) : Task.FromResult<string?>("line " + sent++),
+                lines.Add, linked, idleTimeoutMs: 500, maxAnswerMs: 0));
+
+            Assert.Equal(new[] { "line 0", "line 1", "line 2", "line 3", "line 4" }, lines);
         }
 
         [Fact]
