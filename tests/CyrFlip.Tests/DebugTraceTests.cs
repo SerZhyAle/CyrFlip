@@ -173,9 +173,13 @@ namespace CyrFlip.Tests
             Assert.Equal("2026-12-03 06:30:15.042", stamp);
 
             var gate = new ManualResetEventSlim(false);
+            var entered = new ManualResetEventSlim(false);
             var captured = new List<string>();
             string fakePath = Path.Combine(_tempDir, "sink.log");
 
+            // The writer's own thread is held in the sink with line-1 before the queue (capacity 2) is filled, so the
+            // drop does not depend on when that thread wakes - the 2-core release runner of 26.12.7.1150 woke it late.
+            // The waits are generous: each returns as soon as its condition holds.
             using (var writer = new DebugTrace.DebugTraceWriter(
                 fakePath,
                 maxBytes: 4096,
@@ -183,18 +187,20 @@ namespace CyrFlip.Tests
                 capacity: 2,
                 sink: (_, lines) =>
                 {
-                    gate.Wait(TimeSpan.FromSeconds(5));
+                    entered.Set();
+                    gate.Wait(TimeSpan.FromSeconds(30));
                     lock (captured) captured.AddRange(lines);
                 }))
             {
                 writer.Enqueue("line-1");
+                Assert.True(entered.Wait(TimeSpan.FromSeconds(30)));
                 writer.Enqueue("line-2");
-                writer.Enqueue("line-3-dropped");
+                writer.Enqueue("line-3");
                 writer.Enqueue("line-4-dropped");
                 Assert.True(writer.DroppedCount >= 1);
 
                 gate.Set();
-                Assert.True(writer.Flush(TimeSpan.FromSeconds(5)));
+                Assert.True(writer.Flush(TimeSpan.FromSeconds(30)));
             }
 
             Assert.Contains(captured, l => l.StartsWith("[Diag] DEBUG TRACE DROPPED | dropped_lines=", StringComparison.Ordinal));
@@ -206,7 +212,7 @@ namespace CyrFlip.Tests
             {
                 string payload = new string('a', 120);
                 for (int i = 0; i < 30; i++) fileWriter.Enqueue(stamp + " - " + payload);
-                Assert.True(fileWriter.Flush(TimeSpan.FromSeconds(5)));
+                Assert.True(fileWriter.Flush(TimeSpan.FromSeconds(30)));
             }
             Assert.True(File.Exists(filePath));
             Assert.True(new FileInfo(filePath).Length > 0);
