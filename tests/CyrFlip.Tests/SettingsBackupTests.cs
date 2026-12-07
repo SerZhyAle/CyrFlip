@@ -45,18 +45,22 @@ namespace CyrFlip.Tests
                 }
                 try
                 {
-                    backup.IdleMilliseconds = 300;
+                    // 400 ms of margin on either side of the restarted window: a loaded test host stretched the old
+                    // 120 ms margins (the release run of 26.12.7.1150). Past the window the write is waited for, not timed.
+                    backup.IdleMilliseconds = 1000;
                     backup.Start();
-                    backup.NotifyChanged(); Pump(180);
-                    backup.NotifyChanged(); Pump(180);
+                    backup.NotifyChanged(); Pump(600);
+                    backup.NotifyChanged(); Pump(600);
                     Assert.False(Directory.Exists(folder));
-                    Pump(220);
+                    var deadline = System.Diagnostics.Stopwatch.StartNew();
+                    while (!(Directory.Exists(folder) && Directory.GetFiles(folder).Length > 0) && deadline.ElapsedMilliseconds < 10_000)
+                        Pump(20);
                     Assert.Single(Directory.GetFiles(folder));
                 }
                 catch (Exception ex) { failure = ex; }
                 finally { backup.Stop(); if (Directory.Exists(folder)) Directory.Delete(folder, true); }
             });
-            thread.SetApartmentState(ApartmentState.STA); thread.Start(); Assert.True(thread.Join(10000));
+            thread.SetApartmentState(ApartmentState.STA); thread.Start(); Assert.True(thread.Join(20000));
             if (failure != null) throw failure;
         }
 

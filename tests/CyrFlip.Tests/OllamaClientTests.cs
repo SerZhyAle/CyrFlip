@@ -239,10 +239,13 @@ namespace CyrFlip.Tests
             // gaps wide because a loaded CI runner stretched one 20 ms delay past 500 ms (v26.10.10.0309).
             using var linked = new CancellationTokenSource(1000);
 
+            // The first line arrives at once: at the start of a full run the starved thread pool held the continuation
+            // of the first 20 ms delay past the 1 s budget (the release run of 26.12.7.1150), which is not the case
+            // this test is about. The budget is only meant to stop applying once the first line is in.
             bool ok = await HttpOllamaTransport.PumpAsync(async token =>
             {
                 if (sent == 80) return null;
-                await Task.Delay(20, token);
+                if (sent > 0) await Task.Delay(20, token);
                 return "line " + sent++;
             }, lines.Add, linked, idleTimeoutMs: 2000, maxAnswerMs: 0);
 
