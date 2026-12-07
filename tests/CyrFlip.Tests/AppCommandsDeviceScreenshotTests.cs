@@ -22,7 +22,7 @@ namespace CyrFlip.Tests
 
         private sealed class FakeHost : IDeviceCommandsHost
         {
-            public DeviceScreenFreeze Freeze = new DeviceScreenFreeze(CaptureStart.GrabFailed, null, Freeze);
+            public DeviceScreenFreeze Freeze = new DeviceScreenFreeze(CaptureStart.GrabFailed, null, AppCommandsDeviceScreenshotTests.Freeze);
             public string FilesFolder { get; set; } = @"C:\device";
             public ScreenshotSaver ScreenshotSaver { get; set; }
 
