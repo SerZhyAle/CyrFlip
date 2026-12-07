@@ -435,7 +435,6 @@ namespace CyrFlip.Tests
         [Fact]
         public async Task ReplayingALargeJournalRunsOffTheCallingThread()
         {
-            int callingThread = Thread.CurrentThread.ManagedThreadId;
             var seed = new QuickNotesStore(_path, new FakeCipher());
             for (int i = 0; i < 5000; i++)
                 seed.Create(new QuickNote { RawText = "note " + i, CreatedAtUtc = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(i) });
@@ -445,14 +444,37 @@ namespace CyrFlip.Tests
             Assert.False(service.IsLoaded);
             Assert.Empty(service.Notes);
 
-            Task loading = service.LoadAsync();
-            Assert.Same(loading, await Task.WhenAny(loading, Task.Delay(TimeSpan.FromSeconds(30))));
-            await loading;
+            // The caller is a thread of its own, alive until the replay is done: a pool thread that asked and then
+            // awaited goes back to the pool and may well run the replay it queued (the release runner of
+            // 26.12.7.1150 did), and a finished thread's id can be handed to another thread.
+            int callingThread = 0;
+            Task? loading = null;
+            using var asked = new ManualResetEventSlim();
+            using var finished = new ManualResetEventSlim();
+            var caller = new Thread(() =>
+            {
+                callingThread = Thread.CurrentThread.ManagedThreadId;
+                loading = service.LoadAsync();
+                asked.Set();
+                finished.Wait(TimeSpan.FromSeconds(60));
+            }) { IsBackground = true };
+            caller.Start();
+            try
+            {
+                Assert.True(asked.Wait(TimeSpan.FromSeconds(30)));
+                Assert.Same(loading, await Task.WhenAny(loading!, Task.Delay(TimeSpan.FromSeconds(30))));
+                await loading!;
 
-            Assert.True(service.IsLoaded);
-            Assert.Equal(5000, service.Notes.Count);
-            // The thread that asked, captured before the await - the continuation may run elsewhere.
-            Assert.DoesNotContain(callingThread, cipher.Threads);
+                Assert.True(service.IsLoaded);
+                Assert.Equal(5000, service.Notes.Count);
+                Assert.NotEmpty(cipher.Threads);
+                Assert.DoesNotContain(callingThread, cipher.Threads);
+            }
+            finally
+            {
+                finished.Set();
+                caller.Join(TimeSpan.FromSeconds(10));
+            }
             service.Dispose();
         }
 
