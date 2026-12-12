@@ -57,7 +57,7 @@ namespace CyrFlip
                 Setting(Button("Capture a region", AppGlyphs.Screenshot, () => ScreenshotRequested?.Invoke(this, EventArgs.Empty)),
                     "The same as the tray menu item. Only the chord catches a tooltip or an open menu: a click on the tray closes them."),
                 Setting(_screenshotSave,
-                    "On by default: a capture also becomes a PNG file in the folder below, so it survives the clipboard. Switch this off to keep captures on the clipboard only."),
+                    "On by default: a capture also becomes a PNG in the folder below, so it survives the clipboard. Switch this off to use the clipboard only."),
                 ScreenshotFolderRow(),
                 ScreenshotFolderHotkeyRow(),
                 new Label

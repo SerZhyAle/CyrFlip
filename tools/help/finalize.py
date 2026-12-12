@@ -7,10 +7,41 @@ import hashlib
 import html
 import json
 import re
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 HELP = ROOT / 'docs/help'
+
+# PAGE-STYLE 3.15 / Sza.UiKit.Web 0.1.0 (CYRFLP-0163): additive CSS layer loaded after sza-kit.css and
+# before help.css on all offline help pages (scriptless file:// invariant preserved: no <script> tag).
+UIKIT_HELP_LINKS = (
+    '<link rel="stylesheet" href="../uikit/tokens.css">'
+    '<link rel="stylesheet" href="../uikit/glyphs.css">'
+    '<link rel="stylesheet" href="../uikit/sza-uikit.css">'
+)
+
+
+def ensure_uikit_links(text):
+    if UIKIT_HELP_LINKS in text:
+        return text
+    anchor = '<link rel="stylesheet" href="../sza-kit.css">'
+    if anchor in text:
+        return text.replace(anchor, anchor + UIKIT_HELP_LINKS, 1)
+    return text
+
+
+if '--uikit-only' in sys.argv:
+    changed = 0
+    pages = sorted(HELP.glob('*/*.html'))
+    for path in pages:
+        old = path.read_text(encoding='utf-8')
+        new = ensure_uikit_links(old)
+        if new != old:
+            path.write_text(new, encoding='utf-8', newline='\n')
+            changed += 1
+    print(f'Help UIKit CSS links synced: {changed} changed of {len(pages)} pages')
+    raise SystemExit(0)
 BASE = 'https://serzhyale.github.io/CyrFlip/'
 deck = json.loads((ROOT / 'tools/help/strings.json').read_text(encoding='utf-8'))
 locales = list(deck['Help'])
@@ -185,11 +216,13 @@ NOINDEX = '<meta name="robots" content="noindex">'
 for page in all_pages:
     path = ROOT / 'docs' / page
     text = path.read_text(encoding='utf-8')
-    if NOINDEX not in text:
-        text, count = re.subn(r'(<meta name="referrer" content="no-referrer">)', lambda m: m.group(1) + NOINDEX, text, count=1)
+    updated = ensure_uikit_links(text)
+    if NOINDEX not in updated:
+        updated, count = re.subn(r'(<meta name="referrer" content="no-referrer">)', lambda m: m.group(1) + NOINDEX, updated, count=1)
         if not count:
-            text = text.replace('<head>', '<head>' + NOINDEX, 1)
-        path.write_text(text, encoding='utf-8')
+            updated = updated.replace('<head>', '<head>' + NOINDEX, 1)
+    if updated != text:
+        path.write_text(updated, encoding='utf-8', newline='\n')
 sitemap_path = ROOT / 'docs/sitemap.xml'
 sitemap = sitemap_path.read_text(encoding='utf-8-sig')
 sitemap = re.sub(r'\s*<url><loc>' + re.escape(BASE) + r'help/.*?</loc>(?:<lastmod>[^<]*</lastmod>)?</url>', '', sitemap)
@@ -219,7 +252,16 @@ for filename in ['docs/' + page for page in all_pages] + ['docs/contracts/CONTEX
 registry_path.write_text('\n'.join(json.dumps(row, ensure_ascii=False) for row in sorted(registry, key=lambda row: row['file'])) + '\n', encoding='utf-8')
 
 # Rung 2: capture inputs and images are held by byte digests. The gate detects stale UI inputs.
-inputs = list((ROOT / 'src/CyrFlip').glob('*.cs')) + [ROOT / 'tests/CyrFlip.Tests/HelpArtifacts.cs', ROOT / 'tests/CyrFlip.Tests/ThemeCoverageTests.cs']
+modern_inputs = [
+    p for p in (ROOT / 'src/CyrFlip.Modern').rglob('*.cs')
+    if 'bin' not in p.relative_to(ROOT / 'src/CyrFlip.Modern').parts
+    and 'obj' not in p.relative_to(ROOT / 'src/CyrFlip.Modern').parts
+]
+inputs = list((ROOT / 'src/CyrFlip').glob('*.cs')) + modern_inputs + [
+    ROOT / 'tests/CyrFlip.Tests/HelpArtifacts.cs',
+    ROOT / 'tests/CyrFlip.Tests/ThemeCoverageTests.cs',
+    ROOT / 'tests/CyrFlip.Modern.Tests/ModernHelpArtifacts.cs',
+]
 freshness = {'inputs': {p.relative_to(ROOT).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(inputs)},
              'images': {p.relative_to(ROOT).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(HELP.rglob('*.png'))}}
 (HELP / 'freshness.json').write_text(json.dumps(freshness, indent=2) + '\n', encoding='utf-8')

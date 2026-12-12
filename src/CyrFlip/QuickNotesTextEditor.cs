@@ -499,6 +499,10 @@ namespace CyrFlip
             int digits = Math.Max(1, Math.Max(1, maxLine).ToString(CultureInfo.InvariantCulture).Length);
             string widest = new string('8', digits) + " " + ContinuationMarker;
             Size text = TextRenderer.MeasureText(widest, font, new Size(int.MaxValue, int.MaxValue), LabelFlags);
+#if !NETFRAMEWORK
+            // .NET Framework measured an unpadded label one digit wider; the strip was laid out on that width (CYRFLP-0181).
+            text.Width += TextRenderer.MeasureText("8", font, new Size(int.MaxValue, int.MaxValue), LabelFlags).Width;
+#endif
             int pad = ScaledPadding(dpi);
             return pad + text.Width + pad + 1;
         }
@@ -510,7 +514,7 @@ namespace CyrFlip
         {
             if (!_showLineNumbers) return 0;
             EnsureIndex();
-            return GutterWidthFor(_lineIndex.LineCount, _textBox.Font ?? Font, DeviceDpi);
+            return GutterWidthFor(_lineIndex.LineCount, _textBox.Font ?? Font, ControlDpi.Authored(this));
         }
 
         // ---- Layout ----
@@ -580,7 +584,7 @@ namespace CyrFlip
             int textBottom = rc.Bottom + origin.Y;
 
             Font font = _textBox.Font ?? Font;
-            int pad = ScaledPadding(DeviceDpi);
+            int pad = ScaledPadding(ControlDpi.Authored(this));
             int textLeft = clientRect.Left + pad;
             int textWidth = Math.Max(1, clientRect.Right - pad - 1 - textLeft);
             Color ink = palette.Kind == ThemeKind.HighContrast ? palette.TextPrimary : palette.TextMuted;

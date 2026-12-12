@@ -1,4 +1,5 @@
-﻿using System;
+﻿#if NETFRAMEWORK
+using System;
 using System.Drawing;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -311,3 +312,58 @@ namespace CyrFlip
         }
     }
 }
+#else
+using System;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace CyrFlip
+{
+    /// <summary>
+    /// Thin <c>net10.0-windows</c> facade delegating <see cref="BusyDialog"/> to
+    /// <see cref="Modern.Ui.BusyDialogSpec"/> on <c>Sza.UiKit</c>.
+    /// </summary>
+    internal sealed class BusyDialog
+    {
+        public const int GraceMs = 40;
+        internal const int PollMs = 100;
+
+        public static T Run<T>(IWin32Window? owner, string language, Func<T> work, BusyJob? job = null)
+            => Wait(owner, language, Task.Run(work), job);
+
+        public static void Run(IWin32Window? owner, string language, Action work, BusyJob? job = null)
+            => Wait(owner, language, Task.Run(work), job);
+
+        public static T Wait<T>(IWin32Window? owner, string language, Task<T> task, BusyJob? job = null)
+        {
+            Show(owner, language, task, job);
+            try { return task.GetAwaiter().GetResult(); }
+            catch (OperationCanceledException) when (job != null && job.CancelRequested) { return default!; }
+        }
+
+        public static void Wait(IWin32Window? owner, string language, Task task, BusyJob? job = null)
+        {
+            Show(owner, language, task, job);
+            try { task.GetAwaiter().GetResult(); }
+            catch (OperationCanceledException) when (job != null && job.CancelRequested) { return; }
+        }
+
+        private static void Show(IWin32Window? owner, string language, Task task, BusyJob? job)
+        {
+            try
+            {
+                try { ((IAsyncResult)task).AsyncWaitHandle.WaitOne(GraceMs); }
+                catch { /* fault is rethrown by the caller */ }
+                if (task.IsCompleted) return;
+
+                Modern.Ui.BusyDialogSpec.RunModal(
+                    Modern.Host.KitBootstrap.OwnerHandle(owner), language, task, job);
+            }
+            finally
+            {
+                job?.Finish();
+            }
+        }
+    }
+}
+#endif

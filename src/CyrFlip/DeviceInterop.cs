@@ -1,7 +1,11 @@
 using System;
+#if NETFRAMEWORK
 using System.Runtime.ExceptionServices;
+#endif
 using System.Runtime.InteropServices;
+#if NETFRAMEWORK
 using System.Security;
+#endif
 
 namespace CyrFlip
 {
@@ -32,7 +36,9 @@ namespace CyrFlip
         private const int ERROR_NOT_FOUND = unchecked((int)0x80070490);
 
         /// <summary>The endpoint volume of the default render device, or null when Core Audio answers nothing.</summary>
+#if NETFRAMEWORK
         [HandleProcessCorruptedStateExceptions, SecurityCritical]
+#endif
         internal static IAudioEndpointVolume? EndpointVolume()
         {
             try
@@ -56,7 +62,9 @@ namespace CyrFlip
         }
 
         /// <summary>The master volume 0 to 100 and the mute state; false when the endpoint cannot be read.</summary>
+#if NETFRAMEWORK
         [HandleProcessCorruptedStateExceptions, SecurityCritical]
+#endif
         internal static bool TryGetVolume(out int level, out bool muted)
         {
             level = 0; muted = false;
@@ -68,7 +76,9 @@ namespace CyrFlip
         }
 
         /// <summary>Sets the master volume (absolute) and/or the mute state; false when the endpoint refuses.</summary>
+#if NETFRAMEWORK
         [HandleProcessCorruptedStateExceptions, SecurityCritical]
+#endif
         internal static bool TrySetVolume(int? level, int? delta, bool? mute, out int newLevel, out bool newMuted)
         {
             newLevel = 0; newMuted = false;
@@ -231,6 +241,7 @@ namespace CyrFlip
         {
             try
             {
+#if NETFRAMEWORK
                 using var searcher = new System.Management.ManagementObjectSearcher(@"root\wmi",
                     "SELECT * FROM WmiMonitorBrightnessMethods");
                 foreach (System.Management.ManagementBaseObject raw in searcher.Get())
@@ -243,6 +254,53 @@ namespace CyrFlip
                     }
                 }
                 return false;
+#else
+                Type? locatorType = Type.GetTypeFromProgID("WbemScripting.SWbemLocator", throwOnError: false);
+                if (locatorType == null) return false;
+                object? locator = Activator.CreateInstance(locatorType);
+                if (locator == null) return false;
+                try
+                {
+                    object? services = locatorType.InvokeMember("ConnectServer", System.Reflection.BindingFlags.InvokeMethod,
+                        null, locator, new object[] { ".", @"root\wmi" });
+                    if (services == null) return false;
+                    try
+                    {
+                        object? items = services.GetType().InvokeMember("ExecQuery", System.Reflection.BindingFlags.InvokeMethod,
+                            null, services, new object[] { "SELECT * FROM WmiMonitorBrightnessMethods" });
+                        if (!(items is System.Collections.IEnumerable enumerable)) return false;
+                        try
+                        {
+                            foreach (object item in enumerable)
+                            {
+                                try
+                                {
+                                    item.GetType().InvokeMember("WmiSetBrightness", System.Reflection.BindingFlags.InvokeMethod,
+                                        null, item, new object[] { (byte)0, (byte)level });
+                                    return true;
+                                }
+                                finally
+                                {
+                                    if (Marshal.IsComObject(item)) Marshal.ReleaseComObject(item);
+                                }
+                            }
+                        }
+                        finally
+                        {
+                            if (Marshal.IsComObject(items)) Marshal.ReleaseComObject(items);
+                        }
+                    }
+                    finally
+                    {
+                        if (Marshal.IsComObject(services)) Marshal.ReleaseComObject(services);
+                    }
+                }
+                finally
+                {
+                    if (Marshal.IsComObject(locator)) Marshal.ReleaseComObject(locator);
+                }
+                return false;
+#endif
             }
             catch
             {

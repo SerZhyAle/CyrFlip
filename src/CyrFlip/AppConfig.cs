@@ -367,6 +367,12 @@ namespace CyrFlip
         /// </summary>
         public string RemoteCommandGrants { get; set; } = "";
         /// <summary>
+        /// One-time remote-control onboarding state on this PC (REMOTE-CONTROL 0.15 rule 8, ticket CYRFLP-0179):
+        /// whether the first-sign-in question was asked, whether a refusal re-offer was made, and which devices were seen or offered.
+        /// Kept on this PC only; never in the settings file or the settings standard.
+        /// </summary>
+        public string RemoteControlOnboarding { get; set; } = "";
+        /// <summary>
         /// The External control window's last bounds (REMOTE-CONTROL rule 18, `WINDOW.md` section 3, ticket CYRFLP-0142),
         /// physical pixels; <c>int.MinValue</c> / 0 = never placed. Written only by <see cref="SaveExternalControlWindow"/>:
         /// navigation state of this PC, never in the settings file or the standard (`DEVICE-EXCHANGE` item EQ).
@@ -710,6 +716,7 @@ namespace CyrFlip
                     cfg.QuickNotesSyncEntry = cfg.ReadString(key, "QuickNotesSyncEntry", cfg.QuickNotesSyncEntry);
                     cfg.RemoteCommandsListen = cfg.ReadBool(key, "RemoteCommandsListen", cfg.RemoteCommandsListen);
                     cfg.RemoteCommandGrants = cfg.ReadString(key, "RemoteCommandGrants", cfg.RemoteCommandGrants);
+                    cfg.RemoteControlOnboarding = cfg.ReadString(key, "RemoteControlOnboarding", cfg.RemoteControlOnboarding);
                     cfg.ExternalControlX = cfg.ReadInt(key, "ExternalControlX", cfg.ExternalControlX);
                     cfg.ExternalControlY = cfg.ReadInt(key, "ExternalControlY", cfg.ExternalControlY);
                     cfg.ExternalControlWidth = cfg.ReadInt(key, "ExternalControlWidth", cfg.ExternalControlWidth);
@@ -893,6 +900,7 @@ namespace CyrFlip
                 key.SetValue("QuickNotesSyncEntry", QuickNotesSyncEntry, RegistryValueKind.String);
                 key.SetValue("RemoteCommandsListen", RemoteCommandsListen ? 1 : 0, RegistryValueKind.DWord);
                 key.SetValue("RemoteCommandGrants", RemoteCommandGrants, RegistryValueKind.String);
+                key.SetValue("RemoteControlOnboarding", RemoteControlOnboarding, RegistryValueKind.String);
                 key.SetValue("ExchangeNotesWarningOff", ExchangeNotesWarningOff ? 1 : 0, RegistryValueKind.DWord);
                 key.SetValue("SettingsBackupEnabled", SettingsBackupEnabled ? 1 : 0, RegistryValueKind.DWord);
                 key.SetValue("BackupOfferOpen", BackupOfferOpen ? 1 : 0, RegistryValueKind.DWord);

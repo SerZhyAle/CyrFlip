@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
@@ -120,5 +120,40 @@ namespace CyrFlip
             }
             return result;
         }
+
+#if !NETFRAMEWORK
+        internal sealed class KitSurfaceElement
+        {
+            internal string Name = "";
+            internal string Explanation = "";
+            internal string? Glyph;
+            internal int Number;
+            internal string Anchor => "element-" + Number;
+        }
+
+        internal static List<KitSurfaceElement> DescribeKitSurface(
+            string language,
+            IEnumerable<(string Name, string Explanation, string? Glyph)> entries)
+        {
+            string T(string key) => Localization.Translate(language, key);
+            var result = new List<KitSurfaceElement>();
+            foreach ((string name, string explanation, string? glyph) in entries)
+            {
+                string resolvedName = (name ?? "").Replace("&", "");
+                if (string.IsNullOrWhiteSpace(resolvedName)) continue;
+                string resolvedExplanation = string.IsNullOrWhiteSpace(explanation)
+                    ? T("Use this command when you need the action named above. Review any confirmation before accepting it.")
+                    : explanation;
+                result.Add(new KitSurfaceElement
+                {
+                    Name = resolvedName,
+                    Explanation = resolvedExplanation,
+                    Glyph = glyph != null && GlyphRenderer.Has(glyph) ? glyph : null,
+                    Number = result.Count + 1,
+                });
+            }
+            return result;
+        }
+#endif
     }
 }

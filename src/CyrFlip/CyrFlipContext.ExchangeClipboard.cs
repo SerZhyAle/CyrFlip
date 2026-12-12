@@ -36,6 +36,17 @@ namespace CyrFlip
         private bool ExchangeSendChordLive => ChordBinding.ExchangeSendLive(_config) && Hotkey.TryParse(_config.ExchangeClipboardSendHotkey, out _);
         private bool ExchangeGetChordLive => ChordBinding.ExchangeGetLive(_config) && Hotkey.TryParse(_config.ExchangeClipboardGetHotkey, out _);
 
+        /// <summary>The module's switch, its chords or its accounts changed, on the settings page or in the External control window.</summary>
+        private void OnExchangeClipboardChanged()
+        {
+            _config.Save();
+            RefreshExchangeHotkeys();
+            UpdateTrayTexts();
+            RefreshJumpList();
+            OnNotesSyncConditionsChanged();
+            RefreshRemoteCommands();
+        }
+
         private void InitializeExchangeClipboard()
         {
             _exchangeSendItem = new ToolStripMenuItem(null, null, (_, _) => SendExchangeClipboard());
@@ -55,15 +66,19 @@ namespace CyrFlip
         /// </summary>
         private void WireExchangeTrayEvents()
         {
-            _tray.BalloonTipClicked += (_, _) =>
+#if NETFRAMEWORK
+            _tray.BalloonTipClicked += (_, _) => OnExchangeBalloonClicked();
+#endif
+        }
+
+        private void OnExchangeBalloonClicked()
+        {
+            if (!string.IsNullOrEmpty(_lastReceivedExchangeFile) && (DateTime.UtcNow - _lastReceivedExchangeFileUtc).TotalSeconds < 30)
             {
-                if (!string.IsNullOrEmpty(_lastReceivedExchangeFile) && (DateTime.UtcNow - _lastReceivedExchangeFileUtc).TotalSeconds < 30)
-                {
-                    string path = _lastReceivedExchangeFile!;
-                    _lastReceivedExchangeFile = null;
-                    OpenFileInExplorer(path);
-                }
-            };
+                string path = _lastReceivedExchangeFile!;
+                _lastReceivedExchangeFile = null;
+                OpenFileInExplorer(path);
+            }
         }
 
         private void RefreshExchangeHotkeys()
@@ -449,7 +464,7 @@ namespace CyrFlip
             _hook.UpdateExchangeSendHotkey(next);
             RefreshExchangeHotkeys();
             UpdateTrayTexts();
-            _settings?.RefreshState();
+            RefreshSettingsState();
         }
 
         private void OnSetExchangeGetHotkey()
@@ -464,7 +479,7 @@ namespace CyrFlip
             _hook.UpdateExchangeGetHotkey(next);
             RefreshExchangeHotkeys();
             UpdateTrayTexts();
-            _settings?.RefreshState();
+            RefreshSettingsState();
         }
 
         private static void OpenFileInExplorer(string filePath)

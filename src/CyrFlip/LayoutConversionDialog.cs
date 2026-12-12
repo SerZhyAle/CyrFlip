@@ -1,4 +1,5 @@
-﻿using System;
+﻿#if NETFRAMEWORK
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
@@ -174,3 +175,42 @@ namespace CyrFlip
         private sealed class LayoutItem { public readonly string Klid, Label; public LayoutItem(string klid, string label) { Klid = klid; Label = label; } public override string ToString() => Label; }
     }
 }
+#else
+using System;
+using System.Collections.Generic;
+using System.Windows.Forms;
+
+namespace CyrFlip
+{
+    /// <summary>
+    /// Thin <c>net10.0-windows</c> facade delegating <see cref="LayoutConversionDialog"/> to
+    /// <see cref="Modern.Ui.LayoutConversionDialogSpec"/> on <c>Sza.UiKit</c>.
+    /// </summary>
+    internal sealed class LayoutConversionDialog : IDisposable
+    {
+        private readonly List<InputLayouts.Installed> _layouts;
+        private readonly LayoutConversionProfile? _existing;
+        private readonly string _uiLanguage;
+
+        public LayoutConversionProfile? Profile { get; private set; }
+
+        public LayoutConversionDialog(List<InputLayouts.Installed> layouts, LayoutConversionProfile? existing, string uiLanguage)
+        {
+            _layouts = layouts;
+            _existing = existing;
+            _uiLanguage = uiLanguage;
+        }
+
+        public DialogResult ShowDialog() => ShowDialog(null);
+
+        public DialogResult ShowDialog(IWin32Window? owner)
+        {
+            Profile = Modern.Ui.LayoutConversionDialogSpec.Show(
+                Modern.Host.KitBootstrap.OwnerHandle(owner), _layouts, _existing, _uiLanguage);
+            return Profile != null ? DialogResult.OK : DialogResult.Cancel;
+        }
+
+        public void Dispose() { }
+    }
+}
+#endif

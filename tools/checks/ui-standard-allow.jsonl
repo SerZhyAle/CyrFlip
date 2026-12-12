@@ -1,0 +1,10 @@
+# Explicit UI standard allow-list for tools/checks/Test-UiStandard.ps1 (CYRFLP-0164).
+# Each line is JSON: {"path":"src/CyrFlip.Modern/Ui/...","rule":"W2-...","finding":"...","ticket":"CYRFLP-####","pattern":"...","reason":"..."}
+#
+# Q157-4 retained native Win32 exceptions (CYRFLP-0178):
+#   CaretOverlay, RegionSelectionOverlay, AnnotationEditor, LauncherTaskbarWindow, TextContextMenu
+# The 7 hand-drawn windows of CYRFLP-0181 (ModernUiBoundary.HandDrawnWindows) are native by the owner's order too.
+# All of them live in src/CyrFlip/ (outside the src/CyrFlip.Modern/Ui/ scan root) and are listed in
+# src/CyrFlip.Modern/Ui/ModernUiBoundary.cs; Test-UiStandard.ps1 requires zero JSON allow-list rows for them
+# and for the Stage D2c views in src/CyrFlip.Modern/Ui/.
+{"path":"src/CyrFlip.Modern/Ui/SettingsValueRows.cs","rule":"W2-custom","finding":"settings-value-row","ticket":"CYRFLP-0182","pattern":"new CustomValueSetting<ValueRowState>\\(id, \"\"\\)","reason":"Sza.UiKit 0.6.0 ActionSetting draws no value and no switch state and keeps its first descriptor on refresh; one shared row (Host/ValueRowView.cs, kit styles and brushes only) stands in until the kit has them"}

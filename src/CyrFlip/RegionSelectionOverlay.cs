@@ -20,6 +20,10 @@ namespace CyrFlip
     ///
     /// <para>Unlike every other CyrFlip popup the overlay takes the foreground: it must receive Esc, and
     /// there is no selection of the user's to protect.</para>
+    ///
+    /// <para><b>Retained native Win32 exception (Q157-4, CYRFLP-0178):</b> stays on native Win32/WinForms in
+    /// <c>net10.0-windows</c> (listed in <c>ModernUiBoundary.RetainedWin32Exceptions</c>) so each monitor window
+    /// paints its physical-pixel slice of the frozen virtual-screen bitmap 1:1 without DPI rescaling.</para>
     /// </summary>
     internal sealed class RegionSelectionOverlay : IDisposable
     {

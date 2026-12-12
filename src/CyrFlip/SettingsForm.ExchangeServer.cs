@@ -35,6 +35,9 @@ namespace CyrFlip
         /// <summary>"Save as STANDARD" (true) or "Read STANDARD" (false) on an entry, with the chosen group ids (S0095).</summary>
         internal event Action<ExchangeAccountEntry, bool, IReadOnlyList<string>>? SettingsStandardRequested;
 
+        /// <summary>An exchange account just signed in successfully (REMOTE-CONTROL 0.15 rule 8).</summary>
+        internal event Action<ExchangeAccountEntry>? ExchangeAccountSignedIn;
+
         public event EventHandler? ExchangeClipboardChanged;
         public event EventHandler? ExchangeClipboardSendHotkeyChangeRequested;
         public event EventHandler? ExchangeClipboardGetHotkeyChangeRequested;
@@ -314,7 +317,7 @@ namespace CyrFlip
                 Text = ExchangeClipboardService.LabelOf(entry), AutoSize = true, UseMnemonic = false, Font = BoldFont,
                 Anchor = AnchorStyles.Left, Margin = new Padding(3, 6, 12, 4),
             });
-            if (entry.NeedsSignIn)
+            if (entry.OffersSignIn)
                 head.Controls.Add(TrackExchange(Button(t("Sign in again.."), AppGlyphs.Edit, () => ReauthExchangeAccount(entry))));
             head.Controls.Add(TrackExchange(Button(t("Remove account"), AppGlyphs.Remove, () => RemoveExchangeAccount(entry))));
             row.Controls.Add(head);
@@ -324,10 +327,7 @@ namespace CyrFlip
             Color ink = ThemePalette.Light.TextMuted;
             if (entry.NeedsSignIn)
             {
-                string code = entry.SignIn == ExchangeSignInState.SignedOut ? ExchangeCodes.SignedOut
-                            : entry.SignIn == ExchangeSignInState.DeviceRemoved ? ExchangeCodes.DeviceRevoked
-                            : ExchangeCodes.BadCredentials;
-                state = ExchangeMessages.Describe(code, ExchangeContext.Enroll, t).What;
+                state = ExchangeMessages.SignInReason(entry, t).What;
                 ink = ThemePalette.Light.Danger;
             }
             else if (entry.IsGuest)
@@ -342,6 +342,11 @@ namespace CyrFlip
             {
                 state = ExchangeMessages.Describe(ExchangeCodes.ServerNoE2e, ExchangeContext.Send, t).What;
                 ink = ThemePalette.Light.Danger;
+            }
+            else if (entry.NeedsReenroll)
+            {
+                state = ExchangeMessages.SignInReason(entry, t).What;
+                ink = ThemePalette.Light.Warning;
             }
             else
             {
@@ -361,16 +366,19 @@ namespace CyrFlip
         private void AddExchangeAccount()
         {
             string lang = _uiLanguage.SelectedItem as string ?? _config.UiLanguage;
+            ExchangeAccountEntry? added;
             using (var dlg = new ExchangeAccountDialog(lang, _config.ExchangeClipboardAccounts))
             {
                 if (dlg.ShowDialog(this) != DialogResult.OK || dlg.ResultEntry == null) return;
+                added = dlg.ResultEntry;
                 // The same identity signing in again is the same entry (item AA), not a second one.
-                ExchangeAccountEntry? same = ExchangeEnrollment.FindSameIdentity(_config.ExchangeClipboardAccounts, dlg.ResultEntry.Host, dlg.ResultEntry.Port, dlg.ResultEntry.Login);
-                if (same == null) _config.ExchangeClipboardAccounts.Add(dlg.ResultEntry);
+                ExchangeAccountEntry? same = ExchangeEnrollment.FindSameIdentity(_config.ExchangeClipboardAccounts, added.Host, added.Port, added.Login);
+                if (same == null) _config.ExchangeClipboardAccounts.Add(added);
                 _config.SaveExchangeAccounts();
             }
             RefreshState();   // an account was added: a value, not the language (S0135, L1)
             ExchangeClipboardChanged?.Invoke(this, EventArgs.Empty);
+            ExchangeAccountSignedIn?.Invoke(added);
         }
 
         private void ReauthExchangeAccount(ExchangeAccountEntry entry)

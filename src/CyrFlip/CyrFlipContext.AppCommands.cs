@@ -119,6 +119,12 @@ namespace CyrFlip
                 case "clipboard send":
                 case "clipboard get":
                     return RunClipboardExchangeCommand(invocation, workingDir);
+                case "exchange status":
+                    return Done(AppCommandsExchangeStatus.Build(
+                        _config,
+                        _remoteListener?.States() ?? new Dictionary<string, RemoteStreamState>(),
+                        _remoteListener?.ConnectedSinceUtc() ?? new Dictionary<string, DateTime?>(),
+                        T));
                 case "clipboard-history list":
                 case "clipboard-history put":
                 case "clipboard-history pause":
@@ -438,7 +444,7 @@ namespace CyrFlip
         private void PauseHistoryFromCommand(bool paused)
         {
             _historyPauseItem.Checked = paused;
-            _settings?.RefreshState();
+            RefreshSettingsState();
         }
 
         // ------------------------------------------------------------------ the four state-switch verbs (ticket S0125)
@@ -518,7 +524,7 @@ namespace CyrFlip
             public DeviceCommandsHost(CyrFlipContext owner) { _owner = owner; }
 
             public void ShowDeviceBalloon(string title, string text, bool sound)
-                => _owner._tray.ShowBalloonTip(4000, title, text, sound ? ToolTipIcon.Info : ToolTipIcon.None);
+                => _owner.ShowTrayBalloon(4000, title, text, sound ? ToolTipIcon.Info : ToolTipIcon.None);
 
             public void StartDeviceRinger(int seconds)
             {
@@ -600,7 +606,7 @@ namespace CyrFlip
                 // exactly what a click on the item writes, and the settings window re-reads the live state.
                 if (system.HasValue && _owner._keepAwakeItem.Checked != system.Value) _owner._keepAwakeItem.Checked = system.Value;
                 if (screen.HasValue && _owner._keepScreenItem.Checked != screen.Value) _owner._keepScreenItem.Checked = screen.Value;
-                _owner._settings?.RefreshState();
+                _owner.RefreshSettingsState();
             }
 
             public DateTime BeginKeepAwakeSession(bool? system, bool? screen, int minutes)
@@ -617,7 +623,7 @@ namespace CyrFlip
                     _owner.StopKeepAwakeSession();
                     AppCommandsStateSwitches.EndSession(_owner._config.KeepSystemAwake, _owner._config.KeepScreenOn);
                     _owner.UpdateTrayTooltip();
-                    _owner._settings?.RefreshState();
+                    _owner.RefreshSettingsState();
                 };
                 timer.Start();
                 _owner._keepAwakeSessionTimer = timer;
@@ -632,7 +638,7 @@ namespace CyrFlip
                 _owner._config.Theme = token;
                 _owner._config.Save();
                 ThemeManager.SetMode(mode);
-                _owner._settings?.RefreshState();
+                _owner.RefreshSettingsState();
             }
 
             public bool AutostartManagedByWindows => Autostart.ManagedByWindows;

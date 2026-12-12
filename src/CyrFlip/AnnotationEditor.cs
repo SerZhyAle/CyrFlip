@@ -27,6 +27,11 @@ namespace CyrFlip
     /// Enter, and there is nothing of the user's to protect. State lives on the UI thread (the hook's
     /// thread) exactly as the overlay's paint does; the composition on OK is a few dozen Graphics
     /// calls before the hand-off, and the encode + clipboard + file stay on the worker.</para>
+    ///
+    /// <para><b>Retained native Win32 exception (Q157-4, CYRFLP-0178):</b> the per-monitor drawing canvas stays on
+    /// native Win32/WinForms in <c>net10.0-windows</c> (listed in <c>ModernUiBoundary.RetainedWin32Exceptions</c>)
+    /// for 1:1 physical-pixel frame painting and GDI+ composition, while its floating <see cref="ScreenshotToolbar"/>
+    /// delegates to <c>Sza.UiKit</c> WPF.</para>
     /// </summary>
     internal sealed class AnnotationEditor : IDisposable
     {

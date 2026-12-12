@@ -42,9 +42,9 @@ On your first launch, a five-step welcome tour introduces CyrFlip and offers to 
 
 ## Install
 
-1. **[Microsoft Store](https://apps.microsoft.com/detail/9NB4W41NGQJ4)** - the recommended way: Microsoft signs the package, so there is no SmartScreen warning, and the Store keeps it updated.
-2. **winget** - `winget install SerZhyAle.CyrFlip` (the portable build, same as the ZIP below).
-3. **Portable ZIP** from [GitHub Releases](https://github.com/SerZhyAle/CyrFlip/releases/latest) - unpack it to a permanent folder and run `CyrFlip.exe`. The ZIP is unsigned, so Windows may warn - see [Windows or antivirus warnings](#windows-or-antivirus-warnings).
+1. **[Microsoft Store](https://apps.microsoft.com/detail/9NB4W41NGQJ4)** - the recommended way (Windows 10/11 x64): Microsoft signs the package, so there is no SmartScreen warning, and the Store keeps it updated.
+2. **winget** - `winget install SerZhyAle.CyrFlip` (the self-contained x64 portable build, same as the x64 ZIP below).
+3. **Portable ZIP** from [GitHub Releases](https://github.com/SerZhyAle/CyrFlip/releases/latest) - unpack `CyrFlip-<ver>-windows-x64.zip` to a permanent folder and run `CyrFlip.exe` (self-contained `.NET 10` x64, nothing extra to install). A separate `CyrFlip-<ver>-windows-x86.zip` (`CyrFlip_x86.exe`, `.NET Framework 4.8` maintenance-only edition) is published alongside it for 32-bit Windows 10/11. The ZIPs are unsigned, so Windows may warn - see [Windows or antivirus warnings](#windows-or-antivirus-warnings).
 
 Step by step, with what to expect after the first start: [Install and run CyrFlip](https://serzhyale.github.io/CyrFlip/guide.html#install) in the guide.
 
@@ -109,7 +109,7 @@ An optional module that translates the selected text with a language model runni
 - **[Ollama](https://ollama.com) is installed separately** - a free program you install once on your own machine. CyrFlip doesn't bundle it, has no account and no key, and no text is sent to the developer or to any cloud service. The address is `http://localhost:11434` by default, that is your own computer; the settings tab says plainly that entering another address sends the selected text to that machine.
 - **Directions are an open-ended table**, like the layout conversions: each row is "translate into this language" plus its own global hotkey. Besides the 13 interface languages a row can target **the interface language** or **the language of the keyboard layout active in the target window**, both resolved at the moment the chord is pressed.
 - **The result** can be copied to the clipboard - where the optional clipboard history records it like any other copy - or pasted straight over the selection. Both off by default.
-- **One-press helpers** on the settings tab: install Ollama, start it, check the connection, and download a model. The recommended ones are `aya-expanse:8b` (~4.7 GB, the default - the best translation of those tested) and `gemma2:9b` (~5 GB). Models under 4 GB failed the Russian and Ukrainian check outright, so `gemma2:2b` (~1.5 GB) is there only for a machine short on space, and it will make mistakes. The model is held in memory by the **Ollama** process, not by CyrFlip, which stays inside its 50 MB budget. In the Microsoft Store build the install button only opens ollama.com - a Store app must not download and run an installer.
+- **One-press helpers** on the settings tab: install Ollama, start it, check the connection, and download a model. The recommended ones are `aya-expanse:8b` (~4.7 GB, the default - the best translation of those tested) and `gemma2:9b` (~5 GB). Models under 4 GB failed the Russian and Ukrainian check outright, so `gemma2:2b` (~1.5 GB) is there only for a machine short on space, and it will make mistakes. The model is held in memory by the **Ollama** process, not by CyrFlip itself (the x86 `.NET Framework 4.8` maintenance edition also keeps an idle footprint under 50 MB). In the Microsoft Store build the install button only opens ollama.com - a Store app must not download and run an installer.
 - **Worth knowing:** the quality is the local model's; the first translation after a cold start takes a while, because the model has to load; Ollama and a model are a multi-gigabyte download you make once; and of a long selection the first 4000 characters are translated, which the window tells you.
 
 ## Quick notes
@@ -168,19 +168,20 @@ Step by step: [Install the VS Code extension](https://serzhyale.github.io/CyrFli
 
 ## Requirements
 
-- Windows 10 / 11 (x64)
-- .NET Framework 4.8 (preinstalled on Windows 10/11 - no extra runtime to install)
+- **x64 mainline (`CyrFlip.exe`):** Windows 10/11 (x64); self-contained `.NET 10` WPF application with nothing extra to install.
+- **32-bit maintenance edition (`CyrFlip_x86.exe`):** Windows 10/11 (x86); `.NET Framework 4.8` (preinstalled on Windows 10/11 - no extra runtime to install).
 
 ## Build & run
 
 ```powershell
 dotnet build CyrFlip.sln -c Release
-.\src\CyrFlip\bin\Release\net48\CyrFlip.exe
+dotnet publish src\CyrFlip.Modern\CyrFlip.Modern.csproj -c Release -r win-x64
 ```
 
-Or run the tests:
+Or run the local build script (stages both editions) and tests:
 
 ```powershell
+.\build.ps1
 dotnet test CyrFlip.sln
 ```
 

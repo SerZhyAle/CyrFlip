@@ -44,21 +44,48 @@ Push-Location $repoRoot
 try {
     Write-Host "Running CyrFlip Site Conformance Checks (S0017)...`n" -ForegroundColor Cyan
 
-    # A1. Vendored sza-kit.css
-    Write-Host "=== A1. sza-kit.css Vendoring & .gitattributes ===" -ForegroundColor Yellow
+    # A1. Vendored sza-kit.css (PAGE-STYLE 3.15) & Sza.UiKit.Web 0.1.0
+    Write-Host "=== A1. sza-kit.css & Sza.UiKit.Web Vendoring & .gitattributes ===" -ForegroundColor Yellow
     $gitAttrContent = Get-Content -Raw ".gitattributes"
-    $hasKitNoText = $gitAttrContent -match 'docs/assets/sza-kit\.css\s+-text'
-    Assert-Check "sza-kit.css has -text in .gitattributes" $hasKitNoText "Missing '-text' attribute in .gitattributes"
+    $hasKitNoText = ($gitAttrContent -match 'docs/assets/sza-kit\.css\s+-text') -and ($gitAttrContent -match 'docs/help/sza-kit\.css\s+-text')
+    Assert-Check "sza-kit.css (assets & help) has -text in .gitattributes" $hasKitNoText "Missing '-text' attribute in .gitattributes"
+    $hasUikitNoText = ($gitAttrContent -match 'docs/assets/uikit/\*\*\s+-text') -and ($gitAttrContent -match 'docs/help/uikit/\*\*\s+-text')
+    Assert-Check "Sza.UiKit.Web folders have -text in .gitattributes" $hasUikitNoText "Missing uikit '-text' attributes in .gitattributes"
 
     $kitPath = "docs/assets/sza-kit.css"
     $kitBytes = [System.IO.File]::ReadAllBytes((Join-Path $repoRoot $kitPath))
     $md5 = [System.Security.Cryptography.MD5]::Create()
     $hash = [System.BitConverter]::ToString($md5.ComputeHash($kitBytes)).Replace("-", "").ToLower()
-    $expectedHash = "a4f0bff36b5f02d117020ba8cfa995b6"
+    $expectedHash = "44d69ca614c7cb236e0b210cc8efab3c"
     Assert-Check "sza-kit.css md5 is $expectedHash" ($hash -eq $expectedHash) "Found hash $hash"
-    $expectedSha256 = 'e438fef279fea8165ba6db46289c3ab35ac2fbcfaa5b2ea50bb009716eddfac9'
+    $expectedSha256 = 'b784a1b0237a86aa554757abd249b12dba62773704f4e14e061864e281c550da'
     $kitSha256 = (Get-FileHash -LiteralPath $kitPath -Algorithm SHA256).Hash.ToLowerInvariant()
-    Assert-Check 'sza-kit.css matches the catalog SHA-256 pin (S0052 B1)' ($kitSha256 -eq $expectedSha256) "Found $kitSha256"
+    Assert-Check 'docs/assets/sza-kit.css matches PAGE-STYLE 3.15 SHA-256' ($kitSha256 -eq $expectedSha256) "Found $kitSha256"
+    $helpKitSha256 = (Get-FileHash -LiteralPath 'docs/help/sza-kit.css' -Algorithm SHA256).Hash.ToLowerInvariant()
+    Assert-Check 'docs/help/sza-kit.css matches PAGE-STYLE 3.15 SHA-256' ($helpKitSha256 -eq $expectedSha256) "Found $helpKitSha256"
+
+    $uikitFiles = @('tokens.css', 'glyphs.css', 'sza-uikit.css', 'sza-uikit.js', 'sza-uikit.mjs', 'VERSION.json', 'LICENSE.txt', 'COVERAGE.md')
+    $uikitParity = $true
+    $uikitDetail = @()
+    foreach ($uf in $uikitFiles) {
+        $aPath = "docs/assets/uikit/$uf"
+        $hPath = "docs/help/uikit/$uf"
+        if (-not (Test-Path -LiteralPath $aPath) -or -not (Test-Path -LiteralPath $hPath)) {
+            $uikitParity = $false
+            $uikitDetail += "missing:$uf"
+            continue
+        }
+        $aHash = (Get-FileHash -LiteralPath $aPath -Algorithm SHA256).Hash
+        $hHash = (Get-FileHash -LiteralPath $hPath -Algorithm SHA256).Hash
+        if ($aHash -ne $hHash) {
+            $uikitParity = $false
+            $uikitDetail += "mismatch:$uf"
+        }
+    }
+    Assert-Check 'All 8 Sza.UiKit.Web files match byte-for-byte in docs/assets/uikit and docs/help/uikit' $uikitParity ($uikitDetail -join ', ')
+    $stamp = Get-Content -Raw 'docs/assets/uikit/VERSION.json' | ConvertFrom-Json
+    $stampOk = ($stamp.library -eq 'Sza.UiKit.Web') -and ($stamp.version -eq '0.1.0') -and ($stamp.governingContract -eq 'PAGE-STYLE 3.15')
+    Assert-Check 'Sza.UiKit.Web VERSION.json stamp matches 0.1.0 / PAGE-STYLE 3.15' $stampOk "Got $($stamp.library) $($stamp.version) ($($stamp.governingContract))"
 
     if ($Online) {
         try {
@@ -310,9 +337,11 @@ try {
     Assert-Check 'Theme toggle runtime script updates both aria-label and title on all 52 pages' ($themeErrors.runtime.Count -eq 0) ($themeErrors.runtime -join ', ')
     $notFoundContent = Get-Content -Raw 'docs/404.html'
     Assert-Check 'docs/404.html refreshes theme labels on language switch' ($notFoundContent -match '(?s)function setLang\(l\)\{.*?themeMeta\(\);.*?\}') 'setLang missing themeMeta()'
-    $hasAdapterThemeRules = ($cssContent -match 'body\s+\.theme-btn\s*\{\s*padding:\s*0;\s*width:\s*var\(--ui-target\);\s*height:\s*var\(--ui-target\);') -and
-                            ($cssContent -match 'body\s+\.theme-btn\s+svg\s*\{[^}]*width:\s*var\(--ui-glyph\);\s*height:\s*var\(--ui-glyph\);')
-    Assert-Check 'docs/style.css sets zero-padding square target and glyph size on .theme-btn' $hasAdapterThemeRules 'Missing body .theme-btn adapter rules'
+    $kitCssText = [IO.File]::ReadAllText((Join-Path $repoRoot 'docs/assets/sza-kit.css'))
+    $hasNativeThemeRules = ($kitCssText -match '\.theme-btn\{padding:0\}') -and
+                           ($kitCssText -match '\.theme-btn svg\{width:var\(--ui-glyph\);height:var\(--ui-glyph\)\}')
+    $hasRetiredAdapter = $cssContent -match 'body\s+\.theme-btn'
+    Assert-Check 'sza-kit.css 3.15 provides zero-padding square .theme-btn rules and docs/style.css retires the S0076 adapter' ($hasNativeThemeRules -and -not $hasRetiredAdapter) "Native=$hasNativeThemeRules, RetiredAdapterPresent=$hasRetiredAdapter"
 
     # Summary
     Write-Host "`n========================================================" -ForegroundColor Cyan

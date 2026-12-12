@@ -1,4 +1,5 @@
-﻿using System;
+﻿#if NETFRAMEWORK
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
@@ -493,3 +494,49 @@ namespace CyrFlip
         }
     }
 }
+#else
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace CyrFlip
+{
+    /// <summary>
+    /// Thin <c>net10.0-windows</c> facade delegating <see cref="TrafficLightTargetDialog"/> to
+    /// <see cref="Modern.Ui.TrafficLightTargetDialogSpec"/> on <c>Sza.UiKit</c>.
+    /// </summary>
+    internal sealed class TrafficLightTargetDialog : IDisposable
+    {
+        private readonly TrafficLightTarget _target;
+        private readonly IEnumerable<string> _groups;
+        private readonly string _uiLanguage;
+        private readonly Func<TrafficLightTarget, CancellationToken, Task<ProbeOutcome>> _check;
+        private readonly bool _isNew;
+
+        public TrafficLightTarget? Result { get; private set; }
+
+        public TrafficLightTargetDialog(TrafficLightTarget target, IEnumerable<string> groups, string uiLanguage,
+            Func<TrafficLightTarget, CancellationToken, Task<ProbeOutcome>> check, bool isNew)
+        {
+            _target = target ?? throw new ArgumentNullException(nameof(target));
+            _groups = groups;
+            _uiLanguage = uiLanguage;
+            _check = check;
+            _isNew = isNew;
+        }
+
+        public DialogResult ShowDialog() => ShowDialog(null);
+
+        public DialogResult ShowDialog(IWin32Window? owner)
+        {
+            Result = Modern.Ui.TrafficLightTargetDialogSpec.Show(
+                Modern.Host.KitBootstrap.OwnerHandle(owner), _target, _groups, _uiLanguage, _check, _isNew);
+            return Result != null ? DialogResult.OK : DialogResult.Cancel;
+        }
+
+        public void Dispose() { }
+    }
+}
+#endif

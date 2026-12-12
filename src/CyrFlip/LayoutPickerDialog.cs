@@ -1,4 +1,5 @@
-﻿using System;
+﻿#if NETFRAMEWORK
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
@@ -187,3 +188,48 @@ namespace CyrFlip
         }
     }
 }
+#else
+using System;
+using System.Collections.Generic;
+using System.Windows.Forms;
+
+namespace CyrFlip
+{
+    /// <summary>
+    /// Thin <c>net10.0-windows</c> facade delegating <see cref="LayoutPickerDialog"/> to
+    /// <see cref="Modern.Ui.LayoutPickerDialogSpec"/> on <c>Sza.UiKit</c>.
+    /// </summary>
+    internal sealed class LayoutPickerDialog : IDisposable
+    {
+        private readonly string _uiLanguage;
+        private readonly List<InputLayouts.Available> _all;
+        private readonly HashSet<string> _installed;
+
+        public string? SelectedKlid { get; private set; }
+
+        public LayoutPickerDialog(IEnumerable<string> alreadyInstalled, string uiLanguage, List<InputLayouts.Available>? available = null)
+        {
+            _uiLanguage = uiLanguage;
+            _all = available ?? InputLayouts.ListAvailable();
+            _installed = new HashSet<string>(alreadyInstalled, StringComparer.OrdinalIgnoreCase);
+        }
+
+        internal static int StepSelection(int current, int count, bool down)
+        {
+            if (count <= 0) return -1;
+            return Math.Max(0, Math.Min(count - 1, current + (down ? 1 : -1)));
+        }
+
+        public DialogResult ShowDialog() => ShowDialog(null);
+
+        public DialogResult ShowDialog(IWin32Window? owner)
+        {
+            SelectedKlid = Modern.Ui.LayoutPickerDialogSpec.Show(
+                Modern.Host.KitBootstrap.OwnerHandle(owner), _uiLanguage, _all, _installed);
+            return SelectedKlid != null ? DialogResult.OK : DialogResult.Cancel;
+        }
+
+        public void Dispose() { }
+    }
+}
+#endif

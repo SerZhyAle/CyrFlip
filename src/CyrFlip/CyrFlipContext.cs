@@ -28,7 +28,13 @@ namespace CyrFlip
         private readonly ClipboardHandler _clipboard = new ClipboardHandler();
         private readonly LayoutCursor _layoutCursor;
         private readonly CaretOverlay _caretOverlay;
+#if NETFRAMEWORK
         private readonly NotifyIcon _tray;
+#else
+        private readonly Sza.UiKit.Shell.KitTrayIcon _tray;
+        // The kit's icon reports clicks only; the hover of the hotkeys popup (S0059) comes from here (CYRFLP-0181).
+        private readonly Modern.Host.TrayIconPointer _trayPointer;
+#endif
         // WinForms timer on purpose: the tick runs on the UI thread, where the tray balloon lives.
         private readonly System.Windows.Forms.Timer _trayClickTimer = new System.Windows.Forms.Timer();
         // The hook watchdog - see OnHookWatchdogTick. A WinForms timer for a second reason here: a
@@ -116,7 +122,9 @@ namespace CyrFlip
         // Built on first ShowSettings, not in the constructor (S0064 H-2): thirteen pages of
         // captions are the bulk of the start-up stall on the hooks' thread, and most sessions
         // never open the window at all. Touch only on the UI thread.
+#if NETFRAMEWORK
         private SettingsForm? _settings;
+#endif
         // ---- Scenario launcher (absorbed OneClickRunner) ----
         private readonly LauncherScenarioStore _launcherStore;
         private readonly SettingsBackup? _backup;
@@ -171,6 +179,9 @@ namespace CyrFlip
             // (ticket S0020), and the tray menu reads the process-wide renderer this installs.
             ThemeManager.Initialize(ThemeModes.Parse(_config.Theme));
             UiProfileManager.Initialize(_config);
+#if !NETFRAMEWORK
+            Modern.Host.KitBootstrap.Ensure(_config);
+#endif
             // Before anything reads the notes journal or writes a log: the Store build's one-time move out
             // of the machine-wide %ProgramData%\CyrFlip (ticket S0016). A no-op unpackaged and after the first run.
             DataFolderMigration.RunOnce(_config);
@@ -181,7 +192,7 @@ namespace CyrFlip
             // The rolling backup (S0072): subscribed from the start, but the restore question of the
             // startup offer keeps it silent until it is settled - see OfferBackupRestore.
             _backup = new SettingsBackup(_config, ScenariosAsXml);
-            _backup.Written += () => _settings?.RefreshBackupState();
+            _backup.Written += RefreshSettingsBackupState;
             _backup.Start();
             _launcherMenu = new ToolStripMenuItem();
             _caseHotkey = Hotkey.TryParse(_config.CaseHotkey, out Hotkey caseChord) ? caseChord : Hotkey.CaseDefault;
@@ -328,7 +339,9 @@ namespace CyrFlip
             _exitItem = new ToolStripMenuItem(null, null, (_, _) => { OfferToStopStartedOllama(); ExitThread(); });
             InitializeExchangeClipboard();
 
-            // ---- Menu ----
+            // ---- Menu & Tray ----
+            Icon initialIcon = TryGetAppIcon();
+#if NETFRAMEWORK
             var menu = new ContextMenuStrip();
             menu.RightToLeft = Localization.IsRightToLeft(_config.UiLanguage) ? RightToLeft.Yes : RightToLeft.No;
             _textMenu.RightToLeft = Localization.IsRightToLeft(_config.UiLanguage) ? RightToLeft.Yes : RightToLeft.No;
@@ -387,7 +400,6 @@ namespace CyrFlip
             };
             menu.Closed += (_, _) => _trayHover.OnMenuClosed();
 
-            Icon initialIcon = TryGetAppIcon();
             _tray = new NotifyIcon
             {
                 Icon = initialIcon,
@@ -396,10 +408,26 @@ namespace CyrFlip
                 ContextMenuStrip = menu,
             };
             WireExchangeTrayEvents();
+#else
+            _textMenu.RightToLeft = Localization.IsRightToLeft(_config.UiLanguage) ? RightToLeft.Yes : RightToLeft.No;
+            _tray = new Sza.UiKit.Shell.KitTrayIcon
+            {
+                Commands = BuildModernTrayCommands,
+                DefaultCommandId = "tray.settings",
+                ToolTip = "CyrFlip",
+                Visible = true,
+            };
+            SetTrayIcon(initialIcon);
+            _tray.BalloonClick += (_, _) =>
+            {
+                OnExchangeBalloonClicked();
+                OnTrafficLightBalloonClicked();
+            };
+#endif
 
             // D3 containment (S0065 E-2): the one balloon a contained UI-thread fault shows - the
             // tray lives, the hooks are re-armed by their own watchdog, the user is told once.
-            FaultContainment.RegisterReporter(_ => _tray.ShowBalloonTip(4000, "CyrFlip",
+            FaultContainment.RegisterReporter(_ => ShowTrayBalloon(4000, "CyrFlip",
                 T("A command failed on an internal error. CyrFlip keeps running - if the hotkeys go quiet, restart it."),
                 ToolTipIcon.Error));
 
@@ -415,11 +443,20 @@ namespace CyrFlip
                 if (_trayHover.State == TrayHoverState.Idle)
                     _trayHoverTimer.Stop();
             };
+#if NETFRAMEWORK
             _tray.MouseMove += (_, _) =>
             {
                 _trayHoverTimer.Start();
                 _trayHover.OnPointerMove(Cursor.Position, Environment.TickCount);
             };
+#else
+            _trayPointer = new Modern.Host.TrayIconPointer(() =>
+            {
+                _trayHoverTimer.Start();
+                _trayHover.OnPointerMove(Cursor.Position, Environment.TickCount);
+            }, _trayHover.OnMenuClosed);
+            if (!_trayPointer.Attached) TrayLog.Log("the tray icon's window was not found: no hover popup");
+#endif
             // Track it for disposal when the first layout icon replaces it - but never dispose
             // the shared SystemIcons.Application.
             if (initialIcon != SystemIcons.Application)
@@ -438,6 +475,7 @@ namespace CyrFlip
             // Settings would also flip the layout.
             _trayClickTimer.Interval = Math.Max(200, SystemInformation.DoubleClickTime);
             _trayClickTimer.Tick += (_, _) => { _trayClickTimer.Stop(); SwitchLayoutFromTray(); };
+#if NETFRAMEWORK
             _tray.MouseClick += (_, e) =>
             {
                 _trayHover.OnUserActionDismiss();
@@ -452,6 +490,20 @@ namespace CyrFlip
                 _trayClickTimer.Stop();
                 ShowSettings();
             };
+#else
+            _tray.Click += (_, _) =>
+            {
+                _trayHover.OnUserActionDismiss();
+                _trayClickTimer.Stop();
+                _trayClickTimer.Start();
+            };
+            _tray.DoubleClick += (_, _) =>
+            {
+                _trayHover.OnUserActionDismiss();
+                _trayClickTimer.Stop();
+                ShowSettings();
+            };
+#endif
             _clipboardHistoryWindow.VisibleChanged += (_, _) =>
             {
                 UpdateTrayTexts();
@@ -531,13 +583,13 @@ namespace CyrFlip
                     _ui?.Post(_ => RestoreTargetForeground(), null);
                 _textMenuFromKeyboard = false;
             };
-            _clipboardHistory.ItemTooLarge += (_, _) => _tray.ShowBalloonTip(2000, "CyrFlip", T("Fragment is too large for history (>128 KB)."), ToolTipIcon.Info);
-            _clipboardHistory.ClearFailed += (_, _) => _tray.ShowBalloonTip(3000, "CyrFlip",
+            _clipboardHistory.ItemTooLarge += (_, _) => ShowTrayBalloon(2000, "CyrFlip", T("Fragment is too large for history (>128 KB)."), ToolTipIcon.Info);
+            _clipboardHistory.ClearFailed += (_, _) => ShowTrayBalloon(3000, "CyrFlip",
                 T("The clipboard history file is in use by another program and was not deleted. Try clearing again."), ToolTipIcon.Warning);
             // Once per session: the service raises it for the first failed write only (S0031 CH2-4).
-            _clipboardHistory.WriteFailed += (_, _) => _tray.ShowBalloonTip(4000, "CyrFlip",
+            _clipboardHistory.WriteFailed += (_, _) => ShowTrayBalloon(4000, "CyrFlip",
                 T("Writing to the clipboard history file failed - new entries may not survive a restart."), ToolTipIcon.Warning);
-            _clipboardHistory.EraseFailed += (_, _) => _tray.ShowBalloonTip(4000, "CyrFlip",
+            _clipboardHistory.EraseFailed += (_, _) => ShowTrayBalloon(4000, "CyrFlip",
                 T("Could not delete the clipboard history entry. Try again."), ToolTipIcon.Warning);
             // Once per session, like the quick notes: a damaged line now costs only itself (S0005 CH-2).
             // The replay finishes on the pool now (S0064 H-5), so the count arrives with its
@@ -545,14 +597,14 @@ namespace CyrFlip
             _clipboardHistory.ReplayFinished += (_, _) =>
             {
                 if (_clipboardHistory.SkippedRecords > 0)
-                    _tray.ShowBalloonTip(4000, "CyrFlip",
+                    ShowTrayBalloon(4000, "CyrFlip",
                         Localization.Format(T, "Unreadable clipboard history records: {0}. The rest of the history is there.",
                             _clipboardHistory.SkippedRecords), ToolTipIcon.Warning);
             };
             // Once per start while any stored value is unreadable (S0007 CF-1): each fell back to its
             // own default, and the tables and snapshots among them stay untouched on disk.
             if (_config.UnreadableValues.Count > 0)
-                _tray.ShowBalloonTip(4000, "CyrFlip",
+                ShowTrayBalloon(4000, "CyrFlip",
                     T("Some CyrFlip settings could not be read and were left as they are."), ToolTipIcon.Warning);
             _caretOverlay.Start();
             _indicator.Start();
@@ -721,7 +773,7 @@ namespace CyrFlip
 
             UpdateTrayTooltip();
             Icon icon = CursorIndicator.RenderIcon(code, klid, capsOn);
-            _tray.Icon = icon;
+            SetTrayIcon(icon);
             _trayIcon?.Dispose();
             _trayIcon = icon;
 #if CYRFLIP_DEBUG_TRACE
@@ -772,7 +824,7 @@ namespace CyrFlip
                 if (BusyNotice.ShouldShow(_busyNoticeShownAtMs, now))
                 {
                     _busyNoticeShownAtMs = now;
-                    _tray.ShowBalloonTip(2000, "CyrFlip",
+                    ShowTrayBalloon(2000, "CyrFlip",
                         T("Another clipboard operation has not finished yet. Try again in a second."), ToolTipIcon.Info);
                 }
                 return;
@@ -877,7 +929,7 @@ namespace CyrFlip
 
             _hookReinstallFailures++;
             if (_hookReinstallFailures != HookFailuresBeforeWarning) return;
-            _tray.ShowBalloonTip(4000, "CyrFlip",
+            ShowTrayBalloon(4000, "CyrFlip",
                 T("Windows will not grant the keyboard hook - the hotkeys may not work. Restarting CyrFlip usually helps."),
                 ToolTipIcon.Warning);
         }
@@ -886,7 +938,7 @@ namespace CyrFlip
         {
             (string text, ToolTipIcon icon, int timeout)? notice = FlipResultNotice(result, T);
             if (notice != null)
-                _tray.ShowBalloonTip(notice.Value.timeout, "CyrFlip", notice.Value.text, notice.Value.icon);
+                ShowTrayBalloon(notice.Value.timeout, "CyrFlip", notice.Value.text, notice.Value.icon);
         }
 
         /// <summary>
@@ -951,7 +1003,7 @@ namespace CyrFlip
                 catch
                 {
                     // A hook Windows refuses is a feature that does not work, not a crash.
-                    _tray.ShowBalloonTip(3000, "CyrFlip",
+                    ShowTrayBalloon(3000, "CyrFlip",
                         T("Could not hook the mouse; the context menu will not open."),
                         ToolTipIcon.Warning);
                 }
@@ -974,7 +1026,7 @@ namespace CyrFlip
                 && !ChordIsFree(chord, ChordKind.TextMenu, askAboutWindows: false))
             {
                 _config.EnableTextMenuHotkey = false;
-                _ui?.Post(_ => _settings?.RefreshState(), null);
+                _ui?.Post(_ => RefreshSettingsState(), null);
             }
             _textMenuChordWasLive = TextMenuChordLive;
             _hook.UpdateTextMenuHotkey(ParsedTextMenuHotkey());
@@ -1660,7 +1712,7 @@ namespace CyrFlip
         private void ShowInfoBalloon(int timeout, string text)
         {
             if (_disposed) return;
-            try { _tray.ShowBalloonTip(timeout, "CyrFlip", text, ToolTipIcon.Info); }
+            try { ShowTrayBalloon(timeout, "CyrFlip", text, ToolTipIcon.Info); }
             catch { /* the tray icon is being torn down */ }
         }
 
@@ -1673,7 +1725,7 @@ namespace CyrFlip
                 && !ChordIsFree(chord, ChordKind.Screenshot, askAboutWindows: false))
             {
                 _config.EnableScreenshotHotkey = false;
-                _ui?.Post(_ => _settings?.RefreshState(), null);
+                _ui?.Post(_ => RefreshSettingsState(), null);
             }
             _screenshotChordWasLive = ScreenshotChordLive;
 
@@ -1684,7 +1736,7 @@ namespace CyrFlip
                 && !ChordIsFree(fullChord, ChordKind.ScreenshotFull, askAboutWindows: false))
             {
                 _config.EnableScreenshotFullHotkey = false;
-                _ui?.Post(_ => _settings?.RefreshState(), null);
+                _ui?.Post(_ => RefreshSettingsState(), null);
             }
             _screenshotFullChordWasLive = ScreenshotFullChordLive;
 
@@ -1693,7 +1745,7 @@ namespace CyrFlip
                 && !ChordIsFree(annChord, ChordKind.ScreenshotAnnotateArea, askAboutWindows: false))
             {
                 _config.EnableScreenshotAnnotateAreaHotkey = false;
-                _ui?.Post(_ => _settings?.RefreshState(), null);
+                _ui?.Post(_ => RefreshSettingsState(), null);
             }
             _screenshotAnnotateAreaChordWasLive = ScreenshotAnnotateAreaChordLive;
 
@@ -1702,7 +1754,7 @@ namespace CyrFlip
                 && !ChordIsFree(fullAnnChord, ChordKind.ScreenshotFullAnnotate, askAboutWindows: false))
             {
                 _config.EnableScreenshotFullAnnotateHotkey = false;
-                _ui?.Post(_ => _settings?.RefreshState(), null);
+                _ui?.Post(_ => RefreshSettingsState(), null);
             }
             _screenshotFullAnnotateChordWasLive = ScreenshotFullAnnotateChordLive;
 
@@ -1712,7 +1764,7 @@ namespace CyrFlip
                 && !ChordIsFree(folderChord, ChordKind.ScreenshotFolder, askAboutWindows: false))
             {
                 _config.EnableScreenshotFolderHotkey = false;
-                _ui?.Post(_ => _settings?.RefreshState(), null);
+                _ui?.Post(_ => RefreshSettingsState(), null);
             }
             _screenshotFolderChordWasLive = ScreenshotFolderChordLive;
 
@@ -1748,7 +1800,7 @@ namespace CyrFlip
             _config.TextMenuHotkey = next.Display;
             _config.Save();
             _hook.UpdateTextMenuHotkey(next);
-            _settings?.RefreshState();
+            RefreshSettingsState();
         }
 
         /// <summary>The capture chord, set from the settings tab and checked against every other owner.</summary>
@@ -1763,7 +1815,7 @@ namespace CyrFlip
             _config.Save();
             _hook.UpdateScreenshotHotkey(next);
             UpdateTrayTexts();
-            _settings?.RefreshState();
+            RefreshSettingsState();
         }
 
         /// <summary>The full-capture chord, set from the settings tab and checked against every other owner (S0071).</summary>
@@ -1778,7 +1830,7 @@ namespace CyrFlip
             _config.Save();
             _hook.UpdateScreenshotFullHotkey(next);
             UpdateTrayTexts();
-            _settings?.RefreshState();
+            RefreshSettingsState();
         }
 
         /// <summary>The area-capture-with-drawing chord (S0071), same discipline.</summary>
@@ -1792,7 +1844,7 @@ namespace CyrFlip
             _config.ScreenshotAnnotateAreaHotkey = next.Display;
             _config.Save();
             _hook.UpdateScreenshotAnnotateAreaHotkey(next);
-            _settings?.RefreshState();
+            RefreshSettingsState();
         }
 
         /// <summary>The full-capture-with-drawing chord (S0071), same discipline.</summary>
@@ -1806,7 +1858,7 @@ namespace CyrFlip
             _config.ScreenshotFullAnnotateHotkey = next.Display;
             _config.Save();
             _hook.UpdateScreenshotFullAnnotateHotkey(next);
-            _settings?.RefreshState();
+            RefreshSettingsState();
         }
 
         /// <summary>The folder-opening chord, set from the settings tab and checked against every other owner (S0057).</summary>
@@ -1820,7 +1872,7 @@ namespace CyrFlip
             _config.ScreenshotFolderHotkey = next.Display;
             _config.Save();
             _hook.UpdateScreenshotFolderHotkey(next);
-            _settings?.RefreshState();
+            RefreshSettingsState();
         }
 
         /// <summary>
@@ -1875,7 +1927,7 @@ namespace CyrFlip
                         lines.Add(Localization.Format(T, "Unreadable quick-note records: {0}. Every other note is there.",
                             service.SkippedRecords));
                     if (lines.Count > 0 && ReferenceEquals(service, _quickNotes))
-                        _tray.ShowBalloonTip(4000, "CyrFlip", string.Join("\n", lines), ToolTipIcon.Warning);
+                        ShowTrayBalloon(4000, "CyrFlip", string.Join("\n", lines), ToolTipIcon.Warning);
                 };
                 AttachNotesSync(service);
                 // After a previous service's background retirement, which may still be compacting
@@ -1903,7 +1955,7 @@ namespace CyrFlip
             if (!_config.EnableQuickNotes) return;
             if (Interlocked.CompareExchange(ref _busy, 1, 0) != 0)
             {
-                _tray.ShowBalloonTip(2000, "CyrFlip",
+                ShowTrayBalloon(2000, "CyrFlip",
                     T("Another clipboard operation has not finished yet. Try again in a second."), ToolTipIcon.Info);
                 return;
             }
@@ -1960,7 +2012,7 @@ namespace CyrFlip
                 && !ChordIsFree(notesChord, ChordKind.QuickNotes, askAboutWindows: false))
             {
                 _config.EnableQuickNotesHotkey = false;
-                _ui?.Post(_ => _settings?.RefreshState(), null);
+                _ui?.Post(_ => RefreshSettingsState(), null);
             }
             _quickNotesChordWasLive = QuickNotesChordLive;
 
@@ -2027,7 +2079,7 @@ namespace CyrFlip
         /// from. A failure is reported, never thrown into a click handler - the file is the user's
         /// and may be anything.
         /// </summary>
-        private void RunExchange(IWin32Window owner, bool import)
+        private void RunExchange(IWin32Window? owner, bool import)
         {
             try { _exchange.Run(owner, import); }
             catch (Exception ex)
@@ -2106,7 +2158,7 @@ namespace CyrFlip
                 // Used to return in silence, which from the outside is indistinguishable from a dead
                 // hotkey - the single worst way for this feature to fail (spec §12.2).
                 TranslateLog.Log("capture skipped: another clipboard operation is still running");
-                _tray.ShowBalloonTip(2000, "CyrFlip",
+                ShowTrayBalloon(2000, "CyrFlip",
                     T("Another clipboard operation has not finished yet. Try again in a second."), ToolTipIcon.Info);
                 return;
             }
@@ -2134,7 +2186,7 @@ namespace CyrFlip
                     {
                         // Also used to be silent. The user pressed a chord; they are owed an answer
                         // even when the answer is "you switched windows while I was copying".
-                        _tray.ShowBalloonTip(2000, "CyrFlip",
+                        ShowTrayBalloon(2000, "CyrFlip",
                             T("The window changed while I was taking the selection. The translation was cancelled."), ToolTipIcon.Info);
                         return;
                     }
@@ -2154,7 +2206,7 @@ namespace CyrFlip
             if (!_config.EnableTranslate) return;
             if (!Win32Clipboard.TryGetText(out string text) || text.Trim().Length == 0)
             {
-                _tray.ShowBalloonTip(1500, "CyrFlip", T("There is no text on the clipboard to translate."), ToolTipIcon.Info);
+                ShowTrayBalloon(1500, "CyrFlip", T("There is no text on the clipboard to translate."), ToolTipIcon.Info);
                 return;
             }
             BeginTranslate(text, IntPtr.Zero, TranslationLanguages.Resolve(FirstTranslationTarget(), _config.UiLanguage, _currentLayout));
@@ -2511,6 +2563,7 @@ namespace CyrFlip
         /// </summary>
         private IWin32Window? DialogOwner()
         {
+#if NETFRAMEWORK
             WelcomeDialog? tour = _welcome;
             bool tourShown = tour != null && !tour.IsDisposed && tour.Visible;
             SettingsForm? settings = _settings;
@@ -2522,6 +2575,9 @@ namespace CyrFlip
                 case DialogOwnerKind.Settings: return settings;
                 default: return null;
             }
+#else
+            return WpfDialogOwner();
+#endif
         }
 
         /// <summary>Refuse a chord another CyrFlip action owns; ask about one Windows owns.</summary>
@@ -2548,7 +2604,7 @@ namespace CyrFlip
             _config.Save();
             _hook.UpdateCaseHotkey(_caseHotkey);
             UpdateTrayTooltip();
-            _settings?.RefreshState();
+            RefreshSettingsState();
         }
 
         private void OnSetHistoryHotkey(object? sender, EventArgs e)
@@ -2563,7 +2619,7 @@ namespace CyrFlip
             _hook.UpdateClipboardHistoryHotkey(next);
             _clipboardHistoryWindow.RefreshHeader();
             UpdateTrayTooltip();
-            _settings?.RefreshState();
+            RefreshSettingsState();
         }
 
         /// <summary>
@@ -2582,7 +2638,7 @@ namespace CyrFlip
             _config.Save();
             _hook.UpdateQuickNotesHotkey(next);
             UpdateTrayTooltip();
-            _settings?.RefreshState();
+            RefreshSettingsState();
         }
 
         private void OnSetSymbolsHotkey()
@@ -2596,7 +2652,7 @@ namespace CyrFlip
             _config.Save();
             _hook.UpdateSymbolsHotkey(next);
             UpdateTrayTooltip();
-            _settings?.RefreshState();
+            RefreshSettingsState();
         }
 
         private SymbolsWindow? EnsureSymbolsWindow()
@@ -2699,7 +2755,7 @@ namespace CyrFlip
                 && !ChordIsFree(symChord, ChordKind.Symbols, askAboutWindows: false))
             {
                 _config.EnableSymbolsHotkey = false;
-                _ui?.Post(_ => _settings?.RefreshState(), null);
+                _ui?.Post(_ => RefreshSettingsState(), null);
             }
             _symbolsChordWasLive = SymbolsChordLive;
 
@@ -2769,6 +2825,9 @@ namespace CyrFlip
         {
             _config.UiLanguage = language;
             _config.Save();
+#if !NETFRAMEWORK
+            Modern.Host.KitBootstrap.NotifyLanguageChanged(_config.UiLanguage);
+#endif
             UpdateTrayTexts();
             FollowUiLanguageInWindows();
             // The launcher submenu title and the Jump List's Manage/Exit tasks carry localized text.
@@ -2793,6 +2852,10 @@ namespace CyrFlip
             if (search != null && !search.IsDisposed) search.ApplyLanguage(language);
             TranslationResultWindow? popup = _translateWindow;
             if (popup != null && !popup.IsDisposed) popup.ApplyLanguage(language);
+#if !NETFRAMEWORK
+            ExternalControlWindow? externalControl = _externalControl;
+            if (externalControl != null && !externalControl.IsDisposed) externalControl.ApplyLanguage(language);
+#endif
         }
 
         /// <summary>Localized text for an English source string - see <see cref="Localization"/>.</summary>
@@ -2837,8 +2900,10 @@ namespace CyrFlip
             _helpItem.Text = T("Help");
             _settingsItem.Text = T("Settings...");
             _exitItem.Text = T("Exit");
+#if NETFRAMEWORK
             if (_tray.ContextMenuStrip != null)
                 _tray.ContextMenuStrip.RightToLeft = Localization.IsRightToLeft(_config.UiLanguage) ? RightToLeft.Yes : RightToLeft.No;
+#endif
             _textMenu.RightToLeft = Localization.IsRightToLeft(_config.UiLanguage) ? RightToLeft.Yes : RightToLeft.No;
             if (_trayPopup != null && !_trayPopup.IsDisposed)
                 _trayPopup.ApplyLanguage(_config.UiLanguage);
@@ -2939,12 +3004,14 @@ namespace CyrFlip
             catch { }
         }
 
+#if NETFRAMEWORK
         private static readonly FieldInfo? TrayTextField =
             typeof(NotifyIcon).GetField("text", BindingFlags.NonPublic | BindingFlags.Instance);
         private static readonly FieldInfo? TrayAddedField =
             typeof(NotifyIcon).GetField("added", BindingFlags.NonPublic | BindingFlags.Instance);
         private static readonly MethodInfo? TrayUpdateIcon =
             typeof(NotifyIcon).GetMethod("UpdateIcon", BindingFlags.NonPublic | BindingFlags.Instance);
+#endif
 
         /// <summary>
         /// <see cref="NotifyIcon.Text"/> throws above 63 characters, but the shell's
@@ -2975,6 +3042,7 @@ namespace CyrFlip
         private void SetTrayText(string text)
         {
             if (text.Length > 127) text = text.Substring(0, 127);
+#if NETFRAMEWORK
             if (text.Length <= 63) { _tray.Text = text; return; }
 
             try
@@ -2991,7 +3059,145 @@ namespace CyrFlip
 
             string first = text.Split('\n')[0].TrimEnd('\r');
             _tray.Text = first.Length > 63 ? first.Substring(0, 63) : first;
+#else
+            _tray.ToolTip = text;
+#endif
         }
+
+        private void SetTrayIcon(Icon icon)
+        {
+#if NETFRAMEWORK
+            _tray.Icon = icon;
+#else
+            using System.IO.Stream ico = Modern.Host.KitBootstrap.IconToStream(icon);
+            _tray.SetIcon(ico);
+#endif
+        }
+
+        private void ShowTrayBalloon(int timeoutMs, string title, string text, ToolTipIcon icon)
+        {
+#if NETFRAMEWORK
+            _tray.ShowBalloonTip(timeoutMs, title, text, icon);
+#else
+            _ = timeoutMs;
+            _tray.ShowBalloon(title, text, Modern.Host.KitBootstrap.MapBalloonTone(icon));
+#endif
+        }
+
+#if !NETFRAMEWORK
+        private IReadOnlyList<Sza.UiKit.Model.KitCommand> BuildModernTrayCommands()
+        {
+            // The kit asks for the commands as it opens the menu: the pointer is still over the icon, so the hover is
+            // held until TrayIconPointer reports the menu closed (S0059 section 3.2).
+            _trayHover.OnMenuOpened();
+            UpdateTrafficLightTray();
+            bool exchangeLive = _config.EnableExchangeClipboard && _config.ExchangeClipboardAccounts.Count > 0;
+            bool launcherOn = _config.EnableScenarioLauncher;
+            var scenarios = new List<Modern.Ui.TrayMenuScenarioSnapshot>();
+            if (launcherOn)
+            {
+                foreach (LauncherScenario scenario in _launcherStore.All)
+                {
+                    scenarios.Add(new Modern.Ui.TrayMenuScenarioSnapshot
+                    {
+                        Name = scenario.Name,
+                        Shortcut = Hotkey.TryParse(scenario.Hotkey, out Hotkey chord) ? chord.Display : null,
+                        Scenario = scenario,
+                    });
+                }
+            }
+
+            var snap = new Modern.Ui.TrayMenuSnapshot
+            {
+                ShowHistoryText = T(_clipboardHistoryWindow.Visible ? "Hide history" : "Show history"),
+                HistoryShortcut = _config.EnableHotkeys && _config.EnableHistoryHotkey ? _clipboardHistoryHotkey.Display : null,
+                HistoryEnabledText = T("Clipboard history"),
+                HistoryEnabled = _historyEnabledItem.Checked,
+                HistoryPauseText = T("Pause history capture"),
+                HistoryPaused = _historyPauseItem.Checked,
+
+                CursorText = T("Cursor: layout indicator"),
+                CursorEnabled = _cursorItem.Checked,
+                CaretText = T("Caret: overlay label"),
+                CaretEnabled = _caretItem.Checked,
+                DotModeText = T("Caret: dot style"),
+                DotModeEnabled = _dotModeItem.Checked,
+
+                KeepAwakeText = T("Keep the computer awake"),
+                KeepSystemAwake = _keepAwakeItem.Checked,
+                KeepScreenText = T("Keep the screen on (like video)"),
+                KeepScreenOn = _keepScreenItem.Checked,
+
+                LauncherVisible = launcherOn,
+                LauncherTitle = T("Quick launch"),
+                LauncherScenarios = scenarios,
+                ManageScenariosText = T("Manage scenarios..."),
+                ImportOneClickText = LauncherMigration.SourceExists() ? T("Import from OneClickRunner...") : null,
+
+                TranslateVisible = _config.EnableTranslate,
+                TranslateText = T("Translate the clipboard"),
+
+                QuickNotesVisible = _config.EnableQuickNotes,
+                QuickNotesText = T("Quick notes"),
+                QuickNotesShortcut = _config.EnableHotkeys && QuickNotesChordLive ? _quickNotesHotkey.Display : null,
+
+                SymbolsVisible = _config.EnableSymbols,
+                SymbolsText = T("Symbols"),
+                SymbolsShortcut = _config.EnableHotkeys && SymbolsChordLive ? _symbolsHotkey.Display : null,
+
+                TrafficLightVisible = _config.EnableTrafficLight,
+                TrafficLightText = string.IsNullOrEmpty(_trafficTrayText) ? T("Availability traffic light") : _trafficTrayText,
+                TrafficLightShortcut = _config.EnableHotkeys && TrafficLightChordLive ? _trafficLightHotkey.Display : null,
+
+                ExchangeVisible = exchangeLive,
+                ExchangeSendText = T("Send clipboard to server"),
+                ExchangeSendShortcut = _config.EnableHotkeys && ExchangeSendChordLive ? _exchangeSendHotkey.Display : null,
+                ExchangeGetText = T("Get clipboard from server"),
+                ExchangeGetShortcut = _config.EnableHotkeys && ExchangeGetChordLive ? _exchangeGetHotkey.Display : null,
+                ExchangeCancelVisible = _exchangeCancelItem.Visible,
+                ExchangeCancelText = T("Cancel the clipboard transfer"),
+
+                ScreenshotRegionText = T("Screen region capture"),
+                ScreenshotRegionShortcut = _config.EnableHotkeys && ScreenshotChordLive ? _screenshotHotkey.Display : null,
+                ScreenshotFullText = T("Full screen capture"),
+                ScreenshotFullShortcut = _config.EnableHotkeys && ScreenshotFullChordLive ? _screenshotFullHotkey.Display : null,
+
+                HotkeysOverviewText = T("Hotkeys (tray menu)"),
+                HelpText = T("Help"),
+                SettingsText = T("Settings..."),
+                ExitText = T("Exit"),
+            };
+
+            var actions = new Modern.Ui.TrayMenuActions
+            {
+                ToggleHistoryWindow = () => _clipboardHistoryWindow.ToggleVisible(),
+                ToggleHistoryEnabled = () => _historyEnabledItem.Checked = !_historyEnabledItem.Checked,
+                ToggleHistoryPause = () => { if (_historyEnabledItem.Checked) _historyPauseItem.Checked = !_historyPauseItem.Checked; },
+                ToggleCursor = () => _cursorItem.Checked = !_cursorItem.Checked,
+                ToggleCaret = () => _caretItem.Checked = !_caretItem.Checked,
+                ToggleDotMode = () => { if (_caretItem.Checked) _dotModeItem.Checked = !_dotModeItem.Checked; },
+                ToggleKeepAwake = () => _keepAwakeItem.Checked = !_keepAwakeItem.Checked,
+                ToggleKeepScreen = () => _keepScreenItem.Checked = !_keepScreenItem.Checked,
+                RunScenario = RunLauncherScenario,
+                OpenSettings = ShowSettings,
+                ImportOneClick = RequestOneClickRunnerImport,
+                TranslateClipboard = TranslateClipboard,
+                ShowQuickNotes = () => ShowQuickNotes(startNew: false),
+                ToggleSymbols = ToggleSymbols,
+                ShowTrafficLight = ShowTrafficLightFromTray,
+                ExchangeSend = () => SendExchangeClipboard(),
+                ExchangeGet = () => GetExchangeClipboard(),
+                ExchangeCancel = CancelExchangeOperation,
+                ScreenshotRegion = () => StartRegionCaptureDeferred(),
+                ScreenshotFull = () => StartFullCaptureDeferred(),
+                ShowHotkeysPopup = ShowTrayHotkeysFromKeyboard,
+                OpenHelp = () => ContextHelp.Open("index", _config.UiLanguage),
+                Exit = () => { OfferToStopStartedOllama(); ExitThread(); },
+            };
+
+            return Modern.Ui.TrayMenuBuilder.BuildCommands(snap, actions);
+        }
+#endif
 
         private void SetAutostartFromSettings(bool value)
         {
@@ -3016,7 +3222,7 @@ namespace CyrFlip
             if (switched)
                 _indicator.Poll();
             if (!switched)
-                _tray.ShowBalloonTip(2000, "CyrFlip",
+                ShowTrayBalloon(2000, "CyrFlip",
                     T("Nothing to switch to: Windows has only one keyboard layout installed."), ToolTipIcon.Info);
         }
 
@@ -3030,6 +3236,19 @@ namespace CyrFlip
         /// first open therefore carries the build cost - measured against budget B-3, not B-1.
         /// UI thread only, like everything that creates controls.
         /// </summary>
+#if NETFRAMEWORK
+        private IWin32Window? SettingsOwner() => _settings;
+        private void RefreshSettingsState() => _settings?.RefreshState();
+        private void ReloadSettings() => _settings?.Reload();
+        private void RefreshSettingsBackupState() => _settings?.RefreshBackupState();
+        private void RefreshSettingsQuickNotesSyncStatus() => _settings?.RefreshQuickNotesSyncStatus();
+        private void RefreshSettingsRemoteCommandsState() => _settings?.RefreshRemoteCommandsState();
+        private void RefreshSettingsTrafficLightStates() => _settings?.RefreshTrafficLightStates();
+        private void ApplyImportedSettingsNavigation() => _settings?.ApplyImportedNavigation();
+        private void ApplyImportedSettingsPlacement(AppConfig saved, Action<Form?, int, int, int, int, bool> place)
+            => place(_settings, saved.SettingsWindowX, saved.SettingsWindowY, saved.SettingsWindowWidth, saved.SettingsWindowHeight, true);
+        private void DisposeSettings() => _settings?.Dispose();
+
         private SettingsForm EnsureSettings()
         {
             // E-13: a window another program disposed behind our back (a bare WM_CLOSE it managed
@@ -3058,16 +3277,9 @@ namespace CyrFlip
             settings.SymbolsHotkeyChangeRequested += (_, _) => OnSetSymbolsHotkey();
             settings.OpenSymbolsRequested += (_, _) => ToggleSymbols();
             WireTrafficLightSettings(settings);
-            settings.ExchangeClipboardChanged += (_, _) =>
-            {
-                _config.Save();
-                RefreshExchangeHotkeys();
-                UpdateTrayTexts();
-                RefreshJumpList();
-                OnNotesSyncConditionsChanged();
-                RefreshRemoteCommands();
-            };
+            settings.ExchangeClipboardChanged += (_, _) => OnExchangeClipboardChanged();
             settings.RemoteCommandsListenChanged += on => SetRemoteListening(on, fromSettings: true);
+            settings.ExchangeAccountSignedIn += OnExchangeAccountSignedIn;
             settings.ExternalControlRequested += (_, _) => ShowExternalControl();
             settings.SettingsStandardRequested += RunSettingsStandard;
             settings.QuickNotesSyncNowRequested += (_, _) => StartNotesSync();
@@ -3102,6 +3314,7 @@ namespace CyrFlip
             _settings = settings;
             return settings;
         }
+#endif
 
         private bool _welcomePending, _settingsQueued;
         private WelcomeDialog? _welcome;
@@ -3109,7 +3322,11 @@ namespace CyrFlip
 
         private void ShowWelcome()
         {
+#if NETFRAMEWORK
             if (_welcome != null) { ForegroundActivator.Activate(_welcome); return; }
+#else
+            if (_welcome != null) { ForegroundActivator.Activate(_welcome.Handle); return; }
+#endif
             bool markFirstRun = _welcomePending;
             _welcomePending = false;
             var facts = new WelcomeFacts(_config, InputLayouts.ListInstalled(), Autostart.ManagedByWindows,
@@ -3176,6 +3393,7 @@ namespace CyrFlip
 
         private void ShowSettings(SettingsPageKey? page)
         {
+#if NETFRAMEWORK
             if (_welcomePending || _welcome != null)
             {
                 _settingsQueued = true;
@@ -3238,8 +3456,12 @@ namespace CyrFlip
                     else notice.Dispose();
                 }
             }
+#else
+            ShowWpfSettings(page);
+#endif
         }
 
+#if NETFRAMEWORK
         /// <summary>Closes and disposes a window at the next idle turn of the message loop.</summary>
         private static void CloseWhenIdle(Form window)
         {
@@ -3252,6 +3474,18 @@ namespace CyrFlip
             };
             Application.Idle += idle;
         }
+#else
+        private static void CloseWhenIdle(SettingsLoadingNotice notice)
+        {
+            EventHandler? idle = null;
+            idle = (_, _) =>
+            {
+                Application.Idle -= idle;
+                if (!notice.IsDisposed) notice.Close();
+            };
+            Application.Idle += idle;
+        }
+#endif
 
         /// <summary>
         /// The work area of the monitor the settings window opens on: the one the user's last
@@ -3277,7 +3511,7 @@ namespace CyrFlip
         /// worked, and the user pasted the previous clipboard into their document.
         /// </summary>
         private void TellHistoryRestoreFailed(string text)
-            => _tray.ShowBalloonTip(2000, "CyrFlip", text, ToolTipIcon.Warning);
+            => ShowTrayBalloon(2000, "CyrFlip", text, ToolTipIcon.Warning);
 
         private void ShowHistorySearch()
         {
@@ -3288,7 +3522,11 @@ namespace CyrFlip
                 _clipboardHistorySearchWindow.Show();
             }
             _clipboardHistorySearchWindow.WindowState = FormWindowState.Normal;
+#if NETFRAMEWORK
             ForegroundActivator.Activate(_clipboardHistorySearchWindow);
+#else
+            ForegroundActivator.Activate(_clipboardHistorySearchWindow.Handle);
+#endif
         }
 
         /// <summary>
@@ -3414,14 +3652,14 @@ namespace CyrFlip
             if (CaretDiagnostics.IsRunning)
                 return;
 
-            _tray.ShowBalloonTip(3000, "CyrFlip",
+            ShowTrayBalloon(3000, "CyrFlip",
                 T("Capturing for ~7s. Click into that uncooperative input box and type or wiggle the caret - show me where it's hiding."),
                 ToolTipIcon.Info);
 
             bool started = CaretDiagnostics.Run(
                 onDone: path => _ui?.Post(_ =>
                 {
-                    _tray.ShowBalloonTip(5000, "CyrFlip", T("Caret diagnostics saved - the caret's hiding spot is exposed. Opening:") + "\n" + path, ToolTipIcon.Info);
+                    ShowTrayBalloon(5000, "CyrFlip", T("Caret diagnostics saved - the caret's hiding spot is exposed. Opening:") + "\n" + path, ToolTipIcon.Info);
                     try
                     {
                         System.Diagnostics.Process.Start(
@@ -3430,10 +3668,10 @@ namespace CyrFlip
                     catch { /* best effort - the balloon still shows the path */ }
                 }, null),
                 onError: ex => _ui?.Post(_ =>
-                    _tray.ShowBalloonTip(5000, "CyrFlip", T("Caret diagnostics failed (the caret won this round):") + " " + FailureCause.Describe(ex, _config.UiLanguage), ToolTipIcon.Warning), null));
+                    ShowTrayBalloon(5000, "CyrFlip", T("Caret diagnostics failed (the caret won this round):") + " " + FailureCause.Describe(ex, _config.UiLanguage), ToolTipIcon.Warning), null));
 
             if (!started)
-                _tray.ShowBalloonTip(2000, "CyrFlip", T("Easy - one diagnostics capture is already snooping around."), ToolTipIcon.Info);
+                ShowTrayBalloon(2000, "CyrFlip", T("Easy - one diagnostics capture is already snooping around."), ToolTipIcon.Info);
         }
 
         /// <summary>
@@ -3507,7 +3745,7 @@ namespace CyrFlip
                 if (_launcherStore.Count == 0)
                 {
                     Exception? failure = _launcherStore.SeedSample(T("Calculator"));
-                    if (failure != null) _tray.ShowBalloonTip(4000, "CyrFlip",
+                    if (failure != null) ShowTrayBalloon(4000, "CyrFlip",
                         FailureCause.Describe(failure, _config.UiLanguage), ToolTipIcon.Warning);
                 }
             }
@@ -3527,7 +3765,7 @@ namespace CyrFlip
             {
                 ShowMigrationSummary(LauncherMigration.Import(_launcherStore, chords: Chords));
                 RefreshLauncherSurfaces();
-                _settings?.RefreshState();
+                RefreshSettingsState();
             }, null);
 
         private void ShowMigrationSummary(LauncherMigration.Result result)
@@ -3716,7 +3954,7 @@ namespace CyrFlip
         private void ShowWarningBalloon(int timeout, string text)
         {
             if (_disposed) return;
-            try { _tray.ShowBalloonTip(timeout, "CyrFlip", text, ToolTipIcon.Warning); }
+            try { ShowTrayBalloon(timeout, "CyrFlip", text, ToolTipIcon.Warning); }
             catch { /* the tray icon is being torn down */ }
         }
 
@@ -3785,6 +4023,9 @@ namespace CyrFlip
             {
                 if (_tray != null)
                 {
+#if !NETFRAMEWORK
+                    _trayPointer?.Dispose();
+#endif
                     _tray.Visible = false;
                     _tray.Dispose();
                 }
@@ -3871,7 +4112,7 @@ namespace CyrFlip
                 // The clean-exit flush of the rolling backup, then the subscription goes (S0072).
                 try { _backup?.Flush(); } catch { }
                 _backup?.Stop();
-                _settings?.Dispose();
+                DisposeSettings();
                 CleanupTray();
                 ThemeManager.Shutdown();   // after every window: nothing left for it to hold
                 UiProfileManager.Shutdown();

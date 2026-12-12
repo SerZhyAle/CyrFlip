@@ -1,3 +1,4 @@
+#if NETFRAMEWORK
 using System;
 using System.Drawing;
 using System.Globalization;
@@ -112,6 +113,33 @@ namespace CyrFlip
 
         private string T(string en) => Localization.Translate(_language, en);
     }
+#else
+using System;
+
+namespace CyrFlip
+{
+    /// <summary>
+    /// Thin <c>net10.0-windows</c> facade delegating <see cref="RemotePowerCountdown"/> to
+    /// <see cref="Modern.Ui.RemotePowerCountdownNoticeView"/> on <c>Sza.UiKit</c>.
+    /// </summary>
+    internal sealed class RemotePowerCountdown : IDisposable
+    {
+        private readonly Modern.Ui.RemotePowerCountdownNoticeView _view;
+
+        public RemotePowerCountdown(string uiLanguage, RemotePowerWords words, Action cancel)
+        {
+            if (words == null) throw new ArgumentNullException(nameof(words));
+            if (cancel == null) throw new ArgumentNullException(nameof(cancel));
+            _view = new Modern.Ui.RemotePowerCountdownNoticeView(uiLanguage, words, cancel);
+        }
+
+        public bool IsDisposed => _view.IsDisposed;
+
+        public void Show() => _view.Show();
+        public void Dismiss() => _view.Dismiss();
+        public void Dispose() => _view.Dispose();
+    }
+#endif
 
     /// <summary>The words and the moments of one open power countdown: who asks, for what, and until when.</summary>
     internal sealed class RemotePowerWords

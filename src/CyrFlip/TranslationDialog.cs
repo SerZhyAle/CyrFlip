@@ -1,4 +1,5 @@
-﻿using System;
+﻿#if NETFRAMEWORK
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
@@ -218,3 +219,41 @@ namespace CyrFlip
         }
     }
 }
+#else
+using System;
+using System.Windows.Forms;
+
+namespace CyrFlip
+{
+    /// <summary>
+    /// Thin <c>net10.0-windows</c> facade delegating <see cref="TranslationDialog"/> to
+    /// <see cref="Modern.Ui.TranslationDialogSpec"/> on <c>Sza.UiKit</c>.
+    /// </summary>
+    internal sealed class TranslationDialog : IDisposable
+    {
+        private readonly TranslationProfile? _existing;
+        private readonly string _uiLanguage;
+        private readonly string? _model;
+
+        public TranslationProfile? Profile { get; private set; }
+
+        public TranslationDialog(TranslationProfile? existing, string uiLanguage, string? model = null)
+        {
+            _existing = existing;
+            _uiLanguage = uiLanguage;
+            _model = model;
+        }
+
+        public DialogResult ShowDialog() => ShowDialog(null);
+
+        public DialogResult ShowDialog(IWin32Window? owner)
+        {
+            Profile = Modern.Ui.TranslationDialogSpec.Show(
+                Modern.Host.KitBootstrap.OwnerHandle(owner), _existing, _uiLanguage, _model);
+            return Profile != null ? DialogResult.OK : DialogResult.Cancel;
+        }
+
+        public void Dispose() { }
+    }
+}
+#endif

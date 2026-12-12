@@ -113,8 +113,8 @@ works from the first start and the one people search for; it is one group among 
     "виправлення тексту в хибній розкладці (Windows)"
   ],
   "frozen": [
-    { "file": "src/CyrFlip/CyrFlip.csproj", "regex": "<AssemblyName>([^<]+)</AssemblyName>", "value": "CyrFlip" },
-    { "file": "src/CyrFlip/CyrFlip.csproj", "regex": "<Product>([^<]+)</Product>", "value": "CyrFlip" },
+    { "file": "src/CyrFlip.Modern/CyrFlip.Modern.csproj", "regex": "<AssemblyName>([^<]+)</AssemblyName>", "value": "CyrFlip" },
+    { "file": "src/CyrFlip.Modern/CyrFlip.Modern.csproj", "regex": "<Product>([^<]+)</Product>", "value": "CyrFlip" },
     { "file": "winget/SerZhyAle.CyrFlip.yaml", "regex": "(?m)^PackageIdentifier: (.+)$", "value": "SerZhyAle.CyrFlip" },
     { "file": "winget/SerZhyAle.CyrFlip.installer.yaml", "regex": "(?m)^PackageIdentifier: (.+)$", "value": "SerZhyAle.CyrFlip" },
     { "file": "winget/SerZhyAle.CyrFlip.locale.en-US.yaml", "regex": "(?m)^PackageIdentifier: (.+)$", "value": "SerZhyAle.CyrFlip" },

@@ -319,8 +319,13 @@ namespace CyrFlip
                 new SecurityIdentifier(WellKnownSidType.NetworkSid, null), PipeAccessRights.FullControl, AccessControlType.Deny));
             // Read-write since S0107: a command of APP-COMMANDS gets its answer on the same connection. An older
             // second process still opens it write-only and sends its one-line token, which stays accepted.
+#if NETFRAMEWORK
             return new NamedPipeServerStream(_pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
                 PipeOptions.Asynchronous, AppCommandLine.MaxRequestBytes + 2, AppCommandLine.MaxRequestBytes + 2, security);
+#else
+            return NamedPipeServerStreamAcl.Create(_pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
+                PipeOptions.Asynchronous, AppCommandLine.MaxRequestBytes + 2, AppCommandLine.MaxRequestBytes + 2, security);
+#endif
         }
 
         private void Listen()

@@ -317,10 +317,18 @@ namespace CyrFlip
         {
             try
             {
+#if NETFRAMEWORK
                 FileSecurity security = File.GetAccessControl(path, AccessControlSections.Access);
                 security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
                 security.SetAccessRuleProtection(isProtected: false, preserveInheritance: false);
                 File.SetAccessControl(path, security);
+#else
+                var info = new FileInfo(path);
+                FileSecurity security = info.GetAccessControl(AccessControlSections.Access);
+                security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+                security.SetAccessRuleProtection(isProtected: false, preserveInheritance: false);
+                info.SetAccessControl(security);
+#endif
             }
             catch (Exception ex)
             {
@@ -336,8 +344,13 @@ namespace CyrFlip
         {
             try
             {
+#if NETFRAMEWORK
                 IdentityReference? owner = File.GetAccessControl(path, AccessControlSections.Owner)
                     .GetOwner(typeof(SecurityIdentifier));
+#else
+                IdentityReference? owner = new FileInfo(path).GetAccessControl(AccessControlSections.Owner)
+                    .GetOwner(typeof(SecurityIdentifier));
+#endif
                 using WindowsIdentity me = WindowsIdentity.GetCurrent();
                 return owner != null && me.User != null && owner.Equals(me.User);
             }

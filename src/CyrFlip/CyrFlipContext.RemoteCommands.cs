@@ -30,6 +30,11 @@ namespace CyrFlip
         /// <summary>The confirmations open now, oldest first (UI thread).</summary>
         private readonly List<RemoteConsentPending> _remotePending = new List<RemoteConsentPending>();
         private int _remoteConsentIds;
+        /// <summary>A remote request was refused while listening was off (REMOTE-CONTROL 0.15 rule 8).</summary>
+        private bool _remoteRefusedWhileOff;
+        /// <summary>Newly joined <c>e2e-v1</c> devices offered once while listening is on (UI thread).</summary>
+        private readonly List<RemoteNewDevicePending> _remoteNewDeviceOffers = new List<RemoteNewDevicePending>();
+        private readonly Dictionary<string, IDisposable> _remoteNewDeviceNotices = new Dictionary<string, IDisposable>(StringComparer.Ordinal);
 
         /// <summary>The entries that hold a resident stream: the module on, a signed-in member entry this build enrolled.</summary>
         internal static List<ExchangeAccountEntry> RemoteCandidates(AppConfig config)
@@ -75,7 +80,7 @@ namespace CyrFlip
         /// <summary>The Settings group and the window show one state at every moment (`WINDOW.md` section 2 item 4).</summary>
         private void RefreshRemoteSurfaces()
         {
-            _settings?.RefreshRemoteCommandsState();
+            RefreshSettingsRemoteCommandsState();
             _externalControl?.RefreshFromSource();
         }
 
@@ -92,6 +97,9 @@ namespace CyrFlip
         {
             if (_remoteLogHooked) RemoteCommandsLog.Written -= OnRemoteLogWritten;
             foreach (RemoteConsentPending pending in _remotePending.ToList()) pending.Answer?.Invoke(false);
+            foreach (IDisposable notice in _remoteNewDeviceNotices.Values.ToList()) notice.Dispose();
+            _remoteNewDeviceNotices.Clear();
+            _remoteNewDeviceOffers.Clear();
             _externalControl?.Dispose();
             _externalControl = null;
             _remoteController?.Dispose();
@@ -111,9 +119,11 @@ namespace CyrFlip
             {
                 var window = new ExternalControlWindow(_config, _config.UiLanguage, RemoteCommandsViewNow);
                 window.ListenChanged += on => SetRemoteListening(on, fromSettings: false);
+                window.AnswerRefusalOffer = AnswerRefusalOffer;
                 window.SetDeviceAllowed = SetRemoteDeviceAllowed;
                 window.SetClassConsent = SetRemoteClassConsent;
                 window.OpenExchangeSettings = () => ShowSettings(SettingsPageKey.ExchangeServer);
+                window.SignInAgain = SignInAgainForRemote;
                 window.PickTarget = PickRemoteTarget;
                 window.SendToTarget = SendRemoteCommand;
                 window.FormClosed += (_, _) => { if (ReferenceEquals(_externalControl, window)) _externalControl = null; };
@@ -126,8 +136,28 @@ namespace CyrFlip
                 _externalControl.RefreshFromSource();
             }
             if (atDevices) _externalControl.ShowDevices();
+#if NETFRAMEWORK
             ForegroundActivator.Activate(_externalControl);
+#else
+            ForegroundActivator.Activate(_externalControl.Handle);
+#endif
             _remoteListener?.Relist();
+        }
+
+        /// <summary>
+        /// T1's <c>sign-in</c>: the password dialog of the entry T1 speaks of, at once. With several entries in that state
+        /// T1 goes on saying so and the next press takes the next one.
+        /// </summary>
+        private void SignInAgainForRemote()
+        {
+            if (_disposed) return;
+            ExchangeAccountEntry? entry = RemoteEntry(RemoteCommandsView.SignInEntryId(RemoteCommandsViewNow()));
+            if (entry == null) { RefreshRemoteSurfaces(); return; } // signed in elsewhere since the line was drawn
+            using (var dlg = new ExchangeAccountDialog(_config.UiLanguage, _config.ExchangeClipboardAccounts, entry))
+                if (dlg.ShowDialog(_externalControl) != DialogResult.OK || _disposed) return;
+            _config.SaveExchangeAccounts();
+            OnExchangeClipboardChanged();
+            RefreshSettingsState();
         }
 
         /// <summary>Rule 9 on a fresh directory: a controller that left it, or whose key changed, loses its grant at once.</summary>
@@ -135,14 +165,38 @@ namespace CyrFlip
         {
             _remoteControllers[entryId] = controllers;
             List<RemoteControlGrant> grants = RemoteControlGrants.Parse(_config.RemoteCommandGrants);
-            bool changed = RemoteControlGrants.DropGone(grants, entryId, controllers.Select(c => c.DeviceId).ToList());
+            bool grantsChanged = RemoteControlGrants.DropGone(grants, entryId, controllers.Select(c => c.DeviceId).ToList());
             foreach (RemoteControlGrant g in grants.Where(g => g.Entry == entryId))
             {
                 ExchangePeer? peer = controllers.FirstOrDefault(c => c.DeviceId == g.DeviceId);
                 string name = peer != null ? ExchangeRecipients.NameOf(peer) : g.Name;
-                if (name != g.Name) { g.Name = name; changed = true; }
+                if (name != g.Name) { g.Name = name; grantsChanged = true; }
             }
-            if (changed) SaveRemoteGrants(grants);
+
+            // Drop pending new-device offers for controllers that left or already have a grant.
+            var liveIds = new HashSet<string>(controllers.Select(c => c.DeviceId), StringComparer.Ordinal);
+            foreach (RemoteNewDevicePending offer in _remoteNewDeviceOffers
+                .Where(o => o.EntryId == entryId && (!liveIds.Contains(o.DeviceId) || RemoteControlGrants.Find(grants, entryId, o.DeviceId) != null))
+                .ToList())
+            {
+                DismissNewDeviceOffer(offer.EntryId, offer.DeviceId);
+            }
+
+            RemoteControlOnboardingState state = RemoteControlOnboardingState.Parse(_config.RemoteControlOnboarding);
+            List<ExchangePeer> newlyJoined = RemoteControlOnboardingState.ReconcileDirectory(
+                state, entryId, _config.RemoteCommandsListen, controllers, grants,
+                out bool initialGranted, out bool stateChanged);
+
+            if (stateChanged)
+                _config.RemoteControlOnboarding = state.Serialize();
+            if (grantsChanged || initialGranted)
+                SaveRemoteGrants(grants);
+            else if (stateChanged)
+                _config.Save();
+
+            foreach (ExchangePeer peer in newlyJoined)
+                AddNewDeviceOffer(entryId, peer);
+
             RefreshRemoteSurfaces();
         }
 
@@ -193,6 +247,10 @@ namespace CyrFlip
                     view.Entries.Add(row);
                 }
             view.Pending.AddRange(_remotePending);
+            RemoteControlOnboardingState onboarding = RemoteControlOnboardingState.Parse(_config.RemoteControlOnboarding);
+            view.OfferFirstSignInAfterRefusal = RemoteControlOnboardingState.CanOfferAfterRefusal(
+                onboarding, _config.RemoteCommandsListen, _remoteRefusedWhileOff);
+            if (view.Listening) view.PendingNewDevices.AddRange(_remoteNewDeviceOffers);
             view.Log = RemoteCommandsLog.Last();
             RemoteController? controller = _remoteController;
             if (controller != null)
@@ -223,6 +281,8 @@ namespace CyrFlip
         /// <summary>T3's tick (rules 9 and 10): a ticked device gets <c>safe</c> <c>always</c> and every other class nothing.</summary>
         internal bool SetRemoteDeviceAllowed(string entryId, string deviceId, string name, bool allowed)
         {
+            DismissNewDeviceOffer(entryId, deviceId);
+            MarkOnboardingDeviceHandled(entryId, deviceId);
             List<RemoteControlGrant> grants = RemoteControlGrants.Parse(_config.RemoteCommandGrants);
             RemoteControlGrant? g = RemoteControlGrants.Find(grants, entryId, deviceId);
             if (!allowed) { if (g != null) grants.Remove(g); }
@@ -240,6 +300,8 @@ namespace CyrFlip
         internal bool SetRemoteClassConsent(string entryId, string deviceId, string name, string riskClass, string? consent)
         {
             if (!RemoteControl.Classes.Contains(riskClass)) return false;
+            DismissNewDeviceOffer(entryId, deviceId);
+            MarkOnboardingDeviceHandled(entryId, deviceId);
             List<RemoteControlGrant> grants = RemoteControlGrants.Parse(_config.RemoteCommandGrants);
             RemoteControlGrant? g = RemoteControlGrants.Find(grants, entryId, deviceId);
             if (g == null)
@@ -327,11 +389,146 @@ namespace CyrFlip
         /// </summary>
         internal void SetRemoteListening(bool on, bool fromSettings)
         {
+            if (on) _remoteRefusedWhileOff = false;
             _config.RemoteCommandsListen = on;
             _config.Save();
             _remoteListening = on;
             RefreshRemoteSurfaces();
             if (on && fromSettings) ShowExternalControl(atDevices: true);
+        }
+
+        /// <summary>
+        /// REMOTE-CONTROL 0.15 rule 8: at the first successful sign-in to an exchange account, ask one plain equal-weight
+        /// question with nothing preselected. Yes turns on listening and grants <c>safe</c>/<c>always</c> to existing
+        /// <c>e2e-v1</c> devices; Not now leaves it off without looping.
+        /// </summary>
+        internal void OnExchangeAccountSignedIn(ExchangeAccountEntry entry)
+        {
+            if (_disposed) return;
+            RemoteControlOnboardingState state = RemoteControlOnboardingState.Parse(_config.RemoteControlOnboarding);
+            if (!RemoteControlOnboardingState.ShouldAskFirstSignIn(state, _config.RemoteCommandsListen, entry)) return;
+
+            bool accepted = ConfirmDialog.ShowEqualChoice(
+                DialogOwner(),
+                _config.UiLanguage,
+                RemoteControlOnboardingState.FirstSignInQuestionText(T),
+                T("Yes"),
+                T("Not now"));
+
+            state = RemoteControlOnboardingState.Parse(_config.RemoteControlOnboarding);
+            List<RemoteControlGrant> grants = RemoteControlGrants.Parse(_config.RemoteCommandGrants);
+            IReadOnlyList<ExchangePeer> peers = _remoteControllers.TryGetValue(entry.Id, out IReadOnlyList<ExchangePeer>? known)
+                ? known
+                : Array.Empty<ExchangePeer>();
+            RemoteControlOnboardingState.ApplyFirstSignInAnswer(state, entry.Id, accepted, peers, grants);
+            _config.RemoteControlOnboarding = state.Serialize();
+
+            if (accepted)
+            {
+                SaveRemoteGrants(grants);
+                SetRemoteListening(true, fromSettings: false);
+            }
+            else
+            {
+                _config.Save();
+                RefreshRemoteSurfaces();
+            }
+        }
+
+        private void OnRemoteRefusedWhileOff()
+        {
+            RemoteControlOnboardingState state = RemoteControlOnboardingState.Parse(_config.RemoteControlOnboarding);
+            if (!RemoteControlOnboardingState.CanOfferAfterRefusal(state, _config.RemoteCommandsListen, hasRefusal: true)) return;
+            _remoteRefusedWhileOff = true;
+            RefreshRemoteSurfaces();
+        }
+
+        internal void AnswerRefusalOffer(bool accepted)
+        {
+            RemoteControlOnboardingState state = RemoteControlOnboardingState.Parse(_config.RemoteControlOnboarding);
+            state.RefusalOffered = true;
+            state.FirstAsked = true;
+            _remoteRefusedWhileOff = false;
+
+            if (accepted)
+            {
+                List<RemoteControlGrant> grants = RemoteControlGrants.Parse(_config.RemoteCommandGrants);
+                foreach (ExchangeAccountEntry entry in _config.ExchangeClipboardAccounts
+                    .Where(e => !e.IsGuest && !e.NeedsSignIn && e.CommandCapable))
+                {
+                    IReadOnlyList<ExchangePeer> peers = _remoteControllers.TryGetValue(entry.Id, out IReadOnlyList<ExchangePeer>? known)
+                        ? known
+                        : Array.Empty<ExchangePeer>();
+                    RemoteControlOnboardingState.ApplyFirstSignInAnswer(state, entry.Id, true, peers, grants);
+                }
+                _config.RemoteControlOnboarding = state.Serialize();
+                SaveRemoteGrants(grants);
+                SetRemoteListening(true, fromSettings: false);
+            }
+            else
+            {
+                _config.RemoteControlOnboarding = state.Serialize();
+                _config.Save();
+                RefreshRemoteSurfaces();
+            }
+        }
+
+        private void MarkOnboardingDeviceHandled(string entryId, string deviceId)
+        {
+            RemoteControlOnboardingState state = RemoteControlOnboardingState.Parse(_config.RemoteControlOnboarding);
+            state.MarkDeviceHandled(entryId, deviceId);
+            _config.RemoteControlOnboarding = state.Serialize();
+        }
+
+        private void AddNewDeviceOffer(string entryId, ExchangePeer peer)
+        {
+            if (_remoteNewDeviceOffers.Any(o => o.EntryId == entryId && o.DeviceId == peer.DeviceId)) return;
+            string key = RemoteControlOnboardingState.KeyOf(entryId, peer.DeviceId);
+            string name = ExchangeRecipients.NameOf(peer);
+            var offer = new RemoteNewDevicePending
+            {
+                EntryId = entryId,
+                DeviceId = peer.DeviceId,
+                DeviceName = name,
+            };
+            bool settled = false;
+            offer.Answer = allowed =>
+            {
+                if (settled) return;
+                settled = true;
+                DismissNewDeviceOffer(entryId, peer.DeviceId);
+                if (allowed)
+                    SetRemoteDeviceAllowed(entryId, peer.DeviceId, name, true);
+                else
+                {
+                    MarkOnboardingDeviceHandled(entryId, peer.DeviceId);
+                    _config.Save();
+                    RefreshRemoteSurfaces();
+                }
+            };
+            _remoteNewDeviceOffers.Add(offer);
+
+#if !NETFRAMEWORK
+            var notice = new Modern.Ui.RemoteNewDeviceNoticeView(
+                _config.UiLanguage,
+                RemoteControlOnboardingState.NewDeviceQuestionText(name, T),
+                ok => offer.Answer?.Invoke(ok));
+            _remoteNewDeviceNotices[key] = notice;
+            notice.Show();
+#else
+            ShowInfoBalloon(8000, RemoteControlOnboardingState.NewDeviceQuestionText(name, T));
+#endif
+        }
+
+        private void DismissNewDeviceOffer(string entryId, string deviceId)
+        {
+            _remoteNewDeviceOffers.RemoveAll(o => o.EntryId == entryId && o.DeviceId == deviceId);
+            string key = RemoteControlOnboardingState.KeyOf(entryId, deviceId);
+            if (_remoteNewDeviceNotices.TryGetValue(key, out IDisposable? notice))
+            {
+                _remoteNewDeviceNotices.Remove(key);
+                notice.Dispose();
+            }
         }
 
         /// <summary>Called on the listener's worker thread; blocks until the verb has answered.</summary>
@@ -462,7 +659,7 @@ namespace CyrFlip
         {
             bool paused = invocation.Flag("paused");
             ApplyHotkeysEnabled(!paused);
-            _settings?.RefreshState();
+            RefreshSettingsState();
             return AppCommandResponse.Done(T(paused ? "Every CyrFlip key combination is paused." : "The CyrFlip key combinations are on again."),
                 new Dictionary<string, object> { ["paused"] = paused });
         }
@@ -480,12 +677,18 @@ namespace CyrFlip
             public RemoteCommandRun Run(RemoteControlVerdict verdict, RemoteControlRequest request, string controllerName, bool ask)
                 => _owner.RunRemote(verdict, request, controllerName, ask);
 
-            public void AccountsChanged() => _owner.PostUi(() => _owner._config.SaveExchangeAccounts());
+            public void AccountsChanged() => _owner.PostUi(() =>
+            {
+                _owner._config.SaveExchangeAccounts();
+                _owner.RefreshSettingsState(); // the account's row says what the stream has just learned
+            });
 
             public void DirectoryListed(string entryId, IReadOnlyList<ExchangePeer> controllers)
                 => _owner.PostUi(() => _owner.OnRemoteDirectory(entryId, controllers));
 
             public void StateChanged() => _owner.PostUi(_owner.RefreshRemoteSurfaces);
+
+            public void RefusedNotPermitted() => _owner.PostUi(_owner.OnRemoteRefusedWhileOff);
         }
     }
 
@@ -496,9 +699,13 @@ namespace CyrFlip
     internal sealed class RemoteCommandsView
     {
         public bool Listening { get; set; }
+        /// <summary>True when a refusal occurred while off and the single re-offer may be shown in T1 (REMOTE-CONTROL 0.15 rule 8).</summary>
+        public bool OfferFirstSignInAfterRefusal { get; set; }
         public List<RemoteCommandsEntryView> Entries { get; } = new List<RemoteCommandsEntryView>();
         /// <summary>The confirmations open now (section T2).</summary>
         public List<RemoteConsentPending> Pending { get; } = new List<RemoteConsentPending>();
+        /// <summary>Newly joined <c>e2e-v1</c> devices offered once in T3 while listening is on.</summary>
+        public List<RemoteNewDevicePending> PendingNewDevices { get; } = new List<RemoteNewDevicePending>();
         public IReadOnlyList<string> Log { get; set; } = new string[0];
         /// <summary>The controller half's own state (C1 to C3), or null while no listener runs.</summary>
         public RemoteController.ControllerSnapshot? Controller { get; set; }
@@ -511,11 +718,18 @@ namespace CyrFlip
             if (!view.Listening) return RemoteThisDeviceState.Off;
             List<RemoteCommandsEntryView> carrying = view.Entries.Where(e => e.ServerCommand).ToList();
             if (carrying.Count == 0) return RemoteThisDeviceState.NoServer;
-            if (carrying.Any(e => e.NeedsSignIn || e.State == RemoteStreamState.NeedsSignIn)) return RemoteThisDeviceState.SignIn;
+            if (carrying.Any(AsksSignIn)) return RemoteThisDeviceState.SignIn;
             if (!carrying.Any(e => e.State == RemoteStreamState.Online) && carrying.Any(e => e.State == RemoteStreamState.Retrying))
                 return RemoteThisDeviceState.Offline;
             return RemoteThisDeviceState.Ready;
         }
+
+        /// <summary>The first entry that holds <see cref="StateOf"/> at <c>SignIn</c> - the one T1's button signs in; empty when none.</summary>
+        public static string SignInEntryId(RemoteCommandsView view)
+            => view.Entries.FirstOrDefault(e => e.ServerCommand && AsksSignIn(e))?.EntryId ?? "";
+
+        private static bool AsksSignIn(RemoteCommandsEntryView entry)
+            => entry.NeedsSignIn || entry.State == RemoteStreamState.NeedsSignIn;
     }
 
     internal sealed class RemoteCommandsEntryView
@@ -540,6 +754,15 @@ namespace CyrFlip
         public long LastSeenUtcTicks { get; set; }
         /// <summary>The granted classes and their consent (<c>ask</c> / <c>always</c>); a class absent is No access.</summary>
         public Dictionary<string, string> Classes { get; } = new Dictionary<string, string>(StringComparer.Ordinal);
+    }
+
+    /// <summary>A newly joined <c>e2e-v1</c> device offered once in T3 (REMOTE-CONTROL 0.15 rule 8).</summary>
+    internal sealed class RemoteNewDevicePending
+    {
+        public string EntryId { get; set; } = "";
+        public string DeviceId { get; set; } = "";
+        public string DeviceName { get; set; } = "";
+        public Action<bool>? Answer { get; set; }
     }
 
     /// <summary>One C1 row: a device of the account that declares <c>command-v1</c>, on the entry it belongs to.</summary>

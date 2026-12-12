@@ -209,12 +209,14 @@ namespace CyrFlip
         /// </summary>
         private static void RaiseConnectionLimit(string baseUrl)
         {
+#if NETFRAMEWORK
             try
             {
                 ServicePoint point = ServicePointManager.FindServicePoint(new Uri(baseUrl));
                 if (point.ConnectionLimit < ConnectionLimit) point.ConnectionLimit = ConnectionLimit;
             }
             catch { /* an address we cannot parse fails with its own message on the first request */ }
+#endif
         }
 
         /// <summary>

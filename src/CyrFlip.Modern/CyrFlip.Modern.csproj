@@ -1,0 +1,96 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <!-- Q157-4 (CYRFLP-0165..CYRFLP-0168, CYRFLP-0174..CYRFLP-0178): Stage D2/D3 Sza.UiKit WPF migration is complete;
+         UseWindowsForms is retained for the 5 Q157-4 native Win32 exceptions (CaretOverlay, RegionSelectionOverlay,
+         AnnotationEditor, LauncherTaskbarWindow, TextContextMenu), for the 7 hand-drawn windows the owner kept as they were
+         built (CYRFLP-0181, listed in ModernUiBoundary.HandDrawnWindows) and the CyrFlipContext WinForms ApplicationContext
+         host (CaptureHelpLayer, Screen/Keys/IWin32Window). -->
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <PlatformTarget>x64</PlatformTarget>
+    <RootNamespace>CyrFlip</RootNamespace>
+    <AssemblyName>CyrFlip</AssemblyName>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <ApplicationManifest>..\CyrFlip\app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\..\assets\cyrflip.ico</ApplicationIcon>
+
+    <!-- Treat a fixed set of "unused / unreachable / shadowing" warnings as errors
+         (our cross-project convention). Nullable issues stay warnings, not errors. -->
+    <WarningsAsErrors>CS0108;CS0162;CS0164;CS0168;CS0219;CS0414;CS0649;CS1998</WarningsAsErrors>
+    <!-- WFO1000 (designer-serialization hints) fires on shared WinForms properties compiled from src/CyrFlip/
+         for the net48 edition and the retained native surfaces. -->
+    <NoWarn>$(NoWarn);WFO1000</NoWarn>
+
+    <!-- Version is stamped at build time as YY.M.D.HHmm (e.g. 26.6.11.1627). -->
+    <Version>$([System.DateTime]::Now.ToString('yy.M.d.HHmm'))</Version>
+    <Company>SerZhyAle</Company>
+    <Product>CyrFlip</Product>
+    <!-- The descriptor of POSITIONING.md; lands in the file's Comments field. The file description and the
+         product name stay "CyrFlip" - Task Manager and the shell show those as the app's name. -->
+    <Description>CyrFlip - a tray toolkit for your keyboard and desktop</Description>
+  </PropertyGroup>
+
+  <!-- Q157-2: self-contained single-file x64 mainline so users need no .NET 10 Desktop Runtime install. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'win-x64'">
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+
+  <!-- Parallel DebugTrace build for local slowdown diagnostics (CYRFLP-0147).
+       Optimized like Release with PDBs and CYRFLIP_DEBUG_TRACE enabled; stamped +debug-trace so
+       release.ps1, release.yml and msix/build-msix.ps1 refuse to publish it. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'DebugTrace'">
+    <Optimize>true</Optimize>
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>pdbonly</DebugType>
+    <DefineConstants>$(DefineConstants);TRACE;CYRFLIP_DEBUG_TRACE</DefineConstants>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <InformationalVersion>$(Version)+debug-trace</InformationalVersion>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(Configuration)' == 'DebugTrace'">
+    <AssemblyMetadata Include="CyrFlip.DebugTrace" Value="true" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Keep NLS string sorting parity with net48 (ICU differs for punctuated/diacritic names). -->
+    <RuntimeHostConfigurationOption Include="System.Globalization.UseNls" Value="true" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- CYRFLP-0164 (Q157-1): pinned Sza.UiKit package from repo-local packages\uikit feed (nuget.config). -->
+    <PackageReference Include="Sza.UiKit" Version="0.6.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="CyrFlip.Tests" />
+    <InternalsVisibleTo Include="CyrFlip.Modern.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\CyrFlip\**\*.cs" Exclude="..\CyrFlip\bin\**;..\CyrFlip\obj\**" Link="Shared\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="**\*.cs" Exclude="bin\**;obj\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\help-map.json" LogicalName="CyrFlip.help-map.json" />
+    <!-- The command manifest (APP-COMMANDS rule 18, S0107): the `commands` verb prints these exact bytes. -->
+    <EmbeddedResource Include="..\..\docs\cli-commands.json" LogicalName="CyrFlip.cli-commands.json" />
+    <EmbeddedResource Include="..\..\docs\help\**\*" LogicalName="CyrFlip.help/$([System.String]::Copy('%(RecursiveDir)').Replace('\', '/'))%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\assets\oneclickrunner-source\app.ico" LogicalName="CyrFlip.launcher.ico" />
+    <EmbeddedResource Include="..\..\assets\cyrflip.ico" LogicalName="CyrFlip.app.ico" />
+    <EmbeddedResource Include="..\..\assets\exchange-mark\mark-*.png" LogicalName="CyrFlip.exchange-mark.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

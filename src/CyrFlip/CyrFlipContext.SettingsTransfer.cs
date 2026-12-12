@@ -22,17 +22,17 @@ namespace CyrFlip
                 if (operation == "export")
                 {
                     // APP-STYLE rule 5: a Windows common dialog, drawn by Windows outside the app theme (declared exception).
-                    using var save = new SaveFileDialog { Filter = T("CyrFlip settings file (*.json)") + "|*.json",
+                    using var save = new System.Windows.Forms.SaveFileDialog { Filter = T("CyrFlip settings file (*.json)") + "|*.json",
                         FileName = SettingsFileWriter.DefaultFileName(DateTime.Now), DefaultExt = "json", AddExtension = true };
-                    if (save.ShowDialog(_settings) != DialogResult.OK) return;
+                    if (save.ShowDialog(SettingsOwner()) != DialogResult.OK) return;
                     // The file is declared complete (S0072 D3/D4): the targets and the scenario documents
                     // are in it and nothing is asked. The privacy line lives in the confirmation and on
                     // the General page.
                     string text = SettingsFileWriter.Write(_config, DateTime.UtcNow,
                         typeof(AppConfig).Assembly.GetName().Version!.ToString(), ScenariosAsXml());
-                    BusyDialog.Run(_settings, language, () => SettingsFileWriter.SaveText(save.FileName, text));
+                    BusyDialog.Run(SettingsOwner(), language, () => SettingsFileWriter.SaveText(save.FileName, text));
                     DiagnosticLog.Append(DiagnosticLog.Path("settings-file.log"), "export ok");
-                    ConfirmDialog.Show(_settings, language,
+                    ConfirmDialog.Show(SettingsOwner(), language,
                         T("Everything is in the file except note texts, clipboard history and Windows input state. It names your hosts, sites and programs - keep it private."),
                         MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
@@ -42,8 +42,8 @@ namespace CyrFlip
                 else
                 {
                     // APP-STYLE rule 5: a Windows common dialog, drawn by Windows outside the app theme (declared exception).
-                    using var open = new OpenFileDialog { Filter = T("CyrFlip settings file (*.json)") + "|*.json", CheckFileExists = true };
-                    if (open.ShowDialog(_settings) != DialogResult.OK) return; path = open.FileName;
+                    using var open = new System.Windows.Forms.OpenFileDialog { Filter = T("CyrFlip settings file (*.json)") + "|*.json", CheckFileExists = true };
+                    if (open.ShowDialog(SettingsOwner()) != DialogResult.OK) return; path = open.FileName;
                 }
                 if (path == null) return;
                 ImportDocument(path);
@@ -64,7 +64,7 @@ namespace CyrFlip
                 : code == "rolled-back" ? "Import failed. Previous settings restored."
                 : code == "rollback" ? "Some settings could not be restored. A snapshot is saved in backups."
                 : "Could not read or save settings. Nothing changed.";
-            ConfirmDialog.Show(_settings, language, Localization.Translate(language, message), MessageBoxButtons.OK, MessageBoxIcon.Error);
+            ConfirmDialog.Show(SettingsOwner(), language, Localization.Translate(language, message), MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
 
         /// <summary>
@@ -80,7 +80,7 @@ namespace CyrFlip
             string language = _config.UiLanguage;
             try
             {
-                var document = BusyDialog.Run(_settings, language, load);
+                var document = BusyDialog.Run(SettingsOwner(), language, load);
                 var scenarios = _launcherStore.All.ToArray(); var windows = LanguageHotkeys.ReadAll();
                 var installed = new HashSet<string>(InputLayouts.ListInstalled().Select(r => r.Klid), StringComparer.OrdinalIgnoreCase);
                 var local = MemoryConfigKey.Capture(_config).Load();
@@ -97,16 +97,16 @@ namespace CyrFlip
                 _launcherFlipPending = plan.Changes.Any(c => c.Entry.Key == "EnableScenarioLauncher");
                 string[] beforeScenarios = ScenariosAsXml();
                 SettingsSnapshot.Commit(_config, plan, new RegistryConfigKey(registry), ApplyImportedSettings,
-                    before => BusyDialog.Run(_settings, language, () => SettingsSnapshot.Create(SettingsSnapshot.Folder, before, beforeScenarios)),
-                    () => BusyDialog.Run(_settings, language, () => SettingsSnapshot.CreateScenarios(SettingsSnapshot.Folder, _launcherStore)),
+                    before => BusyDialog.Run(SettingsOwner(), language, () => SettingsSnapshot.Create(SettingsSnapshot.Folder, before, beforeScenarios)),
+                    () => BusyDialog.Run(SettingsOwner(), language, () => SettingsSnapshot.CreateScenarios(SettingsSnapshot.Folder, _launcherStore)),
                     scenarioSet == null ? null : () => ReplaceScenarioSet(scenarioSet));
-                try { BusyDialog.Run(_settings, language, () => SettingsSnapshot.Prune(SettingsSnapshot.Folder)); }
+                try { BusyDialog.Run(SettingsOwner(), language, () => SettingsSnapshot.Prune(SettingsSnapshot.Folder)); }
                 catch { DiagnosticLog.Append(DiagnosticLog.Path("settings-file.log"), "retention failed io"); }
                 DiagnosticLog.Append(DiagnosticLog.Path("settings-file.log"), "import ok changes=" + plan.Changes.Count + " skipped=" + plan.Issues.Count);
                 foreach (var issue in plan.Issues) DiagnosticLog.Append(DiagnosticLog.Path("settings-file.log"), issue.Key + " " + issue.Reason);
                 _backup?.NotifyChanged();
                 // The full pass: an imported file may carry the interface language, the theme or the size profile (S0135, L1).
-                _settings?.Reload();
+                ReloadSettings();
                 return true;
             }
             catch (Exception ex)
@@ -263,9 +263,9 @@ namespace CyrFlip
             // The language: the strip, the search window and the popup here, the rest through the tray texts.
             FollowUiLanguageInWindows(); UpdateTrayTexts(); RefreshLauncherSurfaces();
             // The full pass: the language just followed above is a language cause (S0135, L1).
-            _settings?.Reload();
+            ReloadSettings();
             ApplyImportedPlacement(placement);
-            _settings?.ApplyImportedNavigation();
+            ApplyImportedSettingsNavigation();
             _symbolsWindow?.ApplyImportedPreferences();
             _quickNotesWindow?.ApplyImportedSelection();
         }
@@ -283,7 +283,7 @@ namespace CyrFlip
                     : new Point(ControlDpi.Scale(dpi, x), ControlDpi.Scale(dpi, y));
                 window.Bounds = ScreenPlacement.Clamp(new Rectangle(location, new Size(width, height)), workAreas);
             }
-            Place(_settings, saved.SettingsWindowX, saved.SettingsWindowY, saved.SettingsWindowWidth, saved.SettingsWindowHeight, true);
+            ApplyImportedSettingsPlacement(saved, Place);
             Place(_clipboardHistoryWindow, saved.ClipboardHistoryX, saved.ClipboardHistoryY, saved.ClipboardHistoryWidth, saved.ClipboardHistoryHeight);
             Place(_quickNotesWindow, saved.QuickNotesX, saved.QuickNotesY, saved.QuickNotesWidth, saved.QuickNotesHeight);
             Place(_symbolsWindow, saved.SymbolsX, saved.SymbolsY, saved.SymbolsWidth, saved.SymbolsHeight);

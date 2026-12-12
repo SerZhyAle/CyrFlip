@@ -1,4 +1,5 @@
-﻿using System;
+﻿#if NETFRAMEWORK
+using System;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -90,3 +91,42 @@ namespace CyrFlip
         }
     }
 }
+#else
+using System;
+using System.Windows.Forms;
+
+namespace CyrFlip
+{
+    /// <summary>
+    /// Thin <c>net10.0-windows</c> facade delegating <see cref="BackupRestoreDialog"/> to
+    /// <see cref="Modern.Ui.BackupRestoreDialogSpec"/> on <c>Sza.UiKit</c>.
+    /// </summary>
+    internal sealed class BackupRestoreDialog : IDisposable
+    {
+        private readonly string _language;
+        private readonly string _backupDate;
+
+        internal BackupRestoreDialog(string language, string backupDate)
+        {
+            _language = language;
+            _backupDate = backupDate;
+        }
+
+        public DialogResult ShowDialog() => ShowDialog(null);
+
+        public DialogResult ShowDialog(IWin32Window? owner)
+        {
+            string answer = Modern.Ui.BackupRestoreDialogSpec.Show(
+                Modern.Host.KitBootstrap.OwnerHandle(owner), _language, _backupDate);
+            return answer switch
+            {
+                "yes" => DialogResult.Yes,
+                "no" => DialogResult.No,
+                _ => DialogResult.Cancel,
+            };
+        }
+
+        public void Dispose() { }
+    }
+}
+#endif

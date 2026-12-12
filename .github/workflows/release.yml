@@ -45,7 +45,7 @@ jobs:
 
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
 
       # Same NuGet cache key as CI — the two workflows share one cache, so a release
       # right after a green CI run restores packages instead of re-downloading them.
@@ -53,7 +53,7 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', '**/*.sln') }}
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', '**/*.sln', 'nuget.config') }}
           restore-keys: ${{ runner.os }}-nuget-
 
       - name: Resolve version from tag
@@ -105,23 +105,28 @@ jobs:
       # exe matches the ZIP/release name exactly. Without this the csproj stamps build-time
       # YY.M.D.HHmm, which drifts from the tag minute.
       - name: Build (Release)
-        # With the tests waived only the app is built: the test project is compiled by a test run alone.
+        # With the tests waived only the x86 project is built before publishing x64 mainline: the test project is compiled by a test run alone.
         run: |
           $target = if ('${{ steps.ver.outputs.skip_tests }}' -eq 'true') { 'src/CyrFlip/CyrFlip.csproj' } else { 'CyrFlip.sln' }
           dotnet build $target -c Release -p:Version=${{ steps.ver.outputs.version }}
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet publish src/CyrFlip.Modern/CyrFlip.Modern.csproj -c Release -r win-x64 -p:Version=${{ steps.ver.outputs.version }} -o publish/x64
 
       # BUILD-EVIDENCE rule 2: the artefact carries the version of the build that produced it.
       # FileVersion must equal the tag, and the SDK-embedded revision in ProductVersion must be the
       # commit this run checked out - that catches a stale exe and a mislabeled one alike.
       - name: Verify exe version (release-version-step)
         run: |
-          $vi = (Get-Item src/CyrFlip/bin/Release/net48/CyrFlip.exe).VersionInfo
           $want = '${{ steps.ver.outputs.version }}'; $commit = '${{ steps.ver.outputs.commit }}'
-          Write-Host "exe FileVersion=$($vi.FileVersion) ProductVersion=$($vi.ProductVersion)"
-          # Compared as [version], not as strings: the SDK normalizes HHmm '0152' to '152' in FileVersion.
-          if ([version]$vi.FileVersion -ne [version]$want) { throw "exe FileVersion '$($vi.FileVersion)' is not the tag version '$want'." }
-          if ($vi.ProductVersion -match 'debug-trace') { throw "exe ProductVersion '$($vi.ProductVersion)' carries debug-trace instrumentation." }
-          if ($vi.ProductVersion -ne "$want+$commit") { throw "exe ProductVersion '$($vi.ProductVersion)' is not '$want+$commit'." }
+          foreach ($exe in @('publish/x64/CyrFlip.exe', 'src/CyrFlip/bin/Release/net48/CyrFlip_x86.exe')) {
+            if (-not (Test-Path $exe)) { throw "Built exe not found: $exe" }
+            $vi = (Get-Item $exe).VersionInfo
+            Write-Host "$exe FileVersion=$($vi.FileVersion) ProductVersion=$($vi.ProductVersion)"
+            # Compared as [version], not as strings: the SDK normalizes HHmm '0152' to '152' in FileVersion.
+            if ([version]$vi.FileVersion -ne [version]$want) { throw "$exe FileVersion '$($vi.FileVersion)' is not the tag version '$want'." }
+            if ($vi.ProductVersion -match 'debug-trace') { throw "$exe ProductVersion '$($vi.ProductVersion)' carries debug-trace instrumentation." }
+            if ($vi.ProductVersion -ne "$want+$commit") { throw "$exe ProductVersion '$($vi.ProductVersion)' is not '$want+$commit'." }
+          }
 
       # CI already runs the full suite on every push/PR to main before a tag is cut, so
       # this is a safety re-test of the exact tagged commit. Keep it — a release is rare
@@ -140,18 +145,20 @@ jobs:
       # Authenticode-sign the exe BEFORE staging so the zipped/hashed artefact is the signed one.
       # Runs only when a signing certificate is configured (secrets SIGNING_CERT_BASE64 +
       # SIGNING_CERT_PASSWORD). Without them the step is skipped and the release ships unsigned.
-      - name: Sign CyrFlip.exe (Authenticode)
+      - name: Sign CyrFlip exes (Authenticode)
         if: env.SIGNING_ENABLED == 'true'
         env:
           SIGN_CERT_BASE64: ${{ secrets.SIGNING_CERT_BASE64 }}
           SIGN_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
         run: |
-          $exe = "src/CyrFlip/bin/Release/net48/CyrFlip.exe"
-          if (-not (Test-Path $exe)) { throw "CyrFlip.exe not found at $exe" }
+          $exes = @('publish/x64/CyrFlip.exe', 'src/CyrFlip/bin/Release/net48/CyrFlip_x86.exe')
+          foreach ($exe in $exes) {
+            if (-not (Test-Path $exe)) { throw "Executable not found at $exe" }
+          }
 
           # Decode the PFX from the base64 secret to a temp file, sign, then delete it.
           $pfx = Join-Path $env:RUNNER_TEMP 'cyrflip-signing.pfx'
-          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGN_CERT_BASE64))
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGNING_CERT_BASE64))
 
           # Locate the newest signtool.exe from the installed Windows SDK (not on PATH by default).
           $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe' -ErrorAction SilentlyContinue |
@@ -159,73 +166,94 @@ jobs:
           if (-not $signtool) { throw 'signtool.exe not found (Windows SDK missing).' }
 
           try {
-            & $signtool.FullName sign `
-              /f $pfx /p $env:SIGN_CERT_PASSWORD `
-              /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 `
-              /d 'CyrFlip' /du 'https://github.com/SerZhyAle/CyrFlip' `
-              $exe
-            if ($LASTEXITCODE -ne 0) { throw "signtool sign failed (exit $LASTEXITCODE)." }
+            foreach ($exe in $exes) {
+              & $signtool.FullName sign `
+                /f $pfx /p $env:SIGN_CERT_PASSWORD `
+                /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 `
+                /d 'CyrFlip' /du 'https://github.com/SerZhyAle/CyrFlip' `
+                $exe
+              if ($LASTEXITCODE -ne 0) { throw "signtool sign failed for $exe (exit $LASTEXITCODE)." }
 
-            & $signtool.FullName verify /pa /v $exe
-            if ($LASTEXITCODE -ne 0) { throw "signature verification failed (exit $LASTEXITCODE)." }
-            Write-Host 'CyrFlip.exe signed and verified.'
+              & $signtool.FullName verify /pa /v $exe
+              if ($LASTEXITCODE -ne 0) { throw "signature verification failed for $exe (exit $LASTEXITCODE)." }
+            }
+            Write-Host 'CyrFlip.exe and CyrFlip_x86.exe signed and verified.'
           }
           finally {
             Remove-Item $pfx -Force -ErrorAction SilentlyContinue
           }
 
+
       - name: Stage release files
         id: stage
         run: |
           $version = '${{ steps.ver.outputs.version }}'
-          $stage = "stage/CyrFlip-$version-windows-x64"
-          New-Item -ItemType Directory -Path $stage -Force | Out-Null
+          $stageX64 = "stage/CyrFlip-$version-windows-x64"
+          $stageX86 = "stage/CyrFlip-$version-windows-x86"
+          New-Item -ItemType Directory -Path $stageX64, $stageX86 -Force | Out-Null
 
-          $out = "src/CyrFlip/bin/Release/net48"
-          if (-not (Test-Path "$out/CyrFlip.exe")) { throw "CyrFlip.exe not found in $out" }
+          $outX64 = "publish/x64"
+          $outX86 = "src/CyrFlip/bin/Release/net48"
+          if (-not (Test-Path "$outX64/CyrFlip.exe"))     { throw "CyrFlip.exe not found in $outX64" }
+          if (-not (Test-Path "$outX86/CyrFlip_x86.exe")) { throw "CyrFlip_x86.exe not found in $outX86" }
+          if (-not (Test-Path THIRD-PARTY-NOTICES.txt))   { throw "THIRD-PARTY-NOTICES.txt is missing from the repository root." }
 
           # config.json is a legacy user migration source, never a new-install default (S0055).
-          Get-ChildItem $out -File |
-            Where-Object { $_.Extension -notin '.pdb','.xml' -and $_.Name -ne 'config.json' } |
-            ForEach-Object { Copy-Item $_.FullName $stage }
-          if (Test-Path README.md) { Copy-Item README.md $stage }
-          if (Test-Path LICENSE)   { Copy-Item LICENSE   $stage }
-          # The Apache-2.0 notice for the vendored Material Icons glyphs (ICON-EXTERNAL rule 5) ships
-          # next to the exe, so its absence is a failed release, not a quiet omission.
-          if (-not (Test-Path THIRD-PARTY-NOTICES.txt)) { throw "THIRD-PARTY-NOTICES.txt is missing from the repository root." }
-          Copy-Item THIRD-PARTY-NOTICES.txt $stage
+          foreach ($pair in @(
+            @{ Out = $outX64; Stage = $stageX64 },
+            @{ Out = $outX86; Stage = $stageX86 }
+          )) {
+            Get-ChildItem $pair.Out -File |
+              Where-Object { $_.Extension -notin '.pdb','.xml' -and $_.Name -ne 'config.json' } |
+              ForEach-Object { Copy-Item $_.FullName $pair.Stage }
+            if (Test-Path README.md) { Copy-Item README.md $pair.Stage }
+            if (Test-Path LICENSE)   { Copy-Item LICENSE   $pair.Stage }
+            # The Apache-2.0 notice for the vendored Material Icons glyphs (ICON-EXTERNAL rule 5) ships
+            # next to the exe, so its absence is a failed release, not a quiet omission.
+            Copy-Item THIRD-PARTY-NOTICES.txt $pair.Stage
+          }
 
-          "stage=$stage" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          Get-ChildItem $stage | Format-Table -AutoSize
+          "stage_x64=$stageX64" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "stage_x86=$stageX86" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Get-ChildItem $stageX64 | Format-Table -AutoSize
+          Get-ChildItem $stageX86 | Format-Table -AutoSize
 
       - name: Package zip + SHA256
         id: pkg
         run: |
           $version = '${{ steps.ver.outputs.version }}'
-          $stage   = '${{ steps.stage.outputs.stage }}'
-          $name    = "CyrFlip-$version-windows-x64.zip"
+          $commit  = '${{ steps.ver.outputs.commit }}'
           New-Item -ItemType Directory -Path dist -Force | Out-Null
-          $zip = "dist/$name"
 
-          Compress-Archive -Path "$stage/*" -DestinationPath $zip -Force
+          $specs = @(
+            @{ Name = "CyrFlip-$version-windows-x64.zip"; Stage = '${{ steps.stage.outputs.stage_x64 }}'; Exe = 'CyrFlip.exe';     OutKey = 'x64' },
+            @{ Name = "CyrFlip-$version-windows-x86.zip"; Stage = '${{ steps.stage.outputs.stage_x86 }}'; Exe = 'CyrFlip_x86.exe'; OutKey = 'x86' }
+          )
+          foreach ($s in $specs) {
+            $zip = "dist/$($s.Name)"
+            Compress-Archive -Path "$($s.Stage)/*" -DestinationPath $zip -Force
 
-          # The same version check on the exe that actually ships - the one inside the ZIP.
-          $probe = Join-Path $env:RUNNER_TEMP 'zip-probe'
-          Expand-Archive -Path $zip -DestinationPath $probe -Force
-          $vi = (Get-Item (Join-Path $probe 'CyrFlip.exe')).VersionInfo
-          if ($vi.ProductVersion -match 'debug-trace') { throw "exe inside the ZIP carries debug-trace instrumentation ('$($vi.ProductVersion)')." }
-          if ([version]$vi.FileVersion -ne [version]$version -or $vi.ProductVersion -ne "$version+${{ steps.ver.outputs.commit }}") {
-            throw "exe inside the ZIP is $($vi.FileVersion) / $($vi.ProductVersion), expected $version+${{ steps.ver.outputs.commit }}."
+            # The same version check on the exe that actually ships - the one inside the ZIP.
+            $probe = Join-Path $env:RUNNER_TEMP ("zip-probe-" + $s.OutKey)
+            if (Test-Path $probe) { Remove-Item $probe -Recurse -Force }
+            Expand-Archive -Path $zip -DestinationPath $probe -Force
+            $vi = (Get-Item (Join-Path $probe $s.Exe)).VersionInfo
+            if ($vi.ProductVersion -match 'debug-trace') { throw "$($s.Exe) inside $($s.Name) carries debug-trace instrumentation ('$($vi.ProductVersion)')." }
+            if ([version]$vi.FileVersion -ne [version]$version -or $vi.ProductVersion -ne "$version+$commit") {
+              throw "$($s.Exe) inside $($s.Name) is $($vi.FileVersion) / $($vi.ProductVersion), expected $version+$commit."
+            }
+            Remove-Item $probe -Recurse -Force
+
+            $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash
+            "$hash  $($s.Name)" | Out-File -FilePath "$zip.sha256" -Encoding ascii
+
+            if ($s.OutKey -eq 'x64') {
+              "name=$($s.Name)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+              "sha256=$hash"    | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            }
+            Write-Host "Package: $($s.Name)"
+            Write-Host "SHA256:  $hash"
           }
-          Remove-Item $probe -Recurse -Force
-
-          $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash
-          "$hash  $name" | Out-File -FilePath "$zip.sha256" -Encoding ascii
-
-          "name=$name"   | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "sha256=$hash" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          Write-Host "Package: $name"
-          Write-Host "SHA256:  $hash  (use this to update winget/ manifests)"
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3

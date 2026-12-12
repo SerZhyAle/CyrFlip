@@ -30,6 +30,8 @@ tools/uitest/longrun-*.csv
 
 # NuGet
 *.nupkg
+!packages/uikit/
+!packages/uikit/*.nupkg
 tools/nuget.exe
 
 # OS noise

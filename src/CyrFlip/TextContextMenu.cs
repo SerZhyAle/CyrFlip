@@ -69,6 +69,11 @@ namespace CyrFlip
     /// collection, so the old items are copied out before being disposed - disposing while
     /// enumerating the live collection throws "Collection was modified", and only on the *second*
     /// rebuild, since the first starts from an empty menu.
+    ///
+    /// <para><b>Retained native Win32 exception (Q157-4, CYRFLP-0178):</b> stays on native Win32/WinForms in
+    /// <c>net10.0-windows</c> (listed in <c>ModernUiBoundary.RetainedWin32Exceptions</c>) because
+    /// <c>ToolStripDropDown.ShowWithoutActivation</c> opens a non-activating menu over foreign windows without
+    /// breaking the user's text selection.</para>
     /// </summary>
     internal static class TextContextMenu
     {

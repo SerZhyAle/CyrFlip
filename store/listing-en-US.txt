@@ -79,7 +79,7 @@ SYSTEM REQUIREMENTS
 (Copy these values into Partner Center - Properties - System requirements.)
 
 Minimum: Windows 10 (build 17763 / version 1809) or Windows 11, x64.
-.NET Framework 4.8 is pre-installed on all supported Windows versions - nothing extra to install.
+Self-contained .NET 10 application - nothing extra to install.
 
 NOT required: Visual Studio Code. The VS Code extension is a fully optional companion for VS Code
 users who want a precise layout marker at the Monaco editor caret. CyrFlip works completely

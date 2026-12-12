@@ -26,6 +26,7 @@ namespace CyrFlip
     /// <para>Laid out by content, never by pixel geometry (tested in 13 languages; covered by
     /// <c>DialogLayoutTests</c> once S0029 RB-3 lands).</para>
     /// </summary>
+#if NETFRAMEWORK
     internal sealed class ExchangeExportDialog : ThemedForm
     {
         private readonly CheckBox _notes = new CheckBox { AutoSize = true, Checked = true, Margin = new Padding(3, 3, 3, 2) };
@@ -155,3 +156,56 @@ namespace CyrFlip
         }
     }
 }
+#else
+    /// <summary>
+    /// Thin <c>net10.0-windows</c> facade delegating <see cref="ExchangeExportDialog"/> to
+    /// <see cref="Modern.Ui.ExchangeExportDialogSpec"/> on <c>Sza.UiKit</c>.
+    /// </summary>
+    internal sealed class ExchangeExportDialog : IDisposable
+    {
+        private readonly string _language;
+        private readonly bool _notesAvailable;
+        private readonly bool _notesWarningOff;
+
+        public bool IncludeNotes { get; private set; }
+        public bool IncludePinned { get; private set; }
+        public bool IncludeRest { get; private set; }
+        public ExchangeHistoryScope Scope { get; private set; }
+        public bool NotesWarningOff { get; private set; }
+
+        public ExchangeExportDialog(string language, bool notesAvailable, bool notesWarningOff)
+        {
+            _language = language;
+            _notesAvailable = notesAvailable;
+            _notesWarningOff = notesWarningOff;
+            IncludeNotes = notesAvailable;
+            IncludePinned = true;
+            NotesWarningOff = notesWarningOff;
+        }
+
+        public DialogResult ShowDialog() => ShowDialog(null);
+
+        public DialogResult ShowDialog(IWin32Window? owner)
+        {
+            bool ok = Modern.Ui.ExchangeExportDialogSpec.Show(
+                Modern.Host.KitBootstrap.OwnerHandle(owner),
+                _language,
+                _notesAvailable,
+                _notesWarningOff,
+                out bool includeNotes,
+                out bool includePinned,
+                out bool includeRest,
+                out ExchangeHistoryScope scope,
+                out bool outNotesWarningOff);
+            IncludeNotes = includeNotes;
+            IncludePinned = includePinned;
+            IncludeRest = includeRest;
+            Scope = scope;
+            NotesWarningOff = outNotesWarningOff;
+            return ok ? DialogResult.OK : DialogResult.Cancel;
+        }
+
+        public void Dispose() { }
+    }
+}
+#endif

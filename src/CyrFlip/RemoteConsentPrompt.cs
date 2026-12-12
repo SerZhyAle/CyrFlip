@@ -24,6 +24,8 @@ namespace CyrFlip
         public Action<bool>? Answer { get; set; }
     }
 
+#if NETFRAMEWORK
+
     /// <summary>
     /// The confirmation on the target (`WINDOW.md` section 5, Windows row): a small topmost window of its own, non-modal,
     /// shown without taking the focus from the program the person is typing in. Title <c>{deviceName} asks CyrFlip</c>, the
@@ -146,3 +148,27 @@ namespace CyrFlip
         private string T(string en) => Localization.Translate(_language, en);
     }
 }
+#else
+    /// <summary>
+    /// Thin <c>net10.0-windows</c> facade delegating <see cref="RemoteConsentPrompt"/> to
+    /// <see cref="Modern.Ui.RemoteConsentNoticeView"/> on <c>Sza.UiKit</c>.
+    /// </summary>
+    internal sealed class RemoteConsentPrompt : IDisposable
+    {
+        private readonly Modern.Ui.RemoteConsentNoticeView _view;
+
+        public RemoteConsentPrompt(string uiLanguage, RemoteConsentPending pending, string title, string body)
+        {
+            if (pending == null) throw new ArgumentNullException(nameof(pending));
+            _view = new Modern.Ui.RemoteConsentNoticeView(uiLanguage, pending, title, body, ok => Answered?.Invoke(ok));
+        }
+
+        public event Action<bool>? Answered;
+        public bool IsDisposed => _view.IsDisposed;
+
+        public void Show() => _view.Show();
+        public void Dismiss() => _view.Dismiss();
+        public void Dispose() => _view.Dispose();
+    }
+}
+#endif

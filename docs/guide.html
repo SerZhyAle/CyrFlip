@@ -40,7 +40,12 @@
   document.documentElement.setAttribute('data-lang',l);
 }catch(e){}})();
 </script>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="assets/sza-kit.css">
+  <link rel="stylesheet" href="assets/uikit/tokens.css">
+  <link rel="stylesheet" href="assets/uikit/glyphs.css">
+  <link rel="stylesheet" href="assets/uikit/sza-uikit.css">
+  <link rel="stylesheet" href="style.css">
+  <script src="assets/uikit/sza-uikit.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -117,9 +122,9 @@
         <li><strong>winget</strong>:
           <pre><code>winget install SerZhyAle.CyrFlip</code></pre>
         </li>
-        <li><strong>Portable ZIP</strong> - download from the
+        <li><strong>Portable ZIP</strong> - download <code>CyrFlip-&lt;ver&gt;-windows-x64.zip</code> from the
           <a href="https://github.com/SerZhyAle/CyrFlip/releases/latest">Releases page</a>, extract it to a permanent folder, for example <code>%LOCALAPPDATA%\Programs\CyrFlip</code>, and run
-          <code>CyrFlip.exe</code>. Nothing to install; it runs on stock Windows 10/11. The ZIP is not code-signed, so Windows or an antivirus may warn - <a href="trust.html">what the warning means and what to click</a>.</li>
+          <code>CyrFlip.exe</code>. Self-contained on 64-bit Windows 10/11 with nothing extra to install (a separate <code>CyrFlip-&lt;ver&gt;-windows-x86.zip</code> carrying <code>CyrFlip_x86.exe</code> on .NET Framework 4.8 is available alongside it for 32-bit Windows 10/11). The ZIP is not code-signed, so Windows or an antivirus may warn - <a href="trust.html">what the warning means and what to click</a>.</li>
       </ul>
       <p>On your first launch, a five-step welcome tour introduces CyrFlip and offers to open Settings on General for initial setup. Skip or close it to keep the defaults. Updates do not show it again; replay it from About. Start CyrFlip with Windows stays off until you choose it.</p>
       <p>On launch, CyrFlip sits in the <strong>system tray</strong> (normally no window). The tray icon shows the active
@@ -374,8 +379,7 @@
       </ul>
       <p class="note">Worth knowing before you start: the quality is the local model's; the first translation after
       a cold start takes a while, because the model has to load; and Ollama plus a model are a multi-gigabyte
-      download you make once. The model is held in memory by the Ollama process, not by CyrFlip - the app itself
-      stays within its 50 MB budget.</p>
+      download you make once. The model is held in memory by the Ollama process, not by CyrFlip itself.</p>
     </section>
 
     <section>

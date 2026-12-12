@@ -24,7 +24,7 @@ namespace CyrFlip
             string language = _config.UiLanguage;
             if (groupIds.Count == 0)
             {
-                ConfirmDialog.Show(_settings, language, T("Choose at least one group of settings."), MessageBoxButtons.OK, MessageBoxIcon.Information);
+                ConfirmDialog.Show(SettingsOwner(), language, T("Choose at least one group of settings."), MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
             _standardRunning = true;
@@ -50,20 +50,20 @@ namespace CyrFlip
                 + "\n\n" + GroupList(groupIds) + "\n\n"
                 + T("This replaces the standard saved on the server: a group you leave out is no longer in it.") + "\n"
                 + T("Whoever runs the server can read the saved settings.") + " " + T("Passwords, folders, addresses and window positions stay on this computer.");
-            if (ConfirmDialog.Show(_settings, language, prompt, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            if (ConfirmDialog.Show(SettingsOwner(), language, prompt, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
 
             string? payload = SettingsStandard.Serialize(_config, groupIds);
             if (payload == null) { ShowStandardFailure(ExchangeCodes.InvalidPayload, save: true, language); return; }
 
             var service = new ExchangeSettingsStandardService(new ExchangeClient(), () => _config.SaveExchangeAccounts());
-            ExchangeOutcome<ExchangeStandardSaved> saved = BusyDialog.Wait(_settings, language,
+            ExchangeOutcome<ExchangeStandardSaved> saved = BusyDialog.Wait(SettingsOwner(), language,
                 Task.Run(() => service.SaveAsync(entry, payload, CancellationToken.None)));
             ExchangeClipboardLog.Log("standard-save", "settings", payload.Length, groupIds.Count, saved.Ok ? "" : saved.Code);
-            if (!saved.Ok) { ShowStandardFailure(saved.Code, save: true, language); _settings?.RefreshState(); return; }
+            if (!saved.Ok) { ShowStandardFailure(saved.Code, save: true, language); RefreshSettingsState(); return; }
 
             SettingsStandard.RememberSeen(entry.Id, saved: true, saved.Value!.UpdatedAt);
-            _settings?.RefreshState();
-            ConfirmDialog.Show(_settings, language, T("The settings are saved on the server as the standard."), MessageBoxButtons.OK, MessageBoxIcon.Information);
+            RefreshSettingsState();
+            ConfirmDialog.Show(SettingsOwner(), language, T("The settings are saved on the server as the standard."), MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         private void ReadSettingsStandard(ExchangeAccountEntry entry, IReadOnlyList<string> groupIds, string language)
@@ -72,16 +72,16 @@ namespace CyrFlip
                 + "\n\n" + GroupList(groupIds) + "\n\n"
                 + T("Their settings on this computer will be replaced by the saved ones; you see every change first.") + "\n"
                 + T("Passwords, folders, addresses and window positions stay on this computer.");
-            if (ConfirmDialog.Show(_settings, language, prompt, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            if (ConfirmDialog.Show(SettingsOwner(), language, prompt, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
 
             var service = new ExchangeSettingsStandardService(new ExchangeClient(), () => _config.SaveExchangeAccounts());
-            ExchangeOutcome<ExchangeStandardPayload> got = BusyDialog.Wait(_settings, language,
+            ExchangeOutcome<ExchangeStandardPayload> got = BusyDialog.Wait(SettingsOwner(), language,
                 Task.Run(() => service.GetAsync(entry, CancellationToken.None)));
             if (!got.Ok)
             {
                 ExchangeClipboardLog.Log("standard-read", "settings", 0, groupIds.Count, got.Code);
                 ShowStandardFailure(got.Code, save: false, language);
-                _settings?.RefreshState();
+                RefreshSettingsState();
                 return;
             }
 
@@ -91,7 +91,7 @@ namespace CyrFlip
             if (!read.Ok) { ShowStandardFailure(read.Code, save: false, language); return; }
             if (read.Document.Values.Count == 0)
             {
-                ConfirmDialog.Show(_settings, language, T("The standard on the server holds none of the chosen groups. Nothing was changed."),
+                ConfirmDialog.Show(SettingsOwner(), language, T("The standard on the server holds none of the chosen groups. Nothing was changed."),
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
@@ -100,7 +100,7 @@ namespace CyrFlip
             if (ImportDocument(() => read.Document, source))
                 SettingsStandard.RememberSeen(entry.Id, saved: false, got.Value.UpdatedAt);
             // The full pass: the standard read may carry the interface language, the theme or the size profile (S0135, L1).
-            _settings?.Reload();
+            ReloadSettings();
         }
 
         /// <summary>An RFC 3339 instant in this computer's local time, or the text as it came when it does not parse.</summary>
@@ -111,7 +111,7 @@ namespace CyrFlip
         private void ShowStandardFailure(string code, bool save, string language)
         {
             ExchangeMessage message = ExchangeMessages.Describe(code, save ? ExchangeContext.Send : ExchangeContext.Get, T);
-            ConfirmDialog.Show(_settings, language, message.Text + "\n\n" + Localization.Format(T, "Details: {0}", message.Details),
+            ConfirmDialog.Show(SettingsOwner(), language, message.Text + "\n\n" + Localization.Format(T, "Details: {0}", message.Details),
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }

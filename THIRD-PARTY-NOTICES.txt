@@ -63,3 +63,17 @@ The landing pages under `docs/` inline `action.confirm` (the check mark on the c
 - **Source:** <https://www.unicode.org/Public/UCD/latest/ucd/UnicodeData.txt>
 - **Licence:** Unicode License Agreement - Data Files and Software (<https://www.unicode.org/copyright.html>). Copyright © 1991-2024 Unicode, Inc. All rights reserved. Distributed under the Terms of Use in <https://www.unicode.org/copyright.html>.
 
+## Sza.UiKit.Web (web component library)
+
+- **What:** the vendored additive web component library (`docs/assets/uikit/` for the public site and `docs/help/uikit/` for offline help), version `0.1.0` (token source `Sza.UiKit 0.3.0`, governing contract `PAGE-STYLE 3.15`, recorded in `VERSION.json`).
+- **Author:** Serhii Zhyhunenko (SZA)
+- **Source:** <https://github.com/SerZhyAle/FastMediaSorter_Lite> (`src/UiKitWeb/`)
+- **Licence:** MIT License - Copyright (c) 2025 Serhii Zhyhunenko (SZA). Full text in `docs/assets/uikit/LICENSE.txt` and `docs/help/uikit/LICENSE.txt`.
+
+## Sza.UiKit (Windows desktop UI kit)
+
+- **What:** the shared WPF interface kit consumed by the `.NET 10` x64 mainline (`src/CyrFlip.Modern/CyrFlip.Modern.csproj`) via the pinned NuGet package `packages/uikit/Sza.UiKit.0.6.0.nupkg` (version `0.6.0`).
+- **Author:** Serhii Zhyhunenko (SZA)
+- **Source:** <https://github.com/SerZhyAle/FastMediaSorter_Lite> (`src/UiKit/`)
+- **Licence:** MIT License - Copyright (c) 2025 Serhii Zhyhunenko (SZA). Packaged in `packages/uikit/Sza.UiKit.0.6.0.nupkg`.
+

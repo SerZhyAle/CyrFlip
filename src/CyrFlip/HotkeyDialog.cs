@@ -1,4 +1,5 @@
-﻿using System;
+﻿#if NETFRAMEWORK
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
@@ -346,3 +347,110 @@ namespace CyrFlip
         }
     }
 }
+#else
+using System;
+using System.Windows.Forms;
+
+namespace CyrFlip
+{
+    /// <summary>
+    /// Thin <c>net10.0-windows</c> facade delegating <see cref="HotkeyDialog"/> to
+    /// <see cref="Modern.Ui.HotkeyDialogSpec"/> on <c>Sza.UiKit</c>.
+    /// </summary>
+    internal sealed class HotkeyDialog : IDisposable
+    {
+        internal const string LongestChord = "Ctrl+Shift+Alt+Backspace";
+        internal const string LongestAdmittedChord = "Ctrl+Shift+Alt+MediaTrackPrevious";
+
+        private readonly string _currentHotkey;
+        private readonly string _title;
+        private readonly string _uiLanguage;
+
+        public string? CapturedHotkey { get; private set; }
+
+        public HotkeyDialog(string currentHotkey, string title = "Set hotkey", string uiLanguage = "English")
+        {
+            _currentHotkey = currentHotkey;
+            _title = title;
+            _uiLanguage = uiLanguage;
+        }
+
+        public DialogResult ShowDialog() => ShowDialog(null);
+
+        public DialogResult ShowDialog(IWin32Window? owner)
+        {
+            CapturedHotkey = Modern.Ui.HotkeyDialogSpec.Show(
+                Modern.Host.KitBootstrap.OwnerHandle(owner), _currentHotkey, _title, _uiLanguage);
+            return CapturedHotkey != null ? DialogResult.OK : DialogResult.Cancel;
+        }
+
+        public void Dispose() { }
+
+        internal static bool TryGetKeyName(Keys key, out string name)
+            => TryGetKeyName((int)key, out name);
+
+        internal static bool TryGetKeyName(int vk, out string name)
+        {
+            Keys key = (Keys)vk;
+            if (key >= Keys.F1 && key <= Keys.F24)
+            {
+                name = "F" + ((int)key - (int)Keys.F1 + 1);
+                return true;
+            }
+            if (key >= Keys.A && key <= Keys.Z)
+            {
+                name = key.ToString();
+                return true;
+            }
+            if (key >= Keys.D0 && key <= Keys.D9)
+            {
+                name = ((char)('0' + (key - Keys.D0))).ToString();
+                return true;
+            }
+            if (key >= Keys.NumPad0 && key <= Keys.NumPad9)
+            {
+                name = "Numpad" + ((int)key - (int)Keys.NumPad0).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                return true;
+            }
+            switch (key)
+            {
+                case Keys.Left: name = "Left"; return true;
+                case Keys.Up: name = "Up"; return true;
+                case Keys.Right: name = "Right"; return true;
+                case Keys.Down: name = "Down"; return true;
+                case Keys.Multiply: name = "NumpadMultiply"; return true;
+                case Keys.Add: name = "NumpadAdd"; return true;
+                case Keys.Subtract: name = "NumpadSubtract"; return true;
+                case Keys.Decimal: name = "NumpadDecimal"; return true;
+                case Keys.Divide: name = "NumpadDivide"; return true;
+                case Keys.OemOpenBrackets: name = "BracketLeft"; return true;
+                case Keys.OemCloseBrackets: name = "BracketRight"; return true;
+                case Keys.OemPeriod: name = "Period"; return true;
+                case Keys.Oemcomma: name = "Comma"; return true;
+                case Keys.Oemplus: name = "Equal"; return true;
+                case Keys.OemMinus: name = "Minus"; return true;
+                case Keys.OemPipe: name = "Backslash"; return true;
+                case Keys.MediaPlayPause: name = "MediaPlayPause"; return true;
+                case Keys.MediaNextTrack: name = "MediaTrackNext"; return true;
+                case Keys.MediaPreviousTrack: name = "MediaTrackPrevious"; return true;
+                case Keys.VolumeUp: name = "AudioVolumeUp"; return true;
+                case Keys.VolumeDown: name = "AudioVolumeDown"; return true;
+                case Keys.VolumeMute: name = "AudioVolumeMute"; return true;
+                case Keys.Space: name = "Space"; return true;
+                case Keys.Return: name = "Enter"; return true;
+                case Keys.Tab: name = "Tab"; return true;
+                case Keys.Back: name = "Backspace"; return true;
+                case Keys.Delete: name = "Delete"; return true;
+                case Keys.Insert: name = "Insert"; return true;
+                case Keys.Home: name = "Home"; return true;
+                case Keys.End: name = "End"; return true;
+                case Keys.PageUp: name = "PageUp"; return true;
+                case Keys.PageDown: name = "PageDown"; return true;
+                case Keys.PrintScreen: name = "PrintScreen"; return true;
+            }
+            name = "";
+            return false;
+        }
+    }
+}
+#endif

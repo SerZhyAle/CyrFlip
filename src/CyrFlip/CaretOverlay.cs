@@ -38,6 +38,11 @@ namespace CyrFlip
     /// their own outline - a themed colour here would mean nothing and be unreadable half the time. Its
     /// window is therefore a plain <see cref="Form"/>, not a <see cref="ThemedForm"/>
     /// (<c>ThemeCoverageTests</c> lists it with this reason).</para>
+    ///
+    /// <para><b>Retained native Win32 exception (Q157-4, CYRFLP-0178):</b> stays on native Win32/WinForms in
+    /// <c>net10.0-windows</c> (listed in <c>ModernUiBoundary.RetainedWin32Exceptions</c>) because it is a
+    /// click-through, non-activating layered window (<c>WS_EX_TRANSPARENT | WS_EX_NOACTIVATE</c>) sized in
+    /// physical monitor pixels.</para>
     /// </summary>
     internal sealed class CaretOverlay : IDisposable
     {

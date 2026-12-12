@@ -1,8 +1,7 @@
-/* CyrFlip docs — built on the shared SZA Web Kit (Pine + Gold).
-   The design system lives in assets/sza-kit.css (tokens + components).
-   This file keeps only CyrFlip-specific rules and a small compat layer
-   for the legacy guide.html pages that still use the old class names. */
-@import url("assets/sza-kit.css");
+/* CyrFlip docs - built on the shared SZA Web Kit (Pine + Gold, PAGE-STYLE 3.15)
+   plus the additive Sza.UiKit.Web 0.1.0 layer.
+   HTML pages link assets/sza-kit.css and assets/uikit/{tokens,glyphs,sza-uikit}.css before this file.
+   This file keeps only CyrFlip-specific layout, local @font-face rules, and legacy guide helpers. */
 
 /* ── Fonts served from this site (S0053 C1): no request leaves the origin for a typeface.
    Both families are variable fonts under the SIL OFL 1.1 (assets/fonts/OFL-*.txt, THIRD-PARTY-NOTICES.txt);
@@ -25,6 +24,11 @@
 @font-face { font-family: 'Plus Jakarta Sans'; font-style: normal; font-weight: 200 800; font-display: swap;
   src: url("assets/fonts/plus-jakarta-sans-latin.woff2") format("woff2");
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
+:root {
+  --font-heading: 'Outfit', system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
 
 /* ── i18n: pure-CSS data-lang toggle (RU / EN / UA) ──────────────── */
 html[data-lang="ru"] [data-l]:not([data-l="ru"]) { display: none; }
@@ -84,13 +88,6 @@ html[data-theme="light"] .langbar a { background: rgba(16, 40, 20, .05); }
 .langbar a.active, .langbar a[aria-current="page"] { background: var(--acc); color: var(--acc-ink); border-color: transparent; }
 
 .cta { display: flex; gap: .6rem; flex-wrap: wrap; }
-/* old .btn variants on the guide pages (kit base .btn already applies) */
-.btn.primary { background: var(--acc); color: var(--acc-ink); border-color: transparent; box-shadow: var(--glow); }
-.btn.primary:hover { background: var(--acc-strong); color: var(--acc-ink); }
-.btn.accent { background: var(--gold); color: var(--gold-ink); border-color: transparent; }
-.btn.accent:hover { background: var(--gold-strong); color: var(--gold-ink); }
-.btn:not(.primary):not(.accent) { background: rgba(255, 255, 255, .03); color: var(--text); border-color: var(--border); }
-html[data-theme="light"] .btn:not(.primary):not(.accent) { background: rgba(16, 40, 20, .03); }
 
 /* old section cards (guide pages) */
 .wrap section {
@@ -132,7 +129,7 @@ html[data-theme="light"] .btn:not(.primary):not(.accent) { background: rgba(16, 
 .wrap footer a { color: var(--text-2); }
 .wrap footer a:hover { color: var(--text); }
 
-.details-ctrl { display: flex; gap: .5rem; margin-bottom: 1rem; }
+.details-ctrl { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--ui-gap); margin-bottom: 1rem; }
 
 @media (pointer: coarse) {
   .langbar a {
@@ -147,12 +144,9 @@ html[data-theme="light"] .btn:not(.primary):not(.accent) { background: rgba(16, 
 .guide-shot img { display: block; width: 100%; height: auto; border-radius: 8px; }
 .guide-shot figcaption { margin-top: .5rem; font-size: .9rem; opacity: .8; }
 
-/* S0052: shared page edges, keyboard entry and readable controls.
-   The catalog kit remains byte-identical; target and contrast corrections live here
-   until PAGE-STYLE ships its pending component revision. */
-.site-header { padding-inline: 0; margin-inline: calc(var(--gutter) - 1px); }
+/* S0052 / CYRFLP-0163: CyrFlip-specific page edges, keyboard entry and guide helpers
+   over PAGE-STYLE 3.15 sza-kit.css and Sza.UiKit.Web 0.1.0. */
 .site-header > .container { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; width: 100%; padding-inline: 0; }
-.site-header .brand { margin-inline-end: auto; margin-right: 0; }
 .site-header a.brand { display: inline-flex; align-items: center; min-height: 44px; }
 .site-header .cta { margin-inline-start: auto; }
 .wrap section { padding-inline: 0; margin-inline: -1px; }
@@ -164,17 +158,14 @@ html[data-theme="light"] .btn:not(.primary):not(.accent) { background: rgba(16, 
 .skip-link:focus { transform: none; }
 #main-content { scroll-margin-top: 100px; }
 .scenario-grid .scenario-title { font-size: 1.05rem; margin-bottom: .45rem; }
-.theme-btn, .seg button, .btn, .copybox .copy { min-width: 44px; min-height: 44px; }
-.theme-btn { width: 44px; height: 44px; flex-shrink: 0; }
+.theme-btn { flex-shrink: 0; }
+.theme-btn svg { display: block; }
 .tools-grid a { min-height: 44px; }
-.copybox { padding-inline-end: 7rem; }
-.copybox .copy, .copybox .copy:hover { color: var(--code-ink); }
-.copybox .tok, .copybox .copy.done, .demo .arrow { color: #7ee787; }
-.demo .out { color: #e6c35a; }
+.copybox { flex-wrap: wrap; }
+.copybox .copy { margin-inline-start: auto; }
 /* The strip stays dark in both themes; prose-chip rules must not recolour it. */
-.demo code:not(.out) { color: var(--code-ink); background: none; }
-.demo code.out { color: #e6c35a; }
-html[data-theme="light"] { --acc: #267a30; --acc-strong: #206629; }
+.demo code:not(.out) { color: var(--code-ink); background: none; border: none; padding: 0; }
+.demo code.out { color: #e6c35a; background: none; border: none; padding: 0; }
 html[data-theme="light"] .langbar a.active,
 html[data-theme="light"] .langbar a[aria-current="page"] { background: var(--acc); }
 html[data-theme="light"] .hero .kicker { color: var(--acc-strong); }
@@ -186,9 +177,6 @@ html[data-theme="light"] .hero .kicker { color: var(--acc-strong); }
 /* EXCHANGE-MARK rules 10 and 12: the exchange server's mark beside the heading of its chapter, never the product's icon. */
 .wrap .mark-inline { vertical-align: middle; margin-inline-end: .5rem; }
 .copy-state-glyph { vertical-align: -3px; margin-inline-end: .3rem; }
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
-}
 .wrap .swatch-2f8cf0 { background:#2F8CF0; }
 .wrap .swatch-0a58ff { background:#0A58FF; }
 .wrap .swatch-35c6b4 { background:#35C6B4; }
@@ -212,67 +200,6 @@ html[data-theme="light"] .hero .kicker { color: var(--acc-strong); }
 .wrap .swatch-e92d8f { background:#E92D8F; }
 .wrap .swatch-f06e9c { background:#F06E9C; }
 
-/* S0076: identified adapter for BUTTONS 2.0 / COLLAPSIBLE-GROUP 1.1.
-   PAGE-STYLE 3.1's vendored kit remains byte-identical. The website exposes no
-   compact mode. Stable CSS pointer capability chooses 44px pointer / 48px touch;
-   browser zoom and independent user font enlargement remain effective. */
-:root { --ui-target: 48px; --ui-gap: 8px; --ui-pad: 16px; --ui-glyph: 20px; }
-@media (pointer: fine) {
-  :root { --ui-target: 44px; --ui-pad: 12px; --ui-glyph: 16px; }
-}
-body .btn, body .theme-btn, body .copybox .copy, body .seg button {
-  display: inline-flex; align-items: center; justify-content: center; gap: var(--ui-gap);
-  width: max-content; max-width: 100%; height: auto; min-width: var(--ui-target);
-  min-height: var(--ui-target); padding: 4px var(--ui-pad); border: 1px solid var(--border);
-  border-radius: 4px; font-size: .92rem; line-height: 1.5; white-space: normal;
-  overflow-wrap: anywhere; flex: 0 1 auto; box-shadow: none; transform: none;
-  background: var(--bg-2); color: var(--text); text-align: center;
-}
-body .btn:hover, body .theme-btn:hover, body .copybox .copy:hover {
-  transform: none; box-shadow: none; background: var(--bg-3); color: var(--text);
-}
-body .btn:active, body .theme-btn:active { background: var(--card-hover); }
-body .btn-primary { background: var(--acc); color: var(--acc-ink); }
-body .btn-primary:hover, body .btn-primary:active { background: var(--acc-strong); color: var(--acc-ink); }
-body .btn:disabled, body .theme-btn:disabled, body .copybox .copy:disabled {
-  color: var(--muted); cursor: default;
-}
-/* PAGE-STYLE 4.3 (3.14, CYRFLP-0152): icon-only theme toggle - square var(--ui-target), zero padding, catalog app.theme SVG sized to var(--ui-glyph). */
-body .theme-btn { padding: 0; width: var(--ui-target); height: var(--ui-target); }
-body .theme-btn svg { display: block; width: var(--ui-glyph); height: var(--ui-glyph); }
-body .channels, body .details-ctrl { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--ui-gap); }
-body .seg { border-radius: 4px; align-items: stretch; }
-body .seg button[aria-pressed="true"], body .seg button.on {
-  background: var(--acc); color: var(--acc-ink); text-decoration: underline; text-underline-offset: 3px;
-}
-body .copybox { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-gap); padding-inline-end: 1rem; }
-body .copybox .copy { position: static; margin-inline-start: auto; color: var(--code-ink); background: var(--code-bg); }
-body .copybox .copy:hover, body .copybox .copy.done { color: var(--code-ink); background: var(--code-bg); }
-body .copybox code { min-width: 0; overflow-wrap: anywhere; }
-body details.sec > summary {
-  align-items: center; min-height: var(--ui-target); gap: var(--ui-gap); padding-block: 8px;
-  background: var(--bg-3); color: var(--text); overflow-wrap: anywhere;
-}
-body details.sec > summary::after { content: none; }
-body details.sec > summary .secnum { color: var(--text); }
-body details.sec > summary::before {
-  content: ""; display: block; flex: none; width: var(--ui-glyph); height: var(--ui-glyph);
-  background: currentColor; clip-path: polygon(25% 0, 75% 50%, 25% 100%);
-}
-body[dir="rtl"] details.sec > summary::before, html[dir="rtl"] details.sec > summary::before {
-  clip-path: polygon(75% 0, 25% 50%, 75% 100%);
-}
-body details.sec[open] > summary::before {
-  clip-path: polygon(0 25%, 100% 25%, 50% 75%);
-}
-@media (forced-colors: active) {
-  body .btn, body .theme-btn, body .copybox .copy, body .seg button {
-    background: ButtonFace; color: ButtonText; border-color: ButtonText;
-  }
-  body .seg button[aria-pressed="true"], body .seg button.on { background: Highlight; color: HighlightText; }
-  body details.sec > summary { background: Canvas; color: CanvasText; }
-  body details.sec > summary::before { forced-color-adjust: none; background: CanvasText; }
-}
 .wrap .swatch-f0b88f { background:#F0B88F; }
 .wrap .swatch-f3b33d { background:#F3B33D; }
 .wrap .swatch-faeaa7 { background:#FAEAA7; }

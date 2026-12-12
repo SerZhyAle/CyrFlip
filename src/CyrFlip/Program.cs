@@ -95,6 +95,9 @@ namespace CyrFlip
 
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+#if !NETFRAMEWORK
+            Modern.Host.WinFormsDefaults.Apply();
+#endif
 
             // Route UI-thread exceptions through containment instead of the default WinForms dialog
             // (D3, S0061: contain per handler, exit only on a run of faults - S0065 E-2): one fault
@@ -126,6 +129,9 @@ namespace CyrFlip
             try
             {
                 AppConfig config = AppConfig.Load();
+#if !NETFRAMEWORK
+                Modern.Host.KitBootstrap.Ensure(config);
+#endif
                 // No installer puts the portable build in the Start menu or on the desktop - the first
                 // run does, and later runs keep those links pointing at this exe. Never throws.
                 AppShortcuts.SyncOnStartup(config);
@@ -170,9 +176,18 @@ namespace CyrFlip
             {
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
+#if !NETFRAMEWORK
+                Modern.Host.WinFormsDefaults.Apply();
+#endif
                 AppConfig config = AppConfig.Load();
+#if !NETFRAMEWORK
+                Modern.Host.KitBootstrap.Ensure(config);
+#endif
                 ThemeManager.Initialize(ThemeModes.Parse(config.Theme));
                 UiProfileManager.Initialize(config);
+#if !NETFRAMEWORK
+                Modern.Host.KitBootstrap.Ensure(config);
+#endif
                 ConfirmDialog.Show(config.UiLanguage,
                     Localization.Translate(config.UiLanguage,
                         "CyrFlip is already running but is not answering. Check the notification area, or end it in Task Manager."),
@@ -204,8 +219,14 @@ namespace CyrFlip
             {
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
+#if !NETFRAMEWORK
+                Modern.Host.WinFormsDefaults.Apply();
+#endif
 
                 AppConfig config = AppConfig.Load();
+#if !NETFRAMEWORK
+                Modern.Host.KitBootstrap.Ensure(config);
+#endif
                 if (!config.EnableScenarioLauncher)
                 {
                     LauncherLog.Log("One-shot: launcher disabled, ignoring /launcher-run");
@@ -214,6 +235,9 @@ namespace CyrFlip
                 // The link prompt and the error box of this process follow the theme too (S0020).
                 ThemeManager.Initialize(ThemeModes.Parse(config.Theme));
                 UiProfileManager.Initialize(config);
+#if !NETFRAMEWORK
+                Modern.Host.KitBootstrap.Ensure(config);
+#endif
 
                 var store = new LauncherScenarioStore();
                 LauncherScenario? scenario = store.Find(id);

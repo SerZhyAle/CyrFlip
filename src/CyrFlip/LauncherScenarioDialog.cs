@@ -1,4 +1,5 @@
-﻿using System;
+﻿#if NETFRAMEWORK
+using System;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -294,3 +295,41 @@ namespace CyrFlip
         }
     }
 }
+#else
+using System;
+using System.Windows.Forms;
+
+namespace CyrFlip
+{
+    /// <summary>
+    /// Thin <c>net10.0-windows</c> facade delegating <see cref="LauncherScenarioDialog"/> to
+    /// <see cref="Modern.Ui.LauncherScenarioDialogSpec"/> on <c>Sza.UiKit</c>.
+    /// </summary>
+    internal sealed class LauncherScenarioDialog : IDisposable
+    {
+        private readonly LauncherScenario? _existing;
+        private readonly string _uiLanguage;
+        private readonly Func<Hotkey, bool>? _chordIsFree;
+
+        public LauncherScenario? Scenario { get; private set; }
+
+        public LauncherScenarioDialog(LauncherScenario? existing, string uiLanguage, Func<Hotkey, bool>? chordIsFree = null)
+        {
+            _existing = existing;
+            _uiLanguage = uiLanguage;
+            _chordIsFree = chordIsFree;
+        }
+
+        public DialogResult ShowDialog() => ShowDialog(null);
+
+        public DialogResult ShowDialog(IWin32Window? owner)
+        {
+            Scenario = Modern.Ui.LauncherScenarioDialogSpec.Show(
+                Modern.Host.KitBootstrap.OwnerHandle(owner), _existing, _uiLanguage, _chordIsFree);
+            return Scenario != null ? DialogResult.OK : DialogResult.Cancel;
+        }
+
+        public void Dispose() { }
+    }
+}
+#endif

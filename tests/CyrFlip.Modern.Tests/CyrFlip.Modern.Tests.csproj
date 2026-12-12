@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <WarningsAsErrors>CS0108;CS0162;CS0164;CS0168;CS0219;CS0414;CS0649;CS1998</WarningsAsErrors>
+    <NoWarn>$(NoWarn);WFO1000</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.8.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\CyrFlip.Modern\CyrFlip.Modern.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- One source for the pictures of the hand-drawn windows of both editions (CYRFLP-0181). -->
+    <Compile Include="..\Shared\HandDrawnWindowShots.cs" Link="Shared\HandDrawnWindowShots.cs" />
+  </ItemGroup>
+
+</Project>

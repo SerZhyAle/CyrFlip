@@ -1,23 +1,33 @@
 /* ============================================================
-   help.css - the help-page layer over sza-kit.css (CONTEXT-HELP rule 10).
-   Load it AFTER sza-kit.css. It adds only what a help page needs: the numbered pin on the screenshot, the
-   element entry (short to see, complete to open), the order list, the related links, the footer.
+   help.css - the help-page layer over sza-kit.css and Sza.UiKit.Web (CONTEXT-HELP rule 10, PAGE-STYLE 3.15).
+   Load it AFTER sza-kit.css and uikit/{tokens,glyphs,sza-uikit}.css. It adds only what a help page needs:
+   the numbered pin on the screenshot, the element entry (short to see, complete to open), the order list,
+   the related links, the footer.
    It makes no request: no font, no image, no @import. Logical (start / end) properties throughout,
    so a right-to-left page mirrors; the pins alone use physical left / top, because they track pixels of an
    image, and an image is not mirrored by the page direction.
    ============================================================ */
 
 /* Light tokens when the page was opened with no script and no data-theme: follow the system.
-   The kit defines light only under html[data-theme="light"]; this repeats those values for the no-script path. */
+   sza-kit.css 3.15 defines light only under html[data-theme="light"]; this repeats those values for the no-script path. */
 @media (prefers-color-scheme: light) {
   html:not([data-theme]) {
     --bg:#eef3ea; --bg-2:#ffffff; --bg-3:#e4ecdf;
     --card:rgba(255,255,255,.70); --card-hover:rgba(255,255,255,.92);
     --border:rgba(16,40,20,.12); --border-hover:rgba(47,143,58,.40);
     --text:#16210f; --text-2:#384534; --muted:#5f6b54;
-    --acc:#2f8f3a; --acc-strong:#267a30; --acc-ink:#ffffff;
+    --acc:#267a30; --acc-strong:#206629; --acc-press:#1b5723; --acc-ink:#ffffff;
     --gold:#9a6a13; --gold-strong:#7e560f; --gold-ink:#ffffff;
+    --code-bg:#0e1411; --code-ink:#d6e2cf; --code-accent:#7ee787; --code-output:#e6c35a;
+    --code-ctl:#1a261c; --code-ctl-hover:#243326; --code-ctl-border:#3c4f3e;
+    --ctl-face:#ffffff; --ctl-face-hover:#f0f6ec; --ctl-face-press:#e1ebdc;
+    --ctl-border:#8fa28a; --ctl-border-hover:#6a8465; --ctl-outline:#5f7a5c;
+    --sel-face:#cfe6cf; --sel-face-hover:#bfdcc0;
+    --danger-face:#b3261e; --danger-face-hover:#9c1f18; --danger-face-press:#861913; --danger-ink:#ffffff;
+    --dis-ink:#7d8878;
+    --grp-head:#dfe9da; --grp-head-hover:#d3e0cd; --grp-head-press:#c7d8c0;
     --shadow:0 6px 24px rgba(20,40,20,.10);
+    --glow:0 0 26px rgba(47,143,58,.18);
   }
 }
 
@@ -130,7 +140,6 @@ summary, nav a, footer a, li a { min-height: 44px; display: inline-flex; align-i
 details { padding: .5rem; margin-block: .75rem; border: 1px solid var(--border); }
 a:focus-visible, summary:focus-visible { outline: 3px solid var(--acc); outline-offset: 3px; }
 footer { margin-block-start: 2rem; color: var(--muted); }
-@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; transition: none; animation: none; } }
 /* EXCHANGE-MARK rules 10 and 11: the exchange server's mark on the pages that show it. The head image is the full form at 128 px, once,
    above the title; the inline mark is the flat drawing at 24 px beside it. Neither is mirrored in a right-to-left page (rule 2). */
 .mark-head { display: block; width: 128px; height: 128px; max-width: 100%; margin-block: 0 1rem; }

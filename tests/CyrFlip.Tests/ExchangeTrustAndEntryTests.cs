@@ -215,6 +215,40 @@ namespace CyrFlip.Tests
             Assert.True(e.NeedsSignIn);
         }
 
+        [Theory]
+        [InlineData("command", "Sign in to this account again to accept commands.")]
+        [InlineData("notes", "This computer was added to the account before notes could be synced. Sign in to the account again on the \"Exchange server\" page.")]
+        public void AnEntryOfAnOlderBuildOffersTheSignInItsServerNeeds(string feature, string reason)
+        {
+            ExchangeAccountEntry e = Sample();
+            Assert.False(e.OffersSignIn); // this server has nothing the older build did not declare
+            e.Features.Add(feature);
+
+            Assert.False(e.NeedsSignIn); // its token is good: the clipboard goes on working
+            Assert.True(e.NeedsReenroll);
+            Assert.True(e.OffersSignIn);
+            Assert.Equal(reason, ExchangeMessages.SignInReason(e, s => s).Text); // never "the password is wrong"
+
+            e.CommandCapable = true;
+            Assert.False(e.OffersSignIn);
+        }
+
+        [Fact]
+        public void ARefusedTokenKeepsItsOwnReasonAndAGuestIsNotAskedToEnrollAgain()
+        {
+            ExchangeAccountEntry e = Sample();
+            e.Features.Add("command");
+            e.SignIn = ExchangeSignInState.SignedOut;
+            Assert.True(e.OffersSignIn);
+            Assert.False(e.NeedsReenroll);
+            Assert.Equal(ExchangeMessages.Describe(ExchangeCodes.SignedOut, ExchangeContext.Enroll, s => s).Text,
+                ExchangeMessages.SignInReason(e, s => s).Text);
+
+            e.SignIn = ExchangeSignInState.Ok;
+            e.AccountKind = ExchangeAccountEntry.KindGuest;
+            Assert.False(e.OffersSignIn);
+        }
+
         [Fact]
         public void APinHasNoKeyWithoutALeaf()
         {

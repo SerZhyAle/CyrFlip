@@ -1,4 +1,5 @@
-﻿using System;
+﻿#if NETFRAMEWORK
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
@@ -287,3 +288,74 @@ namespace CyrFlip
         private string Localize(string en) => Localization.Translate(_language, en);
     }
 }
+#else
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Windows.Forms;
+using CyrFlip.Modern.Host;
+
+namespace CyrFlip
+{
+    /// <summary>
+    /// Thin <c>net10.0-windows</c> facade delegating <see cref="ClipboardHistorySearchWindow"/> to
+    /// <see cref="Modern.Ui.ClipboardHistorySearchWindowView"/> on <c>Sza.UiKit</c>.
+    /// </summary>
+    internal sealed class ClipboardHistorySearchWindow : IDisposable
+    {
+        private readonly Modern.Ui.ClipboardHistorySearchWindowView _view;
+
+        public ClipboardHistorySearchWindow(
+            ClipboardHistoryService service,
+            string language,
+            Action<IWin32Window, bool>? exchange = null)
+        {
+            Action<IntPtr, bool>? bridgeExchange = exchange == null
+                ? null
+                : (ownerHwnd, isImport) =>
+                {
+                    IWin32Window? owner = ToolWindowHostBridge.CreateOwnerWindow(ownerHwnd);
+                    if (owner != null) exchange(owner, isImport);
+                };
+            _view = new Modern.Ui.ClipboardHistorySearchWindowView(service, language, bridgeExchange);
+            _view.Closed += (_, _) => FormClosed?.Invoke(this, new FormClosedEventArgs(CloseReason.UserClosing));
+        }
+
+        public bool IsDisposed => _view.IsDisposed;
+
+        public IntPtr Handle => _view.Handle;
+
+        public FormWindowState WindowState
+        {
+            get => ToolWindowHostBridge.MapToFormsWindowState(_view.WindowState);
+            set => _view.WindowState = ToolWindowHostBridge.MapToWpfWindowState(value);
+        }
+
+        public event FormClosedEventHandler? FormClosed;
+
+        public void Show() => _view.Show();
+
+        public void Close() => _view.Close();
+
+        internal void ApplyLanguage(string language) => _view.ApplyLanguage(language);
+
+        internal void Activate() => _view.Activate();
+
+        internal static ClipboardHistoryEntry[] Filter(
+            IReadOnlyList<ClipboardHistoryEntry> entries,
+            string query,
+            CancellationToken token)
+        {
+            var matches = new List<ClipboardHistoryEntry>();
+            for (int i = 0; i < entries.Count; i++)
+            {
+                if ((i & 63) == 0) token.ThrowIfCancellationRequested();
+                if (ClipboardHistorySearch.Matches(entries[i], query)) matches.Add(entries[i]);
+            }
+            return matches.ToArray();
+        }
+
+        public void Dispose() => _view.Dispose();
+    }
+}
+#endif

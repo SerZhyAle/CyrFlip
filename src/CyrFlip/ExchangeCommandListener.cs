@@ -31,6 +31,9 @@ namespace CyrFlip
 
         /// <summary>An entry's stream state changed (for the status line of the settings page).</summary>
         void StateChanged();
+
+        /// <summary>A remote request was refused as <c>not-permitted</c> while listening is off (REMOTE-CONTROL 0.15 rule 8).</summary>
+        void RefusedNotPermitted();
     }
 
     internal sealed class RemoteCommandRun
@@ -159,6 +162,18 @@ namespace CyrFlip
         public Dictionary<string, RemoteStreamState> States()
         {
             lock (_gate) return _workers.ToDictionary(p => p.Key, p => p.Value.State, StringComparer.Ordinal);
+        }
+
+        /// <summary>When each currently <c>Online</c> entry stream came online in UTC, by entry id.</summary>
+        public Dictionary<string, DateTime?> ConnectedSinceUtc()
+        {
+            lock (_gate)
+                return _workers.ToDictionary(
+                    p => p.Key,
+                    p => p.Value.State == RemoteStreamState.Online && p.Value.ConnectedSinceUtcTicks > 0
+                        ? new DateTime(p.Value.ConnectedSinceUtcTicks, DateTimeKind.Utc)
+                        : (DateTime?)null,
+                    StringComparer.Ordinal);
         }
 
         /// <summary>The other devices of an entry whose key is trusted, as the last directory listed them.</summary>
@@ -325,7 +340,8 @@ namespace CyrFlip
             Array.Clear(payload, 0, payload.Length);
             DateTime keepUntil = request?.WindowEndUtc ?? now.AddSeconds(RemoteControl.MaxTtlSeconds + 2 * RemoteControl.ClockSkewSeconds);
             if (keepUntil < now) keepUntil = now.AddSeconds(RemoteControl.ClockSkewSeconds);
-            RemoteControlVerdict verdict = RemoteControlPolicy.Decide(request, parseReason, _host.Listening,
+            bool listening = _host.Listening;
+            RemoteControlVerdict verdict = RemoteControlPolicy.Decide(request, parseReason, listening,
                 _host.GrantFor(entry.Id, controller), _manifest, now);
             string verb = request?.Verb ?? "?";
             string risk = verdict.Spec?.Risk ?? "-";
@@ -338,6 +354,8 @@ namespace CyrFlip
                 lock (_ringGate) { ring.Put(entry.Id, controller, p.RequestId, keepUntil, json); _ringFile.Save(ring); }
                 RemoteCommandsLog.Request(controllerName, controller, verb, risk, refusal.Status + ":" + refusal.Reason, refusal.Exit, argNames);
                 Answer(p, entry, key, controller, json);
+                if (!listening && string.Equals(refusal.Reason, RemoteControl.NotPermitted, StringComparison.Ordinal))
+                    _host.RefusedNotPermitted();
                 return;
             }
 
@@ -464,11 +482,13 @@ namespace CyrFlip
             private List<ExchangePeer> _allPeers = new List<ExchangePeer>();
             private volatile RemoteStreamState _state = RemoteStreamState.Connecting;
             private long _lastFrameTicks;
+            private long _connectedSinceUtcTicks;
 
             public Worker(ExchangeCommandListener owner, ExchangeAccountEntry entry) { _owner = owner; Entry = entry; }
 
             public volatile ExchangeAccountEntry Entry;
             public RemoteStreamState State => _state;
+            public long ConnectedSinceUtcTicks => Interlocked.Read(ref _connectedSinceUtcTicks);
             public List<ExchangePeer> Controllers { get { lock (this) return _controllers.ToList(); } }
             public List<ExchangePeer> AllPeers { get { lock (this) return _allPeers.ToList(); } }
 
@@ -611,11 +631,19 @@ namespace CyrFlip
             /// <summary>One life of the resident stream; the code says why it ended.</summary>
             private async Task<string> HoldOnceAsync(ExchangeAccountEntry entry)
             {
+                string token = entry.LoadSecret()?.Token ?? "";
                 ExchangeOutcome<ExchangeSession> opened;
                 try { opened = await _owner._client.OpenResidentAsync(entry, ExchangeWire.ProposedKeepaliveSeconds, _stop.Token).ConfigureAwait(false); }
                 catch (OperationCanceledException) { return "stopped"; }
                 if (!opened.Ok || opened.Value == null)
-                    return ExchangeCodes.AsksForPassword(opened.Code) ? "sign-in" : "retry";
+                {
+                    if (!ExchangeCodes.AsksForPassword(opened.Code)) return "retry";
+                    // The person signed in again while this attempt ran: the refusal is of the token they replaced.
+                    if ((entry.LoadSecret()?.Token ?? "") != token) return "retry";
+                    // Remembered like the refusal of any other stream, so the account's row offers the sign-in too.
+                    if (ExchangeClipboardService.LearnFrom(entry, opened.Code, null)) _owner._host.AccountsChanged();
+                    return "sign-in";
+                }
 
                 using ExchangeSession session = opened.Value; // closed on every way out, a thrown one included
                 if (ExchangeClipboardService.LearnFrom(entry, null, session)) _owner._host.AccountsChanged();
@@ -637,6 +665,7 @@ namespace CyrFlip
                 {
                     // The first envelope after welcome makes this the control stream (7.2); list also teaches the keys.
                     if (!TrySend(session, ExchangeMembers.List(), 10000)) return "retry";
+                    Interlocked.Exchange(ref _connectedSinceUtcTicks, DateTime.UtcNow.Ticks);
                     SetState(RemoteStreamState.Online);
                     DateTime lastList = DateTime.UtcNow;
                     while (!_stop.IsCancellationRequested)
@@ -672,6 +701,7 @@ namespace CyrFlip
                 }
                 finally
                 {
+                    Interlocked.Exchange(ref _connectedSinceUtcTicks, 0);
                     alive.Cancel();
                     _session = null;
                     session.Dispose();

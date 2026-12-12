@@ -71,6 +71,22 @@ namespace CyrFlip.Tests
             Assert.Equal(RemoteThisDeviceState.Ready, RemoteCommandsView.StateOf(view));
         }
 
+        [Fact]
+        public void T1SignsInTheEntryItsLineSpeaksOf()
+        {
+            var view = new RemoteCommandsView { Listening = true };
+            Assert.Equal("", RemoteCommandsView.SignInEntryId(view));
+            view.Entries.Add(new RemoteCommandsEntryView { EntryId = "no-commands", NeedsSignIn = true });
+            view.Entries.Add(new RemoteCommandsEntryView { EntryId = "ready", ServerCommand = true, State = RemoteStreamState.Online });
+            Assert.Equal("", RemoteCommandsView.SignInEntryId(view));
+            view.Entries.Add(new RemoteCommandsEntryView { EntryId = "refused", ServerCommand = true, State = RemoteStreamState.NeedsSignIn });
+            view.Entries.Add(new RemoteCommandsEntryView { EntryId = "older-build", ServerCommand = true, NeedsSignIn = true });
+            Assert.Equal(RemoteThisDeviceState.SignIn, RemoteCommandsView.StateOf(view));
+            Assert.Equal("refused", RemoteCommandsView.SignInEntryId(view));
+            view.Entries[2].State = RemoteStreamState.Online;
+            Assert.Equal("older-build", RemoteCommandsView.SignInEntryId(view));
+        }
+
         /// <summary>`WINDOW.md` section 6 rows a target shows: English key, Russian, Ukrainian.</summary>
         public static IEnumerable<object[]> ContractWords() => new[]
         {

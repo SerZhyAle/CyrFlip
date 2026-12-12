@@ -1,4 +1,5 @@
-﻿using System;
+﻿#if NETFRAMEWORK
+using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.Windows.Forms;
@@ -158,3 +159,36 @@ namespace CyrFlip
         }
     }
 }
+#else
+using System;
+using System.Windows.Forms;
+
+namespace CyrFlip
+{
+    /// <summary>
+    /// Thin <c>net10.0-windows</c> facade delegating <see cref="SupportBundleDialog"/> to
+    /// <see cref="Modern.Ui.SupportBundleDialogSpec"/> on <c>Sza.UiKit</c>.
+    /// </summary>
+    internal sealed class SupportBundleDialog : IDisposable
+    {
+        private readonly SupportBundle.Result _result;
+        private readonly string _uiLanguage;
+
+        public SupportBundleDialog(SupportBundle.Result result, string uiLanguage)
+        {
+            _result = result;
+            _uiLanguage = uiLanguage;
+        }
+
+        public DialogResult ShowDialog() => ShowDialog(null);
+
+        public DialogResult ShowDialog(IWin32Window? owner)
+            => Modern.Ui.SupportBundleDialogSpec.Show(
+                Modern.Host.KitBootstrap.OwnerHandle(owner), _result, _uiLanguage)
+                ? DialogResult.OK
+                : DialogResult.Cancel;
+
+        public void Dispose() { }
+    }
+}
+#endif

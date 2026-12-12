@@ -85,8 +85,8 @@ if ($TestIdentity) {
 
 $MsixDir   = $PSScriptRoot
 $RepoRoot  = Split-Path $MsixDir -Parent
-$Csproj    = Join-Path $RepoRoot 'src\CyrFlip\CyrFlip.csproj'
-$OutDir    = Join-Path $RepoRoot "src\CyrFlip\bin\$Configuration\net48"
+$Csproj    = Join-Path $RepoRoot 'src\CyrFlip.Modern\CyrFlip.Modern.csproj'
+$OutDir    = Join-Path $RepoRoot "src\CyrFlip.Modern\bin\$Configuration\net10.0-windows\win-x64\publish"
 $LogoDir   = Join-Path $RepoRoot 'assets\identity\msix'
 $Stage     = Join-Path $MsixDir 'stage'
 $Dist      = Join-Path $MsixDir 'dist'
@@ -109,6 +109,8 @@ if ($ReleaseZip) {
     if (-not (Test-Path $ReleaseZip)) { throw "Release ZIP not found: $ReleaseZip" }
     $ExtractedRelease = Join-Path ([IO.Path]::GetTempPath()) ('CyrFlip-msix-' + [Guid]::NewGuid().ToString('N'))
     Expand-Archive -Path $ReleaseZip -DestinationPath $ExtractedRelease -Force
+    $LegacyExe = @(Get-ChildItem $ExtractedRelease -Recurse -File -Filter 'CyrFlip_x86.exe')
+    if ($LegacyExe.Count -gt 0) { throw 'Release ZIP contains CyrFlip_x86.exe - MSIX packages only the x64 mainline CyrFlip.exe.' }
     $Exe = @(Get-ChildItem $ExtractedRelease -Recurse -File -Filter 'CyrFlip.exe')
     if ($Exe.Count -ne 1) { throw "Release ZIP must contain exactly one CyrFlip.exe (found $($Exe.Count))." }
     $Exe = $Exe[0].FullName
@@ -118,8 +120,11 @@ elseif ($NoBuild) {
     $Exe = Join-Path $OutDir 'CyrFlip.exe'
     if (-not (Test-Path $Exe)) {
         throw "CyrFlip.exe not found at $Exe. Check out tag v$Version into a clean tree and run " +
-            "'dotnet build CyrFlip.sln -c $Configuration -p:Version=$Version' first - the preflight's own build " +
+            "'dotnet publish src\CyrFlip.Modern\CyrFlip.Modern.csproj -c $Configuration -r win-x64 -p:Version=$Version' first - the preflight's own build " +
             "lives in a temporary worktree that is gone once release.ps1 finishes."
+    }
+    if (Test-Path (Join-Path $OutDir 'CyrFlip_x86.exe')) {
+        throw "Output folder $OutDir contains CyrFlip_x86.exe - MSIX packages only the x64 mainline CyrFlip.exe."
     }
     $PayloadFolder = $OutDir
 }

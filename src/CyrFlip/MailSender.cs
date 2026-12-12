@@ -215,7 +215,9 @@ namespace CyrFlip
             /// attributes let the catch below turn it into "this rung is unavailable", as
             /// <see cref="UiaCaretCom"/> and <see cref="Ia2Caret"/> do for their COM calls.</para>
             /// </summary>
+#if NETFRAMEWORK
             [System.Runtime.ExceptionServices.HandleProcessCorruptedStateExceptions, System.Security.SecurityCritical]
+#endif
             public uint SendWithAttachment(SupportMail mail)
             {
                 string? path = AnsiSafePath(mail.AttachmentPath);

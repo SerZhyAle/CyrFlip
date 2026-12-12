@@ -1,4 +1,5 @@
-﻿using System;
+﻿#if NETFRAMEWORK
+using System;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -214,3 +215,42 @@ namespace CyrFlip
         }
     }
 }
+#else
+using System;
+using System.Windows.Forms;
+
+namespace CyrFlip
+{
+    /// <summary>
+    /// Thin <c>net10.0-windows</c> facade delegating <see cref="YtDlpLinkDialog"/> to
+    /// <see cref="Modern.Ui.YtDlpLinkDialogSpec"/> on <c>Sza.UiKit</c>.
+    /// </summary>
+    internal sealed class YtDlpLinkDialog : IDisposable
+    {
+        private readonly string _uiLanguage;
+
+        public string? Link { get; private set; }
+
+        public YtDlpLinkDialog(string uiLanguage)
+        {
+            _uiLanguage = uiLanguage;
+        }
+
+        public DialogResult ShowDialog() => ShowDialog(null);
+
+        public DialogResult ShowDialog(IWin32Window? owner)
+        {
+            if (Modern.Ui.YtDlpLinkDialogSpec.Show(
+                Modern.Host.KitBootstrap.OwnerHandle(owner), _uiLanguage, out string? link))
+            {
+                Link = link;
+                return DialogResult.OK;
+            }
+            Link = null;
+            return DialogResult.Cancel;
+        }
+
+        public void Dispose() { }
+    }
+}
+#endif

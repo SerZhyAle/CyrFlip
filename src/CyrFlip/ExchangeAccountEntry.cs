@@ -72,6 +72,17 @@ namespace CyrFlip
 
         public bool NeedsSignIn => SignIn != ExchangeSignInState.Ok;
 
+        /// <summary>
+        /// Signed in and working, but enrolled by a build that did not declare what this server carries now: the
+        /// <c>command-v1</c> capability or the older <c>notes</c> role. <c>hello</c> can add neither, so the person signs
+        /// in once more (REMOTE-CONTROL `WINDOW.md` T1 <c>state-sign-in</c>); the stored token stays good meanwhile.
+        /// </summary>
+        public bool NeedsReenroll => !NeedsSignIn && !IsGuest && !CommandCapable
+            && (ServerHas(ExchangeWire.FeatureCommand) || ServerHas(ExchangeWire.FeatureNotes));
+
+        /// <summary>The account's row offers "Sign in again": every surface that asks for it leads to a row that has it.</summary>
+        public bool OffersSignIn => NeedsSignIn || NeedsReenroll;
+
         /// <summary>Whether the last <c>welcome</c> listed <paramref name="feature"/>; false before any connection.</summary>
         public bool ServerHas(string feature) => Features.Contains(feature);
 

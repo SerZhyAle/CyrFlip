@@ -40,7 +40,7 @@ namespace CyrFlip.Tests
         {
             var risks = new[] { "safe", "reads-user-data", "writes-user-data", "leaves-machine", "device-power" };
             var cold = new[] { "start", "oneshot", "refuse" };
-            Assert.Equal("1.3", Manifest.CliVersion); // 1.3: the normal verbs and device screenshot marked remote of REMOTE-CONTROL 0.12 (CYRFLP-0158), a MINOR
+            Assert.Equal("1.4", Manifest.CliVersion); // 1.4: exchange status base verb of REMOTE-CONTROL 0.15 (CYRFLP-0179), a MINOR
             foreach (AppCommandSpec c in Manifest.Commands)
             {
                 Assert.Contains(c.Risk, risks);
@@ -48,7 +48,7 @@ namespace CyrFlip.Tests
                 Assert.InRange(c.TimeoutMs, 1, 600000);
                 Assert.Contains(c.Wait, new[] { "done", "accepted" });
             }
-            foreach (string baseVerb in new[] { "commands", "version", "status", "show", "quit" })
+            foreach (string baseVerb in new[] { "commands", "version", "status", "exchange status", "show", "quit" })
                 Assert.True(Manifest.Find(baseVerb)!.IsSafe, baseVerb + " is a safe base verb");
             Assert.Equal("never", Manifest.Find("commands")!.Forward);
             Assert.Equal("never", Manifest.Find("version")!.Forward);

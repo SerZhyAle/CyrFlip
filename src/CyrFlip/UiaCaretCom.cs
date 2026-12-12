@@ -67,7 +67,9 @@ namespace CyrFlip
         /// Current caret (screen px) - where the marker goes is <see cref="CaretPlacement"/>'s decision.
         /// Returns false if there's no caret-bearing focused element or UIA/COM is unavailable.
         /// </summary>
+#if NETFRAMEWORK
         [HandleProcessCorruptedStateExceptions, SecurityCritical]
+#endif
         public static bool TryGetCaretRange(out CaretRect caret)
         {
             caret = default;
@@ -101,7 +103,9 @@ namespace CyrFlip
         }
 
         /// <summary>Human-readable result of the GetCaretRange path, for the caret diagnostics.</summary>
+#if NETFRAMEWORK
         [HandleProcessCorruptedStateExceptions, SecurityCritical]
+#endif
         public static string Diagnose()
         {
             IUIAutomationElement? element = null;
@@ -178,7 +182,9 @@ namespace CyrFlip
         /// caret (0..1 = the one after it, -1..0 = the one before), or null when the text ends there or
         /// the provider reports nothing usable.
         /// </summary>
+#if NETFRAMEWORK
         [HandleProcessCorruptedStateExceptions, SecurityCritical]
+#endif
         private static CharBox? CharAt(IUIAutomationTextRange caret, int start, int end)
         {
             if (caret.Clone(out IntPtr p) != 0 || p == IntPtr.Zero) return null;

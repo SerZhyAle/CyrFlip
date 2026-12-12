@@ -15,6 +15,7 @@ namespace CyrFlip
         public string Name = "";
         public string Summary = "";
         public string Risk = "";
+        public string Confirm = RemoteControl.ConfirmGrant;
         public int TimeoutMs = 30000;
         public List<RemoteTargetArg> Args = new List<RemoteTargetArg>();
     }
@@ -300,18 +301,27 @@ namespace CyrFlip
             if (entry == null) return;
             using ExchangeDeviceKey? key = ExchangeClipboardService.LoadDeviceKey(entry);
             if (key == null) return;
-            RemoteControlAnswer? answer = null;
-            if (ExchangeE2e.TryOpenBox(RemoteControl.ResultContext(requestId), boxJson, entry.DeviceId, key,
-                _ => null, out byte[]? payload, out byte[]? contentKey, out string _))
-            {
-                if (payload != null)
-                {
-                    answer = ParseAnswer(payload);
-                    Array.Clear(payload, 0, payload.Length);
-                }
-                ExchangeE2e.Wipe(contentKey);
-            }
-            pending.Done.TrySetResult(answer); // null: a box that did not open - the wait ends, the log line says failed
+            // null: a box that did not open - the wait ends, the log line says failed
+            pending.Done.TrySetResult(OpenAnswer(entry, key, requestId, boxJson, pending.DeviceId));
+        }
+
+        /// <summary>
+        /// Opens the box of a <c>command-result</c> with the key trusted for the device the request went to; null when it
+        /// does not open. A box from any other device is refused, even one whose own key this entry trusts.
+        /// </summary>
+        internal static RemoteControlAnswer? OpenAnswer(ExchangeAccountEntry entry, ExchangeDeviceKey key, string requestId,
+            string boxJson, string targetDeviceId)
+        {
+            byte[]? targetKem;
+            lock (entry) targetKem = ExchangeRecipients.TrustedKemOf(entry.TrustedKeys, targetDeviceId, ExchangeClipboardService.DecodeKem);
+            if (!ExchangeE2e.TryOpenBox(RemoteControl.ResultContext(requestId), boxJson, entry.DeviceId, key,
+                from => string.Equals(from, targetDeviceId, StringComparison.Ordinal) ? targetKem : null,
+                out byte[]? payload, out byte[]? contentKey, out string _)) return null;
+            ExchangeE2e.Wipe(contentKey);
+            if (payload == null) return null;
+            RemoteControlAnswer? answer = ParseAnswer(payload);
+            Array.Clear(payload, 0, payload.Length);
+            return answer;
         }
 
         private static RemoteControlAnswer? ParseAnswer(byte[] utf8)
@@ -346,8 +356,7 @@ namespace CyrFlip
                 device.LastAnswer = answer;
                 if (answer.Verb == "commands" && answer.Data != null) LearnVerbs(device, answer.Data);
                 if (answer.Verb == "status" && answer.Status == "done") device.StatusData = answer.Data;
-                _sent.Add(Stamp() + " | " + RemoteControlWords.CleanName(device.Name) + " | " + RemoteCommandsLog.Clean(answer.Verb, 40)
-                    + " | - | " + answer.Outcome + " | exit " + answer.Exit.ToString(CultureInfo.InvariantCulture));
+                _sent.Add(SentLine(DateTime.Now, device.Name, device.DeviceId, answer));
                 while (_sent.Count > RemoteCommandsLog.RecentLines) _sent.RemoveAt(0);
             }
             return answer;
@@ -364,11 +373,17 @@ namespace CyrFlip
                 if (!(item is Dictionary<string, object> c)) continue;
                 string name = c.TryGetValue("name", out object? n) && n is string s ? s : "";
                 if (name.Length == 0) continue;
+                string confirm = RemoteControl.ConfirmGrant;
+                if (c.TryGetValue("remote", out object? rawRemote) && rawRemote is Dictionary<string, object> remoteMap
+                    && remoteMap.TryGetValue("confirm", out object? rawConfirm) && rawConfirm is string confirmText
+                    && string.Equals(confirmText, RemoteControl.ConfirmDevice, StringComparison.Ordinal))
+                    confirm = RemoteControl.ConfirmDevice;
                 var verb = new RemoteTargetVerb
                 {
                     Name = name,
                     Summary = c.TryGetValue("summary", out object? sum) && sum is string summary ? summary : name,
                     Risk = c.TryGetValue("risk", out object? r) && r is string risk ? risk : "safe",
+                    Confirm = confirm,
                     TimeoutMs = c.TryGetValue("timeoutMs", out object? t) && t is int timeout ? timeout : 30000,
                 };
                 if (c.TryGetValue("args", out object? rawArgs) && rawArgs is object[] args)
@@ -391,7 +406,13 @@ namespace CyrFlip
             device.Verbs = verbs;
         }
 
-        private static string Stamp()
-            => DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+        /// <summary>
+        /// C3's line in the shape of <see cref="RemoteCommandsLog.Request"/>: local time, and the short id after the name,
+        /// which <see cref="RemoteControlWords.Display"/> takes off - without it a name ending in brackets loses them.
+        /// </summary>
+        internal static string SentLine(DateTime at, string deviceName, string deviceId, RemoteTargetAnswer answer)
+            => at.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " | " + RemoteControlWords.CleanName(deviceName)
+                + " (" + RemoteCommandsLog.Short(deviceId) + ") | " + RemoteCommandsLog.Clean(answer.Verb, 40)
+                + " | - | " + answer.Outcome + " | exit " + answer.Exit.ToString(CultureInfo.InvariantCulture);
     }
 }

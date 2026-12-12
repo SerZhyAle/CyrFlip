@@ -16,6 +16,7 @@ namespace CyrFlip
             AddRemoteControllerStrings();
             AddRemotePowerStrings();
             AddRemoteDeviceVerbStrings();
+            AddRemoteExchangeAndOnboardingStrings();
 
             Add("Listen to commands from my other devices",
                 ru: "Принимать команды с моих других устройств", uk: "Приймати команди з моїх інших пристроїв",
@@ -921,6 +922,178 @@ namespace CyrFlip
                 pt: "Um número na solicitação está fora de sua faixa.", ar: "أحد الأرقام في الطلب خارج نطاقه.",
                 hi: "अनुरोध में एक संख्या अपनी सीमा के बाहर है।", bn: "অনুরোধের একটি সংখ্যা তার সীমার বাইরে।",
                 ur: "درخواست میں ایک عدد اپنی حد سے باہر ہے۔", zh: "请求中的一个数字超出其范围。");
+        }
+
+        /// <summary>REMOTE-CONTROL 0.15 onboarding prompts, exchange status answers, and peer exchange-function verbs (CYRFLP-0179).</summary>
+        private static void AddRemoteExchangeAndOnboardingStrings()
+        {
+            Add("Let your other devices on this account look after this one?",
+                ru: "Разрешить другим вашим устройствам в этом аккаунте присматривать за этим?",
+                uk: "Дозволити іншим вашим пристроям у цьому акаунті наглядати за цим?",
+                de: "Sollen Ihre anderen Geräte in diesem Konto sich um dieses Gerät kümmern dürfen?",
+                it: "Vuoi che gli altri tuoi dispositivi su questo account si prendano cura di questo?",
+                es: "¿Permitir que tus otros dispositivos en esta cuenta cuiden de este?",
+                fr: "Laisser vos autres appareils sur ce compte veiller sur celui-ci ?",
+                pt: "Deixar que os seus outros dispositivos nesta conta cuidem deste?",
+                ar: "هل تسمح لأجهزتك الأخرى في هذا الحساب بالعناية بهذا الجهاز؟",
+                hi: "क्या इस खाते के आपके दूसरे डिवाइस इस डिवाइस की देखभाल कर सकते हैं?",
+                bn: "এই অ্যাকাউন্টের আপনার অন্য ডিভাইসগুলোকে এই ডিভাইসটির দেখাশোনা করতে দেবেন?",
+                ur: "کیا اس اکاؤنٹ کے آپ کے دوسرے آلات کو اس آلے کی دیکھ بھال کرنے دیں؟",
+                zh: "允许此账户中的其他设备照看这台设备吗？");
+            Add("They will be able to see how it is and do simple things like pause the music.",
+                ru: "Они смогут видеть его состояние и выполнять простые действия, например поставить музыку на паузу.",
+                uk: "Вони зможуть бачити його стан і робити прості речі, наприклад поставити музику на паузу.",
+                de: "Sie können seinen Zustand sehen und einfache Dinge tun, etwa die Musik pausieren.",
+                it: "Potranno vedere come sta e fare cose semplici, come mettere in pausa la musica.",
+                es: "Podrán ver cómo está y hacer cosas sencillas, como pausar la música.",
+                fr: "Ils pourront voir son état et faire des choses simples, comme mettre la musique en pause.",
+                pt: "Eles poderão ver como ele está e fazer coisas simples, como pausar a música.",
+                ar: "سيتمكنون من معرفة حالته والقيام بأشياء بسيطة مثل إيقاف الموسيقى مؤقتًا.",
+                hi: "वे इसकी स्थिति देख पाएंगे और संगीत रोकने जैसे सरल काम कर पाएंगे।",
+                bn: "তারা এর অবস্থা দেখতে পারবে এবং গান থামানোর মতো সহজ কাজ করতে পারবে।",
+                ur: "وہ اس کی حالت دیکھ سکیں گے اور موسیقی روکنے جیسے سادہ کام کر سکیں گے۔",
+                zh: "它们将能查看这台设备的状态，并执行诸如暂停音乐之类的简单操作。");
+            Add("Anything more, you will be asked first.",
+                ru: "Обо всём остальном вас сначала спросят.",
+                uk: "Про все інше вас спершу запитають.",
+                de: "Bei allem Weitere werden Sie zuerst gefragt.",
+                it: "Per tutto il resto ti verrà chiesto prima.",
+                es: "Para cualquier otra cosa, se te preguntará primero.",
+                fr: "Pour tout le reste, on vous demandera d'abord.",
+                pt: "Para qualquer outra coisa, você será perguntado primeiro.",
+                ar: "أي شيء آخر سيُطلب منك الإذن بشأنه أولًا.",
+                hi: "किसी भी अतिरिक्त काम के लिए आपसे पहले पूछा जाएगा।",
+                bn: "অন্য যেকোনো কিছুর জন্য আপনাকে আগে জিজ্ঞাসা করা হবে।",
+                ur: "کسی بھی مزید کام کے لیے آپ سے پہلے پوچھا جائے گا۔",
+                zh: "任何更进一步的操作都会先征求您的同意。");
+            Add("A new device joined your account: {0}. Let it look after this one too?",
+                ru: "К вашему аккаунту присоединилось новое устройство: {0}. Разрешить ему тоже присматривать за этим?",
+                uk: "До вашого акаунта приєднався новий пристрій: {0}. Дозволити йому теж наглядати за цим?",
+                de: "Ein neues Gerät ist Ihrem Konto beigetreten: {0}. Soll es sich auch um dieses kümmern dürfen?",
+                it: "Un nuovo dispositivo si è unito al tuo account: {0}. Vuoi che si prenda cura anche di questo?",
+                es: "Un nuevo dispositivo se unió a tu cuenta: {0}. ¿Permitirle cuidar de este también?",
+                fr: "Un nouvel appareil a rejoint votre compte : {0}. Le laisser veiller sur celui-ci aussi ?",
+                pt: "Um novo dispositivo entrou na sua conta: {0}. Deixar que ele cuide deste também?",
+                ar: "انضم جهاز جديد إلى حسابك: {0}. هل تسمح له بالعناية بهذا الجهاز أيضًا؟",
+                hi: "आपके खाते में एक नया डिवाइस जुड़ा है: {0}। क्या इसे भी इसकी देखभाल करने दें?",
+                bn: "আপনার অ্যাকাউন্টে একটি নতুন ডিভাইস যুক্ত হয়েছে: {0}। এটিকেও কি এটির দেখাশোনা করতে দেবেন?",
+                ur: "آپ کے اکاؤنٹ میں ایک نیا آلہ شامل ہوا ہے: {0}۔ کیا اسے بھی اس کی دیکھ بھال کرنے دیں؟",
+                zh: "新设备已加入您的账户：{0}。也允许它照看这台设备吗？");
+
+            Add("Check the exchange connection",
+                ru: "Проверить подключение к обмену", uk: "Перевірити підключення до обміну",
+                de: "Austauschverbindung prüfen", it: "Controlla la connessione di scambio",
+                es: "Comprobar la conexión de intercambio", fr: "Vérifier la connexion d'échange",
+                pt: "Verificar a conexão de troca", ar: "التحقق من اتصال التبادل",
+                hi: "एक्सचेंज कनेक्शन जांचें", bn: "এক্সচেঞ্জ সংযোগ পরীক্ষা করুন",
+                ur: "ایکسچینج کنکشن چیک کریں", zh: "检查交换连接");
+            Add("Show shared folders",
+                ru: "Показать общие папки", uk: "Показати спільні папки",
+                de: "Freigegebene Ordner anzeigen", it: "Mostra le cartelle condivise",
+                es: "Mostrar carpetas compartidas", fr: "Afficher les dossiers partagés",
+                pt: "Mostrar pastas compartilhadas", ar: "إظهار المجلدات المشتركة",
+                hi: "साझा फ़ोल्डर दिखाएं", bn: "শেয়ার করা ফোল্ডার দেখান",
+                ur: "مشترکہ فولڈرز دکھائیں", zh: "显示共享文件夹");
+            Add("Show connected sources",
+                ru: "Показать подключённые источники", uk: "Показати під'єднані джерела",
+                de: "Verbundene Quellen anzeigen", it: "Mostra le origini collegate",
+                es: "Mostrar orígenes conectados", fr: "Afficher les sources connectées",
+                pt: "Mostrar fontes conectadas", ar: "إظهار المصادر المتصلة",
+                hi: "जुड़े स्रोत दिखाएं", bn: "সংযুক্ত উৎস দেখান",
+                ur: "منسلک ذرائع دکھائیں", zh: "显示已连接的来源");
+            Add("Share a folder",
+                ru: "Открыть доступ к папке", uk: "Відкрити доступ до папки",
+                de: "Einen Ordner freigeben", it: "Condividi una cartella",
+                es: "Compartir una carpeta", fr: "Partager un dossier",
+                pt: "Compartilhar uma pasta", ar: "مشاركة مجلد",
+                hi: "एक फ़ोल्डर साझा करें", bn: "একটি ফোল্ডার শেয়ার করুন",
+                ur: "ایک فولڈر شیئر کریں", zh: "共享文件夹");
+            Add("Stop sharing a folder",
+                ru: "Закрыть доступ к папке", uk: "Закрити доступ до папки",
+                de: "Ordnerfreigabe beenden", it: "Interrompi condivisione cartella",
+                es: "Dejar de compartir una carpeta", fr: "Arrêter le partage d'un dossier",
+                pt: "Parar de compartilhar uma pasta", ar: "إيقاف مشاركة مجلد",
+                hi: "फ़ोल्डर साझा करना बंद करें", bn: "ফোল্ডার শেয়ার করা বন্ধ করুন",
+                ur: "فولڈر شیئر کرنا بند کریں", zh: "停止共享文件夹");
+            Add("Show active broadcasts",
+                ru: "Показать активные трансляции", uk: "Показати активні трансляції",
+                de: "Aktive Übertragungen anzeigen", it: "Mostra le trasmissioni attive",
+                es: "Mostrar emisiones activas", fr: "Afficher les diffusions actives",
+                pt: "Mostrar transmissões ativas", ar: "إظهار البثوث النشطة",
+                hi: "सक्रिय प्रसारण दिखाएं", bn: "সক্রিয় সম্প্রচার দেখান",
+                ur: "فعال نشریات دکھائیں", zh: "显示活动广播");
+            Add("Stop a broadcast",
+                ru: "Остановить трансляцию", uk: "Зупинити трансляцію",
+                de: "Eine Übertragung beenden", it: "Ferma una trasmissione",
+                es: "Detener una emisión", fr: "Arrêter une diffusion",
+                pt: "Parar uma transmissão", ar: "إيقاف بث",
+                hi: "प्रसारण रोकें", bn: "সম্প্রচার থামান",
+                ur: "نشریات روکیں", zh: "停止广播");
+            Add("Show scheduled tasks",
+                ru: "Показать задачи по расписанию", uk: "Показати завдання за розкладом",
+                de: "Geplante Aufgaben anzeigen", it: "Mostra le attività pianificate",
+                es: "Mostrar tareas programadas", fr: "Afficher les tâches planifiées",
+                pt: "Mostrar tarefas agendadas", ar: "إظهار المهام المجدولة",
+                hi: "निर्धारित कार्य दिखाएं", bn: "নির্ধারিত কাজ দেখান",
+                ur: "شیڈول کردہ کام دکھائیں", zh: "显示计划任务");
+            Add("Show scheduled task history",
+                ru: "Показать историю задач по расписанию", uk: "Показати історію завдань за розкладом",
+                de: "Verlauf geplanter Aufgaben anzeigen", it: "Mostra la cronologia delle attività pianificate",
+                es: "Mostrar historial de tareas programadas", fr: "Afficher l'historique des tâches planifiées",
+                pt: "Mostrar histórico de tarefas agendadas", ar: "إظهار سجل المهام المجدولة",
+                hi: "निर्धारित कार्य इतिहास दिखाएं", bn: "নির্ধারিত কাজের ইতিহাস দেখান",
+                ur: "شیڈول کردہ کاموں کی تاریخ دکھائیں", zh: "显示计划任务历史");
+            Add("Run a scheduled task now",
+                ru: "Запустить задачу по расписанию сейчас", uk: "Запустити завдання за розкладом зараз",
+                de: "Geplante Aufgabe jetzt ausführen", it: "Esegui ora un'attività pianificata",
+                es: "Ejecutar ahora una tarea programada", fr: "Exécuter maintenant une tâche planifiée",
+                pt: "Executar agora uma tarefa agendada", ar: "تشغيل مهمة مجدولة الآن",
+                hi: "निर्धारित कार्य अभी चलाएं", bn: "নির্ধারিত কাজ এখনই চালান",
+                ur: "شیڈول کردہ کام ابھی چلائیں", zh: "立即运行计划任务");
+            Add("Add a scheduled task",
+                ru: "Добавить задачу по расписанию", uk: "Додати завдання за розкладом",
+                de: "Geplante Aufgabe hinzufügen", it: "Aggiungi un'attività pianificata",
+                es: "Añadir una tarea programada", fr: "Ajouter une tâche planifiée",
+                pt: "Adicionar uma tarefa agendada", ar: "إضافة مهمة مجدولة",
+                hi: "निर्धारित कार्य जोड़ें", bn: "নির্ধারিত কাজ যোগ করুন",
+                ur: "شیڈول کردہ کام شامل کریں", zh: "添加计划任务");
+            Add("Remove a scheduled task",
+                ru: "Удалить задачу по расписанию", uk: "Видалити завдання за розкладом",
+                de: "Geplante Aufgabe entfernen", it: "Rimuovi un'attività pianificata",
+                es: "Eliminar una tarea programada", fr: "Supprimer une tâche planifiée",
+                pt: "Remover uma tarefa agendada", ar: "إزالة مهمة مجدولة",
+                hi: "निर्धारित कार्य हटाएं", bn: "নির্ধারিত কাজ সরান",
+                ur: "شیڈول کردہ کام ہٹائیں", zh: "移除计划任务");
+
+            Add("For device or account",
+                ru: "Для устройства или аккаунта", uk: "Для пристрою або акаунта",
+                de: "Für Gerät oder Konto", it: "Per dispositivo o account",
+                es: "Para dispositivo o cuenta", fr: "Pour appareil ou compte",
+                pt: "Para dispositivo ou conta", ar: "للجهاز أو الحساب",
+                hi: "डिवाइस या खाते के लिए", bn: "ডিভাইস বা অ্যাকাউন্টের জন্য",
+                ur: "آلے یا اکاؤنٹ کے لیے", zh: "针对设备或账户");
+            Add("Task or item",
+                ru: "Задача или элемент", uk: "Завдання або елемент",
+                de: "Aufgabe oder Element", it: "Attività o elemento",
+                es: "Tarea o elemento", fr: "Tâche ou élément",
+                pt: "Tarefa ou item", ar: "المهمة أو العنصر",
+                hi: "कार्य या आइटम", bn: "কাজ বা আইটেম",
+                ur: "کام یا آئٹم", zh: "任务或项目");
+
+            Add("Connected to {0}.",
+                ru: "Подключено к {0}.", uk: "Підключено до {0}.",
+                de: "Verbunden mit {0}.", it: "Connesso a {0}.",
+                es: "Conectado a {0}.", fr: "Connecté à {0}.",
+                pt: "Conectado a {0}.", ar: "متصل بـ {0}.",
+                hi: "{0} से जुड़ा हुआ है।", bn: "{0}-এর সাথে সংযুক্ত।",
+                ur: "{0} سے منسلک ہے۔", zh: "已连接到 {0}。");
+            Add("Not connected to an exchange server.",
+                ru: "Не подключено к серверу обмена.", uk: "Не підключено до сервера обміну.",
+                de: "Nicht mit einem Austauschserver verbunden.", it: "Non connesso a un server di scambio.",
+                es: "No conectado a un servidor de intercambio.", fr: "Non connecté à un serveur d'échange.",
+                pt: "Não conectado a um servidor de troca.", ar: "غير متصل بخادم تبادل.",
+                hi: "किसी एक्सचेंज सर्वर से जुड़ा नहीं है।", bn: "কোনো এক্সচেঞ্জ সার্ভারের সাথে সংযুক্ত নয়।",
+                ur: "کسی ایکسچینج سرور سے منسلک نہیں۔", zh: "未连接到交换服务器。");
         }
     }
 }

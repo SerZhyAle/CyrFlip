@@ -47,7 +47,7 @@ param(
     [switch] $Tests,
     # The between-release tier: the static gates only, each 5 s or less (S0081).
     [switch] $Fast,
-    [ValidateSet('placement', 'help', 'positioning', 'site', 'listing', 'cli', 'store')]
+    [ValidateSet('placement', 'help', 'positioning', 'site', 'listing', 'cli', 'uikit', 'store')]
     [string[]] $Area
 )
 $ErrorActionPreference = 'Stop'
@@ -67,6 +67,8 @@ if ($Fast) {
         listing     = @('msix\render-listing-mirrors.ps1 -Check', 'msix\build-store-listing-csv.ps1 -Check')
         # docs/CLI.md against docs/cli-commands.json, the command manifest it is rendered from (S0107).
         cli         = @('tools\cli\Render-CliDoc.ps1 -Check')
+        # Sza.UiKit package consumption and UI standard guards (CYRFLP-0164).
+        uikit       = @('tools\checks\Test-UiKitConsumption.ps1', 'tools\checks\Test-UiStandard.ps1')
         # The release's read-only Store channel preflight, against a stub msstore: no network, no credential (S0100).
         store       = @('tools\checks\Test-StoreChannelPreflight.ps1')
     }
@@ -102,11 +104,14 @@ if ($Push   -and -not $Commit)  { throw '-Push requires -Commit (nothing to push
 
 $SolutionDir = $PSScriptRoot
 $Solution    = Join-Path $SolutionDir 'CyrFlip.sln'
-$OutDir      = Join-Path $SolutionDir 'src\CyrFlip\bin\Release\net48'
-$DebugOutDir = Join-Path $SolutionDir 'src\CyrFlip\bin\DebugTrace\net48'
+$OutDir      = Join-Path $SolutionDir 'src\CyrFlip.Modern\bin\Release\net10.0-windows\win-x64\publish'
+$LegacyOutDir = Join-Path $SolutionDir 'src\CyrFlip\bin\Release\net48'
+$DebugOutDir = Join-Path $SolutionDir 'src\CyrFlip.Modern\bin\DebugTrace\net10.0-windows\win-x64\publish'
 $ExeName     = 'CyrFlip.exe'
+$LegacyExeName = 'CyrFlip_x86.exe'
 $PdbName     = 'CyrFlip.pdb'
 $SingleDir   = Join-Path $SolutionDir 'bin\SingleFile'
+$LegacySingleDir = Join-Path $SolutionDir 'bin\SingleFile-x86'
 $DebugSingleDir = Join-Path $SolutionDir 'bin\SingleFile-DebugTrace'
 $DebugDeployDir = 'C:\GD\i\DebugTrace\'
 $Destinations = @(
@@ -114,11 +119,11 @@ $Destinations = @(
     'C:\GD\tc\SZA\_APP\'
 )
 
-# A running .NET Framework exe may keep the previous build output locked. Local builds are the
+# A running exe may keep the previous build output locked. Local builds are the
 # fast test loop, so ask the single-instance tray app to exit first and start the deployed copy afterwards.
 # CyrFlip deliberately has a unique process name, therefore this also covers a copy launched from
 # one of the local sync folders.
-$running = @(Get-Process -Name 'CyrFlip' -ErrorAction SilentlyContinue)
+$running = @(Get-Process -Name 'CyrFlip', 'CyrFlip_x86' -ErrorAction SilentlyContinue)
 # Where the stopped copy ran from: a build or a test that fails leaves the user without it otherwise -
 # indicator, hotkeys and keep-awake all off until the next green build (S0038 RP-5).
 $stoppedPaths = @($running | ForEach-Object { try { $_.Path } catch { $null } } | Where-Object { $_ } | Select-Object -Unique)
@@ -142,27 +147,33 @@ if ($running.Count -gt 0) {
 
 $restartStopped = $stoppedPaths.Count -gt 0
 try {
-# The fast loop builds ONLY the app project; the test project is by far the slowest thing in the
+# The fast loop builds both desktop apps; the test project is by far the slowest thing in the
 # solution build, and the suite itself (~1200 net48/WinForms tests) took minutes on this tray app.
 # -Tests, the release preflight and CI still run everything.
-$AppProject = Join-Path $SolutionDir 'src\CyrFlip\CyrFlip.csproj'
+$ModernProject = Join-Path $SolutionDir 'src\CyrFlip.Modern\CyrFlip.Modern.csproj'
+$LegacyProject = Join-Path $SolutionDir 'src\CyrFlip\CyrFlip.csproj'
 $BuildVersion = (Get-Date).ToString('yy.M.d.HHmm')
 if ($Tests) {
     Write-Host "Building Release $BuildVersion (full solution for tests).." -ForegroundColor Cyan
     dotnet build $Solution -c Release -p:Version=$BuildVersion --nologo
+    if ($LASTEXITCODE -ne 0) { throw "Build failed (exit $LASTEXITCODE)." }
 }
 else {
-    Write-Host "Building Release $BuildVersion (app only - fast path, pass -Tests for the full validation).." -ForegroundColor Cyan
-    dotnet build $AppProject -c Release -p:Version=$BuildVersion --nologo
+    Write-Host "Publishing Modern x64 Release $BuildVersion.." -ForegroundColor Cyan
+    dotnet publish $ModernProject -c Release -r win-x64 -p:Version=$BuildVersion -o $OutDir --nologo
+    if ($LASTEXITCODE -ne 0) { throw "Modern x64 publish failed (exit $LASTEXITCODE)." }
+
+    Write-Host "Building Legacy x86 Release $BuildVersion.." -ForegroundColor Cyan
+    dotnet build $LegacyProject -c Release -p:Version=$BuildVersion --nologo
+    if ($LASTEXITCODE -ne 0) { throw "Legacy x86 build failed (exit $LASTEXITCODE)." }
 }
-if ($LASTEXITCODE -ne 0) { throw "Build failed (exit $LASTEXITCODE)." }
 
 $DebugExePath = $null
 $DebugPdbPath = $null
 if (-not $NoDebugTrace) {
-    Write-Host "Building DebugTrace $BuildVersion (parallel full-logging build).." -ForegroundColor Cyan
-    dotnet build $AppProject -c DebugTrace -p:Version=$BuildVersion --nologo
-    if ($LASTEXITCODE -ne 0) { throw "DebugTrace build failed (exit $LASTEXITCODE)." }
+    Write-Host "Publishing DebugTrace x64 $BuildVersion (parallel full-logging build).." -ForegroundColor Cyan
+    dotnet publish $ModernProject -c DebugTrace -r win-x64 -p:Version=$BuildVersion -o $DebugOutDir --nologo
+    if ($LASTEXITCODE -ne 0) { throw "DebugTrace publish failed (exit $LASTEXITCODE)." }
     $DebugExePath = Join-Path $DebugOutDir $ExeName
     $DebugPdbPath = Join-Path $DebugOutDir $PdbName
     if (-not (Test-Path $DebugExePath)) { throw "DebugTrace output not found: $DebugExePath" }
@@ -182,6 +193,10 @@ try {
     & (Join-Path $PSScriptRoot 'tools\Assert-TestRun.ps1') -ResultsDirectory $testResults
     if ($LASTEXITCODE -ne 0) { throw "Test result verification did not pass (exit $LASTEXITCODE)." }
 
+    Write-Host "Publishing Modern x64 Release $BuildVersion.." -ForegroundColor Cyan
+    dotnet publish $ModernProject -c Release -r win-x64 -p:Version=$BuildVersion -o $OutDir --nologo
+    if ($LASTEXITCODE -ne 0) { throw "Modern x64 publish failed (exit $LASTEXITCODE)." }
+
     Write-Host 'Checking check placement..' -ForegroundColor Cyan
     & (Join-Path $PSScriptRoot 'tools\checks\Test-CheckPlacement.ps1')
     if ($LASTEXITCODE -ne 0) { throw "Placement checks failed (exit $LASTEXITCODE)." }
@@ -198,6 +213,14 @@ try {
     Write-Host 'Checking site facts..' -ForegroundColor Cyan
     & (Join-Path $PSScriptRoot 'tools\site\Test-SiteFacts.ps1')
     if ($LASTEXITCODE -ne 0) { throw "Site facts check failed (exit $LASTEXITCODE)." }
+
+    Write-Host 'Checking UI kit consumption..' -ForegroundColor Cyan
+    & (Join-Path $PSScriptRoot 'tools\checks\Test-UiKitConsumption.ps1')
+    if ($LASTEXITCODE -ne 0) { throw "UI kit consumption check failed (exit $LASTEXITCODE)." }
+
+    Write-Host 'Checking UI standard..' -ForegroundColor Cyan
+    & (Join-Path $PSScriptRoot 'tools\checks\Test-UiStandard.ps1')
+    if ($LASTEXITCODE -ne 0) { throw "UI standard check failed (exit $LASTEXITCODE)." }
 }
 finally { Remove-Item -LiteralPath $testResults -Recurse -Force -ErrorAction SilentlyContinue }
 }
@@ -205,6 +228,8 @@ else { Write-Host 'Skipping tests and static checks (fast path - pass -Tests to 
 
 $ExePath = Join-Path $OutDir $ExeName
 if (-not (Test-Path $ExePath)) { throw "Output not found: $ExePath" }
+$LegacyExePath = Join-Path $LegacyOutDir $LegacyExeName
+if (-not (Test-Path $LegacyExePath)) { throw "Legacy x86 output not found: $LegacyExePath" }
 
 $version = (Get-Item $ExePath).VersionInfo.FileVersion
 Write-Host "Built CyrFlip $version" -ForegroundColor Green
@@ -231,10 +256,14 @@ if ($env:CYRFLIP_SIGN_PFX -and (Test-Path $env:CYRFLIP_SIGN_PFX)) {
     Write-Host 'Skipping code signing (set CYRFLIP_SIGN_PFX + CYRFLIP_SIGN_PASSWORD to enable).' -ForegroundColor DarkGray
 }
 
-# Stage the distributable. config.json belongs only to legacy users, not new payloads (S0055).
+# Stage the distributables. config.json belongs only to legacy users, not new payloads (S0055).
 New-Item -ItemType Directory -Path $SingleDir -Force | Out-Null
 Copy-Item $ExePath (Join-Path $SingleDir $ExeName) -Force
-Write-Host "Staged single-file build at: $SingleDir"
+Write-Host "Staged single-file x64 build at: $SingleDir"
+
+New-Item -ItemType Directory -Path $LegacySingleDir -Force | Out-Null
+Copy-Item $LegacyExePath (Join-Path $LegacySingleDir $LegacyExeName) -Force
+Write-Host "Staged legacy x86 build at: $LegacySingleDir"
 
 if ($DebugExePath) {
     New-Item -ItemType Directory -Path $DebugSingleDir -Force | Out-Null

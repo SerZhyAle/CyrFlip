@@ -281,6 +281,10 @@ namespace CyrFlip
             dialog.Shown += (_, _) => ForegroundActivator.Activate(dialog);
             return dialog.ShowDialog();
         }
+#if !NETFRAMEWORK
+        private static DialogResult Show(ExchangeExportDialog dialog, IWin32Window? owner)
+            => owner != null ? dialog.ShowDialog(owner) : dialog.ShowDialog();
+#endif
 
         internal string FatalText(ExchangeProblemKind kind)
         {

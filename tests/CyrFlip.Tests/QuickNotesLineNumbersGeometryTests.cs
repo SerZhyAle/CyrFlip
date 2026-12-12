@@ -442,7 +442,7 @@ namespace CyrFlip.Tests
                 const int SB_LINEDOWN = 1, SB_PAGEUP = 2, SB_PAGEDOWN = 3, SB_THUMBPOSITION = 4, SB_BOTTOM = 7, SB_TOP = 6;
                 Point inside = rig.Box.PointToScreen(new Point(30, 30));
                 int pointer = (inside.Y << 16) | (inside.X & 0xFFFF);
-                IntPtr wheelDown = (IntPtr)((long)unchecked((ushort)-120) << 16);
+                IntPtr wheelDown = (IntPtr)(-120 << 16);   // fits a 32-bit pointer, which the x86 test host has
                 IntPtr wheelUp = (IntPtr)((long)120 << 16);
 
                 var ways = new List<(string Name, Action Do)>

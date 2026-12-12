@@ -287,6 +287,7 @@ namespace CyrFlip
                         if (ReferenceEquals(_editing, editing) && _editor != null && !_editor.Focused) EndEdit(commit: true, refocus: false);
                     }));
                 };
+                ControlDpi.Adopt(this, _editor);
                 Controls.Add(_editor);
             }
             // Pixel units, like the painted cells: the strip, not WinForms, follows the monitor DPI and the size profile.

@@ -1,4 +1,5 @@
-﻿using System;
+﻿#if NETFRAMEWORK
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Threading;
@@ -259,3 +260,55 @@ namespace CyrFlip
         private string T(string en) => Localization.Translate(_uiLanguage, en);
     }
 }
+#else
+using System;
+using System.Collections.Generic;
+using System.Windows.Forms;
+
+namespace CyrFlip
+{
+    /// <summary>
+    /// Thin <c>net10.0-windows</c> facade delegating <see cref="TrafficLightQuickAddDialog"/> to
+    /// <see cref="Modern.Ui.TrafficLightQuickAddDialogSpec"/> on <c>Sza.UiKit</c>.
+    /// </summary>
+    internal sealed class TrafficLightQuickAddDialog : IDisposable
+    {
+        private readonly string _uiLanguage;
+        private readonly Func<IReadOnlyCollection<TrafficLightTarget>> _existing;
+        private readonly TrafficLightProbeSet _probes;
+        private readonly string _address;
+        private readonly string _label;
+
+        public List<TrafficLightTarget> Result { get; } = new List<TrafficLightTarget>();
+        public FormStartPosition StartPosition { get; set; }
+        public bool ShowInTaskbar { get; set; }
+
+        public TrafficLightQuickAddDialog(string uiLanguage, Func<IReadOnlyCollection<TrafficLightTarget>> existing,
+            TrafficLightProbeSet probes, string address = "", string label = "")
+        {
+            _uiLanguage = uiLanguage;
+            _existing = existing ?? throw new ArgumentNullException(nameof(existing));
+            _probes = probes ?? throw new ArgumentNullException(nameof(probes));
+            _address = address;
+            _label = label;
+        }
+
+        public DialogResult ShowDialog() => ShowDialog(null);
+
+        public DialogResult ShowDialog(IWin32Window? owner)
+        {
+            List<TrafficLightTarget>? targets = Modern.Ui.TrafficLightQuickAddDialogSpec.Show(
+                Modern.Host.KitBootstrap.OwnerHandle(owner), _uiLanguage, _existing, _probes, _address, _label);
+            Result.Clear();
+            if (targets != null)
+            {
+                Result.AddRange(targets);
+                return DialogResult.OK;
+            }
+            return DialogResult.Cancel;
+        }
+
+        public void Dispose() { }
+    }
+}
+#endif

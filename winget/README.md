@@ -10,6 +10,8 @@ The placeholders `__VERSION__`, `__URL__`, and `__SHA256__` are filled in per re
 - `__URL__` - the `CyrFlip-<version>-windows-x64.zip` asset URL from the GitHub Release
 - `__SHA256__` - the hash printed by the release workflow (the `.sha256` sidecar)
 
+winget ships only the `.NET 10 x64` mainline (`CyrFlip-<version>-windows-x64.zip`); the legacy `net48 x86` edition (`CyrFlip-<version>-windows-x86.zip`) is distributed on GitHub Releases only.
+
 ## Submitting an update
 
 **Fill these templates and `wingetcreate submit` them.** Do *not* use `wingetcreate update

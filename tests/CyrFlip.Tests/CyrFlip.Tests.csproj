@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net48</TargetFramework>
+    <PlatformTarget>x86</PlatformTarget>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
     <IsPackable>false</IsPackable>
@@ -46,6 +47,11 @@
     <!-- Byte-exact OneClickRunner scenario XMLs (Р¤Р°Р·Р° 0) - the launcher migration fixtures. -->
     <None Update="Fixtures\**\*.xml" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Fixtures\SettingsFile\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- One source for the pictures of the hand-drawn windows of both editions (CYRFLP-0181). -->
+    <Compile Include="..\Shared\HandDrawnWindowShots.cs" Link="Shared\HandDrawnWindowShots.cs" />
   </ItemGroup>
 
 </Project>

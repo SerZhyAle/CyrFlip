@@ -99,12 +99,59 @@ namespace CyrFlip
                 case "device power-cancel": return "Cancel the power action";
                 case "device restart": return "Restart";
                 case "device shutdown": return "Shut down";
+                // The exchange-function verbs of REMOTE-CONTROL 0.15 rule 29 (ticket CYRFLP-0179).
+                case "exchange status": return "Check the exchange connection";
+                case "share list": return "Show shared folders";
+                case "resource list": return "Show connected sources";
+                case "share add": return "Share a folder";
+                case "share remove": return "Stop sharing a folder";
+                case "broadcast list": return "Show active broadcasts";
+                case "broadcast stop": return "Stop a broadcast";
+                case "schedule list": return "Show scheduled tasks";
+                case "schedule history": return "Show scheduled task history";
+                case "schedule run": return "Run a scheduled task now";
+                case "schedule add": return "Add a scheduled task";
+                case "schedule remove": return "Remove a scheduled task";
                 default: return verb;
             }
         }
 
         /// <summary>Whether <see cref="VerbSummary"/> has a summary of its own for <paramref name="verb"/> (then it is translated).</summary>
         public static bool HasSummary(string verb) => VerbSummary(verb) != verb;
+
+        /// <summary>C2's line for a peer device's verb in plain words (REMOTE-CONTROL 0.15 rule 25).</summary>
+        public static string ControllerVerbLine(RemoteTargetVerb verb, Func<string, string> translate)
+        {
+            string text = HasSummary(verb.Name)
+                ? translate(VerbSummary(verb.Name))
+                : !string.IsNullOrWhiteSpace(verb.Summary)
+                    ? verb.Summary
+                    : verb.Name;
+            if (verb.Confirm == RemoteControl.ConfirmDevice)
+                text += " - " + translate("Confirm on that device");
+            return text;
+        }
+
+        /// <summary>Plain-word caption for a known exchange-function argument; falls back to <c>--name</c>.</summary>
+        public static string ArgCaption(string argName, Func<string, string> translate)
+        {
+            switch (argName)
+            {
+                case "folder": return translate("Folder");
+                case "for": return translate("For device or account");
+                case "name": return translate("Name");
+                case "id": return translate("Task or item");
+                default: return "--" + argName;
+            }
+        }
+
+        /// <summary>Whether C2 asks the controller's person before sending <paramref name="verb"/> (rule 14 / 25).</summary>
+        public static bool RequiresControllerConfirmation(RemoteTargetVerb verb)
+            => (verb.Risk != "safe" && verb.Risk != "reads-user-data") || verb.Confirm == RemoteControl.ConfirmDevice;
+
+        /// <summary>Whether the controller's send confirmation is marked dangerous.</summary>
+        public static bool IsDangerousControllerConfirmation(RemoteTargetVerb verb)
+            => verb.Risk == RemoteControl.DevicePowerClass || verb.Risk == "leaves-machine" || verb.Confirm == RemoteControl.ConfirmDevice;
 
         /// <summary>A program's name for a person (`DEVICE-EXCHANGE` item CX): never translated; an unknown value shown raw.</summary>
         public static string ProgramName(string product)

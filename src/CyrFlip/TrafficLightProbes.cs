@@ -392,6 +392,9 @@ namespace CyrFlip
         private static async Task<Answer> SendAsync(TrafficLightTarget target, string method, string address, CancellationToken ct)
         {
             string note = "";
+#if !NETFRAMEWORK
+#pragma warning disable SYSLIB0014
+#endif
             HttpWebRequest request;
             try { request = (HttpWebRequest)WebRequest.Create(address); }
             catch (Exception) { return new Answer { Failure = ProbeOutcome.Fail(TrafficReasons.InvalidAddress), Note = "" }; }
@@ -405,6 +408,9 @@ namespace CyrFlip
             request.Credentials = null;
             request.UseDefaultCredentials = false;
             request.Proxy = WebRequest.DefaultWebProxy;
+#if !NETFRAMEWORK
+#pragma warning restore SYSLIB0014
+#endif
             request.Timeout = target.EffectiveTimeoutMs;
             request.ReadWriteTimeout = target.EffectiveTimeoutMs;
             request.ServicePoint.ConnectionLimit = 8;

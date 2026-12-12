@@ -48,7 +48,10 @@ namespace CyrFlip.Tests
             { "AppCommandsNotes.cs", 1 },
             { "AppShortcuts.cs", 2 },
             { "BackupRestoreDialog.cs", 1 },
-            { "BusyDialog.cs", 3 },
+            // +1 each for BusyDialog and ConfirmDialog (reviewed 2026-12-12): the file holds both editions now, and the
+            // 64-bit half repeats a catch of the 32-bit one for the same reason - the fault of the awaited work is
+            // rethrown to the caller, and a log folder Explorer would not open leaves the error box on the screen.
+            { "BusyDialog.cs", 4 },
             { "ButtonGlyphs.cs", 1 },
             { "CaretDiagnostics.cs", 2 },
             { "CaretOverlay.cs", 6 },
@@ -61,7 +64,7 @@ namespace CyrFlip.Tests
             { "ClipboardHistoryWindow.cs", 1 },
             { "ClipboardOwner.cs", 2 },
             { "CollapsibleGroup.cs", 1 },
-            { "ConfirmDialog.cs", 3 },
+            { "ConfirmDialog.cs", 4 },
             { "CyrFlipContext.cs", 19 },   // -1 (2026-11-19): a silent catch was removed since the last review; the headroom is not reused
             { "CyrFlipContext.ExchangeClipboard.cs", 3 },
             { "CyrFlipExchangeWriter.cs", 1 },
@@ -116,6 +119,9 @@ namespace CyrFlip.Tests
             // Reviewed 2026-12-07 (release 26.12.7.1150): a malformed stored answer ring or grant list reads as empty -
             // the safe side, since no grant means no remote command runs (REMOTE-CONTROL rule 9).
             { "RemoteControl.cs", 4 },
+            // Reviewed 2026-12-12: an unreadable onboarding value reads as "nothing asked yet" - the safe side again, a
+            // question may come once more and nothing is granted; a log line here would redraw the window that parses it.
+            { "RemoteControlOnboarding.cs", 1 },
             { "ScreenCapture.cs", 1 },
             { "ScreenshotFolderOpener.cs", 1 },
             { "ScreenshotLog.cs", 1 },

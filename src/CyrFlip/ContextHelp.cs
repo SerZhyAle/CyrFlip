@@ -51,9 +51,46 @@ namespace CyrFlip
         internal static string SurfaceId(Form form)
         {
             if (form is SettingsForm settings) return "settings." + settings.HelpPageKey;
+#if NETFRAMEWORK
             if (form is WelcomeDialog tour) return "welcome." + tour.PageIndex;
+#endif
             return Inventory.surfaces.FirstOrDefault(s => s.type == form.GetType().FullName)?.id ?? "index";
         }
+
+#if !NETFRAMEWORK
+        private static readonly object SurfaceHookLock = new object();
+        private static readonly Dictionary<string, List<Action>> SurfaceHooks = new Dictionary<string, List<Action>>(StringComparer.Ordinal);
+
+        internal static string SurfaceIdForType(string fullTypeName)
+            => Inventory.surfaces.FirstOrDefault(s => s.type == fullTypeName)?.id ?? "index";
+
+        internal static void RegisterSurfaceHook(string surfaceId, Action onBeforeOpen)
+        {
+            if (string.IsNullOrEmpty(surfaceId) || onBeforeOpen == null) return;
+            lock (SurfaceHookLock)
+            {
+                if (!SurfaceHooks.TryGetValue(surfaceId, out List<Action>? list))
+                {
+                    list = new List<Action>();
+                    SurfaceHooks[surfaceId] = list;
+                }
+                if (!list.Contains(onBeforeOpen)) list.Add(onBeforeOpen);
+            }
+        }
+
+        internal static void UnregisterSurfaceHook(string surfaceId, Action onBeforeOpen)
+        {
+            if (string.IsNullOrEmpty(surfaceId) || onBeforeOpen == null) return;
+            lock (SurfaceHookLock)
+            {
+                if (SurfaceHooks.TryGetValue(surfaceId, out List<Action>? list))
+                {
+                    list.Remove(onBeforeOpen);
+                    if (list.Count == 0) SurfaceHooks.Remove(surfaceId);
+                }
+            }
+        }
+#endif
 
         internal static string? Resolve(string id, string language, string? element = null)
         {
@@ -97,6 +134,16 @@ namespace CyrFlip
 
         internal static async void Open(string id, string language, string? element = null)
         {
+#if !NETFRAMEWORK
+            Action[]? hooks = null;
+            lock (SurfaceHookLock)
+            {
+                if (SurfaceHooks.TryGetValue(id, out List<Action>? list) && list.Count > 0)
+                    hooks = list.ToArray();
+            }
+            if (hooks != null)
+                foreach (Action hook in hooks) hook();
+#endif
             string? relative = Resolve(id, language, element);
             if (relative == null) return;
             try { string path = await Task.Run(() => Extract(relative, CacheRoot)); Launch(path); }

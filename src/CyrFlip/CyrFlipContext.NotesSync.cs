@@ -102,7 +102,7 @@ namespace CyrFlip
                 _notesSyncAgain = false;
             }
             _notesSyncWasLive = live;
-            _settings?.RefreshQuickNotesSyncStatus();
+            RefreshSettingsQuickNotesSyncStatus();
         }
 
         private void RunPendingNotesSync()
@@ -149,7 +149,7 @@ namespace CyrFlip
             var local = new QuickNotesSyncLocal(service, ledger, _ui,
                 () => !_disposed && ReferenceEquals(service, _quickNotes) && NotesSyncLive);
             var sync = new ExchangeNotesSync(new ExchangeClient(), () => _config.SaveExchangeAccounts());
-            _settings?.RefreshQuickNotesSyncStatus();
+            RefreshSettingsQuickNotesSyncStatus();
 
             Task.Run(() => ledger.RunPassAsync(sync, entry, local, cancel.Token))
                 .ContinueWith(done => _ui?.Post(_ => FinishNotesSync(done, cancel), null), TaskScheduler.Default);
@@ -177,10 +177,10 @@ namespace CyrFlip
                     "sync pass: code={0} received={1} deleted={2} sent={3} conflicts={4} tooLarge={5} unsupported={6} unreadable={7} limit={8}",
                     report.Ok ? "ok" : report.Code, report.Received, report.Deleted, report.Sent, report.Conflicts,
                     report.TooLarge, report.Unsupported, report.Unreadable, report.LimitReached ? 1 : 0));
-                if (!report.Ok && ExchangeCodes.AsksForPassword(report.Code)) _settings?.RefreshState();
+                if (!report.Ok && ExchangeCodes.AsksForPassword(report.Code)) RefreshSettingsState();
             }
             if (_disposed) return;
-            _settings?.RefreshQuickNotesSyncStatus();
+            RefreshSettingsQuickNotesSyncStatus();
             if (_notesSyncAgain)
             {
                 _notesSyncAgain = false;

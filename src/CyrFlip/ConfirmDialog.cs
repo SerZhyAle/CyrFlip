@@ -1,4 +1,5 @@
-﻿using System;
+﻿#if NETFRAMEWORK
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Media;
@@ -42,13 +43,30 @@ namespace CyrFlip
         /// </summary>
         private readonly struct Presentation
         {
-            public Presentation(MessageBoxButtons buttons, bool danger) { Buttons = buttons; Danger = danger; Failure = false; CanRetry = false; }
-            private Presentation(bool canRetry) { Buttons = MessageBoxButtons.OK; Danger = false; Failure = true; CanRetry = canRetry; }
+            public Presentation(MessageBoxButtons buttons, bool danger)
+            {
+                Buttons = buttons; Danger = danger; Failure = false; CanRetry = false;
+                EqualChoice = false; YesCaption = ""; NotNowCaption = "";
+            }
+            private Presentation(bool canRetry)
+            {
+                Buttons = MessageBoxButtons.OK; Danger = false; Failure = true; CanRetry = canRetry;
+                EqualChoice = false; YesCaption = ""; NotNowCaption = "";
+            }
+            private Presentation(string yesCaption, string notNowCaption)
+            {
+                Buttons = MessageBoxButtons.YesNo; Danger = false; Failure = false; CanRetry = false;
+                EqualChoice = true; YesCaption = yesCaption; NotNowCaption = notNowCaption;
+            }
             public static Presentation ForFailure(bool canRetry) => new Presentation(canRetry);
+            public static Presentation ForEqualChoice(string yesCaption, string notNowCaption) => new Presentation(yesCaption, notNowCaption);
             public MessageBoxButtons Buttons { get; }
             public bool Danger { get; }
             public bool Failure { get; }
             public bool CanRetry { get; }
+            public bool EqualChoice { get; }
+            public string YesCaption { get; }
+            public string NotNowCaption { get; }
         }
 
         internal ConfirmDialog(string language, string message, MessageBoxButtons buttons, MessageBoxIcon icon, bool danger, bool owned)
@@ -60,6 +78,12 @@ namespace CyrFlip
         /// <summary>The failure presentation (see <see cref="ShowFailure"/>); internal so the layout test builds it in 13 languages.</summary>
         internal ConfirmDialog(string language, string message, bool canRetry, bool owned)
             : this(language, message, MessageBoxIcon.Warning, owned, Presentation.ForFailure(canRetry))
+        {
+            HelpLanguage = language;
+        }
+
+        internal ConfirmDialog(string language, string message, string yesCaption, string notNowCaption, bool owned)
+            : this(language, message, MessageBoxIcon.Information, owned, Presentation.ForEqualChoice(yesCaption, notNowCaption))
         {
             HelpLanguage = language;
         }
@@ -162,6 +186,14 @@ namespace CyrFlip
                 AcceptButton = retry ?? close;
                 CancelButton = close;
             }
+            else if (presentation.EqualChoice)
+            {
+                Button notNow = Answer(presentation.NotNowCaption, DialogResult.No, AppGlyphs.Cancel, ButtonLook.Neutral);
+                Button yes = Answer(presentation.YesCaption, DialogResult.Yes, AppGlyphs.Confirm, ButtonLook.Neutral);
+                Buttons = new[] { yes, notNow };
+                AcceptButton = null;
+                CancelButton = notNow;
+            }
             else
             switch (buttons)
             {
@@ -249,6 +281,18 @@ namespace CyrFlip
             return answer;
         }
 
+        /// <summary>
+        /// Two equal-weight choices with nothing preselected (REMOTE-CONTROL 0.15 rule 8):
+        /// Escape or closing the window returns false (<paramref name="notNowCaption"/>).
+        /// </summary>
+        public static bool ShowEqualChoice(IWin32Window? owner, string language, string message,
+            string yesCaption, string notNowCaption)
+        {
+            using var dialog = new ConfirmDialog(language, message, yesCaption, notNowCaption, owner != null);
+            DialogResult answer = owner != null ? dialog.ShowDialog(owner) : dialog.ShowDialog();
+            return answer == DialogResult.Yes;
+        }
+
         /// <summary>The folder the logs are in (<see cref="DataFolder.Current"/>) - the step a person takes before writing to the author.</summary>
         private static void OpenLogFolder()
         {
@@ -267,8 +311,11 @@ namespace CyrFlip
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
-            // Focus the default answer - the safe one for a destructive question.
-            (AcceptButton as Control)?.Focus();
+            // Focus the default answer - the safe one for a destructive question; equal-weight choice leaves none selected.
+            if (AcceptButton != null)
+                (AcceptButton as Control)?.Focus();
+            else
+                ActiveControl = null;
             // Raised from the tray, the process may not hold the foreground; the system box would come
             // up behind the user's editor exactly the same way.
             if (!_owned) ForegroundActivator.Activate(this);
@@ -372,3 +419,106 @@ namespace CyrFlip
         }
     }
 }
+#else
+using System;
+using System.Media;
+using System.Windows.Forms;
+
+namespace CyrFlip
+{
+    /// <summary>
+    /// Thin <c>net10.0-windows</c> facade delegating <see cref="ConfirmDialog"/> to
+    /// <see cref="Modern.Ui.ConfirmDialogSpec"/> on <c>Sza.UiKit</c>.
+    /// </summary>
+    internal sealed class ConfirmDialog
+    {
+        public static DialogResult Show(IWin32Window? owner, string language, string message,
+            MessageBoxButtons buttons = MessageBoxButtons.OK, MessageBoxIcon icon = MessageBoxIcon.None, bool danger = false)
+        {
+            SoundFor(icon)?.Play();
+            string answer = Modern.Ui.ConfirmDialogSpec.Show(
+                Modern.Host.KitBootstrap.OwnerHandle(owner),
+                language, message, (int)buttons, (int)icon, danger);
+            return MapResult(answer, buttons);
+        }
+
+        public static DialogResult Show(string language, string message,
+            MessageBoxButtons buttons = MessageBoxButtons.OK, MessageBoxIcon icon = MessageBoxIcon.None, bool danger = false)
+            => Show(null, language, message, buttons, icon, danger);
+
+        public static DialogResult ShowFailure(IWin32Window? owner, string language, string message, Action? retry = null)
+        {
+            SoundFor(MessageBoxIcon.Warning)?.Play();
+            string answer = Modern.Ui.ConfirmDialogSpec.ShowFailure(
+                Modern.Host.KitBootstrap.OwnerHandle(owner),
+                language, message, retry != null, OpenLogFolder);
+            if (answer == "retry")
+            {
+                retry?.Invoke();
+                return DialogResult.Retry;
+            }
+            return DialogResult.Cancel;
+        }
+
+        public static bool ShowEqualChoice(IWin32Window? owner, string language, string message,
+            string yesCaption, string notNowCaption)
+        {
+            SoundFor(MessageBoxIcon.Information)?.Play();
+            return Modern.Ui.ConfirmDialogSpec.ShowEqualChoice(
+                Modern.Host.KitBootstrap.OwnerHandle(owner),
+                language, message, yesCaption, notNowCaption);
+        }
+
+        private static DialogResult MapResult(string answerId, MessageBoxButtons buttons)
+        {
+            return answerId switch
+            {
+                "yes" => DialogResult.Yes,
+                "no" => DialogResult.No,
+                "ok" => DialogResult.OK,
+                "cancel" => buttons == MessageBoxButtons.YesNo ? DialogResult.No : DialogResult.Cancel,
+                _ => buttons == MessageBoxButtons.YesNo ? DialogResult.No
+                   : buttons == MessageBoxButtons.OK ? DialogResult.OK
+                   : DialogResult.Cancel,
+            };
+        }
+
+        private static void OpenLogFolder()
+        {
+            try
+            {
+                string folder = DataFolder.Current;
+                if (!System.IO.Directory.Exists(folder))
+                    folder = System.IO.Path.GetDirectoryName(folder.TrimEnd('\\', '/')) ?? folder;
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", "\"" + folder + "\"")
+                { UseShellExecute = true })?.Dispose();
+            }
+            catch { /* the shell refused: the box stays, the user still has Close and Retry */ }
+        }
+
+        internal static string? GlyphFor(MessageBoxIcon icon)
+        {
+            switch (icon)
+            {
+                case MessageBoxIcon.Information: return AppGlyphs.Info;
+                case MessageBoxIcon.Question: return AppGlyphs.Info;
+                case MessageBoxIcon.Warning: return AppGlyphs.StatusWarning;
+                case MessageBoxIcon.Error: return AppGlyphs.StatusError;
+                default: return null;
+            }
+        }
+
+        private static SystemSound? SoundFor(MessageBoxIcon icon)
+        {
+            switch (icon)
+            {
+                case MessageBoxIcon.Information: return SystemSounds.Asterisk;
+                case MessageBoxIcon.Warning: return SystemSounds.Exclamation;
+                case MessageBoxIcon.Error: return SystemSounds.Hand;
+                case MessageBoxIcon.Question: return SystemSounds.Question;
+                default: return null;
+            }
+        }
+    }
+}
+#endif

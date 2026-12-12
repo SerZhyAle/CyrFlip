@@ -101,7 +101,7 @@ namespace CyrFlip
 
         private static string Stamp() => DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
 
-        private static string Short(string id) => string.IsNullOrEmpty(id) ? "?" : Clean(id.Substring(0, Math.Min(8, id.Length)), 8);
+        internal static string Short(string id) => string.IsNullOrEmpty(id) ? "?" : Clean(id.Substring(0, Math.Min(8, id.Length)), 8);
 
         /// <summary>One line of printable text: no control character, no separator that would split the line's fields.</summary>
         internal static string Clean(string? text, int max)

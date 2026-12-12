@@ -24,6 +24,11 @@ namespace CyrFlip
     /// the window minimizes again as soon as it closes, which also hands the keyboard focus straight
     /// back to whatever the user was typing in. The <c>SIZE_RESTORED</c> that arrives while the
     /// window is being created is ignored: only a restore out of the minimized resting state counts.
+    ///
+    /// <para><b>Retained native Win32 exception (Q157-4, CYRFLP-0178):</b> stays on native Win32/WinForms in
+    /// <c>net10.0-windows</c> (listed in <c>ModernUiBoundary.RetainedWin32Exceptions</c>) because it relies on
+    /// a 1x1 minimized Win32 taskbar HWND, <c>WM_SIZE</c>/<c>SIZE_RESTORED</c> interception, and the shell Jump List
+    /// anchor.</para>
     /// </summary>
     internal sealed class LauncherTaskbarWindow : Form
     {

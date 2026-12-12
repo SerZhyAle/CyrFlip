@@ -64,8 +64,13 @@ namespace CyrFlip
         // container went dark, so the property would read false and "restore" every such button to a
         // flat face. The two fields behind it are what the constructor actually left; net48 is frozen,
         // so their names are too, and a runtime without them falls back to the property.
-        private static readonly FieldInfo? VisualStyleEnabledField = typeof(ButtonBase).GetField("enableVisualStyleBackground", BindingFlags.NonPublic | BindingFlags.Instance);
-        private static readonly FieldInfo? VisualStyleSetField = typeof(ButtonBase).GetField("isEnableVisualStyleBackgroundSet", BindingFlags.NonPublic | BindingFlags.Instance);
+#if NETFRAMEWORK
+        private const string VisualStyleFieldPrefix = "";
+#else
+        private const string VisualStyleFieldPrefix = "_";   // the same two fields, as .NET spells them
+#endif
+        private static readonly FieldInfo? VisualStyleEnabledField = typeof(ButtonBase).GetField(VisualStyleFieldPrefix + "enableVisualStyleBackground", BindingFlags.NonPublic | BindingFlags.Instance);
+        private static readonly FieldInfo? VisualStyleSetField = typeof(ButtonBase).GetField(VisualStyleFieldPrefix + "isEnableVisualStyleBackgroundSet", BindingFlags.NonPublic | BindingFlags.Instance);
 
         private static (bool, bool)? ReadVisualStyleFields(ButtonBase button)
         {

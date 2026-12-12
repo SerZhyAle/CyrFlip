@@ -5,7 +5,12 @@
     {
       "id": "windows-x64",
       "name": "CyrFlip",
-      "note": "one build - the same portable exe in every channel; the Store package wraps it, nothing is added or removed"
+      "note": "mainline .NET 10 self-contained single-file x64 WPF edition (Microsoft Store, winget, and GitHub Releases CyrFlip-<ver>-windows-x64.zip)"
+    },
+    {
+      "id": "windows-x86",
+      "name": "CyrFlip_x86",
+      "note": "maintenance-only 32-bit .NET Framework 4.8 WinForms edition (GitHub Releases CyrFlip-<ver>-windows-x86.zip)"
     }
   ],
 

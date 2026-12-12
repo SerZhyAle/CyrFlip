@@ -229,7 +229,7 @@ CyrFlip - набір інструментів у треї для клавіат�
 ## runFullTrust justification (submission field, English; reuse as-is)
 
 ```
-CyrFlip is a full-trust Win32 desktop app (.NET Framework / WinForms), not a UWP app, so runFullTrust is required to run as a normal desktop process and to call the Win32 APIs its core features depend on:
+CyrFlip is a full-trust Win32 desktop app (.NET 10 WPF + Win32 interop), not a UWP app, so runFullTrust is required to run as a normal desktop process and to call the Win32 APIs its core features depend on:
 - A low-level keyboard hook (WH_KEYBOARD_LL) detects the configurable hotkey that triggers the in-place transliteration. It only matches the chord; it does not log or store keystrokes.
 - The clipboard (with SendInput copy/paste) reads the current selection and writes back the transliterated text for the flip the user explicitly triggers.
 - SetSystemCursor / UI Automation / IAccessible2 read the caret position to draw the layout indicator next to it.

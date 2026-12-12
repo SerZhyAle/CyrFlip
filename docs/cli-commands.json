@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "product": "CyrFlip",
   "exe": "CyrFlip.exe",
-  "cliVersion": "1.3",
+  "cliVersion": "1.4",
   "commands": [
     {
       "name": "commands",
@@ -1912,6 +1912,42 @@
         { "shell": "powershell", "line": "(Start-Process .\\CyrFlip.exe -ArgumentList 'device shutdown' -Wait -PassThru).ExitCode", "expect": "0 when no application vetoes: accepted as the session ends; 1 when one does" }
       ],
       "since": "1.2"
+    },
+    {
+      "name": "exchange status",
+      "aliases": [],
+      "summary": "Report whether CyrFlip is connected to an exchange server, to which server, since when and which exchange functions are on.",
+      "synopsis": "CyrFlip.exe exchange status [--json] [--result <path>]",
+      "args": [
+        { "name": "json", "kind": "bool", "required": false, "default": false, "description": "Print the response line itself." },
+        { "name": "result", "kind": "path", "required": false, "description": "Where to write the response data as JSON." }
+      ],
+      "returns": [
+        { "name": "connected", "kind": "bool", "description": "whether at least one exchange account currently holds an online connection" },
+        { "name": "moduleOn", "kind": "bool", "description": "whether the exchange server module is enabled" },
+        { "name": "server", "kind": "string", "description": "host:port of the active (or primary configured) exchange server, empty when none is configured" },
+        { "name": "sinceUtc", "kind": "string", "description": "UTC timestamp (yyyy-MM-ddTHH:mm:ssZ) when the active connection came online, empty when disconnected" },
+        { "name": "functions", "kind": "array", "description": "enabled exchange function names (clipboard, notes-sync, remote-control, settings-standard)" },
+        { "name": "accounts", "kind": "array", "description": "non-secret per-account status objects (label, server, connected, state, sinceUtc, features)" }
+      ],
+      "remote": { "confirm": "grant", "since": "1.4" },
+      "risk": "safe",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 2000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        { "code": 0, "meaning": "reported (connected or disconnected)" },
+        { "code": 2, "meaning": "the running copy is older and takes no commands, or it did not answer in time" },
+        { "code": 11, "meaning": "not running, or busy" },
+        { "code": 12, "meaning": "the running copy runs as administrator and this caller does not" }
+      ],
+      "examples": [
+        { "shell": "powershell", "line": "Start-Process .\\CyrFlip.exe -ArgumentList 'exchange status --result C:\\temp\\exchange.json' -Wait", "expect": "C:\\temp\\exchange.json holds connected, moduleOn, server, sinceUtc, functions and accounts" },
+        { "shell": "cmd", "line": "start /wait CyrFlip.exe exchange status --json", "expect": "exit 0; prints the JSON status line" }
+      ],
+      "since": "1.4"
     }
   ]
 }

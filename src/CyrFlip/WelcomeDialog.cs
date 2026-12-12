@@ -1,4 +1,5 @@
-﻿using System;
+﻿#if NETFRAMEWORK
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -499,3 +500,70 @@ namespace CyrFlip
         }
     }
 }
+#else
+using System;
+using System.Windows.Forms;
+
+namespace CyrFlip
+{
+    /// <summary>
+    /// Thin <c>net10.0-windows</c> facade delegating <see cref="WelcomeDialog"/> to
+    /// <see cref="Modern.Ui.WelcomeDialogSpec"/> on <c>Sza.UiKit</c>.
+    /// </summary>
+    internal sealed class WelcomeDialog : IWin32Window, IDisposable
+    {
+        private readonly WelcomeFacts _facts;
+        private readonly Action<string> _setLanguage;
+        private readonly Action<bool> _setAutostart;
+        private readonly Func<bool> _autostartEnabled;
+        private readonly Action<WelcomeSwitch, string?, bool> _applySwitch;
+
+        internal const int PageCount = 5;
+        internal SettingsPageKey? RequestedPage { get; private set; }
+        public IntPtr Handle => IntPtr.Zero;
+        public bool Visible { get; private set; }
+        public bool IsDisposed { get; private set; }
+        public event EventHandler? Shown;
+
+        public WelcomeDialog(WelcomeFacts facts, Action<string> setLanguage, Action<bool> setAutostart, Func<bool> autostartEnabled,
+            Action<WelcomeSwitch, string?, bool>? applySwitch = null)
+        {
+            _facts = facts;
+            _setLanguage = setLanguage;
+            _setAutostart = setAutostart;
+            _autostartEnabled = autostartEnabled;
+            _applySwitch = applySwitch ?? facts.Set;
+        }
+
+        public DialogResult ShowDialog() => ShowDialog(null);
+
+        public DialogResult ShowDialog(IWin32Window? owner)
+        {
+            Visible = true;
+            try
+            {
+                Shown?.Invoke(this, EventArgs.Empty);
+                bool accepted = Modern.Ui.WelcomeDialogSpec.Show(
+                    Modern.Host.KitBootstrap.OwnerHandle(owner),
+                    _facts,
+                    _setLanguage,
+                    _setAutostart,
+                    _autostartEnabled,
+                    _applySwitch,
+                    out SettingsPageKey? requestedPage);
+                RequestedPage = requestedPage;
+                return accepted ? DialogResult.OK : DialogResult.Cancel;
+            }
+            finally
+            {
+                Visible = false;
+            }
+        }
+
+        public void Dispose()
+        {
+            IsDisposed = true;
+        }
+    }
+}
+#endif

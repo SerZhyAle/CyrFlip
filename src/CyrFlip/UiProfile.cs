@@ -87,6 +87,9 @@ namespace CyrFlip
             _uiThread = Thread.CurrentThread.ManagedThreadId;
             _current = UiProfiles.Metrics(config);
             _initialized = true;
+#if !NETFRAMEWORK
+            Modern.Host.KitBootstrap.NotifyScaleChanged();
+#endif
         }
 
         /// <summary>The settings window's explicit choice: takes effect at once on every open window.</summary>
@@ -99,6 +102,9 @@ namespace CyrFlip
             // A copy: applying can create a handle, and a handle's creation attaches.
             foreach (Form form in Attached.ToArray())
                 if (!form.IsDisposed) Apply(form);
+#if !NETFRAMEWORK
+            Modern.Host.KitBootstrap.NotifyScaleChanged();
+#endif
         }
 
         /// <summary>Called by <see cref="ThemedForm"/> when its handle exists: size it now, follow later.</summary>

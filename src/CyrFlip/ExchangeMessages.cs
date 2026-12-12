@@ -181,6 +181,22 @@ namespace CyrFlip
             return message;
         }
 
+        /// <summary>
+        /// Why <paramref name="entry"/> asks for its password again, for its account row and for the sign-in dialog. An
+        /// entry that only has to declare more to its server is not told that its password was refused.
+        /// </summary>
+        public static ExchangeMessage SignInReason(ExchangeAccountEntry entry, Func<string, string> t)
+        {
+            if (entry.NeedsReenroll)
+                return entry.ServerHas(ExchangeWire.FeatureCommand)
+                    ? new ExchangeMessage { What = t("Sign in to this account again to accept commands.") }
+                    : Describe(ExchangeCodes.NotesRoleMissing, ExchangeContext.Notes, t);
+            string code = entry.SignIn == ExchangeSignInState.SignedOut ? ExchangeCodes.SignedOut
+                        : entry.SignIn == ExchangeSignInState.DeviceRemoved ? ExchangeCodes.DeviceRevoked
+                        : ExchangeCodes.BadCredentials;
+            return Describe(code, ExchangeContext.Enroll, t);
+        }
+
         /// <summary>The English text of a step of item CY (the key of its translation).</summary>
         public static string StepText(string stepId)
         {

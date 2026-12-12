@@ -76,7 +76,9 @@ namespace CyrFlip
         }
 
         /// <summary>Replace the Jump List with the given tasks. False when the shell refused.</summary>
+#if NETFRAMEWORK
         [HandleProcessCorruptedStateExceptions]
+#endif
         public static bool Apply(List<TaskSpec> tasks)
         {
             try
@@ -131,7 +133,9 @@ namespace CyrFlip
         }
 
         /// <summary>Remove the app's Jump List entirely (the launcher was disabled - spec §4).</summary>
+#if NETFRAMEWORK
         [HandleProcessCorruptedStateExceptions]
+#endif
         public static bool Clear()
         {
             try

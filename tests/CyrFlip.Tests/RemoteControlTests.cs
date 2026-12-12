@@ -364,21 +364,21 @@ namespace CyrFlip.Tests
             { "commands", "version", "status", "show", "quit", "layout current", "layout list", "keepawake set", "hotkeys pause" };
 
         // CLI 1.2 added the device namespace (REMOTE-CONTROL rules 19 to 22, CYRFLP-0156), 1.3 the product verbs and
-        // device screenshot (rule 26, CYRFLP-0158). A verb joins this list on purpose, with its manifest entry.
+        // device screenshot (rule 26, CYRFLP-0158), 1.4 exchange status (0.15 rules 6 and 29, CYRFLP-0179).
         private static readonly string[] RemoteSet = FirstSlice.Concat(new[]
         {
             "device status", "device volume-get", "device volume-set", "device media-control", "device lock",
             "device screen-off", "device keep-awake", "device brightness-set", "device notify", "device ring",
             "device sleep", "device hibernate", "device power-cancel", "device restart", "device shutdown",
             "layout switch", "text convert", "text flip-case", "note show", "clipboard-history show",
-            "symbols show", "trafficlight show", "device screenshot",
+            "symbols show", "trafficlight show", "device screenshot", "exchange status",
         }).ToArray();
 
         [Fact]
         public void TheShippedRemoteVerbsAreTheDeclaredSetConfirmedByTheGrant()
         {
             AppCommandManifest m = AppCommandManifest.Shipped;
-            Assert.Equal("1.3", m.CliVersion);
+            Assert.Equal("1.4", m.CliVersion);
             string[] remote = m.Commands.Where(c => c.RemoteConfirm != null).Select(c => c.Name).OrderBy(n => n).ToArray();
             Assert.Equal(RemoteSet.OrderBy(n => n).ToArray(), remote);
             foreach (AppCommandSpec spec in m.Commands.Where(c => c.RemoteConfirm != null))
@@ -406,7 +406,7 @@ namespace CyrFlip.Tests
                     Assert.NotEqual("result", a["name"]);
                     Assert.NotEqual("path", a["kind"]);
                 }
-            Assert.Equal("1.3", view["cliVersion"]);
+            Assert.Equal("1.4", view["cliVersion"]);
             Assert.True(Encoding.UTF8.GetByteCount(new JavaScriptSerializer().Serialize(view)) < RemoteControl.MaxPayloadBytes);
         }
 
@@ -442,6 +442,47 @@ namespace CyrFlip.Tests
         {
             Assert.Equal("command:r1", RemoteControl.RequestContext("r1"));
             Assert.Equal("command-result:r1", RemoteControl.ResultContext("r1"));
+        }
+
+        // ------------------------------------------------------------------ the controller's own half: the answer it gets back
+
+        private static string ResultBox(string requestId, string from, ExchangeDeviceKey fromKey, string to, ExchangeDeviceKey toKey)
+        {
+            string answer = "{\"v\":1,\"status\":\"done\",\"exit\":0,\"data\":{\"cliVersion\":\"1.3\"}}";
+            string box = ExchangeE2e.SealBox(RemoteControl.ResultContext(requestId), Encoding.UTF8.GetBytes(answer), from, fromKey,
+                new[] { new ExchangeE2eRecipient(to, toKey.PublicKem) }, out byte[] contentKey);
+            ExchangeE2e.Wipe(contentKey);
+            return box;
+        }
+
+        [Fact]
+        public void TheAnswerOfTheAskedDeviceOpensAndNobodyElses()
+        {
+            using ExchangeDeviceKey own = ExchangeDeviceKey.Generate();
+            using ExchangeDeviceKey target = ExchangeDeviceKey.Generate();
+            using ExchangeDeviceKey other = ExchangeDeviceKey.Generate();
+            var entry = new ExchangeAccountEntry { DeviceId = "own" };
+            entry.TrustedKeys["target"] = target.PublicKemBase64Url;
+            entry.TrustedKeys["other"] = other.PublicKemBase64Url;
+
+            RemoteControlAnswer? answer = RemoteController.OpenAnswer(entry, own, "r1", ResultBox("r1", "target", target, "own", own), "target");
+            Assert.NotNull(answer);
+            Assert.Equal("done", answer!.Status);
+            Assert.Equal(0, answer.Exit);
+            Assert.Equal("1.3", answer.Data!["cliVersion"]);
+
+            // Another trusted device, another key under the target's id, and the answer of another request.
+            Assert.Null(RemoteController.OpenAnswer(entry, own, "r1", ResultBox("r1", "other", other, "own", own), "target"));
+            Assert.Null(RemoteController.OpenAnswer(entry, own, "r1", ResultBox("r1", "target", other, "own", own), "target"));
+            Assert.Null(RemoteController.OpenAnswer(entry, own, "r1", ResultBox("r2", "target", target, "own", own), "target"));
+        }
+
+        [Fact]
+        public void ASentLineKeepsTheBracketsOfADeviceName()
+        {
+            string line = RemoteController.SentLine(new DateTime(2026, 12, 12, 19, 25, 18), "MARK (viewer)", "Ni7qwKuVBh7OjvnQ4rqrZw",
+                new RemoteTargetAnswer { Verb = "status", Status = "done", Exit = 0 });
+            Assert.Equal("2026-12-12 19:25 MARK (viewer) - Tell whether it is ready: done", RemoteControlWords.Display(line, s => s));
         }
 
         [Fact]
@@ -515,6 +556,196 @@ namespace CyrFlip.Tests
             ask.Classes["reads-user-data"] = RemoteControl.ConsentAsk;
             Assert.Equal(RemoteControlVerdictKind.Ask,
                 RemoteControlPolicy.Decide(request, "", true, ask, AppCommandManifest.Shipped, Now).Kind);
+        }
+
+        // ------------------------------------------------------------------ REMOTE-CONTROL 0.15 (CYRFLP-0179)
+
+        [Fact]
+        public void ExchangeStatusReportsConnectedAndFunctionsWithoutSecrets()
+        {
+            var entry = new ExchangeAccountEntry
+            {
+                Id = "acc-1",
+                Host = "home.example",
+                Port = 443,
+                Login = "alice",
+                DisplayName = "Home",
+                CommandCapable = true,
+                Features = new List<string> { "clipboard", "command", "sealed", "settings" },
+            };
+            var config = new AppConfig
+            {
+                EnableExchangeClipboard = true,
+                EnableQuickNotes = true,
+                QuickNotesSync = true,
+                RemoteCommandsListen = true,
+                ExchangeClipboardAccounts = new List<ExchangeAccountEntry> { entry },
+            };
+            var states = new Dictionary<string, RemoteStreamState>(StringComparer.Ordinal)
+            {
+                ["acc-1"] = RemoteStreamState.Online,
+            };
+            var since = new Dictionary<string, DateTime?>(StringComparer.Ordinal)
+            {
+                ["acc-1"] = new DateTime(2026, 12, 12, 10, 0, 0, DateTimeKind.Utc),
+            };
+
+            AppCommandResponse online = AppCommandsExchangeStatus.Build(config, states, since, s => s);
+            Assert.Equal("done", online.Status);
+            Assert.Equal(0, online.ExitCode);
+            Assert.Equal(true, online.Data!["connected"]);
+            Assert.Equal(true, online.Data["moduleOn"]);
+            Assert.Equal("home.example:443", online.Data["server"]);
+            Assert.Equal("2026-12-12T10:00:00Z", online.Data["sinceUtc"]);
+            var functions = (string[])online.Data["functions"];
+            Assert.Contains("clipboard", functions);
+            Assert.Contains("notes-sync", functions);
+            Assert.Contains("remote-control", functions);
+            Assert.Contains("settings-standard", functions);
+            var accounts = (Dictionary<string, object>[])online.Data["accounts"];
+            Assert.Single(accounts);
+            Assert.DoesNotContain("token", accounts[0].Keys);
+            Assert.DoesNotContain("devicePrivate", accounts[0].Keys);
+            Assert.DoesNotContain("password", accounts[0].Keys);
+            Assert.DoesNotContain("trusted", accounts[0].Keys);
+
+            config.EnableExchangeClipboard = false; // the functions' own switches stay on: without the module none of them runs
+            AppCommandResponse off = AppCommandsExchangeStatus.Build(
+                config,
+                new Dictionary<string, RemoteStreamState>(StringComparer.Ordinal),
+                new Dictionary<string, DateTime?>(StringComparer.Ordinal),
+                s => s);
+            Assert.Equal("done", off.Status);
+            Assert.Equal(false, off.Data!["connected"]);
+            Assert.Equal(false, off.Data["moduleOn"]);
+            Assert.Equal("", off.Data["sinceUtc"]);
+            Assert.Empty((string[])off.Data["functions"]);
+        }
+
+        [Fact]
+        public void FirstSignInOnboardingTurnsOnAndGrantsSafeAlwaysToExistingDevices()
+        {
+            var entry = new ExchangeAccountEntry
+            {
+                Id = "acc-1",
+                Host = "home.example",
+                Port = 443,
+                CommandCapable = true,
+                Features = new List<string> { "command", "sealed" },
+            };
+            var state = new RemoteControlOnboardingState();
+            Assert.True(RemoteControlOnboardingState.ShouldAskFirstSignIn(state, listening: false, entry));
+
+            var grants = new List<RemoteControlGrant>();
+            var initialPeers = new List<ExchangePeer>
+            {
+                new ExchangePeer { DeviceId = "phone-1", Name = "Phone", Capable = true, Kem = "k1" },
+            };
+            bool accepted = RemoteControlOnboardingState.ApplyFirstSignInAnswer(
+                state, "acc-1", accepted: true, new List<ExchangePeer>(), grants);
+            Assert.True(accepted);
+            Assert.True(state.FirstAsked);
+            Assert.False(RemoteControlOnboardingState.ShouldAskFirstSignIn(state, listening: true, entry));
+
+            List<ExchangePeer> offer1 = RemoteControlOnboardingState.ReconcileDirectory(
+                state, "acc-1", listening: true, initialPeers, grants, out bool grantsChanged, out bool stateChanged);
+            Assert.Empty(offer1);
+            Assert.True(grantsChanged);
+            Assert.True(stateChanged);
+            RemoteControlGrant? granted = RemoteControlGrants.Find(grants, "acc-1", "phone-1");
+            Assert.NotNull(granted);
+            Assert.Equal(RemoteControl.ConsentAlways, granted!.ConsentFor("safe"));
+            Assert.Single(granted.Classes);
+
+            // A later-joining e2e-v1 device is offered once while listening is on, then never repeated.
+            var withNew = new List<ExchangePeer>(initialPeers)
+            {
+                new ExchangePeer { DeviceId = "web-2", Name = "Browser", Capable = true, Kem = "k2" },
+            };
+            List<ExchangePeer> offer2 = RemoteControlOnboardingState.ReconcileDirectory(
+                state, "acc-1", listening: true, withNew, grants, out _, out _);
+            Assert.Single(offer2);
+            Assert.Equal("web-2", offer2[0].DeviceId);
+
+            List<ExchangePeer> offer3 = RemoteControlOnboardingState.ReconcileDirectory(
+                state, "acc-1", listening: true, withNew, grants, out _, out _);
+            Assert.Empty(offer3);
+        }
+
+        [Fact]
+        public void FirstSignInNotNowLeavesOffAndAllowsSingleRefusalOffer()
+        {
+            var entry = new ExchangeAccountEntry
+            {
+                Id = "acc-1",
+                Host = "home.example",
+                Port = 443,
+                CommandCapable = true,
+                Features = new List<string> { "command", "sealed" },
+            };
+            var state = new RemoteControlOnboardingState();
+            var grants = new List<RemoteControlGrant>();
+
+            bool accepted = RemoteControlOnboardingState.ApplyFirstSignInAnswer(
+                state, "acc-1", accepted: false, new List<ExchangePeer>(), grants);
+            Assert.False(accepted);
+            Assert.Empty(grants);
+            Assert.False(RemoteControlOnboardingState.ShouldAskFirstSignIn(state, listening: false, entry));
+
+            Assert.True(RemoteControlOnboardingState.CanOfferAfterRefusal(state, listening: false, hasRefusal: true));
+            state.RefusalOffered = true;
+            Assert.False(RemoteControlOnboardingState.CanOfferAfterRefusal(state, listening: false, hasRefusal: true));
+
+            string q1 = RemoteControlOnboardingState.FirstSignInQuestionText(s => s).ToLowerInvariant();
+            string q2 = RemoteControlOnboardingState.NewDeviceQuestionText("My Phone", s => s).ToLowerInvariant();
+            foreach (string forbidden in new[] { "remote", "command", "grant", "class" })
+            {
+                Assert.DoesNotContain(forbidden, q1);
+                Assert.DoesNotContain(forbidden, q2);
+            }
+        }
+
+        [Fact]
+        public void ControllerExchangeFunctionVerbsHavePlainTranslationsInAll13Languages()
+        {
+            string[] verbs =
+            {
+                "exchange status", "share list", "resource list", "share add", "share remove",
+                "broadcast list", "broadcast stop", "schedule list", "schedule history",
+                "schedule run", "schedule add", "schedule remove",
+            };
+            foreach (string verb in verbs)
+            {
+                Assert.True(RemoteControlWords.HasSummary(verb), verb + " has no plain summary");
+                string key = RemoteControlWords.VerbSummary(verb);
+                foreach (string lang in Localization.Names)
+                    Assert.False(string.IsNullOrWhiteSpace(Localization.Translate(lang, key)), verb + " missing in " + lang);
+            }
+
+            var shareAdd = new RemoteTargetVerb
+            {
+                Name = "share add", Risk = "leaves-machine", Confirm = RemoteControl.ConfirmDevice,
+            };
+            Assert.Contains("Confirm on that device", RemoteControlWords.ControllerVerbLine(shareAdd, s => s));
+            Assert.True(RemoteControlWords.RequiresControllerConfirmation(shareAdd));
+            Assert.True(RemoteControlWords.IsDangerousControllerConfirmation(shareAdd));
+
+            var scheduleRun = new RemoteTargetVerb
+            {
+                Name = "schedule run", Risk = "writes-user-data", Confirm = RemoteControl.ConfirmGrant,
+            };
+            Assert.True(RemoteControlWords.RequiresControllerConfirmation(scheduleRun));
+
+            var shareList = new RemoteTargetVerb
+            {
+                Name = "share list", Risk = "reads-user-data", Confirm = RemoteControl.ConfirmGrant,
+            };
+            Assert.False(RemoteControlWords.RequiresControllerConfirmation(shareList));
+
+            Assert.Equal("Folder", RemoteControlWords.ArgCaption("folder", s => s));
+            Assert.Equal("For device or account", RemoteControlWords.ArgCaption("for", s => s));
+            Assert.Equal("Name", RemoteControlWords.ArgCaption("name", s => s));
+            Assert.Equal("Task or item", RemoteControlWords.ArgCaption("id", s => s));
         }
     }
 }

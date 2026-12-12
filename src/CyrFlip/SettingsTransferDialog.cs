@@ -6,6 +6,7 @@ using System.Windows.Forms;
 
 namespace CyrFlip
 {
+#if NETFRAMEWORK
     internal sealed class SettingsTransferDialog : ThemedForm
     {
         private readonly Func<ISet<string>, SettingsImportPlan> _build;
@@ -193,3 +194,117 @@ namespace CyrFlip
         }
     }
 }
+#else
+    /// <summary>
+    /// Thin <c>net10.0-windows</c> facade delegating <see cref="SettingsTransferDialog"/> to
+    /// <see cref="Modern.Ui.SettingsTransferDialogSpec"/> on <c>Sza.UiKit</c>.
+    /// </summary>
+    internal sealed class SettingsTransferDialog : IDisposable
+    {
+        private readonly string _language;
+        private readonly SettingsFileDocument _document;
+        private readonly Func<ISet<string>, SettingsImportPlan> _build;
+        private readonly string? _source;
+
+        internal SettingsImportPlan Plan { get; private set; }
+        internal ISet<string> SelectedKeys { get; private set; } = new HashSet<string>();
+
+        internal SettingsTransferDialog(string language, SettingsFileDocument document,
+            Func<ISet<string>, SettingsImportPlan> build, string? source = null)
+        {
+            _language = language;
+            _document = document;
+            _build = build;
+            _source = source;
+            var available = new HashSet<string>(document.Values.Keys);
+            if (document.Scenarios != null) available.Add("scenarios");
+            Plan = build(available);
+        }
+
+        public DialogResult ShowDialog() => ShowDialog(null);
+
+        public DialogResult ShowDialog(IWin32Window? owner)
+        {
+            bool accepted = Modern.Ui.SettingsTransferDialogSpec.Show(
+                Modern.Host.KitBootstrap.OwnerHandle(owner),
+                _language,
+                _document,
+                _build,
+                _source,
+                out SettingsImportPlan plan,
+                out ISet<string> selected);
+            Plan = plan;
+            SelectedKeys = selected;
+            return accepted ? DialogResult.OK : DialogResult.Cancel;
+        }
+
+        public void Dispose() { }
+
+        internal static string Reason(string code)
+        {
+            switch (code)
+            {
+                case "clamped": return "Number clamped to the allowed range.";
+                case "chord": return "Shortcut invalid or in use; local value kept. Table rows are disabled without a shortcut.";
+                case "windows": return "Windows owns this shortcut. Import it only with your consent.";
+                case "layout": return "Keyboard layout is not installed.";
+                case "path": return "The folder or program is not on this computer; imported anyway.";
+                case "scenario": return "Scenario document not recognized; skipped.";
+                default: return "Invalid value; skipped.";
+            }
+        }
+
+        internal static string GroupCaption(string id)
+        {
+            switch (id)
+            {
+                case "translate/switches": return "Main switches";
+                case "notes/switches": return "Main switches";
+                case "translate/ollama": return "Ollama";
+                case "translate/directions": return "Translation directions";
+                case "translate/result": return "Result";
+                case "notes/opening": return "How to open it";
+                case "notes/editor": return "Editor";
+                case "notes/storage": return "Export and storage";
+                case "graphics/capture": return "Screen region capture";
+                case "general/language": return "Language and theme";
+                case "general/power": return "Power and screen";
+                case "hotkeys/switches": return "Main switches";
+                case "conversions/table": return "Layout table";
+                case "conversions/after": return "After conversion";
+                case "conversions/symbols": return "Punctuation";
+                case "conversions/case": return "Letter case";
+                case "clipboard/recording": return "Recording";
+                case "clipboard/window": return "History window";
+                case "selection/mouse": return "Menu over a selection";
+                case "selection/keyboard": return "From the keyboard";
+                case "trafficlight/targets": return "Targets";
+                case "symbols/switches": return "Main switches";
+                case "symbols/opening": return "How to open it";
+                case "symbols/options": return "Options";
+                case "trafficlight/switches": return "Main switches";
+                case "trafficlight/module": return "Board";
+                case "launcher/enable": return "Enable";
+                case "launcher/scenarios": return "Scenarios";
+            }
+            return PageCaption(id);
+        }
+
+        internal static string PageCaption(string id)
+        {
+            switch (id.Split('/')[0])
+            {
+                case "general": return "General"; case "indicators": return "Indicators";
+                case "hotkeys": return "Hotkeys"; case "conversions": return "Text correction";
+                case "clipboard": return "Clipboard"; case "selection": return "Selection menu";
+                case "translate": return "Translation"; case "notes": return "Quick notes";
+                case "trafficlight": return "Availability traffic light";
+                case "exchangeserver": return "Exchange server";
+                case "navigation": return "Windows"; case "symbols": return "Symbols";
+                case "launcher": return "Quick launch";
+                default: return "Screenshots";
+            }
+        }
+    }
+}
+#endif

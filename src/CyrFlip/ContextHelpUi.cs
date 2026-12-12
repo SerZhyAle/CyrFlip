@@ -41,7 +41,7 @@ namespace CyrFlip
             if (row == null || row.form == "none") return;
             Button button = Button(form);
             Buttons.Add(form, button);
-            int edge = Math.Max(44, (int)Math.Round(44.0 * form.DeviceDpi / 96));
+            int edge = Math.Max(44, (int)Math.Round(44.0 * ControlDpi.Authored(form) / 96));
             button.Size = new Size(edge, edge);
             if (form is QuickNotesWindow notes)
             {
@@ -73,7 +73,11 @@ namespace CyrFlip
                 form.SuspendLayout();
                 Control[] original = form.Controls.Cast<Control>().ToArray();
                 var bounds = original.ToDictionary(c => c, c => c.Bounds);
-                bool companion = form is QuickNotesWindow || form is SymbolsWindow || form is TranslationResultWindow || form is ClipboardHistorySearchWindow;
+                bool companion = form is QuickNotesWindow || form is SymbolsWindow || form is TranslationResultWindow
+#if NETFRAMEWORK
+                    || form is ClipboardHistorySearchWindow
+#endif
+                    ;
                 bool auto = form.AutoSize;
                 form.AutoSize = false;
                 if (!companion) form.ClientSize = new Size(form.ClientSize.Width + edge, form.ClientSize.Height);
@@ -93,6 +97,11 @@ namespace CyrFlip
             form.RightToLeftChanged += (_, _) => Position();
             Position();
         }
+
+#if !NETFRAMEWORK
+        internal static string SurfaceIdForType(string fullTypeName)
+            => ContextHelp.SurfaceIdForType(fullTypeName);
+#endif
     }
 
     /// <summary>The capture remains active: this is a child control, never a second window.</summary>

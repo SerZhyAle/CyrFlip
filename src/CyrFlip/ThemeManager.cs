@@ -116,6 +116,9 @@ namespace CyrFlip
             _kind = ResolveNow(forceRead: true);
             _contrastStamp = ContrastStamp(_kind);
             ApplyProcessWide();
+#if !NETFRAMEWORK
+            Modern.Host.KitBootstrap.NotifyThemeChanged();
+#endif
         }
 
         /// <summary>The settings window's selector: takes effect at once, no restart, no "apply".</summary>
@@ -218,6 +221,9 @@ namespace CyrFlip
             // A copy: applying the theme can create a handle, and a handle's creation attaches.
             foreach (Form form in Attached.ToArray())
                 if (!form.IsDisposed) Apply(form);
+#if !NETFRAMEWORK
+            Modern.Host.KitBootstrap.NotifyThemeChanged();
+#endif
         }
 
         /// <summary>
@@ -296,9 +302,13 @@ namespace CyrFlip
     internal static class ControlDpi
     {
         // net48 spells it "deviceDpi" (decompiled); the underscore name guards a future respelling.
+        // .NET keeps the value behind an internal property instead (CYRFLP-0181: looked up as a field only, the 64-bit
+        // edition lost the whole per-monitor story without a word).
         private static readonly FieldInfo? Field =
             typeof(Control).GetField("deviceDpi", BindingFlags.NonPublic | BindingFlags.Instance)
             ?? typeof(Control).GetField("_deviceDpi", BindingFlags.NonPublic | BindingFlags.Instance);
+        private static readonly PropertyInfo? Stored =
+            typeof(Control).GetProperty("DeviceDpiInternal", BindingFlags.NonPublic | BindingFlags.Instance);
 
         /// <summary>Logical 96-DPI px to device px, never shrinking below the authored size.</summary>
         internal static int Scale(int dpi, int logical) => Math.Max(logical, (int)Math.Round(logical * Math.Max(96, dpi) / 96.0));
@@ -309,8 +319,12 @@ namespace CyrFlip
         /// <summary>Set the control's own <c>DeviceDpi</c>; false when the runtime refuses.</summary>
         internal static bool Set(Control control, int dpi)
         {
-            if (Field == null) return false;
-            try { Field.SetValue(control, dpi); return true; }
+            if (Field == null && Stored == null) return false;
+            try
+            {
+                if (Field != null) Field.SetValue(control, dpi); else Stored!.SetValue(control, dpi);
+                return true;
+            }
             catch { return false; }
         }
 
@@ -321,8 +335,8 @@ namespace CyrFlip
         /// </summary>
         internal static int? Peek(Control control)
         {
-            if (Field == null) return null;
-            try { return (int?)Field.GetValue(control); }
+            if (Field == null && Stored == null) return null;
+            try { return (int?)(Field != null ? Field.GetValue(control) : Stored!.GetValue(control)); }
             catch { return null; }
         }
 
@@ -331,6 +345,29 @@ namespace CyrFlip
         {
             Set(root, dpi);
             foreach (Control child in root.Controls) UpdateTree(child, dpi);
+        }
+
+        /// <summary>
+        /// The DPI the authored pixel sizes of a hand-drawn window are scaled by. On net48 that is <see cref="Control.DeviceDpi"/>,
+        /// which this app's opt-out keeps at 96 on every monitor. .NET answers the monitor's own DPI there, and the help button
+        /// grew from 44 to 77 px at 175 % and moved everything beside it (CYRFLP-0181).
+        /// </summary>
+        internal static int Authored(Control control)
+#if NETFRAMEWORK
+            => control.DeviceDpi;
+#else
+            => 96;
+#endif
+
+        /// <summary>
+        /// Call for a control that joins a living window with a font of its own, before it is added: .NET would scale that font
+        /// to the monitor while the window around it keeps its own measure. Nothing to do on net48.
+        /// </summary>
+        internal static void Adopt(Control parent, Control joining)
+        {
+#if !NETFRAMEWORK
+            if (Peek(parent) is int dpi) UpdateTree(joining, dpi);
+#endif
         }
     }
 
@@ -390,8 +427,18 @@ namespace CyrFlip
             hevent.Handled = true;
         }
 
+#if !NETFRAMEWORK
+        private const int WM_GETDPISCALEDSIZE = 0x02E4;
+        private int _dpiBeforeMove;
+#endif
+
         protected override void OnHandleCreated(EventArgs e)
         {
+#if !NETFRAMEWORK
+            // .NET scales the fonts of a window born on a monitor of another scale. These windows measure themselves
+            // (the summary above), so the tree is told the monitor's DPI first and the framework finds nothing to change.
+            ControlDpi.UpdateTree(this, (int)GetDpiForWindow(Handle));
+#endif
             long themeStart = OpenTrace.Begin();
             ThemeManager.Attach(this);
             OpenTrace.End(GetType().Name, "theme-attach", themeStart);
@@ -425,12 +472,33 @@ namespace CyrFlip
         protected override void WndProc(ref Message m)
         {
             if (m.Msg == WM_DPICHANGED) { HandleDpiChanged(ref m); return; }
+#if !NETFRAMEWORK
+            if (m.Msg == WM_GETDPISCALEDSIZE)
+            {
+                // The first word of a monitor change. .NET would answer with the old size in pixels, and then scale the fonts
+                // of the children in WM_DPICHANGED_BEFOREPARENT. Windows' own answer keeps the physical size, and a tree that
+                // already carries the new DPI leaves the framework nothing to scale.
+                _dpiBeforeMove = DeviceDpi;
+                ControlDpi.UpdateTree(this, (int)m.WParam.ToInt64());
+                DefWndProc(ref m);
+                return;
+            }
+#endif
             base.WndProc(ref m);
         }
 
+#if !NETFRAMEWORK
+        [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr hwnd);
+#endif
+
         private void HandleDpiChanged(ref Message m)
         {
+#if NETFRAMEWORK
             int oldDpi = DeviceDpi;
+#else
+            int oldDpi = _dpiBeforeMove > 0 ? _dpiBeforeMove : DeviceDpi;
+            _dpiBeforeMove = 0;
+#endif
             int newDpi = (int)(((long)m.WParam >> 16) & 0xFFFF);   // LOWORD = X, HIWORD = Y; they are equal on real monitors
             if (newDpi <= 0) newDpi = oldDpi;
             Rectangle suggested = Rectangle.Empty;

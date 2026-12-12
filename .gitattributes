@@ -23,6 +23,9 @@
 # conversion, or GitHub Pages serves a CRLF copy that differs from the reference (a later line wins).
 docs/assets/sza-kit.css -text
 docs/help/sza-kit.css -text
+# Sza.UiKit.Web 0.1.0 (PAGE-STYLE 3.15): byte-identical vendored copies, never EOL-normalised.
+docs/assets/uikit/** -text
+docs/help/uikit/** -text
 # EXCHANGE-MARK rule 6: the vendored artwork is a byte copy of the catalog's (a SHA-256 per file in its MANIFEST.json), so the
 # SVGs are never normalised - a CRLF checkout would change the bytes and Find-ExchangeMark would call the copy altered. The PNGs
 # are already binary; the folders are named so a later file dropped in cannot be missed.

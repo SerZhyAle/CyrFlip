@@ -59,12 +59,9 @@ namespace CyrFlip
             }
             _hook.UpdateTrafficLightEnabled(_config.EnableHotkeys && TrafficLightChordLive);
             _trafficLightChordWasLive = TrafficLightChordLive;
-            _tray.BalloonTipClicked += (_, _) =>
-            {
-                // Our own balloon, a moment ago: it opens the board (D14).
-                if (_trafficScheduler != null && (DateTime.UtcNow - _trafficBalloonAtUtc).TotalSeconds < 30)
-                    ShowTrafficLight(takeFocus: true);
-            };
+#if NETFRAMEWORK
+            _tray.BalloonTipClicked += (_, _) => OnTrafficLightBalloonClicked();
+#endif
             ApplyTrafficLightModule();
             if (TrafficLightLaunch.ShowBoard(_config))
                 _ui?.Post(_ => ShowTrafficLight(takeFocus: false), null);
@@ -173,7 +170,7 @@ namespace CyrFlip
                 if (_disposed || _trafficEngine == null) return;
                 _trafficWindow?.RefreshBoard();
                 UpdateTrafficLightTray();
-                _settings?.RefreshTrafficLightStates();
+                RefreshSettingsTrafficLightStates();
             }, null);
         }
 
@@ -212,10 +209,17 @@ namespace CyrFlip
             _trafficBalloonAtUtc = DateTime.UtcNow;
             try
             {
-                _tray.ShowBalloonTip(5000, "CyrFlip", string.Join("\r\n", parts),
+                ShowTrayBalloon(5000, "CyrFlip", string.Join("\r\n", parts),
                     balloon.DownLabels.Count > 0 ? ToolTipIcon.Warning : ToolTipIcon.Info);
             }
             catch (Exception ex) { TrafficLightLog.Fault("balloon", ex); }
+        }
+
+        private void OnTrafficLightBalloonClicked()
+        {
+            // Our own balloon, a moment ago: it opens the board (D14).
+            if (_trafficScheduler != null && (DateTime.UtcNow - _trafficBalloonAtUtc).TotalSeconds < 30)
+                ShowTrafficLight(takeFocus: true);
         }
 
         // ---- the tray entry ----
@@ -253,7 +257,7 @@ namespace CyrFlip
                 // The pencil: the settings window, on this module's own page.
                 AddTarget = () => Defer(AddTrafficLightTargetFromBoard),
                 EditTargets = () => Defer(() => ShowSettings(SettingsPageKey.TrafficLight)),
-                PinnedChanged = _ => { _config.Save(); _settings?.RefreshState(); },
+                PinnedChanged = _ => { _config.Save(); RefreshSettingsState(); },
                 Hidden = () =>
                 {
                     if (!_config.TrafficLightVisible) return;
@@ -327,7 +331,7 @@ namespace CyrFlip
             _hook.UpdateTrafficLightHotkey(next);
             UpdateTrayTooltip();
             UpdateTrafficLightTray();
-            _settings?.RefreshState();
+            RefreshSettingsState();
         }
 
         /// <summary>The switch, the chord, the pin or the tile size changed on the settings page.</summary>
@@ -338,7 +342,7 @@ namespace CyrFlip
                 && !ChordIsFree(chord, ChordKind.TrafficLight, askAboutWindows: false))
             {
                 _config.EnableTrafficLightHotkey = false;
-                _ui?.Post(_ => _settings?.RefreshState(), null);
+                _ui?.Post(_ => RefreshSettingsState(), null);
             }
             _trafficLightChordWasLive = TrafficLightChordLive;
 
@@ -359,7 +363,7 @@ namespace CyrFlip
             _config.Save();
             if (_trafficEngine != null) ApplyTrafficLightTargets();
             UpdateTrafficLightTray();
-            _settings?.RefreshTrafficLightStates();
+            RefreshSettingsTrafficLightStates();
         }
 
         /// <summary>
@@ -387,9 +391,10 @@ namespace CyrFlip
             foreach (TrafficLightTarget target in dialog.Result) _config.TrafficLightTargets.Add(target);
             OnTrafficLightTargetsChanged();
             // The settings table, if that window is open, gains the row.
-            _settings?.RefreshState();
+            RefreshSettingsState();
         }
 
+#if NETFRAMEWORK
         private void WireTrafficLightSettings(SettingsForm settings)
         {
             settings.TrafficLightChanged += (_, _) => OnTrafficLightChanged();
@@ -401,6 +406,7 @@ namespace CyrFlip
             settings.TrafficLightHistoryRequested += OnTrafficLightHistoryRequested;
             settings.TrafficLightSnapshot = () => _trafficEngine?.Snapshot() ?? new List<TrafficLightTile>();
         }
+#endif
 
         // ---- the journal's three commands ----
 

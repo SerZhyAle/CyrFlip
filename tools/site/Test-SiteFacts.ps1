@@ -49,8 +49,9 @@ if (-not (Test-Path -LiteralPath $factsPath)) {
 $facts = Get-Content $factsPath -Raw | ConvertFrom-Json
 
 # --- 1. editions and the channel set ---------------------------------------------------------------
-if (@($facts.editions).Count -ne 1) {
-    Add-CheckFinding -Severity fail -Name 'editions' -Reason "the facts file declares $(@($facts.editions).Count) editions; the site copy and the Store listing present one"
+$editionIds = @($facts.editions | ForEach-Object { [string]$_.id })
+if ($editionIds.Count -eq 0 -or 'windows-x64' -notin $editionIds -or 'windows-x86' -notin $editionIds) {
+    Add-CheckFinding -Severity fail -Name 'editions' -Reason "the facts file must declare both windows-x64 and windows-x86 editions (got: $($editionIds -join ', '))"
 }
 # .sza-canon.json is local-only per REPO-LAYOUT 0.12 rule 8: verify channel parity when present on disk, skip cleanly in a fresh clone.
 $stampPath = Join-Path $RepoRoot '.sza-canon.json'

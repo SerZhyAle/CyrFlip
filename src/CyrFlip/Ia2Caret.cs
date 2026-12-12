@@ -35,7 +35,9 @@ namespace CyrFlip
         /// Current caret (screen px) - where the marker goes is <see cref="CaretPlacement"/>'s decision.
         /// False if the focused control exposes no IA2 text.
         /// </summary>
+#if NETFRAMEWORK
         [HandleProcessCorruptedStateExceptions, SecurityCritical]
+#endif
         public static bool TryGetCaret(out CaretRect caret)
         {
             caret = default;
@@ -113,7 +115,9 @@ namespace CyrFlip
         /// The selection of the <b>focused</b> element - the IAccessible2 source of
         /// <see cref="SelectionProbe"/>, and the only one that answers inside Chromium/Electron.
         /// </summary>
+#if NETFRAMEWORK
         [HandleProcessCorruptedStateExceptions, SecurityCritical]
+#endif
         public static Ia2Selection ReadFocusedSelection() => ReadSelection(FocusedAccessible);
 
         /// <summary>
@@ -121,10 +125,14 @@ namespace CyrFlip
         /// right-clicked, which in a read-only surface (a page, a chat transcript, a log view) is
         /// routinely not the element holding the keyboard focus.
         /// </summary>
+#if NETFRAMEWORK
         [HandleProcessCorruptedStateExceptions, SecurityCritical]
+#endif
         public static Ia2Selection ReadSelectionAt(int x, int y) => ReadSelection(() => AccessibleAtPoint(x, y));
 
+#if NETFRAMEWORK
         [HandleProcessCorruptedStateExceptions, SecurityCritical]
+#endif
         private static Ia2Selection ReadSelection(Func<object?> element)
         {
             object? acc = null;
@@ -166,7 +174,9 @@ namespace CyrFlip
         }
 
         /// <summary>Human-readable IA2 caret result, for the caret diagnostics.</summary>
+#if NETFRAMEWORK
         [HandleProcessCorruptedStateExceptions, SecurityCritical]
+#endif
         public static string Diagnose()
         {
             object? acc = null;

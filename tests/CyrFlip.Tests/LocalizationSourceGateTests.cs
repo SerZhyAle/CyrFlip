@@ -26,6 +26,9 @@ namespace CyrFlip.Tests
             AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", ".."));
 
         private static readonly string SourceRoot = Path.Combine(RepositoryRoot, "src", "CyrFlip");
+        /// <summary>The 64-bit edition's own sources: they share the table and were outside this gate until
+        /// CYRFLP-0183, so 37 of their captions were English in every language.</summary>
+        private static readonly string ModernSourceRoot = Path.Combine(RepositoryRoot, "src", "CyrFlip.Modern");
         private static readonly string TestsRoot = Path.Combine(RepositoryRoot, "tests", "CyrFlip.Tests");
 
         /// <summary>
@@ -36,7 +39,7 @@ namespace CyrFlip.Tests
         /// </summary>
         private static readonly HashSet<string> TranslatingNames = new HashSet<string>(StringComparer.Ordinal)
         {
-            "T", "Translate", "translate", "Localize", "TranslateButton", "Format",
+            "T", "Translate", "translate", "Localize", "TranslateButton", "Format", "F",
         };
 
         /// <summary>
@@ -126,29 +129,35 @@ namespace CyrFlip.Tests
         [Fact]
         public void EveryLiteralPassedToATranslatingCallIsARegisteredKey()
         {
-            Assert.True(Directory.Exists(SourceRoot), "source folder not found: " + SourceRoot);
             var known = new HashSet<string>(Localization.All.Select(e => e.Key), StringComparer.Ordinal);
-
             var missing = new List<string>();
+            foreach (string root in new[] { SourceRoot, ModernSourceRoot })
+                ScanForUnregisteredKeys(root, known, missing);
+
+            Assert.True(missing.Count == 0,
+                "Passed to a translating call but not registered in Localization - every non-English user sees it untranslated:\n"
+                + string.Join("\n", missing));
+        }
+
+        private static void ScanForUnregisteredKeys(string root, HashSet<string> known, List<string> missing)
+        {
+            Assert.True(Directory.Exists(root), "source folder not found: " + root);
             int scanned = 0;
-            foreach (string file in SourceFiles(SourceRoot))
+            foreach (string file in SourceFiles(root))
             {
                 string name = Path.GetFileName(file);
                 if (name.StartsWith("Localization", StringComparison.Ordinal) || DeclaredDataFiles.Contains(name)) continue;
                 foreach (Tok literal in TranslatedLiterals(Lex(file)))
                 {
-                    if (literal.Value.Length == 0) continue;
+                    if (!literal.Value.Any(c => char.IsLetter(c))) continue;   // "{0} / {1}" has nothing to translate
                     scanned++;
                     if (!known.Contains(literal.Value))
                         missing.Add($"{name}:{literal.Line}: {Shorten(literal.Value)}");
                 }
             }
 
-            Assert.True(missing.Count == 0,
-                "Passed to a translating call but not registered in Localization - every non-English user sees it untranslated:\n"
-                + string.Join("\n", missing));
-            // The scan has to be looking at something: hundreds of such calls exist.
-            Assert.True(scanned > 400, "only " + scanned + " translating calls were found - the scan is looking at the wrong thing");
+            // The scan has to be looking at something: hundreds of such calls exist in each folder.
+            Assert.True(scanned > 400, "only " + scanned + " translating calls were found in " + root + " - the scan is looking at the wrong thing");
         }
 
         /// <summary>The scan can fail: the call shapes it claims to read are read.</summary>
@@ -164,6 +173,8 @@ namespace CyrFlip.Tests
                 "x = Localize(\"Hello\");",
                 "x = Localization.Format(T, \"Hello {0}\", 1);",
                 "x = Localization.Format(_config.UiLanguage, \"Hello {0}\", 1);",
+                "x = F(\"Hello {0}\", 1);",
+                "x = F(\"Hello {0}\", \"an argument, not a key\");",
             };
             foreach (string shape in shapes)
             {
@@ -338,13 +349,13 @@ namespace CyrFlip.Tests
                 if (t[i].Kind != TokKind.Str || t[i].Interpolated || t[i].Raw) continue;
                 if (i + 1 >= t.Count || !(t[i + 1].IsPunct(',') || t[i + 1].IsPunct(')'))) continue;
                 // the language of a call that takes one first (Translate("Deutsch", ...)) is not a key
-                if (t[i + 1].IsPunct(',') && (Array.IndexOf(Localization.Names, t[i].Value) >= 0 || Array.IndexOf(Localization.Codes, t[i].Value) >= 0)) continue;
+                if (t[i + 1].IsPunct(',') && IsLanguage(t[i])) continue;
                 int p = i - 1;
                 if (p >= 0 && t[p].IsPunct('('))
                 {
                     // directly after the opening parenthesis
                 }
-                else if (p >= 2 && t[p].IsPunct(',') && (t[p - 1].Kind == TokKind.Ident || t[p - 1].Kind == TokKind.Str))
+                else if (p >= 2 && t[p].IsPunct(',') && (t[p - 1].Kind == TokKind.Ident || IsLanguage(t[p - 1])))
                 {
                     // a language argument first: an identifier chain (a.b.c) or a language literal
                     int q = p - 1;
@@ -361,6 +372,9 @@ namespace CyrFlip.Tests
                 yield return t[i];
             }
         }
+
+        private static bool IsLanguage(Tok t)
+            => t.Kind == TokKind.Str && (Array.IndexOf(Localization.Names, t.Value) >= 0 || Array.IndexOf(Localization.Codes, t.Value) >= 0);
 
         private static string Shorten(string value)
         {

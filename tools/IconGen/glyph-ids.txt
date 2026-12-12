@@ -63,3 +63,11 @@ status.unknown
 action.send-clipboard
 action.receive-clipboard
 source.exchange-server
+# Glyphs Sza.UiKit draws by itself in the 64-bit edition: no CyrFlip code names them, and the kit draws nothing
+# at all for an id the host cannot give it. nav.dropdown is the arrow of every drop-down list and the state
+# triangle of every collapsible group. tools/checks/Test-UiKitConsumption.ps1 holds this list to the kit.
+nav.dropdown
+nav.menu
+nav.more
+nav.open-external
+status.locked

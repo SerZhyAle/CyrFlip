@@ -1,4 +1,5 @@
-﻿using System;
+﻿#if NETFRAMEWORK
+using System;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -89,3 +90,31 @@ namespace CyrFlip
         }
     }
 }
+#else
+using System;
+using System.Drawing;
+
+namespace CyrFlip
+{
+    /// <summary>
+    /// Thin <c>net10.0-windows</c> facade delegating <see cref="SettingsLoadingNotice"/> to
+    /// <see cref="Modern.Ui.SettingsLoadingNoticeView"/> on <c>Sza.UiKit</c>.
+    /// </summary>
+    internal sealed class SettingsLoadingNotice : IDisposable
+    {
+        private readonly Modern.Ui.SettingsLoadingNoticeView _view;
+
+        internal SettingsLoadingNotice(string language)
+        {
+            _view = new Modern.Ui.SettingsLoadingNoticeView(language);
+        }
+
+        internal string MessageText => _view.MessageText;
+        internal bool IsDisposed => _view.IsDisposed;
+
+        internal void ShowCentered(Rectangle workArea) => _view.ShowCentered(workArea);
+        internal void Close() => _view.Close();
+        public void Dispose() => _view.Dispose();
+    }
+}
+#endif

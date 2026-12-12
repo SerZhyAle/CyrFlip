@@ -151,13 +151,15 @@ if ($Check) {
     # The static form of "the embedded resource equals the file" (the byte test, AppCommandsTests, is release tier):
     # the project embeds that very file under the name the code reads, nothing else is embedded under it, and every
     # verb of the manifest is a literal the command code knows.
-    $csproj = [IO.File]::ReadAllText((Join-Path $repo 'src\CyrFlip\CyrFlip.csproj'))
     $code = [IO.File]::ReadAllText((Join-Path $repo 'src\CyrFlip\AppCommandManifest.cs'))
     $logical = [regex]::Match($code, 'ResourceName\s*=\s*"([^"]+)"').Groups[1].Value
-    $embeds = @([regex]::Matches($csproj, '<EmbeddedResource\s+Include="([^"]*cli-commands[^"]*)"\s+LogicalName="([^"]+)"'))
-    if ($embeds.Count -ne 1) { $defects.Add("src\CyrFlip\CyrFlip.csproj embeds $($embeds.Count) command manifests, not exactly one.") }
-    elseif ($embeds[0].Groups[1].Value -ne '..\..\docs\cli-commands.json') { $defects.Add("the project embeds '$($embeds[0].Groups[1].Value)', not docs\cli-commands.json.") }
-    elseif ($embeds[0].Groups[2].Value -ne $logical -or -not $logical) { $defects.Add("the resource is embedded as '$($embeds[0].Groups[2].Value)' but AppCommandManifest.ResourceName is '$logical'.") }
+    foreach ($projRel in @('src\CyrFlip\CyrFlip.csproj', 'src\CyrFlip.Modern\CyrFlip.Modern.csproj')) {
+        $csproj = [IO.File]::ReadAllText((Join-Path $repo $projRel))
+        $embeds = @([regex]::Matches($csproj, '<EmbeddedResource\s+Include="([^"]*cli-commands[^"]*)"\s+LogicalName="([^"]+)"'))
+        if ($embeds.Count -ne 1) { $defects.Add("$projRel embeds $($embeds.Count) command manifests, not exactly one.") }
+        elseif ($embeds[0].Groups[1].Value -ne '..\..\docs\cli-commands.json') { $defects.Add("$projRel embeds '$($embeds[0].Groups[1].Value)', not docs\cli-commands.json.") }
+        elseif ($embeds[0].Groups[2].Value -ne $logical -or -not $logical) { $defects.Add("$projRel embeds the resource as '$($embeds[0].Groups[2].Value)' but AppCommandManifest.ResourceName is '$logical'.") }
+    }
     $commandCode = (Get-ChildItem -LiteralPath (Join-Path $repo 'src\CyrFlip') -Filter '*AppCommand*.cs' | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join "`n"
     foreach ($c in $m.commands) {
         if (-not $commandCode.Contains('"' + $c.name + '"')) { $defects.Add("the command code never names the verb '$($c.name)' that the manifest lists.") }

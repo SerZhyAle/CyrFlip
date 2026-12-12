@@ -55,6 +55,38 @@ namespace CyrFlip
         }
 
         private static readonly List<Entry> _entries = new List<Entry>();
+#if !NETFRAMEWORK
+        private sealed class HandleEntry
+        {
+            public object Owner { get; }
+            public CompanionSurfaceKind Kind { get; }
+            public Func<IntPtr> GetHandle { get; }
+            public Func<bool> IsVisible { get; }
+            public Func<bool> IsDisposed { get; }
+            public Func<bool>? IsPinned { get; }
+
+            public HandleEntry(
+                object owner,
+                CompanionSurfaceKind kind,
+                Func<IntPtr> getHandle,
+                Func<bool> isVisible,
+                Func<bool> isDisposed,
+                Func<bool>? isPinned)
+            {
+                Owner = owner;
+                Kind = kind;
+                GetHandle = getHandle;
+                IsVisible = isVisible;
+                IsDisposed = isDisposed;
+                IsPinned = isPinned;
+            }
+        }
+
+        private static readonly List<HandleEntry> _handleEntries = new List<HandleEntry>();
+
+        /// <summary>Returns the active modern WPF window type name when a WPF window is active in this process.</summary>
+        internal static Func<string?>? ActiveModernWindowTypeName { get; set; }
+#endif
         private static bool _dialogActive;
         private static bool _dropdownDropped;
         private static ComboBox? _droppedCombo;
@@ -79,11 +111,31 @@ namespace CyrFlip
             Form? active = Form.ActiveForm;
             if (active == null || active.IsDisposed)
             {
+#if !NETFRAMEWORK
+                string? modernType = ActiveModernWindowTypeName?.Invoke();
+                if (!string.IsNullOrEmpty(modernType))
+                {
+                    SetDialogActive(IsDialogTypeName(modernType!));
+                    return;
+                }
+#endif
                 SetDialogActive(false);
                 return;
             }
             SetDialogActive(IsDialogTypeName(active.GetType().Name));
         }
+
+#if !NETFRAMEWORK
+        /// <summary>Signals that a modern WPF window of ours became active.</summary>
+        internal static void NotifyWindowActivated(string typeName)
+        {
+            if (string.IsNullOrEmpty(typeName)) return;
+            SetDialogActive(IsDialogTypeName(typeName));
+        }
+
+        /// <summary>Signals that a modern WPF window of ours deactivated or closed.</summary>
+        internal static void NotifyWindowLeft() => NotifyFormLeft();
+#endif
 
         /// <summary>
         /// A window of ours became the active window (S0098). <see cref="ThemedForm"/> calls this from its own
@@ -183,6 +235,69 @@ namespace CyrFlip
             }
         }
 
+#if !NETFRAMEWORK
+        /// <summary>Registers a modern WPF companion window handle in the topmost yield registry.</summary>
+        internal static void RegisterCompanionHandle(
+            object owner,
+            CompanionSurfaceKind kind,
+            Func<IntPtr> getHandle,
+            Func<bool> isVisible,
+            Func<bool> isDisposed,
+            Func<bool>? isPinned = null)
+        {
+            if (owner == null) return;
+            lock (_handleEntries)
+            {
+                _handleEntries.RemoveAll(e => ReferenceEquals(e.Owner, owner) || e.IsDisposed());
+                _handleEntries.Add(new HandleEntry(owner, kind, getHandle, isVisible, isDisposed, isPinned));
+            }
+            ApplyToHandle(owner);
+        }
+
+        /// <summary>Unregisters a modern WPF companion window handle.</summary>
+        internal static void UnregisterCompanionHandle(object owner)
+        {
+            if (owner == null) return;
+            lock (_handleEntries)
+            {
+                _handleEntries.RemoveAll(e => ReferenceEquals(e.Owner, owner) || e.IsDisposed());
+            }
+        }
+
+        /// <summary>Applies the yield policy to a single registered modern companion handle.</summary>
+        internal static void ApplyToHandle(object owner)
+        {
+            if (owner == null) return;
+            bool hasSelection = TopmostYieldPolicy.IsSelectionSurfaceActive(_dialogActive, _dropdownDropped);
+            HandleEntry? entry;
+            lock (_handleEntries)
+            {
+                entry = _handleEntries.Find(e => ReferenceEquals(e.Owner, owner));
+            }
+            if (entry != null) ApplyHandleEntry(entry, hasSelection);
+        }
+
+        private static void ApplyHandleEntry(HandleEntry entry, bool hasSelection)
+        {
+            if (entry.IsDisposed() || !entry.IsVisible()) return;
+            IntPtr hwnd = entry.GetHandle();
+            if (hwnd == IntPtr.Zero) return;
+            bool isPinned = entry.IsPinned?.Invoke() ?? true;
+            bool shouldBeTopmost = TopmostYieldPolicy.ShouldBeTopmost(entry.Kind, true, isPinned, hasSelection);
+            ReconcileHandle(hwnd, shouldBeTopmost);
+        }
+
+        internal static bool ReconcileHandle(IntPtr hwnd, bool shouldBeTopmost)
+        {
+            if (hwnd == IntPtr.Zero) return false;
+            bool isTopmost = (GetWindowLong(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
+            if (isTopmost == shouldBeTopmost) return false;
+            const uint flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+            SetWindowPos(hwnd, shouldBeTopmost ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, flags);
+            return true;
+        }
+#endif
+
         /// <summary>
         /// Signals whether a dialog of our process is currently active.
         /// </summary>
@@ -220,6 +335,18 @@ namespace CyrFlip
             {
                 ApplyEntry(entry, hasSelection);
             }
+#if !NETFRAMEWORK
+            List<HandleEntry> handleSnapshot;
+            lock (_handleEntries)
+            {
+                _handleEntries.RemoveAll(e => e.IsDisposed());
+                handleSnapshot = new List<HandleEntry>(_handleEntries);
+            }
+            foreach (HandleEntry entry in handleSnapshot)
+            {
+                ApplyHandleEntry(entry, hasSelection);
+            }
+#endif
         }
 
         /// <summary>

@@ -133,9 +133,14 @@ try {
         $recordedImages.Remove($name)
     }
     foreach ($name in $recordedImages.Keys) { Add-CheckFinding -Severity fail -Name 'capture-missing' -Reason $name }
-    # The input set is finalize.py's: every source file of the app plus the renderer and the window inventory it reuses.
+    # The input set is finalize.py's: every source file of both desktop apps plus the renderers and the window inventory.
+    $modernRoot = Join-Path $repo 'src/CyrFlip.Modern'
+    $modernInputs = @(Get-ChildItem $modernRoot -Recurse -Filter '*.cs' -File |
+        Where-Object { $_.FullName -notmatch '[\\/](?:bin|obj)[\\/]' } |
+        ForEach-Object { $_.FullName.Substring($repo.Length + 1).Replace('\', '/') })
     $inputs = @(Get-ChildItem (Join-Path $repo 'src/CyrFlip') -Filter '*.cs' | ForEach-Object { 'src/CyrFlip/' + $_.Name }) +
-        @('tests/CyrFlip.Tests/HelpArtifacts.cs', 'tests/CyrFlip.Tests/ThemeCoverageTests.cs')
+        $modernInputs +
+        @('tests/CyrFlip.Tests/HelpArtifacts.cs', 'tests/CyrFlip.Tests/ThemeCoverageTests.cs', 'tests/CyrFlip.Modern.Tests/ModernHelpArtifacts.cs')
     $recordedInputs = @{}
     foreach ($entry in $freshness.inputs.PSObject.Properties) { $recordedInputs[$entry.Name] = $entry.Value }
     $stale = @($inputs | Where-Object { -not $recordedInputs.ContainsKey($_) -or (& $digestOf (Join-Path $repo $_)) -ne $recordedInputs[$_] }) +

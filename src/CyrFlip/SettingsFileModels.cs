@@ -190,7 +190,7 @@ namespace CyrFlip
             Add("consent on this device", "EnableExternalCommands");
             // REMOTE-CONTROL rules 8 and 9 (CYRFLP-0140): the switch is the person's act on this PC, and a grant names a
             // device of an account entry that exists only here - a file or a standard that carried them would widen them.
-            Add("consent on this device", "RemoteCommandsListen RemoteCommandGrants");
+            Add("consent on this device", "RemoteCommandsListen RemoteCommandGrants RemoteControlOnboarding");
             return result;
         }
         internal static void Copy(AppConfig source, AppConfig target)

@@ -25,7 +25,7 @@
   <link rel="alternate" hreflang="uk" href="https://serzhyale.github.io/CyrFlip/uk/guide.html">
   <link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/CyrFlip/guide.html">
   <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://serzhyale.github.io/CyrFlip/#website","url":"https://serzhyale.github.io/CyrFlip/","name":"CyrFlip"},{"@type":"WebPage","@id":"https://serzhyale.github.io/CyrFlip/ru/guide.html#page","headline":"CyrFlip - инструкция","url":"https://serzhyale.github.io/CyrFlip/ru/guide.html","description":"Как настроить CyrFlip - набор инструментов в трее для клавиатуры и рабочего стола: маркер раскладки, конвертация, заметки и другое.","inLanguage":"ru","isPartOf":{"@id":"https://serzhyale.github.io/CyrFlip/#website"},"about":{"@type":"SoftwareApplication","name":"CyrFlip","operatingSystem":"Windows"},"mainEntity":{"@type":"TechArticle","headline":"CyrFlip - инструкция","description":"Как настроить CyrFlip - набор инструментов в трее для клавиатуры и рабочего стола: маркер раскладки, конвертация, заметки и другое.","inLanguage":"ru","url":"https://serzhyale.github.io/CyrFlip/ru/guide.html"},"breadcrumb":{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"CyrFlip","item":"https://serzhyale.github.io/CyrFlip/ru/"},{"@type":"ListItem","position":2,"name":"CyrFlip - инструкция","item":"https://serzhyale.github.io/CyrFlip/ru/guide.html"}]}}]}</script>
-  <meta name="source-sha256" content="21537ea37b3093dadf6d4062b444c526891ed07d1204e1531c51123ea562bf0a">
+  <meta name="source-sha256" content="9c8541422515a867cd6c140dcef17e88a913755a3148b82b3384226929bf425e">
   <!-- /doc-quality metadata -->
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#0a0f0a" />
@@ -41,7 +41,12 @@
   document.documentElement.setAttribute('data-lang',l);
 }catch(e){}})();
 </script>
-  <link rel="stylesheet" href="../style.css" />
+  <link rel="stylesheet" href="../assets/sza-kit.css">
+  <link rel="stylesheet" href="../assets/uikit/tokens.css">
+  <link rel="stylesheet" href="../assets/uikit/glyphs.css">
+  <link rel="stylesheet" href="../assets/uikit/sza-uikit.css">
+  <link rel="stylesheet" href="../style.css">
+  <script src="../assets/uikit/sza-uikit.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">Перейти к основному содержимому</a>
@@ -116,9 +121,9 @@
         <li><strong>winget</strong>:
           <pre><code>winget install SerZhyAle.CyrFlip</code></pre>
         </li>
-        <li><strong>Портативный ZIP</strong> - скачайте со
+        <li><strong>Портативный ZIP</strong> - скачайте <code>CyrFlip-&lt;ver&gt;-windows-x64.zip</code> со
           <a href="https://github.com/SerZhyAle/CyrFlip/releases/latest">страницы релизов</a>, распакуйте в постоянную папку, например <code>%LOCALAPPDATA%\Programs\CyrFlip</code>,
-          и запустите <code>CyrFlip.exe</code>. Устанавливать ничего не нужно; работает на «голой» Windows 10/11. ZIP не подписан цифровой подписью, поэтому Windows или антивирус могут предупредить - <a href="trust.html">что это значит и что нажать</a>.</li>
+          и запустите <code>CyrFlip.exe</code>. Автономная сборка для 64-разрядной Windows 10/11 - доустанавливать ничего не нужно (отдельный <code>CyrFlip-&lt;ver&gt;-windows-x86.zip</code> с <code>CyrFlip_x86.exe</code> на .NET Framework 4.8 публикуется рядом для 32-разрядной Windows 10/11). ZIP не подписан цифровой подписью, поэтому Windows или антивирус могут предупредить - <a href="trust.html">что это значит и что нажать</a>.</li>
       </ul>
       <p>При первом запуске знакомство из пяти шагов представляет CyrFlip и предлагает открыть общие настройки для первоначальной настройки. Пропустите или закройте его, чтобы оставить значения по умолчанию. Обновления не показывают его снова; повторить можно на странице «О программе». Автозапуск остаётся выключенным, пока вы его не выберете.</p>
       <p>После запуска CyrFlip сидит в <strong>системном трее</strong> (обычно без окна). Значок показывает активную
@@ -170,8 +175,7 @@
         Ollama, запустить её, проверить связь и загрузить модель. Рекомендуемые модели:
         <code>aya-expanse:8b</code> (~4,7 ГБ, по умолчанию - лучший перевод из проверенных) и
         <code>gemma2:9b</code> (~5 ГБ). Модели меньше 4 ГБ проверку на русском и украинском не прошли,
-        поэтому <code>gemma2:2b</code> (~1,5 ГБ) остаётся только для машин, где мало места, и будет ошибаться. Память под модель держит процесс Ollama, а не CyrFlip: сам CyrFlip
-        остаётся в своих 50 МБ. В сборке из Microsoft Store кнопка установки только открывает сайт
+        поэтому <code>gemma2:2b</code> (~1,5 ГБ) остаётся только для машин, где мало места, и будет ошибаться. Память под модель держит процесс Ollama, а не сам CyrFlip. В сборке из Microsoft Store кнопка установки только открывает сайт
         ollama.com — приложение из Store не может скачивать и запускать установщик.</li>
         <li><strong>Длинные выделения:</strong> переводятся первые 4000 символов, и окно честно пишет
         об этом.</li>

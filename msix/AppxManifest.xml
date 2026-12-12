@@ -2,7 +2,7 @@
 <!--
   MSIX package manifest for CyrFlip (Microsoft Store / sideload).
 
-  This wraps the plain net48 CyrFlip.exe as a FULL-TRUST desktop app - every Win32 API the app
+  This wraps the .NET 10 x64 self-contained CyrFlip.exe as a FULL-TRUST desktop app - every Win32 API the app
   uses (the global WH_KEYBOARD_LL hook, SendInput, SetSystemCursor, clipboard) keeps working,
   guarded by the single `runFullTrust` restricted capability.
 

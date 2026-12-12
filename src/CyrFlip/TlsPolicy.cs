@@ -18,8 +18,10 @@ namespace CyrFlip
 
         public static void EnsureTls12()
         {
+#if NETFRAMEWORK
             try { ServicePointManager.SecurityProtocol = WithTls12(ServicePointManager.SecurityProtocol); }
             catch { /* an older machine without TLS 1.2 support - let the request try anyway */ }
+#endif
         }
     }
 }

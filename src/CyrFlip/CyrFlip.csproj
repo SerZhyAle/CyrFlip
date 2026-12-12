@@ -3,9 +3,11 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net48</TargetFramework>
+    <PlatformTarget>x86</PlatformTarget>
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>CyrFlip</RootNamespace>
-    <AssemblyName>CyrFlip</AssemblyName>
+    <!-- Legacy maintenance edition (CYRFLP-0164): the frozen CyrFlip.exe name moved to src/CyrFlip.Modern. -->
+    <AssemblyName>CyrFlip_x86</AssemblyName>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
     <!-- ImplicitUsings is a .NET 6+ feature; keep usings explicit on net48. -->

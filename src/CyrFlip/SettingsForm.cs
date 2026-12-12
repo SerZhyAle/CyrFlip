@@ -1199,6 +1199,7 @@ namespace CyrFlip
         /// settings window; Enter or a double click opens the chosen setting, Escape and the close
         /// box close it without touching anything (APP-BEHAVIOUR rule 1).
         /// </summary>
+#if NETFRAMEWORK
         internal sealed class SettingsSearchDialog : ThemedForm
         {
             private readonly SettingsForm _owner;
@@ -1355,6 +1356,58 @@ namespace CyrFlip
                 Close();
             }
         }
+#else
+        internal sealed class SettingsSearchDialog : IDisposable
+        {
+            private readonly SettingsForm _owner;
+            private readonly List<SettingsSearchHit> _index;
+
+            public SettingsSearchHit? Chosen { get; private set; }
+
+            internal SettingsSearchDialog(SettingsForm owner)
+            {
+                _owner = owner;
+                _index = owner.BuildSearchIndex();
+            }
+
+            internal static bool Matches(string texts, string query)
+            {
+                foreach (string term in query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+                    if (System.Globalization.CultureInfo.InvariantCulture.CompareInfo.IndexOf(texts, term, System.Globalization.CompareOptions.IgnoreCase) < 0)
+                        return false;
+                return true;
+            }
+
+            public DialogResult ShowDialog(IWin32Window? owner)
+            {
+                var entries = new List<Modern.Ui.SettingsSearchEntry>(_index.Count);
+                for (int i = 0; i < _index.Count; i++)
+                {
+                    SettingsSearchHit hit = _index[i];
+                    entries.Add(new Modern.Ui.SettingsSearchEntry
+                    {
+                        Id = i.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        Caption = hit.Caption,
+                        Context = hit.Context,
+                        Texts = hit.Texts,
+                    });
+                }
+
+                string? picked = Modern.Ui.SettingsSearchDialogSpec.Show(
+                    Modern.Host.KitBootstrap.OwnerHandle(owner), _owner._config.UiLanguage, entries);
+                if (picked != null && int.TryParse(picked, System.Globalization.NumberStyles.Integer,
+                        System.Globalization.CultureInfo.InvariantCulture, out int idx)
+                    && idx >= 0 && idx < _index.Count)
+                {
+                    Chosen = _index[idx];
+                    return DialogResult.OK;
+                }
+                return DialogResult.Cancel;
+            }
+
+            public void Dispose() { }
+        }
+#endif
 
         /// <summary>
         /// The full refresh: every value is read again and the window is brought into the language, the scale, the

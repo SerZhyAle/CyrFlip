@@ -85,6 +85,7 @@ namespace CyrFlip
             AddActivationStrings();
             AddHelpStrings();
             AddUnifiedUiStrings();
+            AddUiKitStrings();
         }
 
         /// <summary>Every registered source string with its translations (parallel to <see cref="Names"/>) - used by the localization tests.</summary>

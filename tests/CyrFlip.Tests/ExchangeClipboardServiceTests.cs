@@ -123,6 +123,73 @@ namespace CyrFlip.Tests
             Assert.Single(_alice.Devices, d => d.DeviceId == id);
         }
 
+        // ---------------------------------------------------------------- the resident stream and the sign-in it asks for
+
+        private sealed class ListenerHost : IRemoteCommandHost
+        {
+            public int AccountsChangedCalls;
+            public bool Listening => true;
+            public RemoteControlGrant? GrantFor(string entryId, string deviceId) => null;
+            public RemoteCommandRun Run(RemoteControlVerdict verdict, RemoteControlRequest request, string controllerName, bool ask) => new RemoteCommandRun { Declined = true };
+            public void AccountsChanged() => Interlocked.Increment(ref AccountsChangedCalls);
+            public void DirectoryListed(string entryId, IReadOnlyList<ExchangePeer> controllers) { }
+            public void StateChanged() { }
+            public void RefusedNotPermitted() { }
+        }
+
+        private static async Task Until(Func<bool> condition, string what)
+        {
+            for (int i = 0; i < 200 && !condition(); i++) await Task.Delay(20);
+            Assert.True(condition(), what);
+        }
+
+        private async Task SignInAgain(ExchangeAccountEntry e)
+        {
+            ExchangeOutcome<ExchangeAccountEntry> again = await ExchangeEnrollment.JoinAsync(Client(), new ExchangeJoinRequest
+            {
+                Host = e.Host, Port = e.Port, Pin = e.Pin, Login = e.Login, Password = "Passw0rdTest", DeviceName = "PC",
+            }, e, CancellationToken.None);
+            Assert.True(again.Ok, again.Code);
+        }
+
+        [Fact]
+        public async Task AnEntryOfAnOlderBuildTakesCommandsAfterOneSignIn()
+        {
+            _server.Features.Add(ExchangeWire.FeatureCommand);
+            ExchangeAccountEntry e = await Join();
+            e.CommandCapable = false; // enrolled before command-v1 existed
+            _config.EnableExchangeClipboard = true;
+            Assert.True(e.OffersSignIn);
+            Assert.Empty(CyrFlipContext.RemoteCandidates(_config));
+
+            await SignInAgain(e);
+            Assert.False(e.OffersSignIn);
+            Assert.Same(e, Assert.Single(CyrFlipContext.RemoteCandidates(_config)));
+        }
+
+        [Fact]
+        public async Task TheResidentStreamRemembersARefusedTokenAndComesBackAfterTheSignIn()
+        {
+            _server.Features.Add(ExchangeWire.FeatureCommand);
+            ExchangeAccountEntry e = await Join();
+            _alice.Devices.Single(d => d.DeviceId == e.DeviceId).Token = ""; // another device removed this one
+            var host = new ListenerHost();
+            using var listener = new ExchangeCommandListener(Client(), host, AppCommandManifest.Shipped,
+                new RemoteControlRingFile(Path.Combine(_dir, "ring.dat")));
+            RemoteStreamState State() => listener.States()[e.Id];
+
+            listener.Update(new[] { e });
+            await Until(() => State() == RemoteStreamState.NeedsSignIn, "the refused stream asks for the sign-in");
+            Assert.Equal(ExchangeSignInState.DeviceRemoved, e.SignIn); // so the account's row has the button
+            Assert.True(e.OffersSignIn);
+            Assert.Equal(1, Volatile.Read(ref host.AccountsChangedCalls));
+
+            await SignInAgain(e);
+            listener.Update(new[] { e });
+            await Until(() => State() == RemoteStreamState.Online, "the stream is back after the sign-in");
+            Assert.False(e.OffersSignIn);
+        }
+
         [Fact]
         public async Task AnIdCollisionOnAFreshIdRegeneratesItOnceAndASecondOneIsARefusal()
         {

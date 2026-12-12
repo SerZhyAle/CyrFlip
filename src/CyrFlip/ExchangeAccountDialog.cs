@@ -1,4 +1,5 @@
-﻿using System;
+﻿#if NETFRAMEWORK
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Threading;
@@ -136,10 +137,7 @@ namespace CyrFlip
             {
                 column.Controls.Add(Caption("Server:"));
                 column.Controls.Add(new Label { Text = existing.Address, AutoSize = true, Margin = new Padding(3, 0, 3, 6) });
-                string why = existing.SignIn == ExchangeSignInState.SignedOut ? ExchangeCodes.SignedOut
-                           : existing.SignIn == ExchangeSignInState.DeviceRemoved ? ExchangeCodes.DeviceRevoked
-                           : ExchangeCodes.BadCredentials;
-                ExchangeMessage reason = ExchangeMessages.Describe(why, ExchangeContext.Enroll, _t);
+                ExchangeMessage reason = ExchangeMessages.SignInReason(existing, _t);
                 column.Controls.Add(new Label { Text = reason.Text, AutoSize = true, MaximumSize = new Size(textWidth, 0), Margin = new Padding(3, 0, 3, 8) });
                 _loginBox.Text = existing.Login;
                 _loginBox.ReadOnly = true;
@@ -419,3 +417,42 @@ namespace CyrFlip
         }
     }
 }
+#else
+using System;
+using System.Collections.Generic;
+using System.Windows.Forms;
+
+namespace CyrFlip
+{
+    /// <summary>
+    /// Thin <c>net10.0-windows</c> facade delegating <see cref="ExchangeAccountDialog"/> to
+    /// <see cref="Modern.Ui.ExchangeAccountDialogSpec"/> on <c>Sza.UiKit</c>.
+    /// </summary>
+    internal sealed class ExchangeAccountDialog : IDisposable
+    {
+        private readonly string _uiLanguage;
+        private readonly IReadOnlyList<ExchangeAccountEntry> _others;
+        private readonly ExchangeAccountEntry? _existing;
+
+        public ExchangeAccountEntry? ResultEntry { get; private set; }
+
+        public ExchangeAccountDialog(string uiLanguage, IReadOnlyList<ExchangeAccountEntry> others, ExchangeAccountEntry? existing = null)
+        {
+            _uiLanguage = uiLanguage;
+            _others = others;
+            _existing = existing;
+        }
+
+        public DialogResult ShowDialog() => ShowDialog(null);
+
+        public DialogResult ShowDialog(IWin32Window? owner)
+        {
+            ResultEntry = Modern.Ui.ExchangeAccountDialogSpec.Show(
+                Modern.Host.KitBootstrap.OwnerHandle(owner), _uiLanguage, _others, _existing);
+            return ResultEntry != null ? DialogResult.OK : DialogResult.Cancel;
+        }
+
+        public void Dispose() { }
+    }
+}
+#endif

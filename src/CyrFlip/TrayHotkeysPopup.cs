@@ -195,6 +195,7 @@ namespace CyrFlip
                         Font = font,
                         Margin = new Padding(0, topMargin, 0, bottomMargin),
                     };
+                    ControlDpi.Adopt(this, label);
                     _table.Controls.Add(label, 0, tableRow);
                     _table.SetColumnSpan(label, 2);
                 }
@@ -209,6 +210,7 @@ namespace CyrFlip
                         Font = font,
                         Margin = new Padding(0, topMargin, 0, bottomMargin),
                     };
+                    ControlDpi.Adopt(this, fullRow);
                     _table.Controls.Add(fullRow, 0, tableRow);
                     _table.SetColumnSpan(fullRow, 2);
                 }
@@ -236,6 +238,8 @@ namespace CyrFlip
                         Margin = new Padding(0, topMargin, 0, bottomMargin),
                     };
 
+                    ControlDpi.Adopt(this, chordLabel);
+                    ControlDpi.Adopt(this, actionLabel);
                     _table.Controls.Add(chordLabel, 0, tableRow);
                     _table.Controls.Add(actionLabel, 1, tableRow);
                 }

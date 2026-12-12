@@ -10,6 +10,7 @@ using System.Windows.Forms;
 
 namespace CyrFlip
 {
+#if NETFRAMEWORK
     /// <summary>
     /// The External control window (REMOTE-CONTROL rule 18, `WINDOW.md`, ticket CYRFLP-0142): the one place where the
     /// person sets up and reads remote control on this PC. Top-level, non-modal, resizable, one instance (the context
@@ -41,6 +42,8 @@ namespace CyrFlip
         private readonly CheckBox _listen = new BooleanOptionCheckBox { AutoSize = true, Margin = new Padding(3, 6, 3, 2) };
         private readonly Label _state = MutedLabel();
         private readonly Button _stateAction = new Button { AutoSize = true, Margin = new Padding(3, 3, 3, 6), Visible = false };
+        private readonly FlowLayoutPanel _refusalOffer = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Margin = new Padding(3, 4, 3, 6), Visible = false };
+        private readonly Label _refusalOfferLabel = new Label { AutoSize = true, UseMnemonic = false, Margin = new Padding(3, 2, 3, 4) };
         private readonly Label _log = new Label { AutoSize = true, UseMnemonic = false, Margin = new Padding(3, 4, 3, 4) };
         private readonly Button _close = new Button { AutoSize = true, Margin = new Padding(6) };
         private readonly System.Windows.Forms.Timer _countdown = new System.Windows.Forms.Timer { Interval = 1000 };
@@ -119,14 +122,20 @@ namespace CyrFlip
         /// <summary>The person turned the switch of rule 8 on or off in T1.</summary>
         public event Action<bool>? ListenChanged;
 
+        /// <summary>The person answered the single refusal re-offer in T1 (<c>Yes</c> or <c>Not now</c>).</summary>
+        public Action<bool>? AnswerRefusalOffer { get; set; }
+
         /// <summary>A device was ticked or unticked (entry id, device id, name, allowed); false when the change was not saved.</summary>
         public Func<string, string, string, bool, bool>? SetDeviceAllowed { get; set; }
 
         /// <summary>A class choice of a ticked device (entry id, device id, name, class, consent or null for No access); false when not saved.</summary>
         public Func<string, string, string, string, string?, bool>? SetClassConsent { get; set; }
 
-        /// <summary>T1's <c>open-exchange</c> and <c>sign-in</c>: the Exchange server page of the settings.</summary>
+        /// <summary>T1's <c>open-exchange</c>: the Exchange server page of the settings.</summary>
         public Action? OpenExchangeSettings { get; set; }
+
+        /// <summary>T1's <c>sign-in</c>: the sign-in dialog of the entry the state line speaks of.</summary>
+        public Action? SignInAgain { get; set; }
 
         /// <summary>C1's pick (rule 14): a device of the account that declares <c>command-v1</c> was chosen (entry id, device id).</summary>
         public Action<string, string>? PickTarget { get; set; }
@@ -168,6 +177,17 @@ namespace CyrFlip
             _t1.Body.Controls.Add(_listen);
             _t1.Body.Controls.Add(_state);
             _t1.Body.Controls.Add(_stateAction);
+            _refusalOfferLabel.Text = RemoteControlOnboardingState.FirstSignInQuestionText(T);
+            _refusalOffer.Controls.Add(_refusalOfferLabel);
+            var refusalButtons = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true, Margin = new Padding(0, 2, 0, 0) };
+            var refusalNotNow = new Button { Text = T("Not now"), AutoSize = true, Name = "external-control.refusal-not-now", Margin = new Padding(3, 2, 6, 2) };
+            var refusalYes = new Button { Text = T("Yes"), AutoSize = true, Name = "external-control.refusal-yes", Margin = new Padding(3, 2, 3, 2) };
+            refusalNotNow.Click += (_, _) => BeginInvoke(new Action(() => AnswerRefusalOffer?.Invoke(false)));
+            refusalYes.Click += (_, _) => BeginInvoke(new Action(() => AnswerRefusalOffer?.Invoke(true)));
+            refusalButtons.Controls.Add(refusalNotNow);
+            refusalButtons.Controls.Add(refusalYes);
+            _refusalOffer.Controls.Add(refusalButtons);
+            _t1.Body.Controls.Add(_refusalOffer);
             var openLog = new Button { Text = T("Open the full log"), AutoSize = true, Name = "external-control.open-log", Margin = new Padding(3, 4, 3, 6) };
             openLog.Click += (_, _) => OpenLog();
             _t5.Body.Controls.Add(_log);
@@ -223,17 +243,18 @@ namespace CyrFlip
         private void RefreshT1(RemoteCommandsView view)
         {
             RemoteThisDeviceState state = RemoteCommandsView.StateOf(view);
-            string signature = state.ToString();
+            string signature = state + "|" + view.OfferFirstSignInAfterRefusal;
             if (signature == _t1Shown) return;
             _t1Shown = signature;
             switch (state)
             {
                 case RemoteThisDeviceState.Off: SetState("Off. Commands from other devices are not accepted.", null, null); break;
                 case RemoteThisDeviceState.NoServer: SetState("No connected exchange server carries commands.", "Open exchange settings", () => OpenExchangeSettings?.Invoke()); break;
-                case RemoteThisDeviceState.SignIn: SetState("Sign in to this account again to accept commands.", "Sign in again", () => OpenExchangeSettings?.Invoke()); break;
+                case RemoteThisDeviceState.SignIn: SetState("Sign in to this account again to accept commands.", "Sign in again", () => SignInAgain?.Invoke()); break;
                 case RemoteThisDeviceState.Offline: SetState("On. The exchange server cannot be reached right now.", null, null); break;
                 default: SetState("On. The devices you allow can send commands now.", null, null); break;
             }
+            _refusalOffer.Visible = view.OfferFirstSignInAfterRefusal;
         }
 
         private void SetState(string line, string? action, Action? handler)
@@ -285,6 +306,8 @@ namespace CyrFlip
         {
             List<string> classes = RemoteControlWords.ShownClasses(AppCommandManifest.Shipped);
             var sb = new StringBuilder(view.Listening ? "on" : "off");
+            foreach (RemoteNewDevicePending offer in view.PendingNewDevices)
+                sb.Append("|offer:").Append(offer.EntryId).Append(',').Append(offer.DeviceId).Append(',').Append(offer.DeviceName);
             foreach (RemoteCommandsEntryView e in view.Entries)
             {
                 sb.Append('|').Append(e.EntryId).Append(':').Append(e.Label);
@@ -308,8 +331,23 @@ namespace CyrFlip
                 _t3.Body.Controls.Add(MutedLabel(T("Turn on listening to choose devices.")));
                 return;
             }
+            foreach (RemoteNewDevicePending offer in view.PendingNewDevices)
+            {
+                RemoteNewDevicePending item = offer;
+                var offerPanel = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Margin = new Padding(3, 4, 3, 8) };
+                offerPanel.Controls.Add(new Label { Text = RemoteControlOnboardingState.NewDeviceQuestionText(item.DeviceName, T), AutoSize = true, UseMnemonic = false, Font = _boldFont, Margin = new Padding(3, 2, 3, 4) });
+                var offerButtons = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true, Margin = new Padding(0, 2, 0, 0) };
+                var notNow = new Button { Text = T("Not now"), AutoSize = true, Name = "external-control.offer." + Safe(item.DeviceId) + ".not-now", Margin = new Padding(3, 2, 6, 2) };
+                var yes = new Button { Text = T("Yes"), AutoSize = true, Name = "external-control.offer." + Safe(item.DeviceId) + ".yes", Margin = new Padding(3, 2, 3, 2) };
+                notNow.Click += (_, _) => BeginInvoke(new Action(() => item.Answer?.Invoke(false)));
+                yes.Click += (_, _) => BeginInvoke(new Action(() => item.Answer?.Invoke(true)));
+                offerButtons.Controls.Add(notNow);
+                offerButtons.Controls.Add(yes);
+                offerPanel.Controls.Add(offerButtons);
+                _t3.Body.Controls.Add(offerPanel);
+            }
             int devices = view.Entries.Sum(e => e.Devices.Count);
-            if (devices == 0)
+            if (devices == 0 && view.PendingNewDevices.Count == 0)
             {
                 _t3.Body.Controls.Add(MutedLabel(T("No other device of your account can send commands yet. Sign in on it with the same account.")));
                 return;
@@ -571,11 +609,12 @@ namespace CyrFlip
         /// <summary>C2's <c>send</c>: the rule 14 confirmation of a class that needs it, then the context's send.</summary>
         private void SendChosen(string entryId, string deviceId, RemoteController.RemoteTargetDevice device, RemoteTargetVerb verb)
         {
-            if (verb.Risk != "safe" && verb.Risk != "reads-user-data")
+            if (RemoteControlWords.RequiresControllerConfirmation(verb))
             {
-                // Rule 14: a verb of class writes-user-data, leaves-machine, device-power or runs-code asks the person first.
+                // Rule 14 / 25: writes-user-data, leaves-machine, device-power, runs-code or confirm: device asks first.
                 string message = T("Send this command?") + "\n\n" + T(RemoteControlWords.ClassCaption(verb.Risk));
-                if (ConfirmDialog.Show(this, _language, message, MessageBoxButtons.YesNo, MessageBoxIcon.Question, danger: verb.Risk == RemoteControl.DevicePowerClass) != DialogResult.Yes)
+                if (ConfirmDialog.Show(this, _language, message, MessageBoxButtons.YesNo, MessageBoxIcon.Question,
+                        danger: RemoteControlWords.IsDangerousControllerConfirmation(verb)) != DialogResult.Yes)
                     return;
             }
             var args = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -592,10 +631,11 @@ namespace CyrFlip
         {
             var row = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, WrapContents = false, AutoSize = true, Margin = new Padding(24, 2, 3, 2) };
             string key = deviceKey + "|" + arg.Name;
+            string caption = RemoteControlWords.ArgCaption(arg.Name, T);
             Control field;
             if (arg.Kind == "bool")
             {
-                var check = new BooleanOptionCheckBox { Text = "--" + arg.Name, AutoSize = true, Name = "external-control.arg." + Safe(arg.Name) };
+                var check = new BooleanOptionCheckBox { Text = caption, AutoSize = true, Name = "external-control.arg." + Safe(arg.Name) };
                 if (_argValues.TryGetValue(key, out string? was) && bool.TryParse(was, out bool on)) check.Checked = on;
                 check.CheckedChanged += (_, _) => { if (!_refreshing) _argValues[key] = check.Checked ? "true" : "false"; };
                 field = check;
@@ -617,14 +657,14 @@ namespace CyrFlip
                 text.TextChanged += (_, _) => { if (!_refreshing) _argValues[key] = text.Text; };
                 field = text;
             }
-            row.Controls.Add(new Label { Text = "--" + arg.Name + (arg.Required ? "*" : ""), AutoSize = true, UseMnemonic = false, Margin = new Padding(3, 4, 3, 2) });
+            row.Controls.Add(new Label { Text = caption + (arg.Required ? "*" : ""), AutoSize = true, UseMnemonic = false, Margin = new Padding(3, 4, 3, 2) });
             row.Controls.Add(field);
             return row;
         }
 
-        /// <summary>A verb's line in C2: its summary in the words of this product, the verb named beside it.</summary>
+        /// <summary>A verb's line in C2: its plain-word summary in the person's language (REMOTE-CONTROL 0.15 rule 25).</summary>
         private string VerbLine(RemoteTargetVerb verb)
-            => RemoteControlWords.HasSummary(verb.Name) ? T(RemoteControlWords.VerbSummary(verb.Name)) + " (" + verb.Name + ")" : verb.Name;
+            => RemoteControlWords.ControllerVerbLine(verb, T);
 
         /// <summary>C1's state line, once the target answered <c>status</c> (rule 14): running, and whether it listens.</summary>
         private string StatusLineOf(RemoteController.RemoteTargetDevice device)
@@ -785,4 +825,96 @@ namespace CyrFlip
 
         private string T(string en) => Localization.Translate(_language, en);
     }
+#else
+    /// <summary>
+    /// Thin <c>net10.0-windows</c> facade delegating <see cref="ExternalControlWindow"/> to
+    /// <see cref="Modern.Ui.ExternalControlWindowView"/> on <c>Sza.UiKit</c> (CYRFLP-0178).
+    /// </summary>
+    internal sealed class ExternalControlWindow : IWin32Window, IDisposable
+    {
+        internal const int DefaultWidth = 720, DefaultHeight = 600, MinWidth = 560, MinHeight = 480;
+
+        private readonly Modern.Ui.ExternalControlWindowView _view;
+
+        public ExternalControlWindow(AppConfig config, string uiLanguage, Func<RemoteCommandsView> source)
+        {
+            _view = new Modern.Ui.ExternalControlWindowView(config, uiLanguage, source);
+            _view.Closed += (_, _) => FormClosed?.Invoke(this, new FormClosedEventArgs(CloseReason.UserClosing));
+        }
+
+        public event Action<bool>? ListenChanged
+        {
+            add => _view.ListenChanged += value;
+            remove => _view.ListenChanged -= value;
+        }
+
+        public Action<bool>? AnswerRefusalOffer
+        {
+            get => _view.AnswerRefusalOffer;
+            set => _view.AnswerRefusalOffer = value;
+        }
+
+        public Func<string, string, string, bool, bool>? SetDeviceAllowed
+        {
+            get => _view.SetDeviceAllowed;
+            set => _view.SetDeviceAllowed = value;
+        }
+
+        public Func<string, string, string, string, string?, bool>? SetClassConsent
+        {
+            get => _view.SetClassConsent;
+            set => _view.SetClassConsent = value;
+        }
+
+        public Action? OpenExchangeSettings
+        {
+            get => _view.OpenExchangeSettings;
+            set => _view.OpenExchangeSettings = value;
+        }
+
+        public Action? SignInAgain
+        {
+            get => _view.SignInAgain;
+            set => _view.SignInAgain = value;
+        }
+
+        public Action<string, string>? PickTarget
+        {
+            get => _view.PickTarget;
+            set => _view.PickTarget = value;
+        }
+
+        public Func<string, string, string, Dictionary<string, string>, bool>? SendToTarget
+        {
+            get => _view.SendToTarget;
+            set => _view.SendToTarget = value;
+        }
+
+        public event FormClosedEventHandler? FormClosed;
+
+        public IntPtr Handle => _view.Handle;
+
+        public bool IsDisposed => _view.IsDisposed;
+
+        public bool Visible => _view.Visible;
+
+        public FormWindowState WindowState
+        {
+            get => Modern.Host.ToolWindowHostBridge.MapToFormsWindowState(_view.WindowState);
+            set => _view.WindowState = Modern.Host.ToolWindowHostBridge.MapToWpfWindowState(value);
+        }
+
+        public void Show() => _view.Show();
+
+        public void Close() => _view.Close();
+
+        public void ShowDevices() => _view.ShowDevices();
+
+        public void RefreshFromSource() => _view.RefreshFromSource();
+
+        public void ApplyLanguage(string uiLanguage) => _view.ApplyLanguage(uiLanguage);
+
+        public void Dispose() => _view.Dispose();
+    }
+#endif
 }

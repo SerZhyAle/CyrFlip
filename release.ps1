@@ -108,6 +108,19 @@ if ($dirty.Count -gt 0) {
     Write-Host "  Commit them first if they should ship: build.ps1 -Commit -Message '<text>'" -ForegroundColor DarkGray
 }
 
+# This script runs from disk, but every gate and project below runs from a detached copy of HEAD. One that
+# exists only on disk can never pass, so stop here - before the tray app is closed and the copy is made -
+# and name it, instead of dying half-way on "The term '..' is not recognized".
+$neededInHead = @([regex]::Matches((Get-Content -LiteralPath $PSCommandPath -Raw), 'Join-Path \$preflightRoot ''([^'']+\.ps1)''') |
+    ForEach-Object { $_.Groups[1].Value }) + 'src\CyrFlip.Modern\CyrFlip.Modern.csproj' |
+    ForEach-Object { $_.Replace('\', '/') } | Sort-Object -Unique
+$presentInHead = @(git ls-tree -r --name-only HEAD -- $neededInHead)
+if ($LASTEXITCODE -ne 0) { throw "Could not read HEAD (git ls-tree exit $LASTEXITCODE)." }
+$missingInHead = @($neededInHead | Where-Object { $presentInHead -notcontains $_ })
+if ($missingInHead.Count -gt 0) {
+    throw "HEAD lacks $($missingInHead.Count) file(s) this preflight runs: $($missingInHead -join ', '). The release is built from HEAD, so commit first: build.ps1 -Commit -Message '<text>'."
+}
+
 # --- Version ----------------------------------------------------------------
 if (-not $Version) { $Version = (Get-Date).ToString('yy.M.d.HHmm') }
 # Guard: a mistyped -Version must fail BEFORE tagging/pushing. The tag shape is
@@ -204,6 +217,14 @@ try {
         & (Join-Path $preflightRoot 'tools\checks\Test-CheckPlacement.ps1')
         if ($LASTEXITCODE -ne 0) { $preflightFails.Add("placement check failed (exit $LASTEXITCODE)") }
 
+        Step 'UI kit consumption & standard'
+        & (Join-Path $preflightRoot 'tools\checks\Test-UiKitConsumption.ps1')
+        if ($LASTEXITCODE -eq 1) { $preflightFails.Add('UI kit consumption guard failed. Run tools\checks\Test-UiKitConsumption.ps1.') }
+        elseif ($LASTEXITCODE -ne 0) { $preflightUnverified.Add("UI kit consumption guard could not verify (exit $LASTEXITCODE).") }
+        & (Join-Path $preflightRoot 'tools\checks\Test-UiStandard.ps1')
+        if ($LASTEXITCODE -eq 1) { $preflightFails.Add('UI standard guard failed. Run tools\checks\Test-UiStandard.ps1.') }
+        elseif ($LASTEXITCODE -ne 0) { $preflightUnverified.Add("UI standard guard could not verify (exit $LASTEXITCODE).") }
+
         Step 'Context help'
         # -Release: captures older than their inputs fail here (CONTEXT-HELP rung 2); regenerate with
         # tools\help\Generate-Help.ps1 and tools\help\finalize.py, then commit the help set.
@@ -258,19 +279,32 @@ try {
 
         $buildTarget = if ($SkipTests) { 'src\CyrFlip\CyrFlip.csproj' } else { 'CyrFlip.sln' }
         dotnet build $buildTarget -c Release -p:Version=$Version --nologo
-        if ($LASTEXITCODE -ne 0) {
-            $preflightFails.Add("Build failed (exit $LASTEXITCODE)")
+        $buildExit = $LASTEXITCODE
+        $modernPublishDir = Join-Path $preflightRoot 'publish\x64'
+        if ($buildExit -eq 0) {
+            dotnet publish 'src\CyrFlip.Modern\CyrFlip.Modern.csproj' -c Release -r win-x64 -p:Version=$Version -o $modernPublishDir --nologo
+            $buildExit = $LASTEXITCODE
+        }
+        if ($buildExit -ne 0) {
+            $preflightFails.Add("Build failed (exit $buildExit)")
             Write-Host 'Build failed - skipping dependent gates.' -ForegroundColor Red
         }
         else {
             # The same FileVersion gate release.yml applies after the tag - run here, so a mismatch
             # fails before the tag exists. The SDK normalizes HHmm's leading zero in FileVersion.
-            $exeInfo = (Get-Item (Join-Path $preflightRoot 'src\CyrFlip\bin\Release\net48\CyrFlip.exe')).VersionInfo
-            if ([version]$exeInfo.FileVersion -ne [version]$Version) {
-                $preflightFails.Add("exe FileVersion '$($exeInfo.FileVersion)' does not read back as '$Version'")
-            }
-            if ($exeInfo.ProductVersion -match 'debug-trace') {
-                $preflightFails.Add("exe ProductVersion '$($exeInfo.ProductVersion)' carries debug-trace instrumentation - a release must ship the normal Release build")
+            foreach ($binRel in @('publish\x64\CyrFlip.exe', 'src\CyrFlip\bin\Release\net48\CyrFlip_x86.exe')) {
+                $binPath = Join-Path $preflightRoot $binRel
+                if (-not (Test-Path $binPath)) {
+                    $preflightFails.Add("Expected release binary missing: $binRel")
+                    continue
+                }
+                $exeInfo = (Get-Item $binPath).VersionInfo
+                if ([version]$exeInfo.FileVersion -ne [version]$Version) {
+                    $preflightFails.Add("$binRel FileVersion '$($exeInfo.FileVersion)' does not read back as '$Version'")
+                }
+                if ($exeInfo.ProductVersion -match 'debug-trace') {
+                    $preflightFails.Add("$binRel ProductVersion '$($exeInfo.ProductVersion)' carries debug-trace instrumentation - a release must ship the normal Release build")
+                }
             }
 
             if ($SkipTests) {
@@ -443,7 +477,8 @@ elseif (-not $Push) {
 Step "РЕЛИЗ checklist for $Tag  (see RELEASE.md for detail)"
 @"
 [ ] 1. GitHub build green: release.yml produced CyrFlip-$Version-windows-x64.zip + .sha256
-        and a GitHub Release. Copy the ZIP asset URL and the SHA256 from the run log.
+        and CyrFlip-$Version-windows-x86.zip + .sha256 on the GitHub Release (winget and MSIX use x64 only).
+        Copy the x64 ZIP asset URL and the SHA256 from the run log.
         Record it:  pwsh tools\release-ledger.ps1 confirm -Key github -Version $Version -State live `
                     -Ref $Tag -Url https://github.com/SerZhyAle/CyrFlip/releases/tag/$Tag
         (the -Push above already recorded the build and the 'submitted' event; this closes it. 'probe'
