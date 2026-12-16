@@ -1,0 +1,146 @@
+# Single source of truth for release notes (CYRFLP-0243 item E).
+# Copy this file to publishing/release-notes/<YY.M.D.HHmm>.txt (or publishing/release-notes/next.txt) before releasing.
+# All 13 Store locales are required; each block must stay <= 1500 chars after CRLF normalization.
+
+@@en-us
+External control (off by default) lets your other devices control CyrFlip through your exchange server, and now works both ways: its window can also send commands to your devices and shows their answers under Sent commands.
+
+New device commands for scripts and allowed devices: status, volume, media keys, brightness, keep awake, a notification, a ring to find the PC, a screenshot kept on this PC, and lock, screen off, sleep, hibernate, restart and shutdown. Power commands start at No access for every device, show a 15-second countdown you can cancel and force nothing closed. A device can also open the symbols, notes, clipboard history or traffic light window and switch the layout.
+
+Quick launch hotkeys are easier to set and see: Settings → Hotkeys lists every scenario, the Quick launch page has a Shortcut button and column next to the name, a taken combination is caught before the scenario dialog closes, and the tray and taskbar menus show each scenario's hotkey.
+
+The hotkeys popup over the tray icon is compact (Ctrl+RMB instead of a long phrase), and every Settings page has a Guide link to its section of the online guide.
+
+Updating from 26.11.12 or earlier? Also new since then: CyrFlip.exe commands for scripts and shortcuts, quick notes sync through your exchange server, a faster settings window and more keys for hotkeys.
+
+@@ru
+Внешнее управление (по умолчанию выключено) даёт другим вашим устройствам управлять CyrFlip через сервер обмена и теперь работает в обе стороны: из его окна можно отправлять команды вашим устройствам, а их ответы видны в «Отправленных командах».
+
+Новые команды устройства - для скриптов и разрешённых устройств: состояние, громкость, медиаклавиши, яркость, бодрствование, уведомление, звонок для поиска ПК, снимок экрана, который остаётся на этом ПК, а также блокировка, выключение экрана, сон, гибернация, перезагрузка и выключение. Команды питания для каждого устройства начинаются с «Нет доступа», показывают 15-секундный отсчёт с отменой и ничего не закрывают принудительно. Устройство может также открыть окно символов, заметок, истории буфера или светофора и переключить раскладку.
+
+Горячие клавиши быстрого запуска проще назначить и увидеть: страница «Горячие клавиши» перечисляет все сценарии, на странице «Быстрый запуск» есть кнопка и столбец «Комбинация» рядом с названием, занятое сочетание отклоняется до закрытия окна сценария, а меню в трее и на панели задач показывают комбинацию сценария.
+
+Подсказка с сочетаниями над значком в трее стала компактной (Ctrl+ПКМ вместо длинной фразы), а у каждой страницы настроек есть ссылка «Руководство» на свой раздел руководства.
+
+Обновляетесь с 26.11.12 или раньше? Появились также команды CyrFlip.exe для скриптов и ярлыков, синхронизация заметок через сервер обмена, более быстрое окно настроек и больше клавиш для сочетаний.
+
+@@uk
+Зовнішнє керування (типово вимкнено) дає іншим вашим пристроям керувати CyrFlip через сервер обміну й тепер працює в обидва боки: з його вікна можна надсилати команди вашим пристроям, а їхні відповіді видно в «Надісланих командах».
+
+Нові команди пристрою - для скриптів і дозволених пристроїв: стан, гучність, медіаклавіші, яскравість, бадьорість, сповіщення, дзвінок для пошуку ПК, знімок екрана, що лишається на цьому ПК, а також блокування, вимкнення екрана, сон, гібернація, перезавантаження й вимкнення. Команди живлення для кожного пристрою починаються з «Немає доступу», показують 15-секундний відлік зі скасуванням і нічого не закривають примусово. Пристрій може також відкрити вікно символів, нотаток, історії буфера чи світлофора й перемкнути розкладку.
+
+Гарячі клавіші швидкого запуску легше призначити й побачити: сторінка «Гарячі клавіші» перелічує всі сценарії, на сторінці «Швидкий запуск» є кнопка «Комбінація» і стовпець «Сполучення» поруч із назвою, зайняте сполучення відхиляється до закриття вікна сценарію, а меню в треї й на панелі завдань показують сполучення сценарію.
+
+Підказка зі сполученнями над значком у треї стала компактною (Ctrl+ПКМ замість довгої фрази), а кожна сторінка налаштувань має посилання «Посібник» на свій розділ посібника.
+
+Оновлюєтеся з 26.11.12 або раніше? З'явилися також команди CyrFlip.exe для скриптів і ярликів, синхронізація нотаток через сервер обміну, швидше вікно налаштувань і більше клавіш для сполучень.
+
+@@ar
+External control (off by default) lets your other devices control CyrFlip through your exchange server, and now works both ways: its window can also send commands to your devices and shows their answers under Sent commands.
+
+New device commands for scripts and allowed devices: status, volume, media keys, brightness, keep awake, a notification, a ring to find the PC, a screenshot kept on this PC, and lock, screen off, sleep, hibernate, restart and shutdown. Power commands start at No access for every device, show a 15-second countdown you can cancel and force nothing closed. A device can also open the symbols, notes, clipboard history or traffic light window and switch the layout.
+
+Quick launch hotkeys are easier to set and see: Settings → Hotkeys lists every scenario, the Quick launch page has a Shortcut button and column next to the name, a taken combination is caught before the scenario dialog closes, and the tray and taskbar menus show each scenario's hotkey.
+
+The hotkeys popup over the tray icon is compact (Ctrl+RMB instead of a long phrase), and every Settings page has a Guide link to its section of the online guide.
+
+Updating from 26.11.12 or earlier? Also new since then: CyrFlip.exe commands for scripts and shortcuts, quick notes sync through your exchange server, a faster settings window and more keys for hotkeys.
+
+@@bn
+External control (off by default) lets your other devices control CyrFlip through your exchange server, and now works both ways: its window can also send commands to your devices and shows their answers under Sent commands.
+
+New device commands for scripts and allowed devices: status, volume, media keys, brightness, keep awake, a notification, a ring to find the PC, a screenshot kept on this PC, and lock, screen off, sleep, hibernate, restart and shutdown. Power commands start at No access for every device, show a 15-second countdown you can cancel and force nothing closed. A device can also open the symbols, notes, clipboard history or traffic light window and switch the layout.
+
+Quick launch hotkeys are easier to set and see: Settings → Hotkeys lists every scenario, the Quick launch page has a Shortcut button and column next to the name, a taken combination is caught before the scenario dialog closes, and the tray and taskbar menus show each scenario's hotkey.
+
+The hotkeys popup over the tray icon is compact (Ctrl+RMB instead of a long phrase), and every Settings page has a Guide link to its section of the online guide.
+
+Updating from 26.11.12 or earlier? Also new since then: CyrFlip.exe commands for scripts and shortcuts, quick notes sync through your exchange server, a faster settings window and more keys for hotkeys.
+
+@@zh-hans
+External control (off by default) lets your other devices control CyrFlip through your exchange server, and now works both ways: its window can also send commands to your devices and shows their answers under Sent commands.
+
+New device commands for scripts and allowed devices: status, volume, media keys, brightness, keep awake, a notification, a ring to find the PC, a screenshot kept on this PC, and lock, screen off, sleep, hibernate, restart and shutdown. Power commands start at No access for every device, show a 15-second countdown you can cancel and force nothing closed. A device can also open the symbols, notes, clipboard history or traffic light window and switch the layout.
+
+Quick launch hotkeys are easier to set and see: Settings → Hotkeys lists every scenario, the Quick launch page has a Shortcut button and column next to the name, a taken combination is caught before the scenario dialog closes, and the tray and taskbar menus show each scenario's hotkey.
+
+The hotkeys popup over the tray icon is compact (Ctrl+RMB instead of a long phrase), and every Settings page has a Guide link to its section of the online guide.
+
+Updating from 26.11.12 or earlier? Also new since then: CyrFlip.exe commands for scripts and shortcuts, quick notes sync through your exchange server, a faster settings window and more keys for hotkeys.
+
+@@fr
+External control (off by default) lets your other devices control CyrFlip through your exchange server, and now works both ways: its window can also send commands to your devices and shows their answers under Sent commands.
+
+New device commands for scripts and allowed devices: status, volume, media keys, brightness, keep awake, a notification, a ring to find the PC, a screenshot kept on this PC, and lock, screen off, sleep, hibernate, restart and shutdown. Power commands start at No access for every device, show a 15-second countdown you can cancel and force nothing closed. A device can also open the symbols, notes, clipboard history or traffic light window and switch the layout.
+
+Quick launch hotkeys are easier to set and see: Settings → Hotkeys lists every scenario, the Quick launch page has a Shortcut button and column next to the name, a taken combination is caught before the scenario dialog closes, and the tray and taskbar menus show each scenario's hotkey.
+
+The hotkeys popup over the tray icon is compact (Ctrl+RMB instead of a long phrase), and every Settings page has a Guide link to its section of the online guide.
+
+Updating from 26.11.12 or earlier? Also new since then: CyrFlip.exe commands for scripts and shortcuts, quick notes sync through your exchange server, a faster settings window and more keys for hotkeys.
+
+@@de
+External control (off by default) lets your other devices control CyrFlip through your exchange server, and now works both ways: its window can also send commands to your devices and shows their answers under Sent commands.
+
+New device commands for scripts and allowed devices: status, volume, media keys, brightness, keep awake, a notification, a ring to find the PC, a screenshot kept on this PC, and lock, screen off, sleep, hibernate, restart and shutdown. Power commands start at No access for every device, show a 15-second countdown you can cancel and force nothing closed. A device can also open the symbols, notes, clipboard history or traffic light window and switch the layout.
+
+Quick launch hotkeys are easier to set and see: Settings → Hotkeys lists every scenario, the Quick launch page has a Shortcut button and column next to the name, a taken combination is caught before the scenario dialog closes, and the tray and taskbar menus show each scenario's hotkey.
+
+The hotkeys popup over the tray icon is compact (Ctrl+RMB instead of a long phrase), and every Settings page has a Guide link to its section of the online guide.
+
+Updating from 26.11.12 or earlier? Also new since then: CyrFlip.exe commands for scripts and shortcuts, quick notes sync through your exchange server, a faster settings window and more keys for hotkeys.
+
+@@hi
+External control (off by default) lets your other devices control CyrFlip through your exchange server, and now works both ways: its window can also send commands to your devices and shows their answers under Sent commands.
+
+New device commands for scripts and allowed devices: status, volume, media keys, brightness, keep awake, a notification, a ring to find the PC, a screenshot kept on this PC, and lock, screen off, sleep, hibernate, restart and shutdown. Power commands start at No access for every device, show a 15-second countdown you can cancel and force nothing closed. A device can also open the symbols, notes, clipboard history or traffic light window and switch the layout.
+
+Quick launch hotkeys are easier to set and see: Settings → Hotkeys lists every scenario, the Quick launch page has a Shortcut button and column next to the name, a taken combination is caught before the scenario dialog closes, and the tray and taskbar menus show each scenario's hotkey.
+
+The hotkeys popup over the tray icon is compact (Ctrl+RMB instead of a long phrase), and every Settings page has a Guide link to its section of the online guide.
+
+Updating from 26.11.12 or earlier? Also new since then: CyrFlip.exe commands for scripts and shortcuts, quick notes sync through your exchange server, a faster settings window and more keys for hotkeys.
+
+@@it
+External control (off by default) lets your other devices control CyrFlip through your exchange server, and now works both ways: its window can also send commands to your devices and shows their answers under Sent commands.
+
+New device commands for scripts and allowed devices: status, volume, media keys, brightness, keep awake, a notification, a ring to find the PC, a screenshot kept on this PC, and lock, screen off, sleep, hibernate, restart and shutdown. Power commands start at No access for every device, show a 15-second countdown you can cancel and force nothing closed. A device can also open the symbols, notes, clipboard history or traffic light window and switch the layout.
+
+Quick launch hotkeys are easier to set and see: Settings → Hotkeys lists every scenario, the Quick launch page has a Shortcut button and column next to the name, a taken combination is caught before the scenario dialog closes, and the tray and taskbar menus show each scenario's hotkey.
+
+The hotkeys popup over the tray icon is compact (Ctrl+RMB instead of a long phrase), and every Settings page has a Guide link to its section of the online guide.
+
+Updating from 26.11.12 or earlier? Also new since then: CyrFlip.exe commands for scripts and shortcuts, quick notes sync through your exchange server, a faster settings window and more keys for hotkeys.
+
+@@pt-br
+External control (off by default) lets your other devices control CyrFlip through your exchange server, and now works both ways: its window can also send commands to your devices and shows their answers under Sent commands.
+
+New device commands for scripts and allowed devices: status, volume, media keys, brightness, keep awake, a notification, a ring to find the PC, a screenshot kept on this PC, and lock, screen off, sleep, hibernate, restart and shutdown. Power commands start at No access for every device, show a 15-second countdown you can cancel and force nothing closed. A device can also open the symbols, notes, clipboard history or traffic light window and switch the layout.
+
+Quick launch hotkeys are easier to set and see: Settings → Hotkeys lists every scenario, the Quick launch page has a Shortcut button and column next to the name, a taken combination is caught before the scenario dialog closes, and the tray and taskbar menus show each scenario's hotkey.
+
+The hotkeys popup over the tray icon is compact (Ctrl+RMB instead of a long phrase), and every Settings page has a Guide link to its section of the online guide.
+
+Updating from 26.11.12 or earlier? Also new since then: CyrFlip.exe commands for scripts and shortcuts, quick notes sync through your exchange server, a faster settings window and more keys for hotkeys.
+
+@@es
+External control (off by default) lets your other devices control CyrFlip through your exchange server, and now works both ways: its window can also send commands to your devices and shows their answers under Sent commands.
+
+New device commands for scripts and allowed devices: status, volume, media keys, brightness, keep awake, a notification, a ring to find the PC, a screenshot kept on this PC, and lock, screen off, sleep, hibernate, restart and shutdown. Power commands start at No access for every device, show a 15-second countdown you can cancel and force nothing closed. A device can also open the symbols, notes, clipboard history or traffic light window and switch the layout.
+
+Quick launch hotkeys are easier to set and see: Settings → Hotkeys lists every scenario, the Quick launch page has a Shortcut button and column next to the name, a taken combination is caught before the scenario dialog closes, and the tray and taskbar menus show each scenario's hotkey.
+
+The hotkeys popup over the tray icon is compact (Ctrl+RMB instead of a long phrase), and every Settings page has a Guide link to its section of the online guide.
+
+Updating from 26.11.12 or earlier? Also new since then: CyrFlip.exe commands for scripts and shortcuts, quick notes sync through your exchange server, a faster settings window and more keys for hotkeys.
+
+@@ur
+External control (off by default) lets your other devices control CyrFlip through your exchange server, and now works both ways: its window can also send commands to your devices and shows their answers under Sent commands.
+
+New device commands for scripts and allowed devices: status, volume, media keys, brightness, keep awake, a notification, a ring to find the PC, a screenshot kept on this PC, and lock, screen off, sleep, hibernate, restart and shutdown. Power commands start at No access for every device, show a 15-second countdown you can cancel and force nothing closed. A device can also open the symbols, notes, clipboard history or traffic light window and switch the layout.
+
+Quick launch hotkeys are easier to set and see: Settings → Hotkeys lists every scenario, the Quick launch page has a Shortcut button and column next to the name, a taken combination is caught before the scenario dialog closes, and the tray and taskbar menus show each scenario's hotkey.
+
+The hotkeys popup over the tray icon is compact (Ctrl+RMB instead of a long phrase), and every Settings page has a Guide link to its section of the online guide.
+
+Updating from 26.11.12 or earlier? Also new since then: CyrFlip.exe commands for scripts and shortcuts, quick notes sync through your exchange server, a faster settings window and more keys for hotkeys.

@@ -13,11 +13,25 @@ namespace CyrFlip.Tests
     /// <summary>The rolling backup's own behaviour (S0072 section 4, gate G5).</summary>
     public class SettingsBackupTests
     {
-        private static (SettingsBackup Backup, string Folder, AppConfig Config) Make(bool enabled = true, bool settled = true)
+        private sealed class FakeIdleTimer : IIdleTimer
+        {
+            public int Interval { get; set; }
+            public bool Running { get; private set; }
+            public int StartCount { get; private set; }
+            public int StopCount { get; private set; }
+            public bool Disposed { get; private set; }
+            public event EventHandler? Tick;
+            public void Start() { Running = true; StartCount++; }
+            public void Stop() { Running = false; StopCount++; }
+            public void Dispose() { Disposed = true; Running = false; }
+            public void FireTick() => Tick?.Invoke(this, EventArgs.Empty);
+        }
+
+        private static (SettingsBackup Backup, string Folder, AppConfig Config) Make(bool enabled = true, bool settled = true, IIdleTimer? timer = null)
         {
             string folder = Path.Combine(Path.GetTempPath(), "S0072-backup-" + Guid.NewGuid().ToString("N"));
             var config = new AppConfig { SettingsBackupEnabled = enabled };
-            var backup = new SettingsBackup(config, () => Array.Empty<string>())
+            var backup = new SettingsBackup(config, () => Array.Empty<string>(), timer)
             {
                 FolderOverride = () => folder,
                 QuestionSettled = settled,
@@ -34,34 +48,38 @@ namespace CyrFlip.Tests
         [Fact]
         public void EachSaveRestartsTheActualQuietTimer()
         {
-            Exception? failure = null;
-            var thread = new Thread(() =>
+            var timer = new FakeIdleTimer();
+            var (backup, folder, _) = Make(timer: timer);
+            try
             {
-                var (backup, folder, _) = Make();
-                void Pump(int milliseconds)
-                {
-                    var time = System.Diagnostics.Stopwatch.StartNew();
-                    while (time.ElapsedMilliseconds < milliseconds) { Application.DoEvents(); Thread.Sleep(2); }
-                }
-                try
-                {
-                    // 400 ms of margin on either side of the restarted window: a loaded test host stretched the old
-                    // 120 ms margins (the release run of 26.12.7.1150). Past the window the write is waited for, not timed.
-                    backup.IdleMilliseconds = 1000;
-                    backup.Start();
-                    backup.NotifyChanged(); Pump(600);
-                    backup.NotifyChanged(); Pump(600);
-                    Assert.False(Directory.Exists(folder));
-                    var deadline = System.Diagnostics.Stopwatch.StartNew();
-                    while (!(Directory.Exists(folder) && Directory.GetFiles(folder).Length > 0) && deadline.ElapsedMilliseconds < 10_000)
-                        Pump(20);
-                    Assert.Single(Directory.GetFiles(folder));
-                }
-                catch (Exception ex) { failure = ex; }
-                finally { backup.Stop(); if (Directory.Exists(folder)) Directory.Delete(folder, true); }
-            });
-            thread.SetApartmentState(ApartmentState.STA); thread.Start(); Assert.True(thread.Join(20000));
-            if (failure != null) throw failure;
+                backup.IdleMilliseconds = 1000;
+                backup.Start();
+                Assert.Equal(1000, timer.Interval);
+
+                // Two saves in a row: each one stops and restarts the quiet timer without writing yet.
+                backup.NotifyChanged();
+                Assert.True(timer.Running);
+                Assert.Equal(1, timer.StartCount);
+                Assert.Equal(1, timer.StopCount);
+
+                backup.NotifyChanged();
+                Assert.True(timer.Running);
+                Assert.Equal(2, timer.StartCount);
+                Assert.Equal(2, timer.StopCount);
+                Assert.False(Directory.Exists(folder));
+
+                // Quiet timer elapses once: exactly one backup is written and a second tick writes nothing more.
+                timer.FireTick();
+                Assert.Single(Directory.GetFiles(folder));
+                timer.FireTick();
+                Assert.Single(Directory.GetFiles(folder));
+            }
+            finally
+            {
+                backup.Stop();
+                Assert.True(timer.Disposed);
+                if (Directory.Exists(folder)) Directory.Delete(folder, true);
+            }
         }
 
         [Fact]

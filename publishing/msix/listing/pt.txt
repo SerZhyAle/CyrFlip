@@ -15,7 +15,7 @@ Guarde o que você copia e escreve. O histórico opcional da área de transferê
 
 Inicie e capture. Ctrl+F12 congela a tela, você arrasta uma região e a imagem vai para a área de transferência - e, se quiser, também é salva como PNG em uma pasta. O Início rápido, um módulo opcional, transforma seus programas, scripts e downloads do yt-dlp em cenários que você inicia pela área de notificação, por um atalho próprio ou pela Jump List da barra de tarefas; os cenários da ferramenta independente OneClickRunner podem ser importados sem tocar nos originais. Dois interruptores anti-suspensão impedem que o Windows durma ou apague a tela enquanto você trabalha.
 
-Só seu. Os módulos opcionais ficam desligados até você ativá-los, cada atalho pode ser desligado separadamente, e o CyrFlip pode ceder seus atalhos a uma janela de Área de Trabalho Remota em primeiro plano. A interface está disponível em 13 idiomas, incluindo os escritos da direita para a esquerda, com tema claro, escuro ou igual ao do Windows. Ele roda na área de notificação, usa pouca memória e não exige nada extra instalado no Windows 10/11. Todos os atalhos, com o seu estado, ficam em uma única lista de configurações, onde qualquer um pode ser restaurado.
+Só seu. Os módulos opcionais ficam desligados até você ativá-los, cada atalho pode ser desligado separadamente, e o CyrFlip pode ceder seus atalhos a uma janela de Área de Trabalho Remota em primeiro plano. A interface está disponível em 13 idiomas, incluindo os escritos da direita para a esquerda, com tema claro, escuro ou igual ao do Windows. Ele roda na área de notificação como aplicativo autônomo e não exige nada extra instalado no Windows 10/11. Todos os atalhos, com o seu estado, ficam em uma única lista de configurações, onde qualquer um pode ser restaurado.
 
 Privacidade: o CyrFlip usa um hook de teclado apenas para reconhecer os próprios atalhos, a área de transferência apenas para as ações que você aciona e - somente enquanto você mantiver ligado o menu de contexto opcional - um hook de mouse para a única combinação que abre esse menu. Ele não registra as teclas digitadas e não abre nenhuma conexão de rede, a menos que você ative um de dois recursos opcionais: o tradutor, que fala somente com o servidor Ollama que você indicar - o seu próprio computador, por padrão - e a área de transferência no seu próprio servidor de troca, que envia o que está na sua área de transferência, criptografado no seu computador para os seus próprios dispositivos, ao servidor em que você iniciou sessão, e somente quando você pressiona o botão correspondente. Se algo der errado, a janela de configurações reúne os logs do CyrFlip em um único arquivo e abre uma mensagem ao autor com esse anexo. Você mesmo envia a mensagem, e o histórico da área de transferência nunca entra no arquivo. Código aberto: https://github.com/SerZhyAle/CyrFlip
 
@@ -60,7 +60,7 @@ Tema claro, escuro ou igual ao do Windows em todas as janelas, caixas de diálog
 @@Feature18
 Interface em 13 idiomas, inclusive da direita para a esquerda; segue o idioma do Windows
 @@Feature19
-Roda discreto na área de notificação, pouca memória, nada extra para instalar
+Roda discreto na área de notificação, autônomo, nada extra para instalar
 @@Feature20
 Código aberto - sem telemetria nem coleta de dados; a única rede usada é o seu próprio Ollama
 @@SearchTerm1

@@ -22,6 +22,8 @@ if (-not $Root) { $Root = Split-Path -Parent (Split-Path -Parent $ScriptDir) }
 $Root = [IO.Path]::GetFullPath($Root)
 
 Import-Module (Join-Path $ScriptDir 'CheckVerdict.psm1') -Force
+$fileDoHelper = Join-Path (Split-Path -Parent $ScriptDir) 'FileDoCli.ps1'
+if (Test-Path -LiteralPath $fileDoHelper -PathType Leaf) { . $fileDoHelper }
 Set-CheckSubject 'uikit-consumption'
 
 $required = @(
@@ -178,17 +180,18 @@ if (-not (Test-Path -LiteralPath $glyphIdsPath -PathType Leaf)) {
         if ($id) { [void]$vendored.Add($id) }
     }
 
-    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
     $bytes = $null
-    $zip = [IO.Compression.ZipFile]::OpenRead($nupkgPath)
-    try {
-        $entry = $zip.Entries | Where-Object { $_.Name -eq 'Sza.UiKit.dll' } | Select-Object -First 1
-        if ($entry) {
-            $source = $entry.Open()
-            $buffer = [IO.MemoryStream]::new()
-            try { $source.CopyTo($buffer); $bytes = $buffer.ToArray() } finally { $source.Dispose(); $buffer.Dispose() }
+    $nupkgEntries = @(Get-FileDoArchiveEntries -Path $nupkgPath)
+    $dllEntry = $nupkgEntries | Where-Object { -not $_.dir -and ($_.path -eq 'Sza.UiKit.dll' -or $_.path.EndsWith('/Sza.UiKit.dll', [StringComparison]::OrdinalIgnoreCase)) } | Select-Object -First 1
+    if ($dllEntry) {
+        $tmpDll = Join-Path ([IO.Path]::GetTempPath()) ("cyrflip-uikit-" + [Guid]::NewGuid().ToString('N') + '.dll')
+        try {
+            Expand-FileDoArchiveEntry -Path $nupkgPath -Entry $dllEntry.path -OutFile $tmpDll -Replace
+            $bytes = [IO.File]::ReadAllBytes($tmpDll)
+        } finally {
+            Remove-FileDoItem -Path $tmpDll -Permanent -IgnoreErrors
         }
-    } finally { $zip.Dispose() }
+    }
 
     $asked = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
     if ($bytes) {

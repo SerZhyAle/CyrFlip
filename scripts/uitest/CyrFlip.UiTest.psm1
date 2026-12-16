@@ -15,6 +15,8 @@
 #     so the test needs a separate "window the user was typing in" (Start-TargetWindow).
 #   * PrintWindow needs PW_RENDERFULLCONTENT (2) to capture WinForms/DWM-composed windows.
 
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'FileDoCli.ps1')
+
 $script:NativeReady = $false
 
 function Initialize-UiTestNative {
@@ -395,7 +397,7 @@ function Exit-CyrFlipSettingsProfile {
 function Test-CyrFlipRunning {
     [CmdletBinding()]
     param([string[]]$ProcessName = @('CyrFlip', 'CyrFlip_x86'))
-    return (@(Get-Process -Name $ProcessName -ErrorAction SilentlyContinue).Count -gt 0)
+    return (@(Get-FileDoProcesses -Name $ProcessName).Count -gt 0)
 }
 
 function Get-CyrFlipSubjectBanner {
@@ -408,9 +410,13 @@ function Get-CyrFlipSubjectBanner {
         [string]$ExePath,
         [int]$ProcessId
     )
-    $proc = if ($ProcessId) { Get-Process -Id $ProcessId -ErrorAction SilentlyContinue } else { Get-Process -Name @('CyrFlip', 'CyrFlip_x86') -ErrorAction SilentlyContinue | Select-Object -First 1 }
-    $path = if ($ExePath) { $ExePath } elseif ($proc -and $proc.Path) { $proc.Path } else { $null }
-    $pidStr = if ($proc) { "pid $($proc.Id)" } else { "no-process" }
+    $proc = if ($ProcessId) {
+        Get-FileDoProcesses | Where-Object { $_.pid -eq $ProcessId } | Select-Object -First 1
+    } else {
+        Get-FileDoProcesses -Name @('CyrFlip', 'CyrFlip_x86') | Select-Object -First 1
+    }
+    $path = if ($ExePath) { $ExePath } elseif ($proc -and $proc.path) { $proc.path } else { $null }
+    $pidStr = if ($proc) { "pid $($proc.pid)" } else { "no-process" }
 
     $version = if ($path -and (Test-Path $path)) { (Get-Item $path).VersionInfo.FileVersion } else { "unknown-version" }
     $kind = "unknown"

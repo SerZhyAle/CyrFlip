@@ -47,9 +47,10 @@ try {
     Start-Sleep -Milliseconds 600
 
     # Look for popup window of CyrFlip process
-    $proc = Get-Process CyrFlip
+    $proc = Get-FileDoProcesses -Name @('CyrFlip') | Select-Object -First 1
+    if (-not $proc) { throw 'CyrFlip is not running.' }
     $popupFound = $false
-    foreach ($w in Get-ProcessWindows -ProcessId $proc.Id) {
+    foreach ($w in Get-ProcessWindows -ProcessId $proc.pid) {
         if ($w.Class -match 'WindowsForms' -and $w.Width -gt 150 -and $w.Height -gt 50) {
             $popupFound = $true
             Write-Host "Hover popup detected: $($w.Width)x$($w.Height) at ($($w.X), $($w.Y))" -ForegroundColor Green

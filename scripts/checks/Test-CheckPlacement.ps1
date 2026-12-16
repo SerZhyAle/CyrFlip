@@ -129,7 +129,7 @@ function Get-RecordClasses([string]$checkName) {
     return @($out | Select-Object -Unique)
 }
 
-$checkScriptPattern = '(?:scripts[/\\](?:checks|site|help|cli|audit|uitest)[/\\](?:Test-|Audit-|Measure-|Save-|Get-|Render-)[^''"`\s)]+\.ps1|scripts[/\\]Assert-TestRun\.ps1|publishing[/\\]msix[/\\](?:render-listing-mirrors|build-store-listing-csv)\.ps1)'
+$checkScriptPattern = '(?:scripts[/\\](?:checks|site|help|cli|audit|uitest|release)[/\\](?:Test-|Audit-|Measure-|Save-|Get-|Render-)[^''"`\s)]+\.ps1|scripts[/\\]Assert-TestRun\.ps1|publishing[/\\]msix[/\\](?:render-listing-mirrors|build-store-listing-csv)\.ps1)'
 foreach ($runnerClass in $runnerFiles.Keys) {
     $runnerPath = $runnerFiles[$runnerClass]
     if (-not (Test-Path $runnerPath)) { continue }

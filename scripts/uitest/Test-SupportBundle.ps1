@@ -117,12 +117,13 @@ if ($NoUi) {
 "archive           : $($fresh.Name)"
 "size              : $([math]::Round($fresh.Length / 1KB, 1)) KB"
 
-$zip = [System.IO.Compression.ZipFile]::OpenRead($fresh.FullName)
+$archiveEntries = @(Get-FileDoArchiveEntries -Path $fresh.FullName | Where-Object { -not $_.dir })
+$inspectDir = Join-Path ([IO.Path]::GetTempPath()) ("cyrflip-support-inspect-" + [Guid]::NewGuid().ToString('N'))
 try {
-    $names = @($zip.Entries | ForEach-Object { $_.FullName })
+    $names = @($archiveEntries | ForEach-Object { $_.path })
     'contents          :'
-    foreach ($entry in $zip.Entries) {
-        "                    {0,-26} {1,8} bytes" -f $entry.FullName, $entry.Length
+    foreach ($entry in $archiveEntries) {
+        "                    {0,-26} {1,8} bytes" -f $entry.path, $entry.uncompressedSize
     }
 
     $failures = New-Object System.Collections.Generic.List[string]
@@ -130,25 +131,28 @@ try {
     if ($names -contains 'clipboard-history.log') { $failures.Add('CLIPBOARD HISTORY IS IN THE ARCHIVE - hard rule broken') }
 
     # A truncated file has to say so in its own first line; a silently shortened log reads as complete.
-    foreach ($entry in $zip.Entries) {
-        if ($entry.Length -lt 400KB) { continue }
-        $reader = New-Object System.IO.StreamReader($entry.Open())
-        try { $first = $reader.ReadLine() } finally { $reader.Dispose() }
+    $idx = 0
+    foreach ($entry in $archiveEntries) {
+        if ($entry.uncompressedSize -lt 400KB) { continue }
+        $idx++
+        $tmpLog = Join-Path $inspectDir "cap-$idx.log"
+        Expand-FileDoArchiveEntry -Path $fresh.FullName -Entry $entry.path -OutFile $tmpLog -Replace
+        $first = (Get-Content -LiteralPath $tmpLog -TotalCount 1)
         if (-not $first.StartsWith('[Diag] LOG TRUNCATED | ') -and $first -notlike '--- truncated:*') {
-            $failures.Add("$($entry.FullName) is at the size cap but carries no truncation marker")
+            $failures.Add("$($entry.path) is at the size cap but carries no truncation marker")
         }
     }
 
-    $report = $zip.GetEntry('report.txt')
-    if ($report) {
-        $reader = New-Object System.IO.StreamReader($report.Open())
-        try { $text = $reader.ReadToEnd() } finally { $reader.Dispose() }
+    if ($names -contains 'report.txt') {
+        $tmpReport = Join-Path $inspectDir 'report.txt'
+        Expand-FileDoArchiveEntry -Path $fresh.FullName -Entry 'report.txt' -OutFile $tmpReport -Replace
+        $text = [IO.File]::ReadAllText($tmpReport, [Text.Encoding]::UTF8)
         ''
         'report.txt (head) :'
         ($text -split "`r?`n" | Select-Object -First 12) | ForEach-Object { "                    $_" }
     }
 } finally {
-    $zip.Dispose()
+    Remove-FileDoItem -Path $inspectDir -Permanent -IgnoreErrors
 }
 
 $after = @(Get-ChildItem $reportsDir -Filter 'CyrFlip-logs-*.zip')

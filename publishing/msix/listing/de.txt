@@ -15,7 +15,7 @@ Behalten, was Sie kopieren und schreiben. Der optionale Zwischenablage-Verlauf b
 
 Starten und Bildschirm aufnehmen. Strg+F12 friert den Bildschirm ein, Sie ziehen einen Bereich auf, und das Bild landet in der Zwischenablage - auf Wunsch zusätzlich als PNG in einem Ordner gespeichert. Der Schnellstart, ein optionales Modul, macht aus Ihren Programmen, Skripten und yt-dlp-Downloads Szenarien, die Sie aus dem Infobereich, per eigenem Tastenkürzel oder über die Sprungliste der Taskleiste starten; Szenarien aus dem eigenständigen Werkzeug OneClickRunner lassen sich importieren, ohne die Originale anzurühren. Zwei Wachhalte-Schalter verhindern, dass Windows schläft oder den Bildschirm abschaltet, während Sie arbeiten.
 
-Gehört nur Ihnen. Optionale Module bleiben aus, bis Sie sie einschalten, jedes Tastenkürzel lässt sich einzeln abschalten, und CyrFlip kann seine Tastenkürzel an ein aktives Remotedesktop-Fenster abgeben. Die Oberfläche ist in 13 Sprachen verfügbar, auch in solchen mit Schreibrichtung von rechts nach links, mit hellem, dunklem oder an Windows angepasstem Design. CyrFlip läuft im Infobereich, braucht wenig Speicher und erfordert unter Windows 10/11 keine zusätzliche Installation. Alle Tastenkürzel mit ihrem Zustand stehen in einer Liste der Einstellungen, in der sich jedes zurücksetzen lässt.
+Gehört nur Ihnen. Optionale Module bleiben aus, bis Sie sie einschalten, jedes Tastenkürzel lässt sich einzeln abschalten, und CyrFlip kann seine Tastenkürzel an ein aktives Remotedesktop-Fenster abgeben. Die Oberfläche ist in 13 Sprachen verfügbar, auch in solchen mit Schreibrichtung von rechts nach links, mit hellem, dunklem oder an Windows angepasstem Design. CyrFlip läuft eigenständig im Infobereich und erfordert unter Windows 10/11 keine zusätzliche Installation. Alle Tastenkürzel mit ihrem Zustand stehen in einer Liste der Einstellungen, in der sich jedes zurücksetzen lässt.
 
 Datenschutz: CyrFlip nutzt einen Tastaturhook ausschließlich, um seine eigenen Tastenkürzel zu erkennen, die Zwischenablage nur für die von Ihnen ausgelösten Aktionen und - nur solange Sie sein optionales Kontextmenü eingeschaltet haben - einen Maushook für die eine Maustastenkombination, die dieses Menü öffnet. Es protokolliert keine Tastenanschläge und öffnet keine Netzwerkverbindung, solange Sie nicht eine der beiden optionalen Funktionen einschalten: den Übersetzer, der nur mit dem von Ihnen angegebenen Ollama-Server spricht - standardmäßig Ihrem eigenen Rechner - oder die Zwischenablage auf Ihrem eigenen Austauschserver, die den Inhalt Ihrer Zwischenablage, auf Ihrem Rechner für Ihre eigenen Geräte verschlüsselt, an den Server sendet, bei dem Sie angemeldet sind, und zwar nur, wenn Sie die zugehörige Schaltfläche drücken. Wenn etwas schiefgeht, fasst das Einstellungsfenster die Protokolle von CyrFlip in einem Archiv zusammen und öffnet eine Nachricht an den Autor mit diesem Anhang. Gesendet wird sie von Ihnen, und der Zwischenablage-Verlauf kommt nie ins Archiv. Quelloffen: https://github.com/SerZhyAle/CyrFlip
 
@@ -60,7 +60,7 @@ Helles, dunkles oder an Windows angepasstes Design für alle Fenster, Dialoge un
 @@Feature18
 Oberfläche in 13 Sprachen, auch von rechts nach links; folgt Ihrer Windows-Sprache
 @@Feature19
-Läuft unauffällig im Infobereich, wenig Speicher, nichts zusätzlich zu installieren
+Läuft unauffällig im Infobereich, eigenständig, nichts zusätzlich zu installieren
 @@Feature20
 Quelloffen - keine Telemetrie und keine Datenerfassung; das Netz nutzt nur Ihr eigenes Ollama
 @@SearchTerm1

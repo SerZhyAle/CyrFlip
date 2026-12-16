@@ -66,8 +66,8 @@ if (-not (Test-Path $ps51)) {
 Import-Module (Join-Path $PSScriptRoot 'CyrFlip.FaultStager.psm1') -Force
 $null = Get-AuditExchangeId 'warm-up'   # compiles the stager's C# types (CyrFlipFault.ExchangeText)
 
-$cpu = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name.Trim()
 $sysInfo = Get-FileDoSystemInfo
+$cpu = if ($sysInfo -and $sysInfo.processorName) { ([string]$sysInfo.processorName).Trim() } else { (Get-CimInstance Win32_Processor | Select-Object -First 1).Name.Trim() }
 $ramBytes = if ($sysInfo -and $sysInfo.totalPhysicalBytes) { [double]$sysInfo.totalPhysicalBytes } else { [double](Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory }
 $ramGb = [math]::Round($ramBytes / 1GB, 1)
 Write-Host "machine: $env:COMPUTERNAME | $cpu | $ramGb GB | Windows $([Environment]::OSVersion.Version)"

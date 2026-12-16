@@ -8,6 +8,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '../uitest/CyrFlip.UiTest.psm1') -Force
+. (Join-Path $PSScriptRoot '../FileDoCli.ps1')
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
 $key = 'HKCU:\Software\CyrFlip'
@@ -17,8 +18,8 @@ $originalPage = (Get-ItemProperty $key -Name SettingsPageId -ErrorAction Silentl
 # S0062: the window opens on the stored page KEY when there is one, and only then on the index - so both are
 # written. The three guide shots are General, Indicators and the text-correction page (the old conversions page).
 $pageKeys = @{ 0 = 'General'; 1 = 'Indicators'; 3 = 'Conversions' }
-$originalProcess = Get-Process -Name CyrFlip, CyrFlip_x86 -ErrorAction SilentlyContinue | Select-Object -First 1
-$originalExe = if ($originalProcess) { $originalProcess.Path } else { $null }
+$originalProcess = Get-FileDoProcesses -Name @('CyrFlip', 'CyrFlip_x86') | Select-Object -First 1
+$originalExe = if ($originalProcess) { $originalProcess.path } else { $null }
 $exe = if ($ExePath) {
     Get-CyrFlipExe -ExePath $ExePath
 } elseif ($originalExe) {

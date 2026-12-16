@@ -18,6 +18,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'CyrFlip.UiTest.psm1') -Force
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'FileDoCli.ps1')
 Enable-UiTestDpi
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 Add-Type -Namespace UiaReport -Name Native -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);'
@@ -35,9 +36,9 @@ $unnamedCount = 0
 
 try {
 if (-not $win -and ($Open -or $ExePath)) {
-    $running = if (-not $ExePath) { Get-Process -Name CyrFlip, CyrFlip_x86 -ErrorAction SilentlyContinue | Select-Object -First 1 } else { $null }
-    if ($running -and $running.Path) {
-        Start-Process -FilePath $running.Path -ArgumentList '/launcher-settings' | Out-Null
+    $running = if (-not $ExePath) { Get-FileDoProcesses -Name @('CyrFlip', 'CyrFlip_x86') | Select-Object -First 1 } else { $null }
+    if ($running -and $running.path) {
+        Start-Process -FilePath $running.path -ArgumentList '/launcher-settings' | Out-Null
     }
     else {
         $exe = Get-CyrFlipExe -Configuration $Configuration -ExePath $ExePath -Edition modern

@@ -15,7 +15,7 @@ Conserva ciò che copi e scrivi. La cronologia degli appunti opzionale conserva 
 
 Avvia e cattura. Ctrl+F12 blocca lo schermo, trascini un'area e l'immagine finisce negli appunti - e, se vuoi, viene salvata anche come PNG in una cartella. L'avvio rapido, un modulo opzionale, trasforma programmi, script e download yt-dlp in scenari che avvii dall'area di notifica, da una scorciatoia dedicata o dalla Jump List della barra delle applicazioni; gli scenari dello strumento autonomo OneClickRunner si possono importare senza toccare gli originali. Due interruttori impediscono a Windows di sospendersi o di spegnere lo schermo mentre lavori.
 
-Solo tuo. I moduli opzionali restano spenti finché non li attivi, ogni scorciatoia si può disattivare singolarmente, e CyrFlip può cedere le sue scorciatoie a una finestra di Desktop remoto in primo piano. L'interfaccia è disponibile in 13 lingue, comprese quelle che si scrivono da destra a sinistra, con tema chiaro, scuro o come Windows. CyrFlip gira nell'area di notifica, usa poca memoria e non richiede nulla di aggiuntivo su Windows 10/11. Ogni tasto rapido con il suo stato è riunito in un'unica lista delle impostazioni, dove reimpostarlo.
+Solo tuo. I moduli opzionali restano spenti finché non li attivi, ogni scorciatoia si può disattivare singolarmente, e CyrFlip può cedere le sue scorciatoie a una finestra di Desktop remoto in primo piano. L'interfaccia è disponibile in 13 lingue, comprese quelle che si scrivono da destra a sinistra, con tema chiaro, scuro o come Windows. CyrFlip gira nell'area di notifica come applicazione autonoma e non richiede nulla di aggiuntivo su Windows 10/11. Ogni tasto rapido con il suo stato è riunito in un'unica lista delle impostazioni, dove reimpostarlo.
 
 Privacy: CyrFlip usa un hook della tastiera solo per riconoscere le proprie scorciatoie, gli appunti solo per le azioni che avvii tu e - solo finché tieni attivo il suo menu contestuale opzionale - un hook del mouse per l'unica combinazione che apre quel menu. Non registra i tasti premuti e non apre alcuna connessione di rete a meno che tu non attivi una delle due funzioni opzionali: il traduttore, che parla solo con il server Ollama che indichi - il tuo computer per impostazione predefinita - oppure gli appunti sul tuo stesso server di scambio, che inviano ciò che si trova nei tuoi appunti, cifrato sul tuo computer per i tuoi dispositivi, al server a cui hai effettuato l'accesso, e solo quando premi il relativo pulsante. Se qualcosa va storto, la finestra delle impostazioni raccoglie i log di CyrFlip in un unico archivio e apre un messaggio all'autore con quell'allegato. Il messaggio lo invii tu, e la cronologia degli appunti non finisce mai nell'archivio. Codice aperto: https://github.com/SerZhyAle/CyrFlip
 
@@ -60,7 +60,7 @@ Tema chiaro, scuro o come Windows per ogni finestra, dialogo e menu
 @@Feature18
 Interfaccia in 13 lingue, anche da destra a sinistra; segue la lingua di Windows
 @@Feature19
-Gira discreta nell'area di notifica, poca memoria, nulla di aggiuntivo da installare
+Gira discreto nell'area di notifica, autonomo, nulla di aggiuntivo da installare
 @@Feature20
 Codice aperto - niente telemetria né raccolta dati; l'unico uso della rete è il tuo Ollama
 @@SearchTerm1

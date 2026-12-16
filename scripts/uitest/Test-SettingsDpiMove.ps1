@@ -20,6 +20,7 @@ param(
 $ErrorActionPreference = 'Stop'
 if (-not $OutDir) { $OutDir = Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'dist\uitest\dpi-move' }
 Import-Module (Join-Path $PSScriptRoot 'CyrFlip.UiTest.psm1') -Force
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'FileDoCli.ps1')
 Enable-UiTestDpi
 Add-Type -TypeDefinition @'
 using System; using System.Runtime.InteropServices;
@@ -38,7 +39,9 @@ function Get-SettingsWindow {
 }
 $win = Get-SettingsWindow
 if (-not $win -and $Open) {
-    $exe = (Get-Process CyrFlip -ErrorAction Stop | Select-Object -First 1).Path
+    $runningProc = Get-FileDoProcesses -Name @('CyrFlip') | Select-Object -First 1
+    if (-not $runningProc -or -not $runningProc.path) { throw 'CyrFlip is not running.' }
+    $exe = $runningProc.path
     Start-Process -FilePath $exe -ArgumentList '/launcher-settings'
     for ($k = 0; $k -lt 26 -and -not $win; $k++) { Start-Sleep -Milliseconds 300; $win = Get-SettingsWindow }
 }

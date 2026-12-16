@@ -233,62 +233,69 @@ namespace CyrFlip.Tests
         public async Task ASlowStreamThatKeepsWritingIsNeverCutOff()
         {
             int sent = 0;
+            long nowMs = 0;
             var lines = new List<string>();
-            // The "load" budget: first line only. 1 s is still shorter than the whole stream (80 x 20 ms
-            // and more), so a budget that survived the first line would cut it; the idle limit is 100
-            // gaps wide because a loaded CI runner stretched one 20 ms delay past 500 ms (v26.10.10.0309).
-            using var linked = new CancellationTokenSource(1000);
+            var rearmed = new List<int>();
+            using var linked = new CancellationTokenSource();
 
-            // The first line arrives at once: at the start of a full run the starved thread pool held the continuation
-            // of the first 20 ms delay past the 1 s budget (the release run of 26.12.7.1150), which is not the case
-            // this test is about. The budget is only meant to stop applying once the first line is in.
-            bool ok = await HttpOllamaTransport.PumpAsync(async token =>
+            bool ok = await HttpOllamaTransport.PumpAsync(_ =>
             {
-                if (sent == 80) return null;
-                if (sent > 0) await Task.Delay(20, token);
-                return "line " + sent++;
-            }, lines.Add, linked, idleTimeoutMs: 2000, maxAnswerMs: 0);
+                if (sent == 80) return Task.FromResult<string?>(null);
+                if (sent > 0) nowMs += 100; // 8000 ms virtual stream exceeds a 1000 ms initial budget
+                return Task.FromResult<string?>("line " + sent++);
+            }, lines.Add, linked, idleTimeoutMs: 2000, maxAnswerMs: 0, clockMs: () => nowMs, rearmIdle: rearmed.Add);
 
             Assert.True(ok);
             Assert.Equal(80, lines.Count);
+            Assert.Equal(80, rearmed.Count);
+            Assert.All(rearmed, ms => Assert.Equal(2000, ms));
         }
 
         [Fact]
         public async Task AStreamThatFallsSilentIsCutAfterWhatItWrote()
         {
             int sent = 0;
+            long nowMs = 0;
             var lines = new List<string>();
-            using var linked = new CancellationTokenSource(5000);
+            var rearmed = new List<int>();
+            using var linked = new CancellationTokenSource();
 
-            async Task<string?> Silence(CancellationToken token)
+            Task<string?> ReadNext(CancellationToken token)
             {
-                await Task.Delay(Timeout.Infinite, token);
-                return null;
+                if (sent == 5)
+                {
+                    // Simulate the idle timer firing on silence after the 5th line without waiting on wall time.
+                    linked.Cancel();
+                    return Task.FromCanceled<string?>(linked.Token);
+                }
+                nowMs += 10;
+                return Task.FromResult<string?>("line " + sent++);
             }
 
-            // The five lines arrive back to back: a busy test host can stretch a 10 ms delay past the idle timeout and
-            // cut the stream before the fifth line (the release preflight of 26.12.7.1150 saw 4), which is the
-            // machine's silence, not the model's. Only the silence after the fifth line is timed.
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => HttpOllamaTransport.PumpAsync(
-                token => sent == 5 ? Silence(token) : Task.FromResult<string?>("line " + sent++),
-                lines.Add, linked, idleTimeoutMs: 500, maxAnswerMs: 0));
+                ReadNext, lines.Add, linked, idleTimeoutMs: 500, maxAnswerMs: 0, clockMs: () => nowMs, rearmIdle: rearmed.Add));
 
             Assert.Equal(new[] { "line 0", "line 1", "line 2", "line 3", "line 4" }, lines);
+            Assert.Equal(5, rearmed.Count);
         }
 
         [Fact]
         public async Task ARunawayStreamStopsAtTheCeiling()
         {
+            int sent = 0;
+            long nowMs = 0;
             var lines = new List<string>();
-            using var linked = new CancellationTokenSource(2000);
+            using var linked = new CancellationTokenSource();
 
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => HttpOllamaTransport.PumpAsync(async token =>
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => HttpOllamaTransport.PumpAsync(_ =>
             {
-                await Task.Delay(10, token);
-                return "again";
-            }, lines.Add, linked, idleTimeoutMs: 1000, maxAnswerMs: 150));
+                if (sent > 0) nowMs += 50;
+                sent++;
+                return Task.FromResult<string?>("again");
+            }, lines.Add, linked, idleTimeoutMs: 1000, maxAnswerMs: 150, clockMs: () => nowMs, rearmIdle: _ => { }));
 
-            Assert.InRange(lines.Count, 1, 60);
+            // Lines at virtual t=0, 50, 100, 150 pass; t=200 exceeds maxAnswerMs=150 and cancels.
+            Assert.Equal(4, lines.Count);
         }
 
         // ---- S0010 TD-6 / TD-4 ----

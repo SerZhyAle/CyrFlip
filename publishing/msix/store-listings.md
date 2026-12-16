@@ -42,7 +42,7 @@ Keep what you copy and write. The optional clipboard history keeps recent text l
 
 Launch and capture. Ctrl+F12 freezes the screen, you drag a region, and the picture lands on the clipboard - optionally also saved as a PNG to a folder. Ctrl+F10 opens that folder while saving is on. Quick launch, an optional module, turns your programs, scripts and yt-dlp downloads into scenarios you start from the tray, from a hotkey of their own or from the taskbar Jump List; scenarios from the standalone OneClickRunner tool can be imported without touching the originals. Two keep-awake switches stop Windows sleeping or blanking the screen while you work.
 
-Yours alone. Optional modules stay off until you switch them on, every hotkey can be switched off on its own, and CyrFlip can hand its hotkeys to a focused Remote Desktop window. The interface is available in 13 languages, right-to-left ones included, with a light, dark or Windows-matching theme. It runs in the system tray, uses little memory, and needs nothing extra installed on Windows 10/11. Every hotkey with its state sits in one Settings list, where any chord can be reset to its default.
+Yours alone. Optional modules stay off until you switch them on, every hotkey can be switched off on its own, and CyrFlip can hand its hotkeys to a focused Remote Desktop window. The interface is available in 13 languages, right-to-left ones included, with a light, dark or Windows-matching theme. It runs in the system tray as a self-contained app and needs nothing extra installed on Windows 10/11. Every hotkey with its state sits in one Settings list, where any chord can be reset to its default.
 
 Privacy: CyrFlip uses a keyboard hook and the clipboard only to detect the active layout and perform actions you trigger. It does not log keystrokes, and it opens no network connection unless you enable one of two optional features: the translator, which talks only to the Ollama server you point it at - your own computer by default - and the clipboard on your own exchange server, which sends what is on your clipboard, encrypted on your computer for your own devices, to the server you signed in to, and only when you press its button. If something goes wrong, the settings window collects CyrFlip's logs into one archive and opens a message to the author with it attached. You send the message yourself, and clipboard history never goes into the archive. Open source: https://github.com/SerZhyAle/CyrFlip
 
@@ -71,21 +71,22 @@ Every hotkey in one list: what it does, whether it works, change or reset it the
 Two keep-awake switches: no sleep and no screen blanking while you work
 Light, dark or Windows-matching theme for every window, dialog and menu
 Interface in 13 languages, right-to-left included; follows your Windows language
-Runs quietly in the tray, low memory, nothing extra to install
+Runs quietly in the tray, self-contained, nothing extra to install
 Open source - no telemetry and no data collection; the only network use is your own Ollama
 ```
 
 **What's new in this version**
 ```
-External control (off by default) lets your other devices control CyrFlip through your exchange server, and now works both ways: its window can also send commands to your devices and shows their answers under Sent commands.
+This release moves CyrFlip to .NET 10 with the updated settings interface and adds major improvements since 26.1127:
 
-New device commands for scripts and allowed devices: status, volume, media keys, brightness, keep awake, a notification, a ring to find the PC, a screenshot kept on this PC, and lock, screen off, sleep, hibernate, restart and shutdown. Power commands start at No access for every device, show a 15-second countdown you can cancel and force nothing closed. A device can also open the symbols, notes, clipboard history or traffic light window and switch the layout.
-
-Quick launch hotkeys are easier to set and see: Settings → Hotkeys lists every scenario, the Quick launch page has a Shortcut button and column next to the name, a taken combination is caught before the scenario dialog closes, and the tray and taskbar menus show each scenario's hotkey.
-
-The hotkeys popup over the tray icon is compact (Ctrl+RMB instead of a long phrase), and every Settings page has a Guide link to its section of the online guide.
-
-Updating from 26.11.12 or earlier? Also new since then: CyrFlip.exe commands for scripts and shortcuts, quick notes sync through your exchange server, a faster settings window and more keys for hotkeys.
+- External control (off by default): control CyrFlip from your other devices through your exchange server in both directions, plus the new External control panel to send commands and view answers.
+- Screenshots: redaction blocks, callouts, numbered markers and redo in the annotation editor.
+- Window video recording: record a window or screen region to MP4 or GIF from commands.
+- Clipboard history: direct paste into the active window and filters in the history window.
+- Translator: custom local endpoints and direction presets.
+- Fixing the last typed word: convert just the last word without selecting it first.
+- Timed keep-awake: keep the PC or display awake for a chosen duration.
+- New CLI commands for scripts and agents: read windows, operate controls, arrange windows, send keys and pointer input, and check pictures or layout.
 ```
 
 ---
@@ -111,7 +112,7 @@ CyrFlip - набор инструментов в трее для клавиат�
 
 Запуск и снимок экрана. Ctrl+F12 замораживает экран, вы выделяете область - и картинка попадает в буфер обмена, а по желанию сохраняется ещё и в PNG в папку. Пока включено сохранение, Ctrl+F10 открывает эту папку. «Быстрый запуск», необязательный модуль, превращает ваши программы, скрипты и загрузки yt-dlp в сценарии, которые запускаются из трея, по собственному сочетанию или из Jump List панели задач; сценарии отдельной программы OneClickRunner можно импортировать, не трогая оригиналы. Два переключателя не дают Windows уснуть или погасить экран, пока вы работаете.
 
-Только ваше. Необязательные модули выключены, пока вы их не включите, любую горячую клавишу можно выключить отдельно, а CyrFlip умеет отдавать свои сочетания активному окну удалённого рабочего стола. Интерфейс доступен на 13 языках, включая письмо справа налево, со светлой, тёмной или как в Windows темой. Программа работает в системном трее, расходует мало памяти и ничего не требует установить дополнительно на Windows 10/11. Все горячие клавиши со своим состоянием собраны в одном списке настроек, где любую можно вернуть к исходной.
+Только ваше. Необязательные модули выключены, пока вы их не включите, любую горячую клавишу можно выключить отдельно, а CyrFlip умеет отдавать свои сочетания активному окну удалённого рабочего стола. Интерфейс доступен на 13 языках, включая письмо справа налево, со светлой, тёмной или как в Windows темой. Программа работает в системном трее как автономное приложение и ничего не требует установить дополнительно на Windows 10/11. Все горячие клавиши со своим состоянием собраны в одном списке настроек, где любую можно вернуть к исходной.
 
 Конфиденциальность: CyrFlip использует перехват клавиатуры и буфер обмена только для функций, которые запускаете вы. Не ведёт журнал нажатий и не открывает ни одного сетевого соединения, пока вы не включите одну из двух необязательных функций: перевод - он обращается только к серверу Ollama, который вы указали, по умолчанию к вашему же компьютеру - или буфер на вашем собственном сервере обмена, который отправляет содержимое вашего буфера обмена, зашифрованное на вашем компьютере для ваших же устройств, на сервер, на котором вы вошли в аккаунт, и только по нажатию его кнопки. Если что-то пошло не так, окно настроек собирает логи CyrFlip в один архив и открывает письмо автору с этим вложением. Письмо отправляете вы сами, а история буфера обмена в архив не попадает. Открытый исходный код: https://github.com/SerZhyAle/CyrFlip
 
@@ -140,21 +141,22 @@ CyrFlip - набор инструментов в трее для клавиат�
 Два переключателя «не спать»: без перехода в сон и без гашения экрана, пока вы работаете
 Светлая, тёмная или как в Windows тема для всех окон, диалогов и меню
 Интерфейс на 13 языках, включая письмо справа налево; следует языку Windows
-Тихо работает в трее, мало памяти, ничего не нужно устанавливать дополнительно
+Тихо работает в трее, автономная сборка, ничего не нужно устанавливать дополнительно
 Открытый исходный код - без телеметрии и сбора данных; сеть использует только ваш собственный Ollama
 ```
 
 **Что нового в этой версии**
 ```
-Внешнее управление (по умолчанию выключено) даёт другим вашим устройствам управлять CyrFlip через сервер обмена и теперь работает в обе стороны: из его окна можно отправлять команды вашим устройствам, а их ответы видны в «Отправленных командах».
+Этот релиз переводит CyrFlip на .NET 10 с обновлённым интерфейсом настроек и добавляет крупные изменения со времени 26.1127:
 
-Новые команды устройства - для скриптов и разрешённых устройств: состояние, громкость, медиаклавиши, яркость, бодрствование, уведомление, звонок для поиска ПК, снимок экрана, который остаётся на этом ПК, а также блокировка, выключение экрана, сон, гибернация, перезагрузка и выключение. Команды питания для каждого устройства начинаются с «Нет доступа», показывают 15-секундный отсчёт с отменой и ничего не закрывают принудительно. Устройство может также открыть окно символов, заметок, истории буфера или светофора и переключить раскладку.
-
-Горячие клавиши быстрого запуска проще назначить и увидеть: страница «Горячие клавиши» перечисляет все сценарии, на странице «Быстрый запуск» есть кнопка и столбец «Комбинация» рядом с названием, занятое сочетание отклоняется до закрытия окна сценария, а меню в трее и на панели задач показывают комбинацию сценария.
-
-Подсказка с сочетаниями над значком в трее стала компактной (Ctrl+ПКМ вместо длинной фразы), а у каждой страницы настроек есть ссылка «Руководство» на свой раздел руководства.
-
-Обновляетесь с 26.11.12 или раньше? Появились также команды CyrFlip.exe для скриптов и ярлыков, синхронизация заметок через сервер обмена, более быстрое окно настроек и больше клавиш для сочетаний.
+- Внешнее управление (по умолчанию выключено): двустороннее управление CyrFlip с других ваших устройств через сервер обмена и новая панель внешнего управления для отправки команд и просмотра ответов.
+- Снимки экрана: замазывание, выноски, нумерованные маркеры и повтор действия (redo) в редакторе разметки.
+- Запись видео окна: запись окна или области экрана в MP4 или GIF по команде.
+- История буфера: прямая вставка в активное окно и фильтры в окне истории.
+- Переводчик: собственные локальные адреса и пресеты направлений.
+- Исправление последнего слова: преобразование последнего набранного слова без выделения.
+- Бодрствование по таймеру: удержание ПК или экрана активным на заданное время.
+- Новые CLI-команды для скриптов и агентов: чтение окон, управление элементами, размещение окон, ввод с клавиатуры и мыши, проверка изображений и раскладки.
 ```
 
 ---
@@ -180,7 +182,7 @@ CyrFlip - набір інструментів у треї для клавіат�
 
 Запуск і знімок екрана. Ctrl+F12 заморожує екран, ви виділяєте область - і зображення потрапляє в буфер обміну, а за бажанням зберігається ще й у PNG у теку. Поки ввімкнено збереження, Ctrl+F10 відкриває цю теку. «Швидкий запуск», необов'язковий модуль, перетворює ваші програми, скрипти та завантаження yt-dlp на сценарії, які запускаються з трея, за власним сполученням або з Jump List панелі завдань; сценарії окремої програми OneClickRunner можна імпортувати, не чіпаючи оригіналів. Два перемикачі не дають Windows заснути чи погасити екран, поки ви працюєте.
 
-Лише ваше. Необов'язкові модулі вимкнені, доки ви їх не ввімкнете, будь-яку гарячу клавішу можна вимкнути окремо, а CyrFlip уміє віддавати свої сполучення активному вікну віддаленого робочого столу. Інтерфейс доступний 13 мовами, зокрема з письмом справа наліво, зі світлою, темною або як у Windows темою. Програма працює в системному треї, витрачає мало пам'яті й нічого не потребує встановлювати додатково на Windows 10/11. Усі гарячі клавіші зі своїм станом зібрані в одному списку налаштувань, де будь-яку можна повернути до початкової.
+Лише ваше. Необов'язкові модулі вимкнені, доки ви їх не ввімкнете, будь-яку гарячу клавішу можна вимкнути окремо, а CyrFlip уміє віддавати свої сполучення активному вікну віддаленого робочого столу. Інтерфейс доступний 13 мовами, зокрема з письмом справа наліво, зі світлою, темною або як у Windows темою. Програма працює в системному треї як автономний застосунок і нічого не потребує встановлювати додатково на Windows 10/11. Усі гарячі клавіші зі своїм станом зібрані в одному списку налаштувань, де будь-яку можна повернути до початкової.
 
 Конфіденційність: CyrFlip використовує перехоплення клавіатури та буфер обміну лише для функцій, які запускаєте ви. Не веде журнал натискань і не відкриває жодного мережевого з'єднання, доки ви не ввімкнете одну з двох необов'язкових функцій: переклад - він звертається лише до сервера Ollama, який ви вказали, типово до вашого ж комп'ютера - або буфер на вашому власному сервері обміну, який надсилає вміст вашого буфера обміну, зашифрований на вашому комп'ютері для ваших же пристроїв, на сервер, на якому ви увійшли в акаунт, і лише після натискання його кнопки. Якщо щось пішло не так, вікно налаштувань збирає логи CyrFlip в один архів і відкриває лист до автора з цим вкладенням. Лист надсилаєте ви самі, а історія буфера обміну до архіву не потрапляє. Відкритий вихідний код: https://github.com/SerZhyAle/CyrFlip
 
@@ -207,21 +209,22 @@ CyrFlip - набір інструментів у треї для клавіат�
 Два перемикачі «не спати»: без переходу в сон і без гасіння екрана, поки ви працюєте
 Світла, темна або як у Windows тема для всіх вікон, діалогів і меню
 Інтерфейс 13 мовами, зокрема з письмом справа наліво; стежить за мовою Windows
-Тихо працює в треї, мало пам'яті, нічого не треба встановлювати додатково
+Тихо працює в треї, автономна збірка, нічого не треба встановлювати додатково
 Відкритий вихідний код - без телеметрії та збору даних; мережу використовує лише ваш власний Ollama
 ```
 
 **Що нового в цій версії**
 ```
-Зовнішнє керування (типово вимкнено) дає іншим вашим пристроям керувати CyrFlip через сервер обміну й тепер працює в обидва боки: з його вікна можна надсилати команди вашим пристроям, а їхні відповіді видно в «Надісланих командах».
+Цей реліз переводить CyrFlip на .NET 10 з оновленим інтерфейсом налаштувань і додає великі зміни з часу 26.1127:
 
-Нові команди пристрою - для скриптів і дозволених пристроїв: стан, гучність, медіаклавіші, яскравість, бадьорість, сповіщення, дзвінок для пошуку ПК, знімок екрана, що лишається на цьому ПК, а також блокування, вимкнення екрана, сон, гібернація, перезавантаження й вимкнення. Команди живлення для кожного пристрою починаються з «Немає доступу», показують 15-секундний відлік зі скасуванням і нічого не закривають примусово. Пристрій може також відкрити вікно символів, нотаток, історії буфера чи світлофора й перемкнути розкладку.
-
-Гарячі клавіші швидкого запуску легше призначити й побачити: сторінка «Гарячі клавіші» перелічує всі сценарії, на сторінці «Швидкий запуск» є кнопка «Комбінація» і стовпець «Сполучення» поруч із назвою, зайняте сполучення відхиляється до закриття вікна сценарію, а меню в треї й на панелі завдань показують сполучення сценарію.
-
-Підказка зі сполученнями над значком у треї стала компактною (Ctrl+ПКМ замість довгої фрази), а кожна сторінка налаштувань має посилання «Посібник» на свій розділ посібника.
-
-Оновлюєтеся з 26.11.12 або раніше? З'явилися також команди CyrFlip.exe для скриптів і ярликів, синхронізація нотаток через сервер обміну, швидше вікно налаштувань і більше клавіш для сполучень.
+- Зовнішнє керування (типово вимкнено): двостороннє керування CyrFlip з інших ваших пристроїв через сервер обміну та нова панель зовнішнього керування для надсилання команд і перегляду відповідей.
+- Знімки екрана: приховування, виноски, нумеровані маркери та повтор дії (redo) у редакторі розмітки.
+- Запис відео вікна: запис вікна або області екрана в MP4 чи GIF за командою.
+- Історія буфера: пряма вставка в активне вікно й фільтри у вікні історії.
+- Перекладач: власні локальні адреси та набори напрямків.
+- Виправлення останнього слова: перетворення останнього набраного слова без виділення.
+- Бадьорість за таймером: утримання ПК чи екрана активним на заданий час.
+- Нові CLI-команди для скриптів і агентів: читання вікон, керування елементами, розташування вікон, введення з клавіатури та миші, перевірка зображень і розкладки.
 ```
 
 ---

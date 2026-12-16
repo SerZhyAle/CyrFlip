@@ -1,4 +1,4 @@
-# LAYOUT-SIGNAL contract uitest - verifies layout.txt and layout-klid.txt lifecycle.
+﻿# LAYOUT-SIGNAL contract uitest - verifies layout.txt and layout-klid.txt lifecycle.
 #
 # Steps:
 #   1. Check CyrFlip running and files present with valid layout codes.
@@ -29,7 +29,7 @@ function Pass([string]$message) { Write-Host "PASS  $message" -ForegroundColor G
 
 Write-Host "Data folder: $dataDir"
 
-$proc = Get-Process -Name 'CyrFlip' -ErrorAction SilentlyContinue | Select-Object -First 1
+$proc = Get-FileDoProcesses -Name @('CyrFlip') | Select-Object -First 1
 if (-not $proc) {
     Fail 'CyrFlip is not running. Please start CyrFlip before running this test.'
     exit 1

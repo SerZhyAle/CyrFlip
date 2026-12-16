@@ -26,6 +26,7 @@ param([string]$Exe)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+. (Join-Path $repo 'scripts\FileDoCli.ps1')
 if (-not $Exe) { $Exe = Join-Path $repo 'bin\SingleFile\CyrFlip.exe' }
 if (-not (Test-Path -LiteralPath $Exe)) {
     Write-Host "window-audit: COULD NOT VERIFY (no $Exe - run .\build.ps1 once or pass -Exe)"
@@ -84,7 +85,8 @@ try {
 
         $report = Join-Path $work "$kind.json"
         $marked = Join-Path $work "$kind.png"
-        Remove-Item -LiteralPath $report, $marked -ErrorAction SilentlyContinue
+        Remove-FileDoItem -Path $report -Permanent -IgnoreErrors
+        Remove-FileDoItem -Path $marked -Permanent -IgnoreErrors
         & $Exe window audit-layout --window-title $title --checks all --result $report --out $marked | Out-String | Out-Null
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $report)) {
             Write-Host "window-audit: FAIL ($kind) - the audit answered exit $LASTEXITCODE"

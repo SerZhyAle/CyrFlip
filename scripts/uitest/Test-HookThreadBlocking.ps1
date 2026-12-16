@@ -1,4 +1,4 @@
-# The hooks' thread never waits on a share (ticket S0030) - the part xUnit cannot reach.
+﻿# The hooks' thread never waits on a share (ticket S0030) - the part xUnit cannot reach.
 #
 # Both low-level hooks run on CyrFlip's UI thread, and Windows silently drops a hook whose callback
 # waits past LowLevelHooksTimeout (~300 ms). HookThreadBlockingTests proves the seams: a remote
@@ -81,9 +81,9 @@ function Set-StagedScenario([string]$Path) {
 
 function Get-UiWindow {
     # Any top-level window of the process belongs to its UI thread - the one the hooks share.
-    $p = Get-Process CyrFlip -ErrorAction SilentlyContinue | Select-Object -First 1
+    $p = Get-FileDoProcesses -Name @('CyrFlip') | Select-Object -First 1
     if (-not $p) { return [IntPtr]::Zero }
-    $all = @([CyrFlipUi]::ProcessWindows([uint32]$p.Id, $false))
+    $all = @([CyrFlipUi]::ProcessWindows([uint32]$p.pid, $false))
     if ($all.Count -eq 0) { return [IntPtr]::Zero }
     $all[0]
 }

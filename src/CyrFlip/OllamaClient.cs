@@ -154,10 +154,16 @@ namespace CyrFlip
         /// Reads one line, null at the end. It is handed the linked token; the real reader cannot
         /// take one on net48 and is cancelled by closing its stream instead.
         /// </param>
-        internal static async Task<bool> PumpAsync(Func<CancellationToken, Task<string?>> readLine,
+        internal static Task<bool> PumpAsync(Func<CancellationToken, Task<string?>> readLine,
             Action<string> onLine, CancellationTokenSource linked, int idleTimeoutMs, int maxAnswerMs)
+            => PumpAsync(readLine, onLine, linked, idleTimeoutMs, maxAnswerMs, null, null);
+
+        internal static async Task<bool> PumpAsync(Func<CancellationToken, Task<string?>> readLine,
+            Action<string> onLine, CancellationTokenSource linked, int idleTimeoutMs, int maxAnswerMs,
+            Func<long>? clockMs, Action<int>? rearmIdle)
         {
             System.Diagnostics.Stopwatch? answering = null;
+            long? answeringStartMs = null;
             while (true)
             {
                 string? line;
@@ -166,20 +172,29 @@ namespace CyrFlip
                 if (line == null) break;
                 linked.Token.ThrowIfCancellationRequested();
                 if (line.Length == 0) continue;
-                if (answering == null)
+                if (answering == null && answeringStartMs == null)
                 {
                     // The model has answered, so it is loaded: from here the clock is about whether
                     // it is still writing, not about how long a cold model takes to come up.
-                    answering = System.Diagnostics.Stopwatch.StartNew();
+                    if (clockMs != null) answeringStartMs = clockMs();
+                    else answering = System.Diagnostics.Stopwatch.StartNew();
                 }
-                else if (maxAnswerMs > 0 && answering.ElapsedMilliseconds > maxAnswerMs)
+                else if (maxAnswerMs > 0)
                 {
-                    // Only a model stuck repeating itself gets here; a quiet one is the idle timer's.
-                    linked.Cancel();
-                    linked.Token.ThrowIfCancellationRequested();
+                    long elapsed = clockMs != null ? (clockMs() - answeringStartMs!.Value) : answering!.ElapsedMilliseconds;
+                    if (elapsed > maxAnswerMs)
+                    {
+                        // Only a model stuck repeating itself gets here; a quiet one is the idle timer's.
+                        linked.Cancel();
+                        linked.Token.ThrowIfCancellationRequested();
+                    }
                 }
                 // CancelAfter re-arms the existing timer.
-                if (idleTimeoutMs > 0) linked.CancelAfter(idleTimeoutMs);
+                if (idleTimeoutMs > 0)
+                {
+                    if (rearmIdle != null) rearmIdle(idleTimeoutMs);
+                    else linked.CancelAfter(idleTimeoutMs);
+                }
                 onLine(line);
             }
             linked.Token.ThrowIfCancellationRequested();

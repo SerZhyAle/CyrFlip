@@ -111,7 +111,7 @@ try {
     Assert-Check "index.html normalizes 'uk' -> 'ua' and validates ru|en|ua" $hasNormalizingScript "Normalization logic missing or altered"
 
     # A3 & A4. Family Grid across 13 Landing Pages
-    Write-Host "`n=== A3 & A4. Family Grid (15 Sibling Tools) across 13 Landing Pages ===" -ForegroundColor Yellow
+    Write-Host "`n=== A3 & A4. Family Grid (16 Sibling Tools) across 13 Landing Pages ===" -ForegroundColor Yellow
     $landingPages = @(
         "site/index.html",
         "site/ru/index.html",
@@ -142,6 +142,7 @@ try {
         "https://serzhyale.github.io/Filler_Android/",
         "https://knc.sza.od.ua/",
         "https://serzhyale.github.io/sza-windows-suite/",
+        "https://serzhyale.github.io/internal_IP_manager/",
         "https://sza.od.ua"
     )
     foreach ($lp in $landingPages) {
@@ -151,7 +152,7 @@ try {
             $expectedSiblings -contains $_
         }
         $count = ($gridLinks | Select-Object -Unique).Count
-        Assert-Check "$lp has tools-grid with 15 family links" ($hasGrid -and $count -eq 15) "Found $count family links in $lp"
+        Assert-Check "$lp has tools-grid with 16 family links" ($hasGrid -and $count -eq 16) "Found $count family links in $lp"
     }
 
     # A5. Pre-paint Script Resolver Order (52 Rendered HTML Pages)

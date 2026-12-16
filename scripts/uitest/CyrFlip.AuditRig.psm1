@@ -645,11 +645,11 @@ function Enter-AuditProfile {
         }
     }
     $runValue = (Get-ItemProperty -Path $script:RunKey -Name CyrFlip -ErrorAction SilentlyContinue).CyrFlip
-    $userProc = Get-Process CyrFlip -ErrorAction SilentlyContinue | Select-Object -First 1
+    $userProc = Get-FileDoProcesses -Name @('CyrFlip') | Select-Object -First 1
     $manifest = [pscustomobject]@{
         CreatedUtc = [DateTime]::UtcNow.ToString('o'); Root = $root; RegFile = $regFile
         KeyExisted = $keyExisted; RunExisted = ($null -ne $runValue); RunValue = $runValue
-        UserWasRunning = [bool]$userProc; UserExe = if ($userProc) { $userProc.Path } else { $null }
+        UserWasRunning = [bool]$userProc; UserExe = if ($userProc) { $userProc.path } else { $null }
     }
     $manifest | ConvertTo-Json | Set-Content -Path $script:RecoveryPath -Encoding UTF8
 
@@ -739,7 +739,7 @@ function Stop-AuditInstance {
     param([Parameter(Mandatory)]$Profile, [int]$GraceMs = 4000)
     $name = [IO.Path]::GetFileNameWithoutExtension($Profile.Exe)
     $took = 0
-    $mine = @(Get-Process $name -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $Profile.Exe })
+    $mine = @(Get-FileDoProcesses -Name @($name) | Where-Object { $_.path -eq $Profile.Exe })
     foreach ($p in $mine) {
         $sw = [Diagnostics.Stopwatch]::StartNew()
         # The pipe is created by the app's constructor, so a /exit sent very early finds none: retry
@@ -748,11 +748,11 @@ function Stop-AuditInstance {
         $sent = $false
         while (-not $exited -and $sw.ElapsedMilliseconds -lt $GraceMs) {
             if (-not $sent) { $sent = Send-AuditPipeCommand -Line '/exit' -ConnectTimeoutMs 300 }
-            try { $exited = Wait-FileDoPid -ProcessId $p.Id -Timeout '150ms' } catch { break }
+            try { $exited = Wait-FileDoPid -ProcessId $p.pid -Timeout '150ms' } catch { break }
         }
         if ($exited) { $took = [Math]::Max($took, [int]$sw.Elapsed.TotalMilliseconds) }
         else {
-            try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch { }
+            try { Stop-Process -Id $p.pid -Force -ErrorAction SilentlyContinue } catch { }
             $took = -1
         }
     }
@@ -767,9 +767,11 @@ function Get-AuditMachine {
     [CmdletBinding()]
     param([string]$ExePath)
     Add-Type -AssemblyName System.Windows.Forms
-    $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
     $os = Get-CimInstance Win32_OperatingSystem
     $sysInfo = Get-FileDoSystemInfo
+    $cpuName = if ($sysInfo -and $sysInfo.processorName) { ([string]$sysInfo.processorName -replace '\s+', ' ').Trim() } else { ((Get-CimInstance Win32_Processor | Select-Object -First 1).Name -replace '\s+', ' ').Trim() }
+    $physCores = if ($sysInfo -and $sysInfo.physicalCores) { [int]$sysInfo.physicalCores } else { (Get-CimInstance Win32_Processor | Select-Object -First 1).NumberOfCores }
+    $logCores = if ($sysInfo -and $sysInfo.logicalProcessors) { [int]$sysInfo.logicalProcessors } else { [Environment]::ProcessorCount }
     $ramBytes = if ($sysInfo -and $sysInfo.totalPhysicalBytes) { [double]$sysInfo.totalPhysicalBytes } else { [double](Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory }
     $build = $null
     if ($ExePath -and (Test-Path $ExePath)) {
@@ -777,9 +779,9 @@ function Get-AuditMachine {
         $build = [pscustomobject]@{ FileVersion = $v.FileVersion; ProductVersion = $v.ProductVersion }
     }
     [pscustomobject]@{
-        Cpu      = ($cpu.Name -replace '\s+', ' ').Trim()
-        Cores    = $cpu.NumberOfCores
-        Logical  = $cpu.NumberOfLogicalProcessors
+        Cpu      = $cpuName
+        Cores    = $physCores
+        Logical  = $logCores
         RamGb    = [Math]::Round($ramBytes / 1GB, 1)
         Windows  = "$($os.Caption) $($os.Version)"
         Monitors = @([System.Windows.Forms.Screen]::AllScreens | ForEach-Object { '{0}x{1}{2}' -f $_.Bounds.Width, $_.Bounds.Height, $(if ($_.Primary) { ' (primary)' } else { '' }) })

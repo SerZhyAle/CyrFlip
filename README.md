@@ -52,6 +52,21 @@ Step by step, with what to expect after the first start: [Install and run CyrFli
 
 CyrFlip is made and supported by one person, so an answer to an issue may not be instant. What to attach to a report is in [Reporting a problem](#reporting-a-problem).
 
+<!-- release-notes:start -->
+## What's new in v26.12.16.2256
+
+This release moves CyrFlip to .NET 10 with the updated settings interface and adds major improvements since 26.1127:
+
+- External control (off by default): control CyrFlip from your other devices through your exchange server in both directions, plus the new External control panel to send commands and view answers.
+- Screenshots: redaction blocks, callouts, numbered markers and redo in the annotation editor.
+- Window video recording: record a window or screen region to MP4 or GIF from commands.
+- Clipboard history: direct paste into the active window and filters in the history window.
+- Translator: custom local endpoints and direction presets.
+- Fixing the last typed word: convert just the last word without selecting it first.
+- Timed keep-awake: keep the PC or display awake for a chosen duration.
+- New CLI commands for scripts and agents: read windows, operate controls, arrange windows, send keys and pointer input, and check pictures or layout.
+<!-- release-notes:end -->
+
 ## How it works
 
 1. CyrFlip watches the active keyboard layout and shows its two-letter code in three places: next to the blinking **text caret**, on the system **I-beam** mouse cursor (optional), and on the **tray icon**. Beside the caret and on the mouse pointer the marker is **translucent**, so the text under it stays readable, and its letters are fitted to the badge with one pixel of border around them. When CapsLock is on, all three get a thin coloured frame.

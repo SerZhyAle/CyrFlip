@@ -1,0 +1,155 @@
+@@en-us
+This release moves CyrFlip to .NET 10 with the updated settings interface and adds major improvements since 26.1127:
+
+- External control (off by default): control CyrFlip from your other devices through your exchange server in both directions, plus the new External control panel to send commands and view answers.
+- Screenshots: redaction blocks, callouts, numbered markers and redo in the annotation editor.
+- Window video recording: record a window or screen region to MP4 or GIF from commands.
+- Clipboard history: direct paste into the active window and filters in the history window.
+- Translator: custom local endpoints and direction presets.
+- Fixing the last typed word: convert just the last word without selecting it first.
+- Timed keep-awake: keep the PC or display awake for a chosen duration.
+- New CLI commands for scripts and agents: read windows, operate controls, arrange windows, send keys and pointer input, and check pictures or layout.
+
+@@ru
+Этот релиз переводит CyrFlip на .NET 10 с обновлённым интерфейсом настроек и добавляет крупные изменения со времени 26.1127:
+
+- Внешнее управление (по умолчанию выключено): двустороннее управление CyrFlip с других ваших устройств через сервер обмена и новая панель внешнего управления для отправки команд и просмотра ответов.
+- Снимки экрана: замазывание, выноски, нумерованные маркеры и повтор действия (redo) в редакторе разметки.
+- Запись видео окна: запись окна или области экрана в MP4 или GIF по команде.
+- История буфера: прямая вставка в активное окно и фильтры в окне истории.
+- Переводчик: собственные локальные адреса и пресеты направлений.
+- Исправление последнего слова: преобразование последнего набранного слова без выделения.
+- Бодрствование по таймеру: удержание ПК или экрана активным на заданное время.
+- Новые CLI-команды для скриптов и агентов: чтение окон, управление элементами, размещение окон, ввод с клавиатуры и мыши, проверка изображений и раскладки.
+
+@@uk
+Цей реліз переводить CyrFlip на .NET 10 з оновленим інтерфейсом налаштувань і додає великі зміни з часу 26.1127:
+
+- Зовнішнє керування (типово вимкнено): двостороннє керування CyrFlip з інших ваших пристроїв через сервер обміну та нова панель зовнішнього керування для надсилання команд і перегляду відповідей.
+- Знімки екрана: приховування, виноски, нумеровані маркери та повтор дії (redo) у редакторі розмітки.
+- Запис відео вікна: запис вікна або області екрана в MP4 чи GIF за командою.
+- Історія буфера: пряма вставка в активне вікно й фільтри у вікні історії.
+- Перекладач: власні локальні адреси та набори напрямків.
+- Виправлення останнього слова: перетворення останнього набраного слова без виділення.
+- Бадьорість за таймером: утримання ПК чи екрана активним на заданий час.
+- Нові CLI-команди для скриптів і агентів: читання вікон, керування елементами, розташування вікон, введення з клавіатури та миші, перевірка зображень і розкладки.
+
+@@ar
+ينقل هذا الإصدار CyrFlip إلى .NET 10 مع واجهة الإعدادات المحدّثة ويضيف تحسينات رئيسية منذ 26.1127:
+
+- التحكم الخارجي (معطّل افتراضياً): تحكّم في CyrFlip من أجهزتك الأخرى عبر خادم التبادل في الاتجاهين، مع لوحة التحكم الخارجي الجديدة لإرسال الأوامر وعرض الردود.
+- لقطات الشاشة: حجب البيانات، الشروح، العلامات المرقمة والإعادة في محرر التعليقات.
+- تسجيل فيديو النافذة: تسجيل نافذة أو منطقة من الشاشة بصيغة MP4 أو GIF عبر الأوامر.
+- سجل الحافظة: اللصق المباشر في النافذة النشطة وفلاتر في نافذة السجل.
+- المترجم: نقاط نهاية محلية مخصصة وإعدادات مسبقة للاتجاهات.
+- إصلاح آخر كلمة مكتوبة دون الحاجة إلى تحديدها أولاً.
+- إبقاء الجهاز أو الشاشة مستيقظاً لمدة زمنية محددة.
+- أوامر CLI جديدة للسكربتات والوكلاء: قراءة النوافذ، تشغيل عناصر التحكم، ترتيب النوافذ، إدخال المفاتيح والمؤشر، وفحص الصور والتخطيط.
+
+@@bn
+এই রিলিজটি CyrFlip-কে আপডেট করা সেটিংস ইন্টারফেসসহ .NET 10-এ নিয়ে এসেছে এবং 26.1127-এর পর থেকে বড় উন্নতি যোগ করেছে:
+
+- বাহ্যিক নিয়ন্ত্রণ (ডিফল্টভাবে বন্ধ): এক্সচেঞ্জ সার্ভারের মাধ্যমে দুই দিকেই আপনার অন্য ডিভাইস থেকে CyrFlip নিয়ন্ত্রণ, এবং কমান্ড পাঠানো ও উত্তর দেখার নতুন প্যানেল।
+- স্ক্রিনশট: অ্যানোটেশন এডিটরে গোপন অংশ ঢাকা, কলআউট, নম্বরযুক্ত মার্কার এবং রিডু।
+- উইন্ডো ভিডিও রেকর্ডিং: কমান্ডের মাধ্যমে উইন্ডো বা স্ক্রিনের অংশ MP4 বা GIF হিসেবে রেকর্ড করা।
+- ক্লিপবোর্ড ইতিহাস: সক্রিয় উইন্ডোতে সরাসরি পেস্ট এবং ইতিহাস উইন্ডোতে ফিল্টার।
+- অনুবাদক: কাস্টম লোকাল এন্ডপয়েন্ট এবং অনুবাদ দিকের প্রিসেট।
+- শেষ টাইপ করা শব্দ ঠিক করা: আগে নির্বাচন না করেই শেষ শব্দটি রূপান্তর।
+- সময়-নির্ধারিত জাগ্রত রাখা: নির্ধারিত সময়ের জন্য পিসি বা স্ক্রিন জাগ্রত রাখা।
+- স্ক্রিপ্ট ও এজেন্টের জন্য নতুন CLI কমান্ড: উইন্ডো পড়া, কন্ট্রোল চালানো, উইন্ডো সাজানো, কী ও পয়েন্টার ইনপুট এবং ছবি বা লেআউট যাচাই।
+
+@@zh-hans
+此版本将 CyrFlip 迁移到 .NET 10 并带来更新的设置界面，同时包含自 26.1127 以来的主要改进：
+
+- 外部控制（默认关闭）：通过交换服务器从您的其他设备双向控制 CyrFlip，并新增外部控制面板以发送命令和查看回复。
+- 屏幕截图：标注编辑器新增遮罩涂抹、标注框、编号标记和重做功能。
+- 窗口录像：通过命令将窗口或屏幕区域录制为 MP4 或 GIF。
+- 剪贴板历史：支持直接粘贴到当前活动窗口，并在历史窗口中新增筛选器。
+- 翻译器：支持自定义本地端点和翻译方向预设。
+- 修复最后输入的单词：无需先选中即可直接转换最后一个词。
+- 定时防休眠：在指定时长内保持电脑或屏幕唤醒。
+- 面向脚本和代理的新增 CLI 命令：读取窗口、操作控件、排列窗口、发送键盘与指针输入，以及图像和布局检查。
+
+@@fr
+Cette version fait passer CyrFlip à .NET 10 avec l'interface des paramètres mise à jour et apporte de grandes améliorations depuis la 26.1127 :
+
+- Contrôle externe (désactivé par défaut) : pilotez CyrFlip dans les deux sens depuis vos autres appareils via votre serveur d'échange, avec le nouveau panneau dédié pour envoyer des commandes et voir les réponses.
+- Captures d'écran : masquage, bulles, marqueurs numérotés et rétablissement dans l'éditeur d'annotations.
+- Enregistrement vidéo de fenêtre : enregistrez une fenêtre ou une zone en MP4 ou GIF par commande.
+- Historique du presse-papiers : collage direct dans la fenêtre active et filtres dans la fenêtre d'historique.
+- Traducteur : points de terminaison locaux personnalisés et préréglages de directions.
+- Correction du dernier mot saisi sans le sélectionner au préalable.
+- Maintien en éveil temporisé pour le PC ou l'écran pendant une durée choisie.
+- Nouvelles commandes CLI pour scripts et agents : lire les fenêtres, actionner les contrôles, disposer les fenêtres, envoyer touches et pointeur, et vérifier images et disposition.
+
+@@de
+Diese Version bringt CyrFlip auf .NET 10 mit der überarbeiteten Einstellungsoberfläche und enthält wichtige Neuerungen seit 26.1127:
+
+- Externe Steuerung (standardmäßig aus): CyrFlip über Ihren Austauschserver bidirektional von anderen Geräten steuern, plus das neue Steuerungsfeld zum Senden von Befehlen und Anzeigen der Antworten.
+- Bildschirmfotos: Schwärzung, Sprechblasen, nummerierte Markierungen und Wiederholen im Editor.
+- Fenster-Videoaufnahme: Ein Fenster oder einen Bereich per Befehl als MP4 oder GIF aufnehmen.
+- Zwischenablageverlauf: Direktes Einfügen ins aktive Fenster und Filter im Verlaufsfenster.
+- Übersetzer: Eigene lokale Endpunkte und Richtungsvorgaben.
+- Letztes getipptes Wort korrigieren, ohne es vorher zu markieren.
+- Zeitgesteuertes Wachhalten für PC oder Bildschirm für eine gewählte Dauer.
+- Neue CLI-Befehle für Skripte und Agenten: Fenster auslesen, Steuerelemente bedienen, Fenster anordnen, Tasten- und Zeigereingaben sowie Bild- und Layoutprüfungen.
+
+@@hi
+यह रिलीज़ अपडेट किए गए सेटिंग्स इंटरफ़ेस के साथ CyrFlip को .NET 10 पर लाता है और 26.1127 के बाद से प्रमुख सुधार जोड़ता है:
+
+- बाहरी नियंत्रण (डिफ़ॉल्ट रूप से बंद): अपने एक्सचेंज सर्वर के ज़रिए अन्य डिवाइस से दोनों दिशाओं में CyrFlip नियंत्रित करें, साथ ही कमांड भेजने और उत्तर देखने का नया पैनल।
+- स्क्रीनशॉट: एनोटेशन एडिटर में रिडैक्शन, कॉलआउट, क्रमांकित मार्कर और रीडू।
+- विंडो वीडियो रिकॉर्डिंग: कमांड से विंडो या स्क्रीन क्षेत्र को MP4 या GIF में रिकॉर्ड करें।
+- क्लिपबोर्ड इतिहास: सक्रिय विंडो में सीधा पेस्ट और इतिहास विंडो में फ़िल्टर।
+- अनुवादक: कस्टम लोकल एंडपॉइंट और दिशा प्रीसेट।
+- अंतिम टाइप किए गए शब्द को बिना पहले चुने सुधारना।
+- तय समय तक पीसी या स्क्रीन को जगाए रखने का टाइमर।
+- स्क्रिप्ट और एजेंटों के लिए नए CLI कमांड: विंडो पढ़ना, नियंत्रण चलाना, विंडो व्यवस्थित करना, कुंजी और पॉइंटर इनपुट, तथा चित्र व लेआउट जांच।
+
+@@it
+Questa versione porta CyrFlip a .NET 10 con l'interfaccia delle impostazioni aggiornata e introduce importanti novità dalla 26.1127:
+
+- Controllo esterno (disattivato per impostazione predefinita): controlla CyrFlip dai tuoi altri dispositivi tramite il server di scambio in entrambe le direzioni, con il nuovo pannello per inviare comandi e vedere le risposte.
+- Catture schermo: oscuramento, fumetti, indicatori numerati e ripristina nell'editor.
+- Registrazione video finestra: registra una finestra o un'area dello schermo in MP4 o GIF tramite comando.
+- Cronologia appunti: incolla diretta nella finestra attiva e filtri nella finestra della cronologia.
+- Traduttore: endpoint locali personalizzati e preset delle direzioni.
+- Correzione dell'ultima parola digitata senza doverla prima selezionare.
+- Sospensione bloccata a tempo per PC o schermo per una durata scelta.
+- Nuovi comandi CLI per script e agenti: lettura finestre, uso dei controlli, disposizione finestre, invio tasti e puntatore, controlli di immagini e layout.
+
+@@pt-br
+Esta versão leva o CyrFlip ao .NET 10 com a interface de configurações atualizada e traz melhorias importantes desde a 26.1127:
+
+- Controle externo (desativado por padrão): controle o CyrFlip a partir de seus outros dispositivos pelo servidor de troca nos dois sentidos, além do novo painel para enviar comandos e ver respostas.
+- Capturas de tela: ocultação, balões de chamada, marcadores numerados e refazer no editor de anotações.
+- Gravação de vídeo de janela: grave uma janela ou região da tela em MP4 ou GIF por comando.
+- Histórico da área de transferência: colagem direta na janela ativa e filtros na janela do histórico.
+- Tradutor: endpoints locais personalizados e predefinições de direção.
+- Correção da última palavra digitada sem precisar selecioná-la antes.
+- Manter ativo temporizado para o PC ou a tela por uma duração escolhida.
+- Novos comandos CLI para scripts e agentes: ler janelas, operar controles, organizar janelas, enviar teclas e ponteiro e verificar imagens ou layout.
+
+@@es
+Esta versión lleva CyrFlip a .NET 10 con la interfaz de configuración actualizada e incorpora mejoras importantes desde la 26.1127:
+
+- Control externo (desactivado por defecto): controla CyrFlip desde tus otros dispositivos a través de tu servidor de intercambio en ambos sentidos, además del nuevo panel para enviar comandos y ver respuestas.
+- Capturas de pantalla: ocultación, llamadas, marcadores numerados y rehacer en el editor de anotaciones.
+- Grabación de vídeo de ventana: graba una ventana o región de la pantalla en MP4 o GIF mediante comandos.
+- Historial del portapapeles: pegado directo en la ventana activa y filtros en la ventana del historial.
+- Traductor: puntos de conexión locales personalizados y preajustes de dirección.
+- Corrección de la última palabra escrita sin tener que seleccionarla antes.
+- Mantener despierto con temporizador para el PC o la pantalla durante un tiempo elegido.
+- Nuevos comandos CLI para scripts y agentes: leer ventanas, operar controles, organizar ventanas, enviar teclas y puntero, y comprobar imágenes o distribución.
+
+@@ur
+یہ ریلیز اپڈیٹ کردہ ترتیبات کے انٹرفیس کے ساتھ CyrFlip کو .NET 10 پر منتقل کرتی ہے اور 26.1127 کے بعد سے اہم اضافے لاتی ہے:
+
+- بیرونی کنٹرول (ابتدائی طور پر بند): اپنے ایکسچینج سرور کے ذریعے دوسرے آلات سے دونوں سمتوں میں CyrFlip کو کنٹرول کریں، اور کمانڈ بھیجنے و جوابات دیکھنے کے لیے نیا پینل۔
+- اسکرین شاٹس: اینوٹیشن ایڈیٹر میں چھپانا، کال آؤٹس، نمبر والے مارکرز اور ری ڈو۔
+- ونڈو ویڈیو ریکارڈنگ: کمانڈ کے ذریعے ونڈو یا اسکرین کے حصے کو MP4 یا GIF میں ریکارڈ کریں۔
+- کلپ بورڈ ہسٹری: فعال ونڈو میں براہِ راست پیسٹ اور ہسٹری ونڈو میں فلٹرز۔
+- مترجم: حسبِ ضرورت مقامی اینڈپوائنٹس اور سمتوں کے پری سیٹس۔
+- آخری ٹائپ کیا گیا لفظ منتخب کیے بغیر درست کرنا۔
+- مقررہ وقت تک پی سی یا اسکرین کو بیدار رکھنے کا ٹائمر۔
+- اسکرپٹس اور ایجنٹس کے لیے نئی CLI کمانڈز: ونڈوز پڑھنا، کنٹرول چلانا، ونڈوز ترتیب دینا، کلیدیں اور پوائنٹر بھیجنا، اور تصاویر یا لے آؤٹ جانچنا۔

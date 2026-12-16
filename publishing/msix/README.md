@@ -186,16 +186,15 @@ For an existing app you only create a new submission - the identity above is unc
 > interactive `msstore reconfigure` **fails on an individual developer account** ("Error while
 > retrieving Organization"). The owner has set one up on their machine; its key stays in the owner's
 > own `msstore` configuration and goes nowhere else - not into this repository, a ticket or a log, and
-> no account identifier is written here either. Three read-only calls are used from here:
-> `msstore apps list`, `msstore submission status 9NB4W41NGQJ4` and `msstore submission get
-> 9NB4W41NGQJ4` (all three answered for CyrFlip on 2026-11-11). No write call - create, update,
-> upload, commit, publish, delete, rollout - has ever been made through the channel, and none is made
-> without the owner's words in chat naming the product and the package version. A submission made in
-> Partner Center is changed in Partner Center only. So the upload, the listing import and the submit
-> stay the **Partner Center web flow above**; the channel only reads the live state. `submission get`
-> prints JSON wrapped at 80 columns (strip the raw CR and LF before parsing; the escaped `\r\n`
-> inside values stay) and, with no pending submission, silently returns the last published one -
-> read its `Status`, never the mere existence of JSON.
+> no account identifier is written here either. Read-only preflight uses `Invoke-StoreChannelPreflight.ps1`
+> (canon `tools/Store-Preflight.ps1`), and the Store submission write path uses `Invoke-StoreSubmission.ps1`
+> (canon `tools/Store-Submission.ps1`, `CYRFLP-0243` item F / `CANONR-0499`). By default `Invoke-StoreSubmission.ps1`
+> prepares an **uncommitted draft** (MSIX package + 13-locale `ReleaseNotes` JSON from
+> `scripts/release/Render-ReleaseNotes.ps1 -EmitStoreJson`) and prints its identity and Partner Center address;
+> committing requires `-Commit` plus interactive confirmation typing `9NB4W41NGQJ4 <MsixVersion>`
+> (`-PreAuthorized` is never passed here). When the channel is unavailable (exit `2`), the Store step
+> falls back to the Partner Center web flow above and does not block the release. A submission made in
+> Partner Center is still changed in Partner Center only (unless resumed explicitly with `-ResumeChannelDraft`).
 
 > **The read-only preflight before the tag (S0100).** `release.ps1` runs
 > [Invoke-StoreChannelPreflight.ps1](Invoke-StoreChannelPreflight.ps1) in its preflight, before the tag

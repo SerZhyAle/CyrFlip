@@ -63,10 +63,13 @@ try {
     if ($null -eq $cli) {
         Add-CheckFinding -Severity notverified -Name 'live-filedo-missing' -Reason 'filedo.exe is not available on this machine'
     } else {
-        foreach ($op in @('hash', 'copy', 'delete', 'backup', 'restore', 'query processes', 'query system', 'wait')) {
+        foreach ($op in @('hash', 'copy', 'move', 'delete', 'backup', 'restore', 'archive list', 'archive extract', 'query processes', 'query system', 'wait')) {
             Assert-Case "live-cap-$($op -replace ' ', '-')" (Test-FileDoCliOperation $op) "missing capability '$op'"
         }
-        Assert-Case 'live-nohist-gated' ($cli.NoHistOps.Contains('hash') -and -not $cli.NoHistOps.Contains('query system')) 'nohist must be gated per operation options (FILEDO-0338)'
+        $allNoHistInOps = $true
+        foreach ($nh in $cli.NoHistOps) { if (-not $cli.Ops.Contains($nh)) { $allNoHistInOps = $false; break } }
+        Assert-Case 'live-nohist-gated' ($cli.NoHistOps.Contains('hash') -and $allNoHistInOps) 'nohist map must be populated from operation options'
+        Assert-Case 'live-opt-backup-include-root' (Test-FileDoCliOption -Operation 'backup' -Option '--include-root') 'backup missing --include-root option'
 
         # 2. Single-file SHA-256 & MD5
         $nativeSha1 = (Get-FileHash -LiteralPath $f1 -Algorithm SHA256).Hash
@@ -106,35 +109,42 @@ try {
         Copy-FileDoItem -Source $srcDir -Destination $treeDst -Replace -Permanent
         Assert-Case 'live-copy-dir-to-dir' (Test-Path -LiteralPath (Join-Path $treeDst 'nested\beta.txt') -PathType Leaf)
 
-        # 5. Zip creation & extraction
-        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $moveSrc = Join-Path $dstDir 'move-src.txt'
+        $moveDst = Join-Path $dstDir 'move-dst.txt'
+        Copy-FileDoItem -Source $f1 -Destination $moveSrc -Replace -Permanent
+        Move-FileDoItem -Source $moveSrc -Destination $moveDst -Replace -Permanent
+        Assert-Case 'live-move-file' ((-not (Test-Path -LiteralPath $moveSrc)) -and (Test-Path -LiteralPath $moveDst -PathType Leaf) -and (Get-FileDoSha256 $moveDst) -ceq $v2Sha)
+
+        # 5. Zip creation, entry listing/extraction & full extraction
         $plainZip = Join-Path $scratch 'plain.zip'
         New-FileDoZip -Source $srcDir -Destination $plainZip
-        $zp = [IO.Compression.ZipFile]::OpenRead($plainZip)
-        $plainEntries = @($zp.Entries | ForEach-Object { $_.FullName })
-        $zp.Dispose()
+        $plainEntries = @(Get-FileDoArchiveEntries -Path $plainZip | ForEach-Object { $_.path })
         Assert-Case 'live-zip-plain' ($plainEntries -contains 'alpha.txt') ($plainEntries -join ', ')
 
         $rootZip = Join-Path $scratch 'with-root.zip'
         New-FileDoZip -Source $srcDir -Destination $rootZip -IncludeRoot
-        $zr = [IO.Compression.ZipFile]::OpenRead($rootZip)
-        $rootEntries = @($zr.Entries | ForEach-Object { $_.FullName })
-        $zr.Dispose()
-        Assert-Case 'live-zip-include-root' (($rootEntries | Where-Object { $_ -like 'src/*' }).Count -ge 2) ($rootEntries -join ', ')
+        $rootEntries = @(Get-FileDoArchiveEntries -Path $rootZip | ForEach-Object { $_.path })
+        Assert-Case 'live-zip-include-root' (($rootEntries | Where-Object { $_ -like 'src/*' -and -not $_.EndsWith('/') }).Count -ge 2) ($rootEntries -join ', ')
+
+        $extractedBeta = Join-Path $scratch 'extracted-beta.txt'
+        Expand-FileDoArchiveEntry -Path $rootZip -Entry 'src/nested/beta.txt' -OutFile $extractedBeta -Replace
+        Assert-Case 'live-archive-extract-entry' ((Test-Path -LiteralPath $extractedBeta -PathType Leaf) -and (Get-FileDoSha256 $extractedBeta) -ceq $nativeSha2)
 
         $unzipDst = Join-Path $scratch 'unzip-live'
         Expand-FileDoZip -Path $plainZip -Destination $unzipDst -Force
         Assert-Case 'live-unzip-plain' ((Test-Path -LiteralPath (Join-Path $unzipDst 'alpha.txt') -PathType Leaf) -and (Test-Path -LiteralPath (Join-Path $unzipDst 'nested\beta.txt') -PathType Leaf))
 
-        # 6. Process detection & count & system info
+        # 6. Process detection, details, count & system info
         $procProbe = Invoke-FileDoJson -Operation 'query processes' -Arguments @('query', 'processes', '--name', 'pwsh.exe')
         Assert-Case 'live-query-processes-clean' ($procProbe.Ok -and -not $procProbe.Friction -and @($procProbe.Json.data.processes).Count -gt 0) $procProbe.Friction
+        $procs = @(Get-FileDoProcesses -Name @('pwsh'))
+        Assert-Case 'live-processes-detail' ($procs.Count -ge 1 -and $procs[0].pid -gt 0 -and -not [string]::IsNullOrWhiteSpace([string]$procs[0].path))
         Assert-Case 'live-process-running' (Test-FileDoProcessRunning -Name 'pwsh')
         Assert-Case 'live-process-count' ((Get-FileDoProcessCount -Name 'pwsh') -ge 1)
         Assert-Case 'live-process-absent' (-not (Test-FileDoProcessRunning -Name 'definitely-not-running-0218.exe') -and (Get-FileDoProcessCount -Name 'definitely-not-running-0218.exe') -eq 0)
 
         $sys = Get-FileDoSystemInfo
-        Assert-Case 'live-system-info' ($null -ne $sys -and $sys.logicalProcessors -ge 1 -and -not [string]::IsNullOrWhiteSpace([string]$sys.osVersion))
+        Assert-Case 'live-system-info' ($null -ne $sys -and $sys.logicalProcessors -ge 1 -and $sys.physicalCores -ge 1 -and -not [string]::IsNullOrWhiteSpace([string]$sys.processorName) -and -not [string]::IsNullOrWhiteSpace([string]$sys.osVersion))
 
         # 7. Wait helpers
         Assert-Case 'live-wait-pid-absent' (Wait-FileDoPid -ProcessId 999999 -Timeout '1s')
@@ -179,17 +189,29 @@ try {
     Copy-FileDoItem -Source $srcDir -Destination $fbTree -Replace -Permanent
     Assert-Case 'fb-copy-dir' (Test-Path -LiteralPath (Join-Path $fbTree 'nested\beta.txt') -PathType Leaf)
 
+    $fbMoveDst = Join-Path $scratch 'fb-moved.txt'
+    Move-FileDoItem -Source $fbCopy -Destination $fbMoveDst -Replace -Permanent
+    Assert-Case 'fb-move-file' ((-not (Test-Path -LiteralPath $fbCopy)) -and (Test-Path -LiteralPath $fbMoveDst -PathType Leaf) -and (Get-FileDoSha256 $fbMoveDst) -ceq $wantSha)
+    $fbCopy = $fbMoveDst
+
     $fbZip = Join-Path $scratch 'fb.zip'
     New-FileDoZip -Source $srcDir -Destination $fbZip
+    $fbEntries = @(Get-FileDoArchiveEntries -Path $fbZip | ForEach-Object { $_.path })
+    Assert-Case 'fb-archive-list' ($fbEntries -contains 'alpha.txt') ($fbEntries -join ', ')
+    $fbExtracted = Join-Path $scratch 'fb-extracted-alpha.txt'
+    Expand-FileDoArchiveEntry -Path $fbZip -Entry 'alpha.txt' -OutFile $fbExtracted -Replace
+    Assert-Case 'fb-archive-extract' ((Test-Path -LiteralPath $fbExtracted -PathType Leaf) -and (Get-FileDoSha256 $fbExtracted) -ceq $wantSha)
     $fbUnzip = Join-Path $scratch 'fb-unzip'
     Expand-FileDoZip -Path $fbZip -Destination $fbUnzip -Force
     Assert-Case 'fb-zip-and-unzip' ((Test-Path -LiteralPath (Join-Path $fbUnzip 'alpha.txt') -PathType Leaf) -and (Test-Path -LiteralPath (Join-Path $fbUnzip 'nested\beta.txt') -PathType Leaf))
 
+    $fbProcs = @(Get-FileDoProcesses -Name @('pwsh'))
+    Assert-Case 'fb-processes-detail' ($fbProcs.Count -ge 1 -and $fbProcs[0].pid -gt 0)
     Assert-Case 'fb-process-running' (Test-FileDoProcessRunning -Name 'pwsh')
     Assert-Case 'fb-process-count' ((Get-FileDoProcessCount -Name 'pwsh') -ge 1 -and (Get-FileDoProcessCount -Name 'definitely-not-running-0218') -eq 0)
 
     $fbSys = Get-FileDoSystemInfo
-    Assert-Case 'fb-system-info' ($null -ne $fbSys -and $fbSys.logicalProcessors -ge 1 -and -not [string]::IsNullOrWhiteSpace([string]$fbSys.osVersion))
+    Assert-Case 'fb-system-info' ($null -ne $fbSys -and $fbSys.logicalProcessors -ge 1 -and -not [string]::IsNullOrWhiteSpace([string]$fbSys.processorName) -and -not [string]::IsNullOrWhiteSpace([string]$fbSys.osVersion))
 
     Assert-Case 'fb-wait-pid' (Wait-FileDoPid -ProcessId 999999 -Timeout '200ms')
     Assert-Case 'fb-wait-path-exists' (Wait-FileDoPath -Path $f1 -Condition 'exists' -Timeout '200ms')

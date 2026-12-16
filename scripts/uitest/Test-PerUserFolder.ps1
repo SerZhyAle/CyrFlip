@@ -81,7 +81,7 @@ finally {
 }
 
 # 4. the live app
-$running = Get-Process CyrFlip -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "*WindowsApps*$($package.Name)*" }
+$running = Get-FileDoProcesses -Name @('CyrFlip') | Where-Object { $_.path -like "*WindowsApps*$($package.Name)*" }
 if ($running) {
     Check 'layout.txt in the per-user folder' (Test-Path (Join-Path $folder 'layout.txt')) "missing in $folder"
     Check 'layout-klid.txt in the per-user folder' (Test-Path (Join-Path $folder 'layout-klid.txt')) "missing in $folder"

@@ -57,7 +57,7 @@ if ($hadKey) {
 if (-not (Test-Path -LiteralPath $backup) -or (Get-Item -LiteralPath $backup).Length -lt 20) {
     throw 'No verified registry backup; refusing to start.'
 }
-$previousApps = @(Get-Process -Name CyrFlip, CyrFlip_x86 -ErrorAction SilentlyContinue | ForEach-Object { $_.Path } | Select-Object -Unique)
+$previousApps = @(Get-FileDoProcesses -Name @('CyrFlip', 'CyrFlip_x86') | ForEach-Object { $_.path } | Where-Object { $_ } | Select-Object -Unique)
 $legacy = Join-Path $env:APPDATA 'CyrFlip/config.json'
 if (Test-Path -LiteralPath $legacy) { throw "A roaming legacy config would suppress the tour: $legacy. Profile was not touched." }
 $runPath = 'Software\Microsoft\Windows\CurrentVersion\Run'

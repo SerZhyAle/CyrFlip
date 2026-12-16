@@ -39,21 +39,26 @@ GitHub-минуты **не тратятся**.
 
 ---
 
-## РЕЛИЗ - `release.ps1` + чек-лист
+## РЕЛИЗ - `scripts\release\Invoke-ReleaseChain.ps1` / `release.ps1`
 
-Релиз - единственное место, где осознанно тратятся платные минуты GitHub (подпись + упаковка
-в `release.yml`) и делаются внешние публикации.
+Релиз - единственное место, где осознанно тратятся платные минуты GitHub (упаковка в `.github/workflows/release.yml`; сборки публикуются неподписанными, пакет MSIX подписывает Microsoft Store при сертификации) и делаются внешние публикации.
 
 ```powershell
-.\release.ps1            # PREFLIGHT: проверки + локальный build/test + печать чек-листа. Без изменений в git.
-.\release.ps1 -Offline   # PREFLIGHT без сетевых проверок (если origin недоступен)
-.\release.ps1 -SkipStoreChannel   # PREFLIGHT без чтения состояния Store (шаг Store остаётся ручным)
-.\release.ps1 -Push      # после зелёного preflight: создать тег vX и запустить сборку на GitHub
+.\scripts\release\Invoke-ReleaseChain.ps1 -Version <ver> -DryRun  # до тега: проверка контрактов, рендер, коммит, preflight
+.\scripts\release\Invoke-ReleaseChain.ps1 -Version <ver>          # полная цепочка: preflight -> тег -> GitHub -> MSIX -> winget -> черновик Store
+.\scripts\release\Invoke-ReleaseChain.ps1 -Version <ver> -Resume  # продолжить после сбоя с упавшего шага без повторного тега
+
+.\release.ps1                       # только PREFLIGHT: проверки + локальный build/test + печать чек-листа
+.\release.ps1 -RequireFreshHelp     # потребовать свежие скриншоты справки (по умолчанию устаревшие принимаются)
+.\release.ps1 -Offline              # PREFLIGHT без сетевых проверок (origin, Store, контракты)
+.\release.ps1 -SkipStoreChannel     # PREFLIGHT без чтения состояния Store (шаг Store остаётся ручным)
+.\release.ps1 -SkipContractLag      # пропустить быструю проверку отставания контрактов
+.\release.ps1 -Push                 # после зелёного preflight: создать тег vX и запустить сборку на GitHub
 ```
 
 ### Коды возврата preflight (`CHECK-VERDICT`)
 - `0`: PASS - все проверки пройдены, локальный билд и тесты зелёные, чек-лист распечатан.
-- `1`: FAIL - дефект (упали тесты, не сошлись зеркала описания в Store или CSV).
+- `1`: FAIL - дефект (отставание контракта, дрейф текстов релиза, упали тесты, не сошлись зеркала описания в Store или CSV).
 - `2`: NOT VERIFIED - проверка не смогла завершиться (отсутствует `dotnet`, недоступен `origin` без флага `-Offline`, etc.).
 - Последней строкой в stdout всегда выводится строка вердикта: `release-preflight <ver>: PASS|FAIL (n)|NOT VERIFIED (n)`.
 
@@ -61,46 +66,26 @@ GitHub-минуты **не тратятся**.
 ### Что делает `-Push`
 1. Создаёт **пустой коммит** `release: vX.Y.Z` (якорь без `[skip ci]`).
 2. Ставит тег `vX.Y.Z` и пушит ветку + тег.
-3. Тег запускает `release.yml` → подписанный ZIP + `.sha256` + GitHub Release.
+3. Тег запускает `release.yml` → неподписанные ZIP (`x64` + `x86`) + `.sha256` + GitHub Release.
 4. Записывает в учёт релизов (`dev/releases/builds.json`, kind `release`) и событие канала
-   GitHub `submitted` - остальные шаги каналов записывает чек-лист (см. `scripts\release-ledger.ps1`).
+   GitHub `submitted` - остальные шаги каналов записывает `Invoke-ReleaseChain.ps1` или чек-лист (см. `scripts\release-ledger.ps1`).
 
-### Защита от двойной оплаты
+### Защита от двойной оплаты и потери времени
 - `ci.yml` запускается только вручную (Actions -> CI -> Run workflow, S0081): ни пуш в `main`, ни
   pull request, ни тег его не запускают. Платит только `release.yml` по тегу.
-- Между релизами работают только проверки до 5 секунд (`.\build.ps1 -Fast`); полная сборка и весь набор
-  тестов - в preflight (`release.ps1`, он же собирает IconGen) и в `release.yml`.
+- Между релизами работают только проверки до 5 секунд (`.\build.ps1 -Fast`), а полный прогон тестов
+  автоматически запускается ночью на отдельной копии дерева (`scripts\release\Invoke-NightlyTests.ps1`).
+- Устаревшие скриншоты справки по умолчанию принимаются без 27-минутной перегенерации (отметка пишется в `dist\help-stale-accepted.jsonl`; для строгой проверки есть `-RequireFreshHelp`).
 
-### Полный чек-лист релиза (его же печатает `release.ps1`)
-1. **GitHub-сборка зелёная** - `release.yml` собрал `CyrFlip-<ver>-windows-x64.zip` + `.sha256`
-   и создал GitHub Release. Скопировать URL ZIP-ассета и SHA256 из лога.
-2. **Сайт/доки** - деплоятся из `site/` через `.github/workflows/pages.yml` на пуше выше. Проверить GitHub Pages;
-   обновить версии/чейнджлог в `site/`, если менялось поведение для пользователя.
-3. **winget** (`SerZhyAle.CyrFlip`) - **не** `wingetcreate update`: та команда пересобирает манифест из
-   уже опубликованного в winget-pkgs и меняет только версию с URL, так что `Description`,
-   `ShortDescription`, `Tags` и `ReleaseNotes` этого репозитория до магазина не доезжают. Собирать из
-   шаблонов `publishing/winget/*.yaml`: скопировать их в отдельную папку, подставить `__VERSION__` / `__URL__` /
-   `__SHA256__`, нацелить `ReleaseNotesUrl` на `/releases/tag/v<ver>`, затем `winget validate` +
-   `winget install --manifest <dir>` и `wingetcreate submit --prtitle "SerZhyAle.CyrFlip version <ver>"`.
-   **Тело PR заполнить руками** (`gh pr edit`): `wingetcreate` отправляет шаблон Microsoft нетронутым,
-   с пустым описанием и снятыми галочками, и такой PR читается как «ничего не проверено».
-4. **Microsoft Store (MSIX)** - `publishing\msix\build-msix.ps1 -ReleaseZip <ZIP релиза> -Version <версия>` (identity
-   Store скрипт читает из `publishing\msix\identity.json` и без него не собирает; Store ID `9NB4W41NGQJ4`),
-   затем Partner Center → Create new submission → заменить `.msix` → *Store listings → Import* из
-   `publishing/msix/store-listing-export.csv` (источник истины, все 13 языков; `publishing/msix/store-listings.md` и
-   `publishing/store/listing-*.txt` **генерируются** из него скриптом `publishing/msix/render-listing-mirrors.ps1` и годятся
-   только как ручной фолбэк) → Submit. Канал `msstore` здесь только на чтение: preflight `release.ps1` до
-   тега читает живое состояние общим скриптом канона (один `msstore submission get`; код 1 останавливает
-   релиз с причиной - например, висит черновик, сделанный в консоли; код 2 печатает, что шаг Store
-   ручной, и ничего не меняет; одна строка-свидетельство на запуск в `dist\store-channel-evidence.jsonl`;
-   `-SkipStoreChannel` пропускает проверку), загрузку и отправку делает человек в Partner Center.
-   Детали: [publishing/msix/README.md](publishing/msix/README.md), [STORE_PUBLISHING.md](STORE_PUBLISHING.md).
-5. **Расширение VS Code** (только если менялся `vscode-extension/`) - поднять `version` в
-   `vscode-extension/package.json`, затем `npm install ; npm run compile ; npx @vscode/vsce publish`.
-6. **Smoke-тест** опубликованного: `winget install` / установка из Store после прохождения сертификации.
-
-> Шаги 3-5 требуют внешних кредов/интерактива и оставлены ручными намеренно - `release.ps1`
-> их не выполняет, но печатает как чек-лист, чтобы ничего не забыть.
+### Единый источник «Что нового» и каналы
+Тексты «Что нового» на 13 языках Store правятся в одном файле `publishing\release-notes\<ver>.txt`. Скрипт
+`scripts\release\Render-ReleaseNotes.ps1` обновляет из него `publishing\msix\store-listing-export.csv`,
+`publishing\msix\listing\uk.txt`, `publishing\winget\SerZhyAle.CyrFlip.locale.*.yaml` и `README*.md`, после чего
+обновляет зеркала и import-CSV. Цепочка `Invoke-ReleaseChain.ps1` автоматически ждёт GitHub Release, проверяет SHA-256,
+собирает MSIX (`publishing\msix\build-msix.ps1`), отправляет PR в `winget-pkgs` с заполненным телом, готовит
+неотправленный черновик в Microsoft Store через `publishing\msix\Invoke-StoreSubmission.ps1` (подтверждение отправки
+требует явного `-CommitStore` и ручного ввода `<StoreId> <MsixVersion>`) и печатает итог учёта.
+> Если машинный канал Store недоступен (код `2`), цепочка печатает ручную инструкцию для Partner Center и продолжает без ошибки. Детали: [publishing/msix/README.md](publishing/msix/README.md), [STORE_PUBLISHING.md](STORE_PUBLISHING.md).
 
 ### Учёт релизов - `dev/releases/` (`RELEASE-LEDGER`)
 

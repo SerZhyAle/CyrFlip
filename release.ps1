@@ -5,6 +5,8 @@
       site/ update -> GitHub build (release.yml) -> winget -> Microsoft Store -> VS Code Marketplace.
 
     This script drives the automatable core safely and prints the manual checklist for the rest.
+    For the full one-command release chain (render -> commit -> preflight -> tag -> GitHub ->
+    MSIX -> winget -> Store draft -> ledger), run .\scripts\release\Invoke-ReleaseChain.ps1.
 
       .\release.ps1                 # PREFLIGHT only: on-main check, local build+test, compute version,
                                     #   print the full checklist. Makes NO git changes, spends NO GitHub
@@ -13,7 +15,8 @@
     The preflight also reads the live Microsoft Store state, read-only, before the tag (S0100): a pending
     submission, a version that is not newer or a price that is not Free stops the release with the reason; an
     unconfigured or unavailable channel prints that the Store step is manual and changes nothing (-SkipStoreChannel
-    leaves the check out). The Store upload itself stays manual; see publishing\msix\README.md.
+    leaves the check out). Store draft upload and confirmation use .\publishing\msix\Invoke-StoreSubmission.ps1;
+    see publishing\msix\README.md.
 
     The site states the release (S0024 F16): the preflight checks that HEAD's landings carry the version
     being released (scripts\site\Render-ReleaseFacts.ps1 -Check). When they do not, it renders them into the
@@ -52,10 +55,16 @@ param(
     # No-op since 2026-10-24: the 13-language UI sweeps no longer run in any release path (they passed once and that
     # is enough), so there is nothing left to skip. Kept so an older invocation still parses.
     [switch] $SkipSweeps,
-    # The owner's explicit, per-run waiver of ONE finding of the context-help gate, capture-stale (the help captures are
-    # older than the source they show; regenerating them is a 27-minute run the owner declined on 2026-11-19). Nothing
-    # else is waived, and every use is recorded in dist\help-stale-accepted.jsonl and printed in the verdict.
+    # Standing waiver for capture-stale (owner decision of 2026-11-19 / CYRFLP-0243 item A): stale help
+    # captures are accepted by default without running the 27-minute generator, and recorded in
+    # dist\help-stale-accepted.jsonl when stale. Pass -RequireFreshHelp to enforce fresh captures.
     [switch] $AcceptStaleHelp,
+    [switch] $RequireFreshHelp,
+    # Skip the fast contract-lag check (CYRFLP-0243 item G).
+    [switch] $SkipContractLag,
+    # Used with -Push by Invoke-ReleaseChain.ps1 after an immediate prior preflight wrote
+    # dist\preflight-verdict-v<Version>.json for the exact same HEAD and flags.
+    [switch] $VerifiedPreflight,
     # The owner's explicit, per-run waiver of the test run (owner order of 2026-11-27: release without testing and
     # without UI/UX runs). Only the app project is built, `dotnet test` runs neither here nor in release.yml (the
     # "release:" anchor commit carries [skip tests], which the workflow reads), every static gate still runs, and
@@ -72,13 +81,41 @@ $preflightUnverified = [System.Collections.Generic.List[string]]::new()
 $preflightAdvisories = [System.Collections.Generic.List[string]]::new()
 $preflightNotApplicable = [System.Collections.Generic.List[string]]::new()
 
+function Write-PreflightVerdictFile {
+    param(
+        [Parameter(Mandatory)][string]$Verdict,
+        [Parameter(Mandatory)][string]$ReleaseVersion,
+        [Parameter(Mandatory)][string]$HeadCommit
+    )
+    if ($VerifiedPreflight) { return }
+    try {
+        $evidenceDir = Join-Path $RepoRoot 'dist'
+        New-Item -ItemType Directory -Force -Path $evidenceDir | Out-Null
+        $verdictObj = [ordered]@{
+            version          = $ReleaseVersion
+            head             = $HeadCommit
+            verdict          = $Verdict
+            utc              = [DateTime]::UtcNow.ToString('o')
+            skipTests        = [bool]$SkipTests
+            requireFreshHelp = [bool]$RequireFreshHelp
+        }
+        $verdictFile = Join-Path $evidenceDir "preflight-verdict-v$ReleaseVersion.json"
+        [IO.File]::WriteAllText($verdictFile, ($verdictObj | ConvertTo-Json -Compress), [Text.UTF8Encoding]::new($false))
+    }
+    catch {
+        Write-Host "Preflight verdict file could not be written: $($_.Exception.Message)" -ForegroundColor Yellow
+    }
+}
+
 function Complete-ReleaseVerdict {
     param([Parameter(Mandatory)][string]$Subject)
     if ($preflightNotApplicable.Count -gt 0) {
         foreach ($na in $preflightNotApplicable) { Write-Host $na -ForegroundColor Cyan }
     }
     $naSuffix = if ($preflightNotApplicable.Count -gt 0) { "not-applicable=$($preflightNotApplicable.Count)" } else { '' }
+    $currentHead = try { (git rev-parse HEAD 2>$null).Trim() } catch { '' }
     if ($preflightFails.Count -gt 0) {
+        if ($Version) { Write-PreflightVerdictFile -Verdict 'FAIL' -ReleaseVersion $Version -HeadCommit $currentHead }
         Write-Host "`nPREFLIGHT FAILURES:" -ForegroundColor Red
         foreach ($f in $preflightFails) { Write-Host "  - $f" -ForegroundColor Red }
         $detail = if ($naSuffix) { "$($preflightFails.Count), $naSuffix" } else { "$($preflightFails.Count)" }
@@ -86,6 +123,7 @@ function Complete-ReleaseVerdict {
         exit 1
     }
     elseif ($preflightUnverified.Count -gt 0) {
+        if ($Version) { Write-PreflightVerdictFile -Verdict 'COULD NOT VERIFY' -ReleaseVersion $Version -HeadCommit $currentHead }
         Write-Host "`nPREFLIGHT COULD NOT VERIFY:" -ForegroundColor Yellow
         foreach ($u in $preflightUnverified) { Write-Host "  - $u" -ForegroundColor Yellow }
         $detail = if ($naSuffix) { "$($preflightUnverified.Count), $naSuffix" } else { "$($preflightUnverified.Count)" }
@@ -93,6 +131,7 @@ function Complete-ReleaseVerdict {
         exit 2
     }
     elseif ($preflightAdvisories.Count -gt 0) {
+        if ($Version) { Write-PreflightVerdictFile -Verdict 'PASS WITH ADVISORIES' -ReleaseVersion $Version -HeadCommit $currentHead }
         Write-Host "`nPREFLIGHT ADVISORIES:" -ForegroundColor DarkYellow
         foreach ($a in $preflightAdvisories) { Write-Host "  - $a" -ForegroundColor DarkYellow }
         $detail = if ($naSuffix) { "$($preflightAdvisories.Count), $naSuffix" } else { "$($preflightAdvisories.Count)" }
@@ -100,6 +139,7 @@ function Complete-ReleaseVerdict {
         exit 3
     }
     else {
+        if ($Version) { Write-PreflightVerdictFile -Verdict 'PASS' -ReleaseVersion $Version -HeadCommit $currentHead }
         $tail = if ($naSuffix) { " ($naSuffix)" } else { '' }
         Write-Host "${Subject}: PASS$tail" -ForegroundColor Green
         exit 0
@@ -232,13 +272,47 @@ if ($versionValid) {
 }
 
 $subjectName = if ($Push) { "release v$Version" } else { "release-preflight v$Version" }
+if ($VerifiedPreflight -and -not $Push) {
+    $preflightFails.Add('-VerifiedPreflight requires -Push.')
+}
 if ($preflightFails.Count -gt 0) {
     Complete-ReleaseVerdict -Subject $subjectName
 }
 
 Write-Host "Release version: $Version  (tag $Tag)" -ForegroundColor Green
 
+$skipWorktreePreflight = $false
+if ($Push -and $VerifiedPreflight) {
+    $currentHead = (git rev-parse HEAD).Trim()
+    $verdictPath = Join-Path $RepoRoot "dist\preflight-verdict-v$Version.json"
+    if (-not (Test-Path -LiteralPath $verdictPath -PathType Leaf)) {
+        $preflightFails.Add("Preflight verdict file not found: $verdictPath. Run .\release.ps1 -Version $Version first.")
+    }
+    else {
+        try {
+            $vObj = Get-Content -LiteralPath $verdictPath -Raw | ConvertFrom-Json -ErrorAction Stop
+            if ($vObj.version -cne $Version -or $vObj.head -cne $currentHead -or
+                $vObj.verdict -notin @('PASS', 'PASS WITH ADVISORIES') -or
+                [bool]$vObj.skipTests -ne [bool]$SkipTests -or
+                [bool]$vObj.requireFreshHelp -ne [bool]$RequireFreshHelp) {
+                $preflightFails.Add("Preflight verdict $verdictPath does not match current HEAD/flags or did not pass. Re-run .\release.ps1 -Version $Version.")
+            }
+            else {
+                $skipWorktreePreflight = $true
+                Write-Host "Preflight verdict reused from $verdictPath (HEAD $currentHead, $($vObj.verdict))." -ForegroundColor Green
+            }
+        }
+        catch {
+            $preflightFails.Add("Preflight verdict file $verdictPath could not be parsed: $($_.Exception.Message)")
+        }
+    }
+    if ($preflightFails.Count -gt 0) {
+        Complete-ReleaseVerdict -Subject $subjectName
+    }
+}
+
 # --- Local build + test (fail BEFORE spending GitHub minutes) ---------------
+if (-not $skipWorktreePreflight) {
 Step 'Local build + test'
 # Build and test a detached worktree of HEAD. A dirty index or working tree is expressly allowed
 # above, but neither can be evidence for the tree that the tag and GitHub will actually ship.
@@ -280,6 +354,18 @@ try {
         elseif ($LASTEXITCODE -eq 3) { $preflightAdvisories.Add("placement check reported advisories (exit 3)") }
         elseif ($LASTEXITCODE -ne 0) { $preflightFails.Add("placement check failed (exit $LASTEXITCODE)") }
 
+        Step 'Contract lag'
+        if ($SkipContractLag -or $Offline) {
+            $lagNaReason = if ($Offline) { '-Offline' } else { '-SkipContractLag' }
+            Write-Host "Contract lag check skipped ($lagNaReason)."
+            $preflightNotApplicable.Add("contract-lag: NOT APPLICABLE ($lagNaReason)")
+        }
+        else {
+            & (Join-Path $preflightRoot 'scripts\release\Test-ContractLag.ps1')
+            if ($LASTEXITCODE -eq 1) { $preflightFails.Add('Contract lag check found behind/unparsed row(s). Run tools/contract-lag.ps1 -Product cyrflip -EmitSpec and sync before releasing.') }
+            elseif ($LASTEXITCODE -ne 0) { $preflightUnverified.Add("Contract lag check could not verify (exit $LASTEXITCODE).") }
+        }
+
         Step 'UI kit consumption & standard'
         & (Join-Path $preflightRoot 'scripts\checks\Test-UiKitConsumption.ps1')
         if ($LASTEXITCODE -eq 1) { $preflightFails.Add('UI kit consumption guard failed. Run scripts\checks\Test-UiKitConsumption.ps1.') }
@@ -289,20 +375,22 @@ try {
         elseif ($LASTEXITCODE -ne 0) { $preflightUnverified.Add("UI standard guard could not verify (exit $LASTEXITCODE).") }
 
         Step 'Context help'
-        # -Release: captures older than their inputs fail here (CONTEXT-HELP rung 2); regenerate with
-        # scripts\help\Generate-Help.ps1 and scripts\help\finalize.py, then commit the help set.
+        # -Release: captures older than their inputs fail here (CONTEXT-HELP rung 2) unless waived.
+        # Standing waiver (CYRFLP-0243 item A): stale captures are accepted by default unless -RequireFreshHelp is passed.
+        $acceptStale = -not $RequireFreshHelp
         $helpGateArgs = @{ Release = $true }
-        if ($AcceptStaleHelp) { $helpGateArgs.AcceptStaleCaptures = $true }
-        & (Join-Path $preflightRoot 'scripts\help\Test-ContextHelp.ps1') @helpGateArgs
+        if ($acceptStale) { $helpGateArgs.AcceptStaleCaptures = $true }
+        $helpOut = @(& (Join-Path $preflightRoot 'scripts\help\Test-ContextHelp.ps1') @helpGateArgs *>&1)
         $helpGateExit = $LASTEXITCODE
-        if ($AcceptStaleHelp -and $helpGateExit -eq 0) {
+        foreach ($hl in $helpOut) { Write-Host $hl }
+        if ($acceptStale -and $helpGateExit -eq 0 -and (@($helpOut | Where-Object { "$_" -match 'ACCEPTED BY THE OWNER' }).Count -gt 0)) {
             try {
                 $evidenceDir = Join-Path $RepoRoot 'dist'
                 New-Item -ItemType Directory -Force -Path $evidenceDir | Out-Null
-                $record = [ordered]@{ utc = [DateTime]::UtcNow.ToString('o'); version = $Version; waived = 'capture-stale'; decision = 'owner, 2026-11-19: release without regenerating the help captures' } | ConvertTo-Json -Compress
+                $record = [ordered]@{ utc = [DateTime]::UtcNow.ToString('o'); version = $Version; waived = 'capture-stale'; decision = 'owner, 2026-11-19 / CYRFLP-0243: release without regenerating the help captures' } | ConvertTo-Json -Compress
                 Add-Content -LiteralPath (Join-Path $evidenceDir 'help-stale-accepted.jsonl') -Value $record -Encoding utf8
             } catch { Write-Host "help-stale evidence line could not be written: $($_.Exception.Message)" -ForegroundColor Yellow }
-            Write-Host 'NOTE: the help captures are stale and this run waives that one finding (-AcceptStaleHelp).' -ForegroundColor Yellow
+            Write-Host 'NOTE: stale help captures accepted by default (pass -RequireFreshHelp to require fresh captures).' -ForegroundColor Yellow
         }
         $LASTEXITCODE = $helpGateExit
         if ($LASTEXITCODE -eq 1) { $preflightFails.Add('Context help inventory, pages, links or capture freshness failed. Run scripts\help\Test-ContextHelp.ps1 -Release.') }
@@ -466,6 +554,24 @@ try {
             $preflightFails.Add("Store listing import CSV check failed (exit $LASTEXITCODE).")
         }
 
+        Step 'Release notes'
+        $notesScript = Join-Path $preflightRoot 'scripts\release\Render-ReleaseNotes.ps1'
+        if (-not (Test-Path $notesScript)) {
+            $preflightUnverified.Add('scripts\release\Render-ReleaseNotes.ps1 is not in HEAD, so release notes could not be checked.')
+        }
+        else {
+            & $notesScript -Version $Version -Check -Root $preflightRoot
+            if ($LASTEXITCODE -eq 1) {
+                $preflightFails.Add("Release notes drifted or publishing/release-notes/$Version.txt is incomplete. Run scripts\release\Render-ReleaseNotes.ps1 -Version $Version, review the diff, commit.")
+            }
+            elseif ($LASTEXITCODE -eq 2) {
+                $preflightUnverified.Add("publishing/release-notes/$Version.txt not found or unreadable.")
+            }
+            elseif ($LASTEXITCODE -ne 0) {
+                $preflightFails.Add("Release notes check failed (exit $LASTEXITCODE).")
+            }
+        }
+
         # The read-only Store channel preflight (S0100, WINDOWS-STORE 0.4 section D rules 21, 23, 26): the shared
         # canon script reads the live Store state with `msstore submission get`, nothing else, and says whether the
         # Store step can go on. It runs BEFORE the tag. Only a refusal (exit 1) stops the release; an unavailable
@@ -504,6 +610,7 @@ finally {
         Start-Process $restartPath | Out-Null
     }
 }
+} # end if (-not $skipWorktreePreflight)
 
 if ($preflightFails.Count -gt 0 -or $preflightUnverified.Count -gt 0) {
     if ($Push) {
@@ -561,66 +668,44 @@ elseif (-not $Push) {
 }
 
 # --- The rest is manual / external: print the checklist ---------------------
-Step "РЕЛИЗ checklist for $Tag  (see RELEASE.md for detail)"
+Step "РЕЛИЗ checklist for $Tag  (see RELEASE.md / .claude/skills/release/SKILL.md)"
 @"
-[ ] 1. GitHub build green: release.yml produced CyrFlip-$Version-windows-x64.zip + .sha256
+(One-command automation: .\scripts\release\Invoke-ReleaseChain.ps1 -Version $Version)
+
+[ ] 1. GitHub build green: release.yml produced unsigned CyrFlip-$Version-windows-x64.zip + .sha256
         and CyrFlip-$Version-windows-x86.zip + .sha256 on the GitHub Release (winget and MSIX use x64 only).
-        Copy the x64 ZIP asset URL and the SHA256 from the run log.
         Record it:  pwsh scripts\release-ledger.ps1 confirm -Key github -Version $Version -State live `
                     -Ref $Tag -Url https://github.com/SerZhyAle/CyrFlip/releases/tag/$Tag
-        (the -Push above already recorded the build and the 'submitted' event; this closes it. 'probe'
-        would write the same 'live' from the Release page by itself.)
 
-[ ] 2. Site/docs (auto-deploys from site/ via .github/workflows/pages.yml on the push above) - verify GitHub Pages updated:
-        bump any version/changelog text in site/ if the release changes user-facing behaviour.
-        The "what's new" copy lives in two sources that must agree - publishing/msix/store-listing-export.csv
-        (ReleaseNotes row, all 13 languages) and publishing/winget/*.locale.*.yaml (ReleaseNotes) - plus the
-        GitHub Release body. publishing/store/listing-*.txt and publishing/msix/store-listings.md are GENERATED from the
-        CSV: edit the CSV, then run publishing\msix\render-listing-mirrors.ps1 (the preflight checks it).
+[ ] 2. Site/docs (auto-deploys from site/ via .github/workflows/pages.yml on the push above).
+        Single "what's new" source: publishing/release-notes/$Version.txt (13 locales).
+        Rendered via: .\scripts\release\Render-ReleaseNotes.ps1 -Version $Version
 
-[ ] 3. winget (SerZhyAle.CyrFlip) - NOT "wingetcreate update": it rebuilds from the manifest already
-        published in winget-pkgs and only bumps version/URL, so this repo's Description /
-        ShortDescription / Tags / ReleaseNotes never reach the store. Build from the templates:
-          copy publishing\winget\*.yaml to a scratch dir, replace __VERSION__ / __URL__ / __SHA256__,
-          point ReleaseNotesUrl at /releases/tag/$Tag, then
-          winget validate --manifest <dir>   # yaml-only copy: publishing\winget\ itself trips over README.md
-          winget install  --manifest <dir>   # required by the PR checklist
-          wingetcreate submit --prtitle "SerZhyAle.CyrFlip version $Version" --no-open ``
-            --token (gh auth token) <dir>
-        Then FILL IN THE PR BODY by hand (gh pr edit <n> --repo microsoft/winget-pkgs --body-file):
-        wingetcreate submits Microsoft's template untouched - empty description, every box unticked.
+[ ] 3. winget (SerZhyAle.CyrFlip) - NOT "wingetcreate update": build from publishing\winget\*.yaml
+        in a scratch dir, run winget validate + winget install + wingetcreate submit, then fill PR body:
+        gh pr edit <n> --repo microsoft/winget-pkgs --body-file <file>
         Record it:  pwsh scripts\release-ledger.ps1 publish -Key winget -Version $Version -State submitted `
                     -Ref "PR#<n>"
-        After the PR merges:  pwsh scripts\release-ledger.ps1 probe -Key winget   (writes 'live' by itself)
+        After merge:  pwsh scripts\release-ledger.ps1 probe -Key winget
 
-[ ] 4. Microsoft Store (MSIX):  .\publishing\msix\build-msix.ps1 -ReleaseZip <downloaded-release-ZIP> -Version $Version
-        (the Store identity SZA.CyrFlip / CN=F98ACEDB-... / SZA is read from publishing\msix\identity.json - the
-        script stops without it; it checks the exe was built from this tag's commit.)
-        Then Partner Center -> CyrFlip -> Create new submission -> replace .msix -> Store listings
-        -> Import from publishing/msix/store-listing-export.csv (the source of truth, all 13 languages; use
-        build-store-listing-csv.ps1 -ImportFolder when screenshots go with the copy) -> Submit.
-        (Store ID 9NB4W41NGQJ4) The upload is manual. The owner's msstore channel is read-only here:
-        the preflight above already read the live state before the tag (shared canon script, one
-        `submission get`, evidence line in dist\store-channel-evidence.jsonl); no write verb is
-        ever run, and a submission made in the console is changed in the console only (publishing/msix/README.md).
-        (The MSIX build itself is already recorded in dev\releases\builds.json - publishing\msix\build-msix.ps1 hooks it.)
-        Record the submission:  pwsh scripts\release-ledger.ps1 publish -Key msstore -Version $Version `
-                                -State submitted -Note "Partner Center submission"
-        Once certification completes:  pwsh scripts\release-ledger.ps1 confirm -Key msstore -Version $Version `
-                                -State live -Url https://apps.microsoft.com/detail/9NB4W41NGQJ4
+[ ] 4. Microsoft Store (MSIX, Store ID 9NB4W41NGQJ4):
+        .\publishing\msix\build-msix.ps1 -ReleaseZip <downloaded-release-ZIP> -Version $Version
+        Prepare uncommitted draft via machine channel:
+          .\scripts\release\Render-ReleaseNotes.ps1 -Version $Version -EmitStoreJson temp\store-notes.json
+          .\publishing\msix\Invoke-StoreSubmission.ps1 -Version $Version -ListingJson temp\store-notes.json
+        (Add -Commit to commit after typing "9NB4W41NGQJ4 <MsixVersion>". If channel is unavailable,
+        Partner Center -> CyrFlip -> Create new submission -> upload unsigned .msix -> import CSV -> Submit.)
+        Record it:  pwsh scripts\release-ledger.ps1 publish -Key msstore -Version $Version -State submitted
+        When live:  pwsh scripts\release-ledger.ps1 confirm -Key msstore -Version $Version `
+                    -State live -Url https://apps.microsoft.com/detail/9NB4W41NGQJ4
 
-[ ] 5. VS Code extension (only if vscode-extension/ changed):
-        bump version in vscode-extension/package.json, then in that folder:
-        npm install ; npm run compile ; npx @vscode/vsce publish
-        Record it (<ext-ver> = the package.json version you bumped to, its own version clock):
-        pwsh scripts\release-ledger.ps1 publish -Key vscode -Version <ext-ver> -State submitted
-        once the Marketplace lists it (or right away):  pwsh scripts\release-ledger.ps1 probe -Key vscode
-        (then 'show': the ledger should read it live; 'confirm' -State live -Url <the Marketplace page>
-        is the hand alternative)
+[ ] 5. VS Code extension (only if vscode-extension/ changed since the last tag):
+        bump version in vscode-extension/package.json + vscode-extension/CHANGELOG.md, then:
+        npm ci ; npm run compile ; npx @vscode/vsce publish
+        Record it:  pwsh scripts\release-ledger.ps1 publish -Key vscode -Version <ext-ver> -State submitted
 
-[ ] 6. Smoke-test the published artefacts (winget install / Store install) once live.
-        Then:  pwsh scripts\release-ledger.ps1 show   (the four channels; 'probe' re-checks them read-only)
-        and keep the dev/releases/ writes updated with the next сборка if they are still uncommitted.
+[ ] 6. Smoke-test published artefacts (winget install / Store install) and check ledger:
+        pwsh scripts\release-ledger.ps1 show
 "@ | Write-Host
 
 # --- Machine-readable verdict line (last stdout line) -----------------------

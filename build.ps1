@@ -47,7 +47,7 @@ param(
     [switch] $Tests,
     # The between-release tier: the static gates only, each 5 s or less (S0081).
     [switch] $Fast,
-    [ValidateSet('placement', 'help', 'positioning', 'site', 'listing', 'cli', 'uikit', 'store', 'filedo')]
+    [ValidateSet('placement', 'help', 'positioning', 'site', 'listing', 'cli', 'uikit', 'store', 'filedo', 'release')]
     [string[]] $Area
 )
 $ErrorActionPreference = 'Stop'
@@ -93,7 +93,7 @@ if ($Fast) {
         positioning = @('scripts\site\Test-Positioning.ps1')
         site        = @('scripts\site\Test-SiteFacts.ps1')
         # The two listing scripts rewrite their targets without -Check; here they only compare.
-        listing     = @('publishing\msix\render-listing-mirrors.ps1 -Check', 'publishing\msix\build-store-listing-csv.ps1 -Check')
+        listing     = @('scripts\release\Render-ReleaseNotes.ps1 -Check', 'publishing\msix\render-listing-mirrors.ps1 -Check', 'publishing\msix\build-store-listing-csv.ps1 -Check')
         # docs/CLI.md against docs/cli-commands.json, the command manifest it is rendered from (S0107).
         cli         = @('scripts\cli\Render-CliDoc.ps1 -Check')
         # Sza.UiKit package consumption and UI standard guards (CYRFLP-0164).
@@ -102,9 +102,11 @@ if ($Fast) {
         store       = @('scripts\checks\Test-StoreChannelPreflight.ps1')
         # Shared FileDO CLI helper self-test (live CLI + FILEDO_CLI_DISABLE=1 fallback, CYRFLP-0218).
         filedo      = @('scripts\checks\Test-FileDoCli.ps1')
+        # Release speed-up suite (CYRFLP-0243): release notes, chain, nightly, Store write stub, contract lag, release skill parity.
+        release     = @('scripts\checks\Test-ReleaseAutomation.ps1')
     }
-    # 'store' (~1 s) and 'filedo' (~2.5 s) are asked for via -Area so the default set stays under 5 s.
-    $selected = if ($Area) { $Area } else { @($gates.Keys | Where-Object { $_ -notin 'store', 'filedo' }) }
+    # 'store', 'filedo', and 'release' are asked for via -Area so the default set stays under 5 s.
+    $selected = if ($Area) { $Area } else { @($gates.Keys | Where-Object { $_ -notin 'store', 'filedo', 'release' }) }
     $failed = 0; $unverified = 0; $advisories = 0
     $clock = [Diagnostics.Stopwatch]::StartNew()
     foreach ($name in $selected) {

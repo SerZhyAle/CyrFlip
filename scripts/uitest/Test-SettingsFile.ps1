@@ -34,7 +34,7 @@ if ($key) {
     finally { $key.Dispose() }
 }
 $original | Export-Clixml -LiteralPath (Join-Path $OutputDirectory 'original-registry.xml')
-$previousApps = @(Get-Process CyrFlip -ErrorAction SilentlyContinue | ForEach-Object { $_.Path } | Select-Object -Unique)
+$previousApps = @(Get-FileDoProcesses -Name @('CyrFlip') | ForEach-Object { $_.path } | Where-Object { $_ } | Select-Object -Unique)
 $runPath = 'Software\Microsoft\Windows\CurrentVersion\Run'
 $run = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($runPath)
 $runValue = if ($run) { $run.GetValue('CyrFlip') } else { $null }
@@ -49,9 +49,9 @@ foreach ($place in @('Programs','DesktopDirectory')) {
     $links += @{ Path=$path; Saved=$saved; Exists=$exists }
 }
 function Stop-Subject {
-    $apps = @(Get-Process CyrFlip -ErrorAction SilentlyContinue)
+    $apps = @(Get-FileDoProcesses -Name @('CyrFlip'))
     Stop-CyrFlipApp
-    foreach ($app in $apps) { if (-not (Wait-FileDoPid -ProcessId $app.Id -Timeout '5s')) { throw 'Previous CyrFlip process has not exited.' } }
+    foreach ($app in $apps) { if (-not (Wait-FileDoPid -ProcessId $app.pid -Timeout '5s')) { throw 'Previous CyrFlip process has not exited.' } }
     Start-Sleep -Milliseconds 300
 }
 $dataFolder = $assembly.GetType('CyrFlip.DataFolder').GetField('Current',[Reflection.BindingFlags]'Static,Public,NonPublic').GetValue($null)
@@ -97,7 +97,7 @@ function Open-Settings {
         if ($tour -and (Named $tour (T 'Skip'))) { Click $tour (T 'Skip') }
         Start-Sleep -Milliseconds 250
     } while ((Get-Date) -lt $deadline)
-    if (-not $settings) { Get-AppWindows | Format-Table Title,Class,Width; Get-Process CyrFlip -ErrorAction SilentlyContinue | Format-Table Id,Path; Write-Host ('Expected: '+(T 'CyrFlip Settings')); if ($subject.HasExited) { Write-Host ('Subject exited: '+$subject.ExitCode) }; throw 'Settings did not open.' }
+    if (-not $settings) { Get-AppWindows | Format-Table Title,Class,Width; Get-FileDoProcesses -Name @('CyrFlip') | Format-Table pid,path; Write-Host ('Expected: '+(T 'CyrFlip Settings')); if ($subject.HasExited) { Write-Host ('Subject exited: '+$subject.ExitCode) }; throw 'Settings did not open.' }
     Start-Sleep -Seconds 1
     $script:tabHandle = [IntPtr]::Zero
     $callback = [CyrFlipUi+EnumProc]{ param($handle,$unused)

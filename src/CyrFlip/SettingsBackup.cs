@@ -19,11 +19,29 @@ namespace CyrFlip
     /// exists to keep, inside its first quiet minute (the seeding save of a fresh profile happens
     /// before this object even starts, so it never produces a backup either).</para>
     /// </summary>
+    internal interface IIdleTimer : IDisposable
+    {
+        int Interval { get; set; }
+        event EventHandler? Tick;
+        void Start();
+        void Stop();
+    }
+
     internal sealed class SettingsBackup
     {
+        private sealed class WinFormsIdleTimer : IIdleTimer
+        {
+            private readonly System.Windows.Forms.Timer _timer = new System.Windows.Forms.Timer();
+            public int Interval { get => _timer.Interval; set => _timer.Interval = value; }
+            public event EventHandler? Tick { add => _timer.Tick += value; remove => _timer.Tick -= value; }
+            public void Start() => _timer.Start();
+            public void Stop() => _timer.Stop();
+            public void Dispose() => _timer.Dispose();
+        }
+
         private readonly AppConfig _config;
         private readonly Func<IReadOnlyList<string>> _scenarios;
-        private readonly Timer _idle = new Timer();
+        private readonly IIdleTimer _idle;
         private bool _dirty;
         private bool _started;
         internal event Action? Written;
@@ -35,9 +53,15 @@ namespace CyrFlip
         internal int IdleMilliseconds = 60_000;
 
         public SettingsBackup(AppConfig config, Func<IReadOnlyList<string>> scenarios)
+            : this(config, scenarios, null)
+        {
+        }
+
+        internal SettingsBackup(AppConfig config, Func<IReadOnlyList<string>> scenarios, IIdleTimer? idleTimer)
         {
             _config = config;
             _scenarios = scenarios;
+            _idle = idleTimer ?? new WinFormsIdleTimer();
             _idle.Tick += (_, _) => OnIdle();
         }
 

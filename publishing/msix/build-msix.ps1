@@ -262,11 +262,10 @@ else {
 # The package is proven Store-valid out of the packed file, not out of the values that were
 # substituted into the manifest: the archive is what Partner Center receives. Any mismatch
 # throws, so a bare build can no longer produce a Store-invalid package silently.
-Add-Type -AssemblyName System.IO.Compression
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-$archive = [System.IO.Compression.ZipFile]::OpenRead($MsixPath)
+$archiveEntries = @(Get-FileDoArchiveEntries -Path $MsixPath)
+$readbackManifest = Join-Path ([IO.Path]::GetTempPath()) ("cyrflip-msix-manifest-" + [Guid]::NewGuid().ToString('N') + '.xml')
 try {
-    $entryNames = @($archive.Entries | ForEach-Object { $_.FullName.Replace('\', '/') })
+    $entryNames = @($archiveEntries | ForEach-Object { $_.path })
     if ($SelfSign) {
         if ($entryNames -notcontains 'AppxSignature.p7x') {
             throw "Read-back: the self-signed package carries no AppxSignature.p7x - signtool did not sign it."
@@ -286,10 +285,9 @@ try {
             throw "Read-back: Assets/$logo is not in the packed archive (ICON-RENDER rule 9)."
         }
     }
-    $manifestEntry = $archive.GetEntry('AppxManifest.xml')
-    if (-not $manifestEntry) { throw 'Read-back: no AppxManifest.xml in the packed archive.' }
-    $reader = New-Object System.IO.StreamReader($manifestEntry.Open(), [System.Text.Encoding]::UTF8)
-    try { $packedManifest = [xml] $reader.ReadToEnd() } finally { $reader.Dispose() }
+    if ($entryNames -notcontains 'AppxManifest.xml') { throw 'Read-back: no AppxManifest.xml in the packed archive.' }
+    Expand-FileDoArchiveEntry -Path $MsixPath -Entry 'AppxManifest.xml' -OutFile $readbackManifest -Replace
+    $packedManifest = [xml][IO.File]::ReadAllText($readbackManifest, [System.Text.Encoding]::UTF8)
     $identity = $packedManifest.Package.Identity
     # Reserved values, not the parameter values: the bare-build trap was a script defaulting to a
     # self-sign placeholder publisher and producing a Store-invalid package that agreed with itself.
@@ -310,7 +308,7 @@ try {
         throw "Read-back: packed PublisherDisplayName '$displayName' is not the reserved '$wantDisplayName'."
     }
 }
-finally { $archive.Dispose() }
+finally { Remove-FileDoItem -Path $readbackManifest -Permanent -IgnoreErrors }
 $signatureState = if ($SelfSign) { 'AppxSignature.p7x present (signed - local test only)' } else { 'no AppxSignature.p7x (unsigned, Store-ready)' }
 Write-Host "Read-back OK: Identity $wantName / $wantPublisher / $MsixVersion, PublisherDisplayName '$wantDisplayName', THIRD-PARTY-NOTICES.txt packed, $signatureState." -ForegroundColor Green
 

@@ -7,6 +7,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '../uitest/CyrFlip.UiTest.psm1') -Force
+. (Join-Path $PSScriptRoot '../FileDoCli.ps1')
 $exePath = if ($Exe) {
     Get-CyrFlipExe -ExePath $Exe
 } else {
@@ -18,8 +19,8 @@ $exePath = if ($Exe) {
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
 $key = 'HKCU:\Software\CyrFlip'
-$originalProcess = Get-Process -Name CyrFlip, CyrFlip_x86 -ErrorAction SilentlyContinue | Select-Object -First 1
-$originalExe = if ($originalProcess) { $originalProcess.Path } else { $null }
+$originalProcess = Get-FileDoProcesses -Name @('CyrFlip', 'CyrFlip_x86') | Select-Object -First 1
+$originalExe = if ($originalProcess) { $originalProcess.path } else { $null }
 $originalLanguage = (Get-ItemProperty $key -Name UiLanguage -ErrorAction SilentlyContinue).UiLanguage
 $originalTab = (Get-ItemProperty $key -Name SettingsTab -ErrorAction SilentlyContinue).SettingsTab
 $originalPage = (Get-ItemProperty $key -Name SettingsPageId -ErrorAction SilentlyContinue).SettingsPageId

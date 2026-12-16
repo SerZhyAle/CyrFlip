@@ -38,6 +38,7 @@ param([string]$Assembly)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+. (Join-Path $repo 'scripts\FileDoCli.ps1')
 if (-not $Assembly) { $Assembly = Join-Path $repo 'temp\compile\x64\CyrFlip.dll' }
 if (-not (Test-Path -LiteralPath $Assembly)) { throw "Not built: $Assembly  (run the compile check, or pass -Assembly)" }
 $sw = [Diagnostics.Stopwatch]::StartNew()
@@ -161,7 +162,7 @@ try {
 }
 finally {
     foreach ($p in $started) { if (-not $p.HasExited) { $p.Kill() } }
-    Remove-Item -LiteralPath $formPath -ErrorAction SilentlyContinue
+    Remove-FileDoItem -Path $formPath -Permanent -IgnoreErrors
 }
 
 Write-Host ("window-arrange: {0} ({1:0.0} s)" -f $(if ($failures.Count -eq 0) { 'PASS' } else { 'FAIL: ' + ($failures -join '; ') }), $sw.Elapsed.TotalSeconds)
