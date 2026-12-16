@@ -351,7 +351,10 @@ namespace CyrFlip.Tests
             AppCommandDelivery delivery = AppCommandDelivery.NoListener;
             AppCommandResponse? response = null;
             for (int attempt = 0; attempt < 20 && delivery == AppCommandDelivery.NoListener; attempt++)
+            {
                 delivery = LauncherIpc.SendRequest(req, 3000, out response, deliveryMs: 500, pipeName: pipe);
+                if (delivery == AppCommandDelivery.NoListener) Thread.Sleep(25);
+            }
             Assert.Equal(AppCommandDelivery.Answered, delivery);
             Assert.Equal(req.RequestId, response!.RequestId);
             Assert.Equal("status", response.Command);

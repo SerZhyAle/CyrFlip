@@ -148,8 +148,25 @@ namespace CyrFlip.Modern.Ui
         /// <summary>Every page in rail order with its caption and tab kind (the glyph table of SettingsForm).</summary>
         internal static readonly IReadOnlyList<SettingsShellPage> Pages = Build();
 
+        private static readonly object RegistrationLock = new object();
+        private static volatile bool _pagesRegistered;
+
         private static readonly Dictionary<SettingsPageKey, Func<SettingsShellSession, SettingsPage>> Builders
             = new Dictionary<SettingsPageKey, Func<SettingsShellSession, SettingsPage>>();
+
+        private static void EnsureAllPagesRegistered()
+        {
+            if (_pagesRegistered) return;
+            lock (RegistrationLock)
+            {
+                if (_pagesRegistered) return;
+                SettingsCorePages.EnsureRegistered();
+                SettingsTextFeaturePages.EnsureRegistered();
+                SettingsToolPages.EnsureRegistered();
+                SettingsHotkeysAndAboutPages.EnsureRegistered();
+                _pagesRegistered = true;
+            }
+        }
 
         private static IReadOnlyList<SettingsShellPage> Build()
         {
@@ -193,7 +210,11 @@ namespace CyrFlip.Modern.Ui
         internal static void Register(SettingsPageKey key, Func<SettingsShellSession, SettingsPage> build)
             => Builders[key] = build ?? throw new ArgumentNullException(nameof(build));
 
-        internal static bool IsRegistered(SettingsPageKey key) => Builders.ContainsKey(key);
+        internal static bool IsRegistered(SettingsPageKey key)
+        {
+            EnsureAllPagesRegistered();
+            return Builders.ContainsKey(key);
+        }
 
         /// <summary>The page the window opens on: the stored key when that page is listed, else the first listed page.</summary>
         internal static string? FirstPage(AppConfig config, IEnumerable<SettingsPageKey> listed)
@@ -207,10 +228,7 @@ namespace CyrFlip.Modern.Ui
         /// <summary>The window model: one rail section of the registered pages, in display order.</summary>
         internal static WindowSpec Spec(SettingsShellSession session)
         {
-            SettingsCorePages.EnsureRegistered();
-            SettingsTextFeaturePages.EnsureRegistered();
-            SettingsToolPages.EnsureRegistered();
-            SettingsHotkeysAndAboutPages.EnsureRegistered();
+            EnsureAllPagesRegistered();
             SettingsShellPage[] listed = Pages.Where(p => Builders.ContainsKey(p.Key)).ToArray();
             NavTree Tree()
             {

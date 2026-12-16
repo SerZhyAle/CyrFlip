@@ -500,8 +500,14 @@ namespace CyrFlip
         public const int DefaultWaitTimeoutMs = 10000;
         public const int MinStillMs = 100;
         public const int MaxStillMs = 10000;
-        /// <summary>A field, not a constant, so unit tests can poll without 100 ms waits.</summary>
-        internal static int PollIntervalMs = 100;
+        private static readonly AsyncLocal<int?> PollIntervalOverride = new AsyncLocal<int?>();
+
+        /// <summary>An async-local override so parallel unit tests can poll without 100 ms waits.</summary>
+        internal static int PollIntervalMs
+        {
+            get => PollIntervalOverride.Value ?? 100;
+            set => PollIntervalOverride.Value = value;
+        }
 
         private const int EnvelopeOverheadBytes = 512;
 
