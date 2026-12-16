@@ -136,14 +136,11 @@ namespace CyrFlip.Tests
                 Assert.False(notice.ShowInTaskbar);
                 Assert.True(notice.TopMost);
                 // WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW: a click or a show never moves the focus off the user's editor.
-                int exStyle = (int)GetWindowLongPtr(notice.Handle, -20);
+                int exStyle = WindowInterop.GetWindowLong(notice.Handle, WindowInterop.GWL_EXSTYLE);
                 Assert.NotEqual(0, exStyle & 0x08000000);
                 Assert.NotEqual(0, exStyle & 0x00000080);
             });
         }
-
-        [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
-        private static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
 
         private static void OnUiThread(Action body)
         {

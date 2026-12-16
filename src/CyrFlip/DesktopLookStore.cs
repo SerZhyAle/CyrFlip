@@ -179,14 +179,14 @@ namespace CyrFlip
             }
             catch
             {
-                try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+                try { if (File.Exists(temp)) File.Delete(temp); } catch { /* best-effort temp cleanup; write error is rethrown */ }
                 throw;
             }
         }
 
         public void Delete()
         {
-            try { if (File.Exists(FilePath)) File.Delete(FilePath); } catch { }
+            try { if (File.Exists(FilePath)) File.Delete(FilePath); } catch { /* best-effort restore-file removal */ }
         }
     }
 
@@ -312,7 +312,7 @@ namespace CyrFlip
                     value = Convert.ToInt32(raw);
                 }
             }
-            catch { }
+            catch { /* fallback to default light theme when registry unreadable */ }
         }
 
         private static void ReadHighContrastInfo(out bool enabled, out uint flags, out string? scheme)
@@ -334,7 +334,7 @@ namespace CyrFlip
                         scheme = Marshal.PtrToStringUni(info.lpszDefaultScheme);
                 }
             }
-            catch { }
+            catch { /* fallback to high-contrast off when SPI query throws */ }
         }
 
         private static void ApplyHighContrast(bool enable, uint? preservedFlags, string? scheme)
@@ -379,7 +379,7 @@ namespace CyrFlip
                 if (WindowInterop.SystemParametersInfo(WindowInterop.SPI_GETANIMATION, info.cbSize, ref info, 0))
                     return info.iMinAnimate;
             }
-            catch { }
+            catch { /* fallback to animations on when SPI query throws */ }
             return 1;
         }
 

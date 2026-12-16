@@ -353,7 +353,7 @@ namespace CyrFlip
                 using (Graphics g = Graphics.FromImage(raw))
                 {
                     // Canary fill detects windows that accept PrintWindow without painting any pixel.
-                    g.Clear(Color.FromArgb(255, 0, 255));
+                    g.Clear(WindowCaptureAnalysis.CoveredCanaryColor);
                     IntPtr hdc = g.GetHdc();
                     bool ok;
                     try

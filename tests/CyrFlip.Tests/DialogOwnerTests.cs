@@ -66,13 +66,13 @@ namespace CyrFlip.Tests
                 {
                     string first = m.Groups[1].Value.Trim();
                     if (first.Length == 0) continue; // the argument is on the next line: judged below
-                    if (first != "DialogOwner()" && first != "owner" && first != "_settings") ownerless = true;
+                    if (first != "DialogOwner()" && first != "SettingsOwner()" && first != "owner" && first != "_settings") ownerless = true;
                 }
                 if (Regex.IsMatch(code, @"ConfirmDialog\.Show\(\s*$"))
                 {
                     string next = i + 1 < lines.Length ? lines[i + 1].Trim() : "";
-                    if (!(next.StartsWith("DialogOwner()", StringComparison.Ordinal) || next.StartsWith("owner,", StringComparison.Ordinal)
-                          || next.StartsWith("_settings,", StringComparison.Ordinal))) ownerless = true;
+                    if (!(next.StartsWith("DialogOwner()", StringComparison.Ordinal) || next.StartsWith("SettingsOwner()", StringComparison.Ordinal)
+                          || next.StartsWith("owner,", StringComparison.Ordinal) || next.StartsWith("_settings,", StringComparison.Ordinal))) ownerless = true;
                 }
                 // A modal dialog shown with no argument goes to whichever window happens to be active.
                 if (Regex.IsMatch(code, @"\.ShowDialog\(\s*\)")) ownerless = true;

@@ -307,7 +307,7 @@ namespace CyrFlip
                     if (font != null) return font;
                 }
             }
-            catch (EntryPointNotFoundException) { }
+            catch (EntryPointNotFoundException) { /* optional Win32 DPI API absent on older OS */ }
             return new AuditFont("Segoe UI", -(int)Math.Round(12 * dpi / 96.0), 400, false, false);
         }
 

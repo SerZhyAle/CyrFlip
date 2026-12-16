@@ -269,6 +269,11 @@ namespace CyrFlip.Tests
             Assert.True(ScreenInfoProbe.TryDecodeScaleOffsets(-2, 0, 4, out int cur, out int rec, out int max));
             Assert.Equal(150, cur);
             Assert.Equal(150, rec);
+            Assert.Equal(250, max);
+
+            Assert.True(ScreenInfoProbe.TryDecodeScaleOffsets(-2, 0, 5, out cur, out rec, out max));
+            Assert.Equal(150, cur);
+            Assert.Equal(150, rec);
             Assert.Equal(300, max);
 
             Assert.True(ScreenInfoProbe.TryDecodeScaleOffsets(-1, 1, 2, out cur, out rec, out max));

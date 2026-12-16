@@ -66,9 +66,15 @@ namespace CyrFlip.Tests
             { "CollapsibleGroup.cs", 1 },
             { "ConfirmDialog.cs", 4 },
             { "CyrFlipContext.cs", 19 },   // -1 (2026-11-19): a silent catch was removed since the last review; the headroom is not reused
+            // Reviewed 2026-12-16 (CYRFLP-0242 release): monitor lookup during window capture can race with display changes; leave screen=0 rather than failing.
+            { "CyrFlipContext.AppCommandsWindowInspect.cs", 1 },
             { "CyrFlipContext.ExchangeClipboard.cs", 3 },
             { "CyrFlipExchangeWriter.cs", 1 },
             { "DataFolderMigration.cs", 1 },
+            // Reviewed 2026-12-16 (CYRFLP-0242 release): best-effort temp/restore cleanup and Win32 Personalize/SPI fallbacks to safe defaults.
+            { "DesktopLookStore.cs", 5 },
+            // Reviewed 2026-12-16 (CYRFLP-0242 release): process lookup fallback when process exited or access denied.
+            { "DeviceInterop.cs", 1 },
             { "DiagnosticLog.cs", 2 },
             { "DiagnosticRedactor.cs", 1 },
             { "EditorCaretSignal.cs", 1 },
@@ -92,12 +98,15 @@ namespace CyrFlip.Tests
             { "LauncherBrand.cs", 3 },
             { "LauncherExecution.cs", 3 },
             { "LauncherIconResolver.cs", 1 },
-            { "LauncherIpc.cs", 5 },
+            // +1 (reviewed 2026-12-16, CYRFLP-0242 release): best-effort pipe dispose/disconnect on listener exit and shutdown.
+            { "LauncherIpc.cs", 6 },
             { "LauncherJumpList.cs", 2 },
             { "LauncherScenarioDialog.cs", 1 },
             { "LauncherScenarioStore.cs", 3 },
             { "LauncherShortcutIcons.cs", 1 },
             { "LaunchTarget.cs", 2 },
+            // Reviewed 2026-12-16 (CYRFLP-0242 release): optional Win32 SystemParametersInfoForDpi entry point absent on older OS; falls back to 96-DPI Segoe UI.
+            { "LayoutAuditReader.cs", 1 },
             { "LayoutConversionDialog.cs", 1 },
             { "LayoutIdentity.cs", 1 },
             { "LayoutPickerDialog.cs", 1 },
@@ -123,6 +132,8 @@ namespace CyrFlip.Tests
             // question may come once more and nothing is granted; a log line here would redraw the window that parses it.
             { "RemoteControlOnboarding.cs", 1 },
             { "ScreenCapture.cs", 1 },
+            // Reviewed 2026-12-16 (CYRFLP-0242 release): best-effort SPI animation, monitor map, and DisplayConfig DPI queries fall back to MonitorFromPoint / defaults.
+            { "ScreenInfoProbe.cs", 3 },
             { "ScreenshotFolderOpener.cs", 1 },
             { "ScreenshotLog.cs", 1 },
             // +1 (S0110, reviewed 2026-11-19): SaveTo's temp-file cleanup, the same best effort as Save's own; the
@@ -151,6 +162,8 @@ namespace CyrFlip.Tests
             // decoration lost, the tour reads fine without the mark (the same best-effort as
             // LauncherBrand's three).
             { "WelcomeDialog.cs", 2 },
+            // Reviewed 2026-12-16 (CYRFLP-0242 release): monitor lookup race during window arrange falls back to unknown screen rather than failing.
+            { "WindowArranger.cs", 1 },
             // +1 (reviewed 2026-12-07, release 26.12.7.1150): the dialog's font shrink - a font that cannot be built
             // keeps the authored one, a small dialog beats none (the catch's own comment).
             { "YtDlpLinkDialog.cs", 2 },

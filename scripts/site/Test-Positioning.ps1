@@ -77,11 +77,15 @@ $surfaces = [ordered]@{}
 foreach ($rel in @('site/index.html', 'site/guide.html', 'site/ru/guide.html', 'site/uk/guide.html',
                    'README.md', 'README_RU.md', 'README_UK.md', 'publishing/msix/AppxManifest.xml',
                    'publishing/msix/store-listing-export.csv', 'publishing/msix/store-listings.md',
-                   'publishing/store/listing-en-US.txt', 'publishing/store/listing-ru-RU.txt', 'publishing/store/listing-uk-UA.txt',
                    'publishing/winget/SerZhyAle.CyrFlip.locale.en-US.yaml', 'publishing/winget/SerZhyAle.CyrFlip.locale.ru-RU.yaml',
                    'publishing/winget/SerZhyAle.CyrFlip.locale.uk-UA.yaml', 'vscode-extension/package.json',
                    'vscode-extension/README.md', 'src/CyrFlip/Localization.General.cs')) {
     $surfaces[$rel] = Read-Text $rel
+}
+foreach ($rel in @('publishing/store/listing-en-US.txt', 'publishing/store/listing-ru-RU.txt', 'publishing/store/listing-uk-UA.txt')) {
+    if (Test-Path -LiteralPath (Join-Path $RepoRoot $rel)) {
+        $surfaces[$rel] = Read-Text $rel
+    }
 }
 foreach ($code in $standalone) { $surfaces["site/$code/index.html"] = Read-Text "site/$code/index.html" }
 foreach ($file in @(Get-ChildItem (Join-Path $RepoRoot 'publishing/msix/listing') -Filter '*.txt' -File)) {

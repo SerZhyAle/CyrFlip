@@ -468,9 +468,23 @@ namespace CyrFlip
 
         private static void SerializeScenario(Stream stream, LauncherScenario item)
         {
-            // Keep the established writer shape, including its declaration and namespaces.
-            using var writer = new ScenarioXmlWriter(stream) { Formatting = Formatting.Indented };
-            new XmlSerializer(typeof(LauncherScenario)).Serialize(writer, item);
+            // Keep the established writer shape, including its declaration and xmlns:xsd before xmlns:xsi
+            // (on x86 net48 XmlSerializer's Hashtable emits xmlns:xsi first, breaking SCENARIO-FILE vector parity).
+            using var buffer = new MemoryStream();
+            using (var writer = new ScenarioXmlWriter(buffer) { Formatting = Formatting.Indented })
+            {
+                new XmlSerializer(typeof(LauncherScenario)).Serialize(writer, item);
+            }
+            var utf8NoBom = new UTF8Encoding(false);
+            string xml = utf8NoBom.GetString(buffer.ToArray());
+            const string x86Root = "<AppItem xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\">";
+            const string canonicalRoot = "<AppItem xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">";
+            if (xml.Contains(x86Root))
+            {
+                xml = xml.Replace(x86Root, canonicalRoot);
+            }
+            byte[] bytes = utf8NoBom.GetBytes(xml);
+            stream.Write(bytes, 0, bytes.Length);
         }
 
         private sealed class ScenarioXmlWriter : XmlTextWriter

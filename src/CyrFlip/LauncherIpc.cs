@@ -385,7 +385,7 @@ namespace CyrFlip
                 finally
                 {
                     _server = null;
-                    try { server?.Dispose(); } catch { }
+                    try { server?.Dispose(); } catch { /* best-effort pipe dispose on listener exit */ }
                 }
             }
             LauncherLog.Log("IPC: listener stopped");
@@ -430,7 +430,7 @@ namespace CyrFlip
 
                 if (!done)
                 {
-                    try { server.Disconnect(); } catch { }
+                    try { server.Disconnect(); } catch { /* already disconnected */ }
                     bool settled;
                     try { settled = read.Wait(1000); }
                     catch { settled = true; }
@@ -523,7 +523,7 @@ namespace CyrFlip
         {
             if (_stopped) return;
             _stopped = true;
-            try { _server?.Dispose(); } catch { }
+            try { _server?.Dispose(); } catch { /* best-effort pipe dispose on shutdown */ }
             // WaitForConnection on .NET Framework does not always abort on Dispose from another
             // thread - a throwaway connection wakes it deterministically so the loop can exit.
             try

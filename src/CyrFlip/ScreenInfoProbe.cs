@@ -246,7 +246,7 @@ namespace CyrFlip
                 if (WindowInterop.SystemParametersInfo(WindowInterop.SPI_GETCLIENTAREAANIMATION, 0, ref enabled, 0))
                     return enabled != 0;
             }
-            catch { }
+            catch { /* fallback to animations enabled when SPI query throws */ }
             return true;
         }
 

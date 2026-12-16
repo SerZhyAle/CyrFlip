@@ -21,15 +21,18 @@ namespace CyrFlip.Tests
         /// <summary>
         /// Where a colour literal may live: the palette table, the layout marker - deliberately out of
         /// the theme (<c>LAYOUT-PALETTE</c>, <c>APP-STYLE</c> rule 5), declared at <c>LayoutStyle.cs</c>
-        /// and <c>CaretOverlay.cs</c> - and the S0071 annotation model: the eight swatches are content
+        /// and <c>CaretOverlay.cs</c> - the S0071 annotation model: the eight swatches are content
         /// that names what will be drawn onto the user's screenshot (<c>AnnotationPalette.cs</c>), and
         /// <c>AnnotationShape.cs</c> applies the alpha-128 fill under an opaque ink outline, both by
-        /// the LAYOUT-PALETTE precedent and declared at the palette file.
+        /// the LAYOUT-PALETTE precedent and declared at the palette file - plus offscreen image/audit
+        /// renderers (<c>AppCommandsWindowAudit.cs</c>, <c>AppCommandsWindowInspect.cs</c>, <c>PictureOps.cs</c>)
+        /// that draw exported PNGs or capture canary bitmaps, never UI windows.
         /// </summary>
         private static readonly HashSet<string> ColourFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "ThemePalette.cs", "LayoutStyle.cs", "LayoutCursor.cs", "CaretOverlay.cs", "CursorIndicator.cs",
             "AnnotationPalette.cs", "AnnotationShape.cs",
+            "AppCommandsWindowAudit.cs", "AppCommandsWindowInspect.cs", "PictureOps.cs",
         };
 
         // The stock brushes and pens and a parsed HTML colour are colour literals too (S0060 T-M5); a

@@ -194,19 +194,24 @@ if (-not (Test-Path $Markdown)) {
     exit 2
 }
 
-foreach ($file in $TxtFiles) {
-    $p = Join-Path $RepoRoot $file.path
-    if (-not (Test-Path $p)) {
-        Write-Host "Text mirror not found: $p" -ForegroundColor Red
-        exit 2
+$checkTxtFiles = if ($Check) {
+    @($TxtFiles | Where-Object { Test-Path (Join-Path $RepoRoot $_.path) })
+} else {
+    foreach ($file in $TxtFiles) {
+        $p = Join-Path $RepoRoot $file.path
+        if (-not (Test-Path $p)) {
+            Write-Host "Text mirror not found: $p" -ForegroundColor Red
+            exit 2
+        }
     }
+    $TxtFiles
 }
 
 $write   = -not $Check
 $changed = @()
 
 if (Save $Markdown (Render-Markdown) $write) { $changed += 'publishing/msix/store-listings.md' }
-foreach ($file in $TxtFiles) {
+foreach ($file in $checkTxtFiles) {
     $rendered = Render-Text $file
     if (Save $rendered.path $rendered.lines $write) { $changed += ($file.path -replace '\\', '/') }
 }

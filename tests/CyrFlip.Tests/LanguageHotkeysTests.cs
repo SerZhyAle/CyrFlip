@@ -155,8 +155,9 @@ namespace CyrFlip.Tests
 
             Assert.Equal(live, stored);
             Assert.True(LanguageHotkeys.HklEquals(stored, live));
-            // The comparison also forgives a zero-extended handle, which is what the old decode made.
-            Assert.True(LanguageHotkeys.HklEquals(new IntPtr(0xF0010409L), live));
+            // The comparison also forgives a zero-extended handle on x64, which is what the old decode made.
+            if (IntPtr.Size == 8)
+                Assert.True(LanguageHotkeys.HklEquals(new IntPtr(0xF0010409L), live));
             Assert.False(LanguageHotkeys.HklEquals(LanguageHotkeys.HklFromStored(0x04090409), live));
         }
 
@@ -222,7 +223,7 @@ namespace CyrFlip.Tests
             IntPtr usIntl = LanguageHotkeys.HklFromStored(0xF0010409);
             var entries = new List<LanguageHotkeys.Entry>
             {
-                new LanguageHotkeys.Entry { Id = 0x105, TargetHkl = new IntPtr(0xF0010409L), VirtualKey = 0x32 },
+                new LanguageHotkeys.Entry { Id = 0x105, TargetHkl = IntPtr.Size == 8 ? new IntPtr(0xF0010409L) : unchecked((IntPtr)(int)0xF0010409), VirtualKey = 0x32 },
                 new LanguageHotkeys.Entry { Id = 0x100, TargetHkl = LanguageHotkeys.HklFromStored(0x04190419), VirtualKey = 0x31 },
                 new LanguageHotkeys.Entry { Id = 0x102, TargetHkl = usIntl, VirtualKey = 0x33 },
             };

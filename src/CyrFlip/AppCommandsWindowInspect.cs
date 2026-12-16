@@ -312,6 +312,8 @@ namespace CyrFlip
     /// </summary>
     internal static class WindowCaptureAnalysis
     {
+        internal static Color CoveredCanaryColor => Color.FromArgb(255, 0, 255);
+
         internal static CoveredFrameState AnalyzePixels(byte[] bgra, int width, int height,
             byte canaryB, byte canaryG, byte canaryR)
             => AnalyzePixels(bgra, width, height, width * 4, canaryB, canaryG, canaryR);
