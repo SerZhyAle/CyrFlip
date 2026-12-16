@@ -16,7 +16,7 @@ namespace CyrFlip.Tests
     {
         private static readonly string Repo = Path.GetFullPath(Path.Combine(
             AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", ".."));
-        private static readonly string Docs = Path.Combine(Repo, "docs");
+        private static readonly string Docs = Path.Combine(Repo, "site");
 
         [Fact]
         public void EverySettingsPageLinksAGuideSection()

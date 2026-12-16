@@ -222,6 +222,16 @@ namespace CyrFlip.Modern.Ui
                 DisabledReason = HistoryOffReason,
             };
 
+            var directPaste = new BoolSetting("setting.history-direct-paste", s.T("Paste selected item directly into previous window"))
+            {
+                Description = s.T("When on, picking an entry in the Clipboard strip or pressing Enter in Search history hides the history window, returns focus to the previous window, keeps the plain text on the clipboard, and pastes it directly. Even when off, Shift+Enter or Paste now pastes on demand."),
+                Apply = ApplyMode.AtOnce,
+                Read = () => s.Config.ClipboardHistoryDirectPaste,
+                Write = v => s.Commit(SettingsAreas.HistoryDirectPaste, c => c.ClipboardHistoryDirectPaste = v),
+                EnabledWhen = () => s.Config.EnableClipboardHistory,
+                DisabledReason = HistoryOffReason,
+            };
+
             var opacity = new SliderSetting("setting.history-opacity", s.T("History window transparency:"))
             {
                 Description = s.T("Sets the floating history window opacity from 78% to 100%. Applied immediately."),
@@ -263,7 +273,7 @@ namespace CyrFlip.Modern.Ui
                 Groups = new[]
                 {
                     s.Group("clipboard/recording", "Recording", enabled, pause),
-                    s.Group("clipboard/window", "History window", chordEnabled, hotkey, startup, opacity, search),
+                    s.Group("clipboard/window", "History window", chordEnabled, hotkey, startup, directPaste, opacity, search),
                     s.Group("clipboard/clear", "Clearing", clear),
                     ExchangeTransferGroup(s, "clipboard/transfer", "group.clipboard-transfer"),
                 },
@@ -278,11 +288,24 @@ namespace CyrFlip.Modern.Ui
         private readonly ValueRows _rows = new ValueRows();
         private bool _busy;
         private string _statusText = "";
+        private List<string> _availableModels = new List<string>();
         private CancellationTokenSource? _work;
 
         internal TranslatePage(SettingsShellSession session) => _s = session;
 
         private string T(string english) => _s.T(english);
+
+        private bool IsOpenAi() => TranslateServerModes.IsOpenAi(_s.Config.TranslateServerMode);
+
+        private bool IsRemoteEndpoint()
+        {
+            string raw = (_s.Config.TranslateEndpoint ?? "").Trim();
+            if (raw.Length == 0) return false;
+            return !OllamaClient.IsLoopback(OllamaClient.NormalizeBase(raw, IsOpenAi()));
+        }
+
+        private string RemoteEndpointHost()
+            => OllamaClient.HostOf(OllamaClient.NormalizeBase(_s.Config.TranslateEndpoint, IsOpenAi()));
 
         private string OffReason() => SettingsTextFeaturePages.WhileOffReason(_s, _s.Config.EnableTranslate, "Enable translation of the selected text");
 
@@ -300,14 +323,65 @@ namespace CyrFlip.Modern.Ui
                 "While this is off no translation chord is bound, the tray has no translate entry, and CyrFlip opens no network connection at all.",
                 SettingsAreas.Translate, c => c.EnableTranslate, (c, v) => c.EnableTranslate = v);
 
+            var serverMode = Gate(new ChoiceSetting("setting.translate-server-mode", T("Server mode:"))
+            {
+                Description = T("Choose Ollama or an OpenAI-compatible server such as LM Studio, llama.cpp, or vLLM."),
+                Style = ChoiceStyle.DropDown,
+                Apply = ApplyMode.AtOnce,
+                Choices = () => new[]
+                {
+                    new ChoiceItem(TranslateServerModes.Ollama, T("Ollama")),
+                    new ChoiceItem(TranslateServerModes.OpenAi, T("OpenAI-compatible")),
+                },
+                Read = () => TranslateServerModes.Normalize(_s.Config.TranslateServerMode),
+                Write = v =>
+                {
+                    _availableModels = new List<string>();
+                    _statusText = "";
+                    _s.Commit(SettingsAreas.Translate, c => c.TranslateServerMode = TranslateServerModes.Normalize(v));
+                },
+            });
+
+            var ollamaNote = SettingsCorePages.Note(_s, "translate.ollama-note",
+                "Ollama itself and a language model have to be installed once, with the buttons below.");
+            ollamaNote.VisibleWhen = () => !IsOpenAi();
+
+            var openAiNote = new InfoSetting("translate.openai-note", "")
+            {
+                Value = () => T("Start your local server, enter its address, and click Test to load available models."),
+                VisibleWhen = IsOpenAi,
+            };
+
             var endpoint = Gate(new TextSetting("setting.translate-endpoint", T("Server address:"))
             {
                 Description = T("Empty means http://localhost:11434, that is Ollama on this computer. Enter another address and the selected text will be sent to that machine."),
                 Apply = ApplyMode.AtOnce,
                 LtrValue = true,
-                Placeholder = OllamaClient.DefaultEndpoint,
+                Placeholder = IsOpenAi() ? OllamaClient.DefaultOpenAiEndpoint : OllamaClient.DefaultEndpoint,
                 Read = () => _s.Config.TranslateEndpoint,
-                Write = v => _s.Commit(SettingsAreas.Translate, c => c.TranslateEndpoint = (v ?? "").Trim()),
+                Write = v =>
+                {
+                    _availableModels = new List<string>();
+                    _s.Commit(SettingsAreas.Translate, c => c.TranslateEndpoint = (v ?? "").Trim());
+                },
+            });
+
+            var remoteWarning = new InfoSetting("translate.remote-warning", "")
+            {
+                Value = () => Localization.Format(T, "Warning: {0} is outside this computer. Selected text will be sent to that address.", RemoteEndpointHost()),
+                Tone = () => Tone.Warning,
+                VisibleWhen = IsRemoteEndpoint,
+            };
+
+            var accessKey = Gate(new SecretSetting("setting.translate-access-key", T("Access key (optional):"))
+            {
+                Description = T("Leave empty for standard local servers. Stored encrypted on this computer."),
+                Apply = ApplyMode.AtOnce,
+                VisibleWhen = IsOpenAi,
+                EnabledWhen = () => _s.Config.EnableTranslate && !_busy,
+                HasValue = () => TranslateSecrets.Current.HasSecret(),
+                Write = v => TranslateSecrets.Current.Save(v ?? ""),
+                Clear = () => TranslateSecrets.Current.Delete(),
             });
 
             var model = Gate(new TextSetting("setting.translate-model", T("Model:"))
@@ -320,8 +394,24 @@ namespace CyrFlip.Modern.Ui
                 Write = v => _s.Commit(SettingsAreas.Translate, c => c.TranslateModel = (v ?? "").Trim()),
             });
 
+            var modelPicker = Gate(new ChoiceSetting("setting.translate-model-picker", T("Available models:"))
+            {
+                Style = ChoiceStyle.DropDown,
+                Apply = ApplyMode.AtOnce,
+                VisibleWhen = () => _availableModels.Count > 0,
+                EnabledWhen = () => _s.Config.EnableTranslate && !_busy,
+                Choices = ModelChoices,
+                Read = MatchedModelChoice,
+                Write = v =>
+                {
+                    if (!string.IsNullOrWhiteSpace(v))
+                        _s.Commit(SettingsAreas.Translate, c => c.TranslateModel = v.Trim());
+                },
+            });
+
             var actions = new ActionSetting("translate.actions", "")
             {
+                VisibleWhen = () => !IsOpenAi(),
                 EnabledWhen = () => _s.Config.EnableTranslate || _busy,
                 DisabledReason = OffReason,
                 Commands = new[]
@@ -339,6 +429,20 @@ namespace CyrFlip.Modern.Ui
                 },
             };
 
+            var openAiActions = new ActionSetting("translate.openai-actions", "")
+            {
+                VisibleWhen = IsOpenAi,
+                EnabledWhen = () => _s.Config.EnableTranslate || _busy,
+                DisabledReason = OffReason,
+                Commands = new[]
+                {
+                    new KitCommand("test", T("Test"), CheckOpenAiAsync)
+                    { Glyph = AppGlyphs.TestConnection, CanRun = _ => _s.Config.EnableTranslate && !_busy },
+                    new KitCommand("cancel", T("Cancel"), ctx => { CancelWork(); return Refresh(ctx.Session); })
+                    { Glyph = AppGlyphs.Cancel, CanRun = _ => _busy },
+                },
+            };
+
             var status = new InfoSetting("translate.status", "")
             {
                 Value = () => _statusText,
@@ -349,6 +453,7 @@ namespace CyrFlip.Modern.Ui
                 "Start Ollama automatically when translating",
                 "If the server does not answer when a translation starts, CyrFlip tries to start it once and waits up to eight seconds.",
                 SettingsAreas.Translate, c => c.TranslateAutoStartServer, (c, v) => c.TranslateAutoStartServer = v));
+            autoStart.VisibleWhen = () => !IsOpenAi();
 
             var keepAlive = Gate(new NumberSetting("setting.translate-keep-alive", T("Keep the model in memory (min):"))
             {
@@ -357,6 +462,7 @@ namespace CyrFlip.Modern.Ui
                 Maximum = 120,
                 Increment = 1,
                 Apply = ApplyMode.AtOnce,
+                VisibleWhen = () => !IsOpenAi(),
                 Read = () => SettingsTextFeaturePages.Clamp(_s.Config.TranslateKeepAliveMinutes, -1, 120),
                 Write = v => _s.Commit(SettingsAreas.Translate, c => c.TranslateKeepAliveMinutes = SettingsTextFeaturePages.Clamp(v, -1, 120)),
             });
@@ -412,27 +518,53 @@ namespace CyrFlip.Modern.Ui
                 {
                     _s.Group("translate/switches", "Main switches", master),
                     _s.Group("translate/ollama", "Ollama",
-                        SettingsCorePages.Note(_s, "translate.ollama-note",
-                            "Ollama itself and a language model have to be installed once, with the buttons below."),
-                        endpoint, model, actions, status, autoStart, keepAlive, timeout),
+                        serverMode, ollamaNote, openAiNote, endpoint, remoteWarning, accessKey,
+                        model, modelPicker, actions, openAiActions, status, autoStart, keepAlive, timeout),
                     directions,
                     _s.Group("translate/result", "Result", copyResult, pasteResult, showSource, windowTimeout),
                 },
             };
         }
 
+        private ChoiceItem[] ModelChoices()
+        {
+            var items = new List<ChoiceItem>();
+            if (MatchedModelChoice().Length == 0)
+                items.Add(new ChoiceItem("", T("Select a model")));
+            foreach (string m in _availableModels)
+                items.Add(new ChoiceItem(m, m));
+            return items.ToArray();
+        }
+
+        private string MatchedModelChoice()
+        {
+            string wanted = (_s.Config.TranslateModel ?? "").Trim();
+            if (wanted.Length == 0) return "";
+            foreach (string m in _availableModels)
+                if (TranslationService.ModelMatches(m, wanted)) return m;
+            return "";
+        }
+
         private SettingBase[] DirectionRows()
         {
             var rows = new List<SettingBase>();
             List<TranslationProfile> profiles = _s.Config.TranslateProfiles;
+            string customPromptTag = T("Custom prompt");
             foreach (TranslationProfile profile in profiles.ToArray())
             {
                 TranslationProfile row = profile;
-                string label = TranslationLanguages.Label(row.TargetLang, _s.Config.UiLanguage);
+                string label = row.DisplayLabel(_s.Config.UiLanguage);
                 bool hasChord = row.Hotkey.Length > 0;
+                string detail = row.IsPrompt
+                    && customPromptTag.IndexOf(label, StringComparison.Ordinal) < 0
+                    && label.IndexOf(customPromptTag, StringComparison.Ordinal) < 0
+                    && (!hasChord || customPromptTag.IndexOf(row.Hotkey, StringComparison.OrdinalIgnoreCase) < 0)
+                    ? customPromptTag
+                    : "";
                 rows.Add(Gate(_rows.Row("translation." + row.Id, new ValueRowState(label, hasChord ? row.Hotkey : T("Not assigned"),
                     row.Enabled && hasChord ? Tone.Info : Tone.Neutral)
                 {
+                    Detail = detail,
                     LtrValue = hasChord,
                     On = row.Enabled,
                     Toggle = ctx => RunAndRefresh(ctx, () => SetEnabled(row, !row.Enabled)),
@@ -480,7 +612,7 @@ namespace CyrFlip.Modern.Ui
 
         private void Remove(IntPtr owner, TranslationProfile profile)
         {
-            string label = TranslationLanguages.Label(profile.TargetLang, _s.Config.UiLanguage);
+            string label = profile.DisplayLabel(_s.Config.UiLanguage);
             if (!SettingsCorePages.Ask(_s, owner, Localization.Format(T, "Delete the translation row \"{0}\"? This cannot be undone.", label), danger: true))
                 return;
             _s.Commit(SettingsAreas.Translate, c => c.TranslateProfiles.Remove(profile));
@@ -488,7 +620,7 @@ namespace CyrFlip.Modern.Ui
 
         private void Edit(IntPtr owner, TranslationProfile? existing)
         {
-            TranslationProfile? profile = TranslationDialogSpec.Show(owner, existing, _s.Config.UiLanguage, _s.Config.TranslateModel.Trim());
+            TranslationProfile? profile = TranslationDialogSpec.Show(owner, existing, _s.Config.UiLanguage, _s.Config.TranslateModel.Trim(), isOpenAi: IsOpenAi());
             if (profile == null) return;
             if (profile.Hotkey.Length > 0)
             {
@@ -671,11 +803,42 @@ namespace CyrFlip.Modern.Ui
                 await SetStatusAsync(ctx.Session, T("Could not download the model. Is Ollama running?"));
         }
 
+        private async Task CheckOpenAiAsync(CommandContext ctx)
+        {
+            if (_busy) return;
+            CancellationToken ct = BeginWork();
+            await Refresh(ctx.Session);
+            var client = new OllamaClient(_s.Config.TranslateEndpoint, TranslateServerModes.OpenAi, TranslateSecrets.Current.Load());
+            List<string>? installed = null;
+            try { installed = await client.ListModelsAsync(ct); }
+            catch (OperationCanceledException) { EndWork(); await Refresh(ctx.Session); return; }
+            catch { installed = null; }
+            finally { EndWork(); }
+
+            if (installed == null)
+            {
+                _availableModels = new List<string>();
+                await SetStatusAsync(ctx.Session, Localization.Format(T,
+                    "The server {0} does not answer. Check the address and make sure the server is running.",
+                    OllamaClient.HostOf(client.BaseUrl)));
+                return;
+            }
+            if (installed.Count == 0)
+            {
+                _availableModels = new List<string>();
+                await SetStatusAsync(ctx.Session, T("The server answered, but no model is loaded."));
+                return;
+            }
+            _availableModels = installed;
+            await SetStatusAsync(ctx.Session, T("Server is running. Available models:") + " " + string.Join(", ", installed.ToArray()));
+        }
+
         private async Task ShowServerStateAsync(IPageSession? session, OllamaClient client)
         {
             List<string> installed;
             try { installed = await client.ListModelsAsync(CancellationToken.None) ?? new List<string>(); }
             catch { installed = new List<string>(); }
+            _availableModels = installed;
             string text = installed.Count > 0
                 ? T("Ollama is running. Installed models:") + " " + string.Join(", ", installed.ToArray())
                 : T("Ollama is running but no model is installed - press \"Download the model\".");

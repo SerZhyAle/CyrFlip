@@ -24,6 +24,11 @@ namespace CyrFlip
         private AppCommandResponse OnAppCommandRequest(AppCommandRequest request, uint callerPid)
         {
             AppCommandResponse response = AnswerAppCommand(request);
+            if (string.IsNullOrEmpty(response.Command))
+            {
+                AppCommandSpec? spec = AppCommandManifest.Shipped.Find(request.Command);
+                if (spec != null) response.Command = spec.Name;
+            }
             AppCommandsLog.Log(request.Command.Length <= 40 ? request.Command : "?", request.Origin, callerPid, response);
             return response;
         }
@@ -109,7 +114,11 @@ namespace CyrFlip
                     return Done(AppCommandResponse.Done(Localization.Format(T, "CyrFlip {0} is running and ready.", SupportBundle.AppVersion()),
                         StatusData()));
                 case "show":
-                    ShowSettings(AppCommandVerbs.PageOf(invocation.Option("page")));
+                    string? showPage = invocation.Option("page");
+                    if (!remote && string.Equals(showPage, AppCommandVerbs.ExternalControlPage, StringComparison.OrdinalIgnoreCase))
+                        ShowExternalControl(relist: false);
+                    else
+                        ShowSettings(AppCommandVerbs.PageOf(showPage));
                     return Done(AppCommandResponse.Done(T("Done.")));
                 case "quit":
                     AppCommandResponse closing = AppCommandResponse.Done(T("CyrFlip is closing."));
@@ -151,6 +160,45 @@ namespace CyrFlip
                 case "screenshot region":
                 case "screenshot full":
                     return RunScreenshotCommand(invocation, workingDir);
+                case "record start":
+                case "record stop":
+                case "record status":
+                case "record window":
+                case "record region":
+                    return RunRecordCommand(invocation, workingDir);
+                case "window list":
+                case "window wait":
+                case "window read":
+                    return RunWindowInspectCommand(invocation);
+                case "control press":
+                case "control choose":
+                case "control tick":
+                case "control untick":
+                case "control set-text":
+                case "control expand":
+                case "control collapse":
+                case "control scroll-to":
+                    return RunControlCommand(invocation);
+                case "window front":
+                case "window restore":
+                case "window minimize":
+                case "window maximize":
+                case "window place":
+                case "window close":
+                    return RunWindowArrangeCommand(invocation);
+                case "input keys":
+                case "input text":
+                case "input click":
+                case "input hover":
+                case "input scroll":
+                case "input drag":
+                    return RunInputCommand(invocation);
+                case "tray open":
+                    return RunTrayOpenCommand(invocation);
+                case AppCommandsScreen.ListVerb:
+                case AppCommandsScreen.LookVerb:
+                case AppCommandsScreen.RestoreVerb:
+                    return RunScreenCommand(invocation);
                 case "trafficlight status":
                 case "trafficlight check":
                     return RunTrafficLightCommand(invocation);
@@ -583,10 +631,50 @@ namespace CyrFlip
         /// </summary>
         private void StopKeepAwakeSession()
         {
+            KeepAwake.SetSessionEndsUtc(null);
             if (_keepAwakeSessionTimer == null) return;
             _keepAwakeSessionTimer.Stop();
             _keepAwakeSessionTimer.Dispose();
             _keepAwakeSessionTimer = null;
+        }
+
+        /// <summary>
+        /// Starts a session-only keep-awake timer on the tray UI thread without overwriting saved switches.
+        /// Used by the tray menu, General settings, and CLI <c>keepawake set --minutes</c>.
+        /// </summary>
+        internal DateTime BeginKeepAwakeSession(bool? system, bool? screen, int minutes)
+        {
+            if (system.HasValue) KeepAwake.SetSystemAwake(system.Value);
+            if (screen.HasValue) KeepAwake.SetScreenOn(screen.Value);
+            DateTime endsUtc = DateTime.UtcNow.AddMinutes(minutes);
+            StopKeepAwakeSession();
+            KeepAwake.SetSessionEndsUtc(endsUtc);
+            var timer = new System.Windows.Forms.Timer { Interval = 15000 };
+            timer.Tick += (_, _) =>
+            {
+                if (DateTime.UtcNow >= endsUtc)
+                {
+                    StopKeepAwakeSession();
+                    AppCommandsStateSwitches.EndSession(_config.KeepSystemAwake, _config.KeepScreenOn);
+                }
+                UpdateTrayTooltip();
+                RefreshSettingsState();
+            };
+            timer.Start();
+            _keepAwakeSessionTimer = timer;
+            UpdateTrayTooltip();
+            RefreshSettingsState();
+            return endsUtc;
+        }
+
+        /// <summary>Cancels any active session-only keep-awake timer and restores the saved permanent switches.</summary>
+        internal void CancelKeepAwakeSession()
+        {
+            if (_keepAwakeSessionTimer == null && !KeepAwake.IsSessionActive()) return;
+            StopKeepAwakeSession();
+            AppCommandsStateSwitches.EndSession(_config.KeepSystemAwake, _config.KeepScreenOn);
+            UpdateTrayTooltip();
+            RefreshSettingsState();
         }
 
         /// <summary>
@@ -610,26 +698,7 @@ namespace CyrFlip
             }
 
             public DateTime BeginKeepAwakeSession(bool? system, bool? screen, int minutes)
-            {
-                // Session-only: the live call on this - the tray's - thread, the config and the check items untouched
-                // (they keep showing the persisted pair), one timer on the same thread to end it.
-                if (system.HasValue) KeepAwake.SetSystemAwake(system.Value);
-                if (screen.HasValue) KeepAwake.SetScreenOn(screen.Value);
-                DateTime endsUtc = DateTime.UtcNow.AddMinutes(minutes);
-                _owner.StopKeepAwakeSession();
-                var timer = new System.Windows.Forms.Timer { Interval = minutes * 60 * 1000 };
-                timer.Tick += (_, _) =>
-                {
-                    _owner.StopKeepAwakeSession();
-                    AppCommandsStateSwitches.EndSession(_owner._config.KeepSystemAwake, _owner._config.KeepScreenOn);
-                    _owner.UpdateTrayTooltip();
-                    _owner.RefreshSettingsState();
-                };
-                timer.Start();
-                _owner._keepAwakeSessionTimer = timer;
-                _owner.UpdateTrayTooltip();
-                return endsUtc;
-            }
+                => _owner.BeginKeepAwakeSession(system, screen, minutes);
 
             public void SetTheme(ThemeMode mode, string token)
             {
@@ -714,7 +783,7 @@ namespace CyrFlip
         /// <c>--window-title</c> finds the same windows for both. GetWindowText never sends messages into another
         /// process's windows (it reads the cached title), so the walk cannot hang on a busy program.
         /// </summary>
-        private static List<SelectionWindow> TopLevelWindows()
+        internal static List<SelectionWindow> TopLevelWindows()
         {
             var windows = new List<SelectionWindow>();
             WindowInterop.EnumWindows((window, _) =>

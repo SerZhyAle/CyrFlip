@@ -52,13 +52,15 @@ namespace CyrFlip
             var grid = new TableLayoutPanel { ColumnCount = 1, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Fill, Padding = new Padding(12) };
             grid.Controls.Add(new Label
             {
+                Name = "power-title",
                 Text = Localization.Format(T, "{0} asks to {1}", words.RequesterName, T(words.ActionWord)),
                 AutoSize = true, UseMnemonic = false, Font = _boldFont, MaximumSize = new Size(width, 0), Margin = new Padding(3, 2, 3, 6),
             });
+            _countdown.Name = "power-countdown";
             _countdown.MaximumSize = new Size(width, 0);
             _countdown.ForeColor = ThemePalette.Light.TextMuted;
             grid.Controls.Add(_countdown);
-            _cancelButton = new Button { Text = T("Cancel"), AutoSize = true, Name = "remote-power.cancel", Margin = new Padding(4, 3, 4, 3) };
+            _cancelButton = new Button { Text = T("Cancel (power countdown)"), AutoSize = true, Name = "power-cancel", Margin = new Padding(4, 3, 4, 3) };
             _cancelButton.Click += (_, _) => { _cancel(); Close(); };
             var buttons = new FlowLayoutPanel { FlowDirection = FlowDirection.RightToLeft, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Fill, Margin = new Padding(0, 6, 0, 0) };
             buttons.Controls.Add(_cancelButton);

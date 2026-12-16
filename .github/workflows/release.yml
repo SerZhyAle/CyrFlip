@@ -105,11 +105,15 @@ jobs:
       # exe matches the ZIP/release name exactly. Without this the csproj stamps build-time
       # YY.M.D.HHmm, which drifts from the tag minute.
       - name: Build (Release)
-        # With the tests waived only the x86 project is built before publishing x64 mainline: the test project is compiled by a test run alone.
+        # With the tests waived only the x86 and CLI launcher projects are built before publishing x64 mainline: the test project is compiled by a test run alone.
         run: |
           $target = if ('${{ steps.ver.outputs.skip_tests }}' -eq 'true') { 'src/CyrFlip/CyrFlip.csproj' } else { 'CyrFlip.sln' }
           dotnet build $target -c Release -p:Version=${{ steps.ver.outputs.version }}
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ('${{ steps.ver.outputs.skip_tests }}' -eq 'true') {
+            dotnet build src/CyrFlip.Cli/CyrFlip.Cli.csproj -c Release -p:Version=${{ steps.ver.outputs.version }}
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
           dotnet publish src/CyrFlip.Modern/CyrFlip.Modern.csproj -c Release -r win-x64 -p:Version=${{ steps.ver.outputs.version }} -o publish/x64
 
       # BUILD-EVIDENCE rule 2: the artefact carries the version of the build that produced it.
@@ -118,7 +122,7 @@ jobs:
       - name: Verify exe version (release-version-step)
         run: |
           $want = '${{ steps.ver.outputs.version }}'; $commit = '${{ steps.ver.outputs.commit }}'
-          foreach ($exe in @('publish/x64/CyrFlip.exe', 'src/CyrFlip/bin/Release/net48/CyrFlip_x86.exe')) {
+          foreach ($exe in @('publish/x64/CyrFlip.exe', 'src/CyrFlip/bin/Release/net48/CyrFlip_x86.exe', 'src/CyrFlip.Cli/bin/Release/net48/cyrflip.com')) {
             if (-not (Test-Path $exe)) { throw "Built exe not found: $exe" }
             $vi = (Get-Item $exe).VersionInfo
             Write-Host "$exe FileVersion=$($vi.FileVersion) ProductVersion=$($vi.ProductVersion)"
@@ -140,7 +144,7 @@ jobs:
         run: |
           dotnet test CyrFlip.sln -c Release --no-build --logger trx --results-directory TestResults
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ./tools/Assert-TestRun.ps1 -ResultsDirectory TestResults -AllowSkipped
+          ./scripts/Assert-TestRun.ps1 -ResultsDirectory TestResults -AllowSkipped
 
       # Authenticode-sign the exe BEFORE staging so the zipped/hashed artefact is the signed one.
       # Runs only when a signing certificate is configured (secrets SIGNING_CERT_BASE64 +
@@ -151,7 +155,7 @@ jobs:
           SIGN_CERT_BASE64: ${{ secrets.SIGNING_CERT_BASE64 }}
           SIGN_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
         run: |
-          $exes = @('publish/x64/CyrFlip.exe', 'src/CyrFlip/bin/Release/net48/CyrFlip_x86.exe')
+          $exes = @('publish/x64/CyrFlip.exe', 'src/CyrFlip/bin/Release/net48/CyrFlip_x86.exe', 'src/CyrFlip.Cli/bin/Release/net48/CyrFlip.Cli.exe')
           foreach ($exe in $exes) {
             if (-not (Test-Path $exe)) { throw "Executable not found at $exe" }
           }
@@ -177,7 +181,8 @@ jobs:
               & $signtool.FullName verify /pa /v $exe
               if ($LASTEXITCODE -ne 0) { throw "signature verification failed for $exe (exit $LASTEXITCODE)." }
             }
-            Write-Host 'CyrFlip.exe and CyrFlip_x86.exe signed and verified.'
+            Copy-Item 'src/CyrFlip.Cli/bin/Release/net48/CyrFlip.Cli.exe' 'src/CyrFlip.Cli/bin/Release/net48/cyrflip.com' -Force
+            Write-Host 'CyrFlip.exe, CyrFlip_x86.exe and cyrflip.com signed and verified.'
           }
           finally {
             Remove-Item $pfx -Force -ErrorAction SilentlyContinue
@@ -194,8 +199,10 @@ jobs:
 
           $outX64 = "publish/x64"
           $outX86 = "src/CyrFlip/bin/Release/net48"
+          $cliCom = "src/CyrFlip.Cli/bin/Release/net48/cyrflip.com"
           if (-not (Test-Path "$outX64/CyrFlip.exe"))     { throw "CyrFlip.exe not found in $outX64" }
           if (-not (Test-Path "$outX86/CyrFlip_x86.exe")) { throw "CyrFlip_x86.exe not found in $outX86" }
+          if (-not (Test-Path $cliCom))                   { throw "cyrflip.com not found at $cliCom" }
           if (-not (Test-Path THIRD-PARTY-NOTICES.txt))   { throw "THIRD-PARTY-NOTICES.txt is missing from the repository root." }
 
           # config.json is a legacy user migration source, never a new-install default (S0055).
@@ -206,6 +213,7 @@ jobs:
             Get-ChildItem $pair.Out -File |
               Where-Object { $_.Extension -notin '.pdb','.xml' -and $_.Name -ne 'config.json' } |
               ForEach-Object { Copy-Item $_.FullName $pair.Stage }
+            Copy-Item $cliCom $pair.Stage
             if (Test-Path README.md) { Copy-Item README.md $pair.Stage }
             if (Test-Path LICENSE)   { Copy-Item LICENSE   $pair.Stage }
             # The Apache-2.0 notice for the vendored Material Icons glyphs (ICON-EXTERNAL rule 5) ships
@@ -233,14 +241,18 @@ jobs:
             $zip = "dist/$($s.Name)"
             Compress-Archive -Path "$($s.Stage)/*" -DestinationPath $zip -Force
 
-            # The same version check on the exe that actually ships - the one inside the ZIP.
+            # The same version check on the binaries that actually ship - inside the ZIP.
             $probe = Join-Path $env:RUNNER_TEMP ("zip-probe-" + $s.OutKey)
             if (Test-Path $probe) { Remove-Item $probe -Recurse -Force }
             Expand-Archive -Path $zip -DestinationPath $probe -Force
-            $vi = (Get-Item (Join-Path $probe $s.Exe)).VersionInfo
-            if ($vi.ProductVersion -match 'debug-trace') { throw "$($s.Exe) inside $($s.Name) carries debug-trace instrumentation ('$($vi.ProductVersion)')." }
-            if ([version]$vi.FileVersion -ne [version]$version -or $vi.ProductVersion -ne "$version+$commit") {
-              throw "$($s.Exe) inside $($s.Name) is $($vi.FileVersion) / $($vi.ProductVersion), expected $version+$commit."
+            foreach ($shipBin in @($s.Exe, 'cyrflip.com')) {
+              $shipPath = Join-Path $probe $shipBin
+              if (-not (Test-Path $shipPath)) { throw "$shipBin missing inside $($s.Name)." }
+              $vi = (Get-Item $shipPath).VersionInfo
+              if ($vi.ProductVersion -match 'debug-trace') { throw "$shipBin inside $($s.Name) carries debug-trace instrumentation ('$($vi.ProductVersion)')." }
+              if ([version]$vi.FileVersion -ne [version]$version -or $vi.ProductVersion -ne "$version+$commit") {
+                throw "$shipBin inside $($s.Name) is $($vi.FileVersion) / $($vi.ProductVersion), expected $version+$commit."
+              }
             }
             Remove-Item $probe -Recurse -Force
 

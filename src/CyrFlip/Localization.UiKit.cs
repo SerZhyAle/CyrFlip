@@ -194,6 +194,131 @@ namespace CyrFlip
                 bn: "সব ডিসপ্লে এক ছবি হিসেবে নেয় এবং তার ওপর আঁকার জন্য খোলে। একটি সমন্বয় CyrFlip-এর দুটি কাজে দেওয়া যায় না।",
                 ur: "تمام ڈسپلے ایک تصویر کے طور پر لیتا ہے اور اس پر ڈرائنگ کے لیے کھولتا ہے۔ ایک مجموعہ CyrFlip کے دو کاموں کو نہیں دیا جا سکتا۔",
                 zh: "将所有显示器截取为一张图片并打开以便在上面绘图。同一组合键不能分配给 CyrFlip 的两个操作。");
+
+            // ---- Timed Keep-Awake UI (CYRFLP-0199) ----
+            Add("Keep awake for...",
+                ru: "Не засыпать на...", uk: "Не засинати на...", de: "Wach halten für...", it: "Mantieni attivo per...",
+                es: "Mantener activo durante...", fr: "Maintenir éveillé pendant...", pt: "Manter ativo por...",
+                ar: "إبقاء الجهاز مستيقظًا لمدة...", hi: "इतने समय तक जगाए रखें...", bn: "এই সময়ের জন্য জাগ্রত রাখুন...",
+                ur: "اتنی دیر تک بیدار رکھیں...", zh: "保持唤醒...");
+
+            Add("30 minutes",
+                ru: "30 минут", uk: "30 хвилин", de: "30 Minuten", it: "30 minuti",
+                es: "30 minutos", fr: "30 minutes", pt: "30 minutos",
+                ar: "30 دقيقة", hi: "30 मिनट", bn: "30 মিনিট",
+                ur: "30 منٹ", zh: "30 分钟");
+
+            Add("1 hour",
+                ru: "1 час", uk: "1 година", de: "1 Stunde", it: "1 ora",
+                es: "1 hora", fr: "1 heure", pt: "1 hora",
+                ar: "ساعة واحدة", hi: "1 घंटा", bn: "1 ঘণ্টা",
+                ur: "1 گھنٹہ", zh: "1 小时");
+
+            Add("2 hours",
+                ru: "2 часа", uk: "2 години", de: "2 Stunden", it: "2 ore",
+                es: "2 horas", fr: "2 heures", pt: "2 horas",
+                ar: "ساعتان", hi: "2 घंटे", bn: "2 ঘণ্টা",
+                ur: "2 گھنٹے", zh: "2 小时");
+
+            Add("Custom...",
+                ru: "Своё время...", uk: "Свій час...", de: "Benutzerdefiniert...", it: "Personalizzato...",
+                es: "Personalizado...", fr: "Personnalisé...", pt: "Personalizado...",
+                ar: "مخصص...", hi: "कस्टम...", bn: "কাস্টম...",
+                ur: "حسب ضرورت...", zh: "自定义...");
+
+            Add("Awake for {0} min left",
+                ru: "Не спит ещё {0} мин", uk: "Не спить ще {0} хв", de: "Noch {0} Min. wach", it: "Attivo per altri {0} min",
+                es: "Activo {0} min más", fr: "Éveillé encore {0} min", pt: "Ativo por mais {0} min",
+                ar: "مستيقظ لـ {0} دقيقة متبقية", hi: "{0} मिनट और जगा रहेगा", bn: "আরও {0} মিনিট জাগ্রত",
+                ur: "مزید {0} منٹ بیدار", zh: "剩余唤醒 {0} 分钟");
+
+            Add("Stop timer",
+                ru: "Остановить таймер", uk: "Зупинити таймер", de: "Timer stoppen", it: "Ferma timer",
+                es: "Detener temporizador", fr: "Arrêter le minuteur", pt: "Parar temporizador",
+                ar: "إيقاف المؤقت", hi: "टाइमर रोकें", bn: "টাইমার বন্ধ করুন",
+                ur: "ٹائمر روکیں", zh: "停止计时器");
+
+            Add("Timed keep-awake",
+                ru: "Таймер бодрствования", uk: "Таймер активності", de: "Zeitgesteuertes Wachhalten", it: "Attività a tempo",
+                es: "Mantener activo con temporizador", fr: "Maintien éveillé temporaire", pt: "Manter ativo com temporizador",
+                ar: "إبقاء الجهاز مستيقظًا بمؤقت", hi: "समयबद्ध जगाए रखना", bn: "সময়নির্ধারিত জাগ্রত রাখা",
+                ur: "وقتی بیداری", zh: "定时保持唤醒");
+
+            Add("Timer off",
+                ru: "Таймер выключен", uk: "Таймер вимкнено", de: "Timer aus", it: "Timer spento",
+                es: "Temporizador apagado", fr: "Minuteur arrêté", pt: "Temporizador desligado",
+                ar: "المؤقت متوقف", hi: "टाइमर बंद", bn: "টাইমার বন্ধ",
+                ur: "ٹائمر بند ہے", zh: "计时器已关闭");
+
+            Add("Timer scope:",
+                ru: "Режим таймера:", uk: "Режим таймера:", de: "Timer-Bereich:", it: "Ambito del timer:",
+                es: "Alcance del temporizador:", fr: "Portée du minuteur:", pt: "Âmbito do temporizador:",
+                ar: "نطاق المؤقت:", hi: "टाइमर दायरा:", bn: "টাইমারের পরিসর:",
+                ur: "ٹائمر کا دائرہ:", zh: "计时器范围:");
+
+            Add("PC and screen",
+                ru: "Компьютер и экран", uk: "Комп'ютер і екран", de: "PC und Bildschirm", it: "PC e schermo",
+                es: "PC y pantalla", fr: "PC et écran", pt: "PC e ecrã",
+                ar: "الكمبيوتر والشاشة", hi: "पीसी और स्क्रीन", bn: "পিসি ও স্ক্রিন",
+                ur: "پی سی اور اسکرین", zh: "电脑和屏幕");
+
+            Add("PC only",
+                ru: "Только компьютер", uk: "Лише комп'ютер", de: "Nur PC", it: "Solo PC",
+                es: "Solo PC", fr: "PC uniquement", pt: "Apenas PC",
+                ar: "الكمبيوتر فقط", hi: "केवल पीसी", bn: "শুধুমাত্র পিসি",
+                ur: "صرف پی سی", zh: "仅电脑");
+
+            Add("Quick timer",
+                ru: "Быстрый таймер", uk: "Швидкий таймер", de: "Schnelltimer", it: "Timer rapido",
+                es: "Temporizador rápido", fr: "Minuteur rapide", pt: "Temporizador rápido",
+                ar: "مؤقت سريع", hi: "त्वरित टाइमर", bn: "দ্রুত টাইমার",
+                ur: "فوری ٹائمر", zh: "快速计时器");
+
+            Add("Custom duration (minutes):",
+                ru: "Своя длительность (минуты):", uk: "Своя тривалість (хвилини):", de: "Eigene Dauer (Minuten):", it: "Durata personalizzata (minuti):",
+                es: "Duración personalizada (minutos):", fr: "Durée personnalisée (minutes) :", pt: "Duração personalizada (minutos):",
+                ar: "مدة مخصصة (بالدقائق):", hi: "कस्टम अवधि (मिनट):", bn: "কাস্টম সময়কাল (মিনিট):",
+                ur: "حسب ضرورت دورانیہ (منٹ):", zh: "自定义时长（分钟）:");
+
+            Add("Duration (minutes):",
+                ru: "Длительность (минуты):", uk: "Тривалість (хвилини):", de: "Dauer (Minuten):", it: "Durata (minuti):",
+                es: "Duración (minutos):", fr: "Durée (minutes) :", pt: "Duração (minutos):",
+                ar: "المدة (بالدقائق):", hi: "अवधि (मिनट):", bn: "সময়কাল (মিনিট):",
+                ur: "دورانیہ (منٹ):", zh: "时长（分钟）:");
+
+            Add("Keep awake:",
+                ru: "Не выключать:", uk: "Не вимикати:", de: "Wach halten:", it: "Mantieni attivo:",
+                es: "Mantener activo:", fr: "Maintenir éveillé :", pt: "Manter ativo:",
+                ar: "إبقاء نشطًا:", hi: "जगाए रखें:", bn: "জাগ্রত রাখুন:",
+                ur: "بیدار رکھیں:", zh: "保持唤醒:");
+
+            Add("Start timer",
+                ru: "Запустить таймер", uk: "Запустити таймер", de: "Timer starten", it: "Avvia timer",
+                es: "Iniciar temporizador", fr: "Démarrer le minuteur", pt: "Iniciar temporizador",
+                ar: "بدء المؤقت", hi: "टाइमर शुरू करें", bn: "টাইমার শুরু করুন",
+                ur: "ٹائمر شروع کریں", zh: "启动计时器");
+
+            Add("Enter a duration from 1 to 480 minutes.",
+                ru: "Введите длительность от 1 до 480 минут.", uk: "Введіть тривалість від 1 до 480 хвилин.",
+                de: "Geben Sie eine Dauer zwischen 1 und 480 Minuten ein.", it: "Inserisci una durata da 1 a 480 minuti.",
+                es: "Introduce una duración de 1 a 480 minutos.", fr: "Saisissez une durée entre 1 et 480 minutes.",
+                pt: "Introduza uma duração de 1 a 480 minutos.", ar: "أدخل مدة من 1 إلى 480 دقيقة.",
+                hi: "1 से 480 मिनट के बीच की अवधि दर्ज करें।", bn: "1 থেকে 480 মিনিটের মধ্যে সময়কাল লিখুন।",
+                ur: "1 سے 480 منٹ کے درمیان دورانیہ درج کریں۔", zh: "请输入 1 到 480 分钟的时长。");
+
+            Add("Session-only (1-480 minutes). Restores your saved switches when the timer ends.",
+                ru: "Только на текущий сеанс (1-480 минут). По окончании таймера вернутся сохранённые переключатели.",
+                uk: "Лише на поточний сеанс (1-480 хвилин). Після завершення таймера повернуться збережені перемикачі.",
+                de: "Nur für diese Sitzung (1-480 Minuten). Stellt nach Ablauf Ihre gespeicherten Schalter wieder her.",
+                it: "Solo per questa sessione (1-480 minuti). Al termine ripristina gli interruttori salvati.",
+                es: "Solo para esta sesión (1-480 minutos). Al terminar restaura los interruptores guardados.",
+                fr: "Pour cette session uniquement (1-480 minutes). Rétablit vos réglages enregistrés à la fin.",
+                pt: "Apenas nesta sessão (1-480 minutos). Restaura os interruptores guardados quando o temporizador terminar.",
+                ar: "لهذه الجلسة فقط (1-480 دقيقة). يعيد المفاتيح المحفوظة عند انتهاء المؤقت.",
+                hi: "केवल इस सत्र के लिए (1-480 मिनट)। टाइमर समाप्त होने पर सहेजे गए स्विच वापस आ जाते हैं।",
+                bn: "শুধুমাত্র এই সেশনের জন্য (1-480 মিনিট)। টাইমার শেষ হলে সংরক্ষিত সুইচগুলো ফিরে আসবে।",
+                ur: "صرف اس سیشن کے لیے (1-480 منٹ)۔ ٹائمر ختم ہونے پر محفوظ کردہ سوئچ بحال ہو جاتے ہیں۔",
+                zh: "仅限当前会话（1-480 分钟）。计时结束后恢复已保存的开关状态。");
         }
     }
 }

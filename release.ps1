@@ -2,7 +2,7 @@
     CyrFlip РЕЛИЗ orchestrator.
 
     A РЕЛИЗ (release) is the paid, outward-facing path (vs a local "сборка" = build.ps1):
-      docs/site update -> GitHub build (release.yml) -> winget -> Microsoft Store -> VS Code Marketplace.
+      site/ update -> GitHub build (release.yml) -> winget -> Microsoft Store -> VS Code Marketplace.
 
     This script drives the automatable core safely and prints the manual checklist for the rest.
 
@@ -13,10 +13,10 @@
     The preflight also reads the live Microsoft Store state, read-only, before the tag (S0100): a pending
     submission, a version that is not newer or a price that is not Free stops the release with the reason; an
     unconfigured or unavailable channel prints that the Store step is manual and changes nothing (-SkipStoreChannel
-    leaves the check out). The Store upload itself stays manual; see msix\README.md.
+    leaves the check out). The Store upload itself stays manual; see publishing\msix\README.md.
 
     The site states the release (S0024 F16): the preflight checks that HEAD's landings carry the version
-    being released (tools\site\Render-ReleaseFacts.ps1 -Check). When they do not, it renders them into the
+    being released (scripts\site\Render-ReleaseFacts.ps1 -Check). When they do not, it renders them into the
     working tree - files only, no git change - and fails; commit them and re-run with the same -Version.
 
     A dirty working tree is NOT a blocker: this is a single-developer project, and stopping a
@@ -54,34 +54,74 @@ param(
     [switch] $SkipSweeps,
     # The owner's explicit, per-run waiver of ONE finding of the context-help gate, capture-stale (the help captures are
     # older than the source they show; regenerating them is a 27-minute run the owner declined on 2026-11-19). Nothing
-    # else is waived, and every use is recorded in artifacts\help-stale-accepted.jsonl and printed in the verdict.
+    # else is waived, and every use is recorded in dist\help-stale-accepted.jsonl and printed in the verdict.
     [switch] $AcceptStaleHelp,
     # The owner's explicit, per-run waiver of the test run (owner order of 2026-11-27: release without testing and
     # without UI/UX runs). Only the app project is built, `dotnet test` runs neither here nor in release.yml (the
     # "release:" anchor commit carries [skip tests], which the workflow reads), every static gate still runs, and
-    # each use is recorded in artifacts\tests-waived.jsonl and printed with the verdict.
+    # each use is recorded in dist\tests-waived.jsonl and printed with the verdict.
     [switch] $SkipTests
 )
 $ErrorActionPreference = 'Stop'
 $RepoRoot = $PSScriptRoot
 Set-Location $RepoRoot
+. (Join-Path $RepoRoot 'scripts\FileDoCli.ps1')
+
+$preflightFails = [System.Collections.Generic.List[string]]::new()
+$preflightUnverified = [System.Collections.Generic.List[string]]::new()
+$preflightAdvisories = [System.Collections.Generic.List[string]]::new()
+$preflightNotApplicable = [System.Collections.Generic.List[string]]::new()
+
+function Complete-ReleaseVerdict {
+    param([Parameter(Mandatory)][string]$Subject)
+    if ($preflightNotApplicable.Count -gt 0) {
+        foreach ($na in $preflightNotApplicable) { Write-Host $na -ForegroundColor Cyan }
+    }
+    $naSuffix = if ($preflightNotApplicable.Count -gt 0) { "not-applicable=$($preflightNotApplicable.Count)" } else { '' }
+    if ($preflightFails.Count -gt 0) {
+        Write-Host "`nPREFLIGHT FAILURES:" -ForegroundColor Red
+        foreach ($f in $preflightFails) { Write-Host "  - $f" -ForegroundColor Red }
+        $detail = if ($naSuffix) { "$($preflightFails.Count), $naSuffix" } else { "$($preflightFails.Count)" }
+        Write-Host "${Subject}: FAIL ($detail)" -ForegroundColor Red
+        exit 1
+    }
+    elseif ($preflightUnverified.Count -gt 0) {
+        Write-Host "`nPREFLIGHT COULD NOT VERIFY:" -ForegroundColor Yellow
+        foreach ($u in $preflightUnverified) { Write-Host "  - $u" -ForegroundColor Yellow }
+        $detail = if ($naSuffix) { "$($preflightUnverified.Count), $naSuffix" } else { "$($preflightUnverified.Count)" }
+        Write-Host "${Subject}: COULD NOT VERIFY ($detail)" -ForegroundColor Yellow
+        exit 2
+    }
+    elseif ($preflightAdvisories.Count -gt 0) {
+        Write-Host "`nPREFLIGHT ADVISORIES:" -ForegroundColor DarkYellow
+        foreach ($a in $preflightAdvisories) { Write-Host "  - $a" -ForegroundColor DarkYellow }
+        $detail = if ($naSuffix) { "$($preflightAdvisories.Count), $naSuffix" } else { "$($preflightAdvisories.Count)" }
+        Write-Host "${Subject}: PASS WITH ADVISORIES ($detail)" -ForegroundColor Yellow
+        exit 3
+    }
+    else {
+        $tail = if ($naSuffix) { " ($naSuffix)" } else { '' }
+        Write-Host "${Subject}: PASS$tail" -ForegroundColor Green
+        exit 0
+    }
+}
 
 if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
-    Write-Host 'dotnet SDK not found on PATH.' -ForegroundColor Red
-    exit 2
+    $preflightUnverified.Add('dotnet SDK not found on PATH.')
+    Complete-ReleaseVerdict -Subject (if ($Push) { 'release' } else { 'release-preflight' })
 }
 
 function Step($t) { Write-Host "`n=== $t ===" -ForegroundColor Cyan }
 
 # RELEASE-LEDGER 0.1 (RELEASE_AND_DISTRIBUTION section 10): each channel step is recorded in
-# releases\history.jsonl through tools\release-ledger.ps1, at the moment it happens. The ledger never
+# dev\releases\history.jsonl through scripts\release-ledger.ps1, at the moment it happens. The ledger never
 # fails a release: a non-zero exit or a throw is one yellow line, and the exit code the caller read
 # before is left as it was. The written events stay in the working tree until the next -Commit/сборка
 # carries them (this script creates its anchor from HEAD's tree, so a ledger write never rides into it).
 function Write-Ledger([string[]]$LedgerArgs) {
     $savedExit = if (Test-Path variable:global:LASTEXITCODE) { $global:LASTEXITCODE } else { 0 }
     try {
-        $ledgerOut = @(& pwsh -NoProfile -File (Join-Path $RepoRoot 'tools\release-ledger.ps1') @LedgerArgs 2>&1)
+        $ledgerOut = @(& pwsh -NoProfile -File (Join-Path $RepoRoot 'scripts\release-ledger.ps1') @LedgerArgs 2>&1)
         if ($LASTEXITCODE -eq 0) { Write-Host "  ledger  : $($ledgerOut | Select-Object -Last 1)" }
         else { Write-Host "  ledger  : not recorded (exit $LASTEXITCODE): $($ledgerOut | Select-Object -Last 1)" -ForegroundColor Yellow }
     } catch {
@@ -94,31 +134,35 @@ function Write-Ledger([string[]]$LedgerArgs) {
 # --- Preflight: branch + clean tree ----------------------------------------
 Step 'Preflight'
 $branch = (git rev-parse --abbrev-ref HEAD).Trim()
-if ($branch -ne 'main') { throw "Release must run from 'main' (you are on '$branch')." }
+if ($branch -ne 'main') { $preflightFails.Add("Release must run from 'main' (you are on '$branch').") }
 
 $dirty = @(git status --porcelain)
 if ($dirty.Count -gt 0) {
     if ($RequireClean) {
         Write-Host ($dirty -join "`n")
-        throw "Working tree is not clean ($($dirty.Count) path(s)) and -RequireClean was passed. Commit first: build.ps1 -Commit -Message '<text>'."
+        $preflightFails.Add("Working tree is not clean ($($dirty.Count) path(s)) and -RequireClean was passed. Commit first: build.ps1 -Commit -Message '<text>'.")
     }
-    # Not a blocker, but the release ships what is COMMITTED: the tag points at the anchor commit,
-    # and release.yml builds from that. Anything uncommitted is simply not in the release.
-    Write-Host "Working tree has $($dirty.Count) uncommitted path(s) - they will NOT be in the release." -ForegroundColor Yellow
-    Write-Host "  Commit them first if they should ship: build.ps1 -Commit -Message '<text>'" -ForegroundColor DarkGray
+    else {
+        # Not a blocker, but the release ships what is COMMITTED: the tag points at the anchor commit,
+        # and release.yml builds from that. Anything uncommitted is simply not in the release.
+        Write-Host "Working tree has $($dirty.Count) uncommitted path(s) - they will NOT be in the release." -ForegroundColor Yellow
+        Write-Host "  Commit them first if they should ship: build.ps1 -Commit -Message '<text>'" -ForegroundColor DarkGray
+    }
 }
 
 # This script runs from disk, but every gate and project below runs from a detached copy of HEAD. One that
 # exists only on disk can never pass, so stop here - before the tray app is closed and the copy is made -
 # and name it, instead of dying half-way on "The term '..' is not recognized".
 $neededInHead = @([regex]::Matches((Get-Content -LiteralPath $PSCommandPath -Raw), 'Join-Path \$preflightRoot ''([^'']+\.ps1)''') |
-    ForEach-Object { $_.Groups[1].Value }) + 'src\CyrFlip.Modern\CyrFlip.Modern.csproj' |
+    ForEach-Object { $_.Groups[1].Value }) + 'src\CyrFlip.Modern\CyrFlip.Modern.csproj', 'src\CyrFlip.Cli\CyrFlip.Cli.csproj' |
     ForEach-Object { $_.Replace('\', '/') } | Sort-Object -Unique
 $presentInHead = @(git ls-tree -r --name-only HEAD -- $neededInHead)
-if ($LASTEXITCODE -ne 0) { throw "Could not read HEAD (git ls-tree exit $LASTEXITCODE)." }
-$missingInHead = @($neededInHead | Where-Object { $presentInHead -notcontains $_ })
-if ($missingInHead.Count -gt 0) {
-    throw "HEAD lacks $($missingInHead.Count) file(s) this preflight runs: $($missingInHead -join ', '). The release is built from HEAD, so commit first: build.ps1 -Commit -Message '<text>'."
+if ($LASTEXITCODE -ne 0) { $preflightUnverified.Add("Could not read HEAD (git ls-tree exit $LASTEXITCODE).") }
+else {
+    $missingInHead = @($neededInHead | Where-Object { $presentInHead -notcontains $_ })
+    if ($missingInHead.Count -gt 0) {
+        $preflightFails.Add("HEAD lacks $($missingInHead.Count) file(s) this preflight runs: $($missingInHead -join ', '). The release is built from HEAD, so commit first: build.ps1 -Commit -Message '<text>'.")
+    }
 }
 
 # --- Version ----------------------------------------------------------------
@@ -127,36 +171,42 @@ if (-not $Version) { $Version = (Get-Date).ToString('yy.M.d.HHmm') }
 # YY.M.D.HHmm (dotted, M/D not zero-padded); reject anything else and reject a
 # value that is not a real date (e.g. 26.13.40.9999). A zero-padded month/day (26.09.05.1200)
 # is refused too: the SDK normalizes it, so the exe's FileVersion would never read back as the tag.
+$versionValid = $true
 if ($Version -notmatch '^\d{2}\.(?:[1-9]|1[0-2])\.(?:[1-9]|[12]\d|3[01])\.\d{4}$') {
-    throw "Version '$Version' is not the YY.M.D.HHmm shape (e.g. 26.7.22.1712)."
+    $preflightFails.Add("Version '$Version' is not the YY.M.D.HHmm shape (e.g. 26.7.22.1712).")
+    $versionValid = $false
 }
-try { [datetime]::ParseExact($Version, 'yy.M.d.HHmm', [Globalization.CultureInfo]::InvariantCulture) | Out-Null }
-catch { throw "Version '$Version' does not parse as a real YY.M.D.HHmm date/time." }
+else {
+    try { [datetime]::ParseExact($Version, 'yy.M.d.HHmm', [Globalization.CultureInfo]::InvariantCulture) | Out-Null }
+    catch {
+        $preflightFails.Add("Version '$Version' does not parse as a real YY.M.D.HHmm date/time.")
+        $versionValid = $false
+    }
+}
 $Tag = "v$Version"
-if (git tag --list $Tag) { throw "Tag $Tag already exists locally. Pick another -Version." }
+if ($versionValid -and (git tag --list $Tag)) { $preflightFails.Add("Tag $Tag already exists locally. Pick another -Version.") }
 
 # The local tag list is not the whole story: a tag that exists only on the remote would fail at
 # push time, after the anchor commit and the local tag were already made. Ask origin first - and
 # while we are asking, make sure main is not behind, for the same reason.
-$remoteReachable = $true
-$preflightUnverified = [System.Collections.Generic.List[string]]::new()
-$preflightFails = [System.Collections.Generic.List[string]]::new()
-try {
-    git fetch --quiet --tags origin 2>&1 | Out-Null
-    if ($LASTEXITCODE -ne 0) { $remoteReachable = $false }
-}
-catch { $remoteReachable = $false }
-
-if ($remoteReachable) {
-    if (git ls-remote --tags origin "refs/tags/$Tag") { throw "Tag $Tag already exists on origin. Pick another -Version." }
-    $behind = (git rev-list --count "HEAD..origin/$branch")
-    if ($LASTEXITCODE -eq 0 -and [int]$behind -gt 0) {
-        throw "Local $branch is $behind commit(s) behind origin/$branch. Pull first, then re-run."
-    }
+if ($Offline) {
+    Write-Host 'Remote origin check skipped (-Offline).' -ForegroundColor Yellow
+    $preflightNotApplicable.Add('remote-origin: NOT APPLICABLE (-Offline)')
 }
 else {
-    if ($Offline) {
-        Write-Host 'Could not reach origin - the remote tag/sync check was skipped (-Offline).' -ForegroundColor Yellow
+    $remoteReachable = $true
+    try {
+        git fetch --quiet --tags origin 2>&1 | Out-Null
+        if ($LASTEXITCODE -ne 0) { $remoteReachable = $false }
+    }
+    catch { $remoteReachable = $false }
+
+    if ($remoteReachable) {
+        if ($versionValid -and (git ls-remote --tags origin "refs/tags/$Tag")) { $preflightFails.Add("Tag $Tag already exists on origin. Pick another -Version.") }
+        $behind = (git rev-list --count "HEAD..origin/$branch" 2>$null)
+        if ($LASTEXITCODE -eq 0 -and [int]$behind -gt 0) {
+            $preflightFails.Add("Local $branch is $behind commit(s) behind origin/$branch. Pull first, then re-run.")
+        }
     }
     else {
         Write-Host 'Could not reach origin - the remote tag/sync check was skipped.' -ForegroundColor Yellow
@@ -166,17 +216,24 @@ else {
 
 # Store and package feeds only move forward. The local tag set includes the tags fetched above,
 # so refuse a hand-typed version (or the DST fall-back hour) that would not be an upgrade.
-$highestVersion = $null
-foreach ($existingTag in @(git tag --list 'v*')) {
-    if ($existingTag -notmatch '^v(\d{2}\.(?:[1-9]|1[0-2])\.(?:[1-9]|[12]\d|3[01])\.\d{4})$') { continue }
-    try {
-        $candidate = [version]$Matches[1]
-        if ($highestVersion -eq $null -or $candidate -gt $highestVersion) { $highestVersion = $candidate }
+if ($versionValid) {
+    $highestVersion = $null
+    foreach ($existingTag in @(git tag --list 'v*')) {
+        if ($existingTag -notmatch '^v(\d{2}\.(?:[1-9]|1[0-2])\.(?:[1-9]|[12]\d|3[01])\.\d{4})$') { continue }
+        try {
+            $candidate = [version]$Matches[1]
+            if ($highestVersion -eq $null -or $candidate -gt $highestVersion) { $highestVersion = $candidate }
+        }
+        catch { }
     }
-    catch { }
+    if ($highestVersion -ne $null -and [version]$Version -le $highestVersion) {
+        $preflightFails.Add("Version '$Version' is not newer than the highest release tag version '$highestVersion'.")
+    }
 }
-if ($highestVersion -ne $null -and [version]$Version -le $highestVersion) {
-    throw "Version '$Version' is not newer than the highest release tag version '$highestVersion'."
+
+$subjectName = if ($Push) { "release v$Version" } else { "release-preflight v$Version" }
+if ($preflightFails.Count -gt 0) {
+    Complete-ReleaseVerdict -Subject $subjectName
 }
 
 Write-Host "Release version: $Version  (tag $Tag)" -ForegroundColor Green
@@ -201,7 +258,7 @@ try {
         }
     }
     foreach ($process in $running) {
-        try { $process.WaitForExit(5000) | Out-Null } catch { }
+        try { Wait-FileDoPid -ProcessId $process.Id -Timeout '5s' | Out-Null } catch { }
         if (Get-Process -Id $process.Id -ErrorAction SilentlyContinue) {
             Write-Host "CyrFlip pid $($process.Id) did not exit in 5 seconds; forcing it." -ForegroundColor Yellow
             try { Stop-Process -Id $process.Id -Force -ErrorAction Stop } catch { }
@@ -209,32 +266,38 @@ try {
     }
 
     git worktree add --detach $preflightRoot HEAD
-    if ($LASTEXITCODE -ne 0) { throw "Could not create detached preflight worktree (exit $LASTEXITCODE)." }
+    if ($LASTEXITCODE -ne 0) {
+        $preflightUnverified.Add("Could not create detached preflight worktree (exit $LASTEXITCODE).")
+    }
+    else {
     $worktreeAdded = $true
     Push-Location $preflightRoot
     try {
         Step 'Check placement'
-        & (Join-Path $preflightRoot 'tools\checks\Test-CheckPlacement.ps1')
-        if ($LASTEXITCODE -ne 0) { $preflightFails.Add("placement check failed (exit $LASTEXITCODE)") }
+        & (Join-Path $preflightRoot 'scripts\checks\Test-CheckPlacement.ps1')
+        if ($LASTEXITCODE -eq 1) { $preflightFails.Add("placement check failed (exit 1)") }
+        elseif ($LASTEXITCODE -eq 2 -or $LASTEXITCODE -eq 4) { $preflightUnverified.Add("placement check could not verify (exit $LASTEXITCODE)") }
+        elseif ($LASTEXITCODE -eq 3) { $preflightAdvisories.Add("placement check reported advisories (exit 3)") }
+        elseif ($LASTEXITCODE -ne 0) { $preflightFails.Add("placement check failed (exit $LASTEXITCODE)") }
 
         Step 'UI kit consumption & standard'
-        & (Join-Path $preflightRoot 'tools\checks\Test-UiKitConsumption.ps1')
-        if ($LASTEXITCODE -eq 1) { $preflightFails.Add('UI kit consumption guard failed. Run tools\checks\Test-UiKitConsumption.ps1.') }
+        & (Join-Path $preflightRoot 'scripts\checks\Test-UiKitConsumption.ps1')
+        if ($LASTEXITCODE -eq 1) { $preflightFails.Add('UI kit consumption guard failed. Run scripts\checks\Test-UiKitConsumption.ps1.') }
         elseif ($LASTEXITCODE -ne 0) { $preflightUnverified.Add("UI kit consumption guard could not verify (exit $LASTEXITCODE).") }
-        & (Join-Path $preflightRoot 'tools\checks\Test-UiStandard.ps1')
-        if ($LASTEXITCODE -eq 1) { $preflightFails.Add('UI standard guard failed. Run tools\checks\Test-UiStandard.ps1.') }
+        & (Join-Path $preflightRoot 'scripts\checks\Test-UiStandard.ps1')
+        if ($LASTEXITCODE -eq 1) { $preflightFails.Add('UI standard guard failed. Run scripts\checks\Test-UiStandard.ps1.') }
         elseif ($LASTEXITCODE -ne 0) { $preflightUnverified.Add("UI standard guard could not verify (exit $LASTEXITCODE).") }
 
         Step 'Context help'
         # -Release: captures older than their inputs fail here (CONTEXT-HELP rung 2); regenerate with
-        # tools\help\Generate-Help.ps1 and tools\help\finalize.py, then commit the help set.
+        # scripts\help\Generate-Help.ps1 and scripts\help\finalize.py, then commit the help set.
         $helpGateArgs = @{ Release = $true }
         if ($AcceptStaleHelp) { $helpGateArgs.AcceptStaleCaptures = $true }
-        & (Join-Path $preflightRoot 'tools\help\Test-ContextHelp.ps1') @helpGateArgs
+        & (Join-Path $preflightRoot 'scripts\help\Test-ContextHelp.ps1') @helpGateArgs
         $helpGateExit = $LASTEXITCODE
         if ($AcceptStaleHelp -and $helpGateExit -eq 0) {
             try {
-                $evidenceDir = Join-Path $RepoRoot 'artifacts'
+                $evidenceDir = Join-Path $RepoRoot 'dist'
                 New-Item -ItemType Directory -Force -Path $evidenceDir | Out-Null
                 $record = [ordered]@{ utc = [DateTime]::UtcNow.ToString('o'); version = $Version; waived = 'capture-stale'; decision = 'owner, 2026-11-19: release without regenerating the help captures' } | ConvertTo-Json -Compress
                 Add-Content -LiteralPath (Join-Path $evidenceDir 'help-stale-accepted.jsonl') -Value $record -Encoding utf8
@@ -242,37 +305,37 @@ try {
             Write-Host 'NOTE: the help captures are stale and this run waives that one finding (-AcceptStaleHelp).' -ForegroundColor Yellow
         }
         $LASTEXITCODE = $helpGateExit
-        if ($LASTEXITCODE -eq 1) { $preflightFails.Add('Context help inventory, pages, links or capture freshness failed. Run tools\help\Test-ContextHelp.ps1 -Release.') }
+        if ($LASTEXITCODE -eq 1) { $preflightFails.Add('Context help inventory, pages, links or capture freshness failed. Run scripts\help\Test-ContextHelp.ps1 -Release.') }
         elseif ($LASTEXITCODE -ne 0) { $preflightUnverified.Add("Context help could not be verified (exit $LASTEXITCODE).") }
 
         # POSITIONING.md (S0058): frozen anchors, retired leads and the descriptor on every public surface.
         Step 'Positioning'
-        & (Join-Path $preflightRoot 'tools\site\Test-Positioning.ps1')
-        if ($LASTEXITCODE -eq 1) { $preflightFails.Add('A public surface drifted from POSITIONING.md (descriptor, retired lead or frozen anchor). Run tools\site\Test-Positioning.ps1.') }
+        & (Join-Path $preflightRoot 'scripts\site\Test-Positioning.ps1')
+        if ($LASTEXITCODE -eq 1) { $preflightFails.Add('A public surface drifted from POSITIONING.md (descriptor, retired lead or frozen anchor). Run scripts\site\Test-Positioning.ps1.') }
         elseif ($LASTEXITCODE -ne 0) { $preflightUnverified.Add("Positioning check could not read a surface (exit $LASTEXITCODE).") }
 
         # site-facts.json (S0054 D2-D3): editions, channel display names, Windows minimum, language count.
         Step 'Site facts'
-        & (Join-Path $preflightRoot 'tools\site\Test-SiteFacts.ps1')
-        if ($LASTEXITCODE -eq 1) { $preflightFails.Add('A public page drifted from tools\site\site-facts.json (edition, channel name, Windows minimum or language count). Run tools\site\Test-SiteFacts.ps1.') }
+        & (Join-Path $preflightRoot 'scripts\site\Test-SiteFacts.ps1')
+        if ($LASTEXITCODE -eq 1) { $preflightFails.Add('A public page drifted from scripts\site\site-facts.json (edition, channel name, Windows minimum or language count). Run scripts\site\Test-SiteFacts.ps1.') }
         elseif ($LASTEXITCODE -ne 0) { $preflightUnverified.Add("Site facts check could not read a source (exit $LASTEXITCODE).") }
 
         # The 13 landings state the version this run releases (S0024 F16): HEAD must carry them, so the tagged
         # revision does. When it does not, the facts are rendered into the working tree - files only, no git
         # change - and the preflight fails until they are reviewed and committed.
         Step 'Release facts'
-        $factsScript = Join-Path $preflightRoot 'tools\site\Render-ReleaseFacts.ps1'
+        $factsScript = Join-Path $preflightRoot 'scripts\site\Render-ReleaseFacts.ps1'
         if (-not (Test-Path $factsScript)) {
-            $preflightUnverified.Add('tools\site\Render-ReleaseFacts.ps1 is not in HEAD, so the release facts could not be checked.')
+            $preflightUnverified.Add('scripts\site\Render-ReleaseFacts.ps1 is not in HEAD, so the release facts could not be checked.')
         }
         else {
             & $factsScript -Version $Version -Check -Root $preflightRoot
             if ($LASTEXITCODE -eq 1) {
-                & (Join-Path $RepoRoot 'tools\site\Render-ReleaseFacts.ps1') -Version $Version -Root $RepoRoot
+                & (Join-Path $RepoRoot 'scripts\site\Render-ReleaseFacts.ps1') -Version $Version -Root $RepoRoot
                 if ($LASTEXITCODE -eq 0) {
-                    $preflightFails.Add("The site did not state $Tag. Its release facts are now rendered into the working tree (tools\site\release-facts.json and the 13 landings): review the diff, commit it, and run the preflight again with -Version $Version.")
+                    $preflightFails.Add("The site did not state $Tag. Its release facts are now rendered into the working tree (scripts\site\release-facts.json and the 13 landings): review the diff, commit it, and run the preflight again with -Version $Version.")
                 }
-                else { $preflightFails.Add("The site does not state $Tag and tools\site\Render-ReleaseFacts.ps1 -Version $Version could not render it (exit $LASTEXITCODE).") }
+                else { $preflightFails.Add("The site does not state $Tag and scripts\site\Render-ReleaseFacts.ps1 -Version $Version could not render it (exit $LASTEXITCODE).") }
             }
             elseif ($LASTEXITCODE -ne 0) { $preflightUnverified.Add("Release facts could not be checked (exit $LASTEXITCODE).") }
         }
@@ -280,6 +343,10 @@ try {
         $buildTarget = if ($SkipTests) { 'src\CyrFlip\CyrFlip.csproj' } else { 'CyrFlip.sln' }
         dotnet build $buildTarget -c Release -p:Version=$Version --nologo
         $buildExit = $LASTEXITCODE
+        if ($SkipTests -and $buildExit -eq 0) {
+            dotnet build 'src\CyrFlip.Cli\CyrFlip.Cli.csproj' -c Release -p:Version=$Version --nologo
+            $buildExit = $LASTEXITCODE
+        }
         $modernPublishDir = Join-Path $preflightRoot 'publish\x64'
         if ($buildExit -eq 0) {
             dotnet publish 'src\CyrFlip.Modern\CyrFlip.Modern.csproj' -c Release -r win-x64 -p:Version=$Version -o $modernPublishDir --nologo
@@ -292,7 +359,7 @@ try {
         else {
             # The same FileVersion gate release.yml applies after the tag - run here, so a mismatch
             # fails before the tag exists. The SDK normalizes HHmm's leading zero in FileVersion.
-            foreach ($binRel in @('publish\x64\CyrFlip.exe', 'src\CyrFlip\bin\Release\net48\CyrFlip_x86.exe')) {
+            foreach ($binRel in @('publish\x64\CyrFlip.exe', 'src\CyrFlip\bin\Release\net48\CyrFlip_x86.exe', 'src\CyrFlip.Cli\bin\Release\net48\cyrflip.com')) {
                 $binPath = Join-Path $preflightRoot $binRel
                 if (-not (Test-Path $binPath)) {
                     $preflightFails.Add("Expected release binary missing: $binRel")
@@ -308,7 +375,7 @@ try {
             }
 
             if ($SkipTests) {
-                $evidenceDir = Join-Path $RepoRoot 'artifacts'
+                $evidenceDir = Join-Path $RepoRoot 'dist'
                 New-Item -ItemType Directory -Force -Path $evidenceDir | Out-Null
                 $record = [ordered]@{ utc = [DateTime]::UtcNow.ToString('o'); version = $Version; waived = 'tests'; head = (git rev-parse HEAD).Trim() } | ConvertTo-Json -Compress
                 Add-Content -LiteralPath (Join-Path $evidenceDir 'tests-waived.jsonl') -Value $record -Encoding utf8
@@ -323,22 +390,22 @@ try {
                 $env:CYRFLIP_SWEEP = $null
                 try { dotnet test CyrFlip.sln -c Release --no-build --nologo --logger trx --results-directory $testResults }
                 finally { $env:CYRFLIP_SWEEP = $previousSweep }
-                if ($LASTEXITCODE -ne 0) {
-                    $preflightFails.Add("Unit tests failed (exit $LASTEXITCODE)")
+                $testExit = $LASTEXITCODE
+                if ($testExit -ne 0) {
+                    $preflightFails.Add("Unit tests failed (exit $testExit)")
                 }
-                else {
-                    # A run that discovered nothing also exits 0 (S0029 RB-6).
-                    & (Join-Path $preflightRoot 'tools\Assert-TestRun.ps1') -ResultsDirectory $testResults -AllowSkipped
-                    if ($LASTEXITCODE -eq 2) { $preflightUnverified.Add("Requested tests did not all execute; see the test-run verdict") }
-                    elseif ($LASTEXITCODE -ne 0) { $preflightFails.Add("Test discovery count check failed") }
-                    else { Write-Host 'Detached-HEAD build + tests green.' -ForegroundColor Green }
-                }
+                # Always run Assert-TestRun so TRX run/skipped counts and the rule 5 verdict line print (CHECK-VERDICT rule 13).
+                & (Join-Path $preflightRoot 'scripts\Assert-TestRun.ps1') -ResultsDirectory $testResults -AllowSkipped
+                if ($LASTEXITCODE -eq 2 -or $LASTEXITCODE -eq 4) { $preflightUnverified.Add("Requested tests did not all execute; see the test-run verdict") }
+                elseif ($LASTEXITCODE -eq 3) { $preflightAdvisories.Add("Test run reported advisories; see the test-run verdict") }
+                elseif ($LASTEXITCODE -ne 0 -and $testExit -eq 0) { $preflightFails.Add("Test discovery count check failed") }
+                elseif ($testExit -eq 0) { Write-Host 'Detached-HEAD build + tests green.' -ForegroundColor Green }
             }
 
             # The icon generator compiles this repository's LayoutStyle.cs; branch CI used to build it on
             # every push, and since S0081 ci.yml runs only on a manual dispatch, so the release builds it.
             Step 'IconGen build'
-            dotnet build (Join-Path $preflightRoot 'tools\IconGen') -c Release --nologo
+            dotnet build (Join-Path $preflightRoot 'scripts\IconGen') -c Release --nologo
             if ($LASTEXITCODE -ne 0) { $preflightFails.Add("The IconGen tool does not build (exit $LASTEXITCODE)") }
 
             # The VS Code extension is compiled by nothing else before it is published by hand, and its
@@ -366,34 +433,34 @@ try {
 
         # docs/CLI.md is the render target of the command manifest (APP-COMMANDS rule 20, S0107).
         Step 'Command line document'
-        & (Join-Path $preflightRoot 'tools\cli\Render-CliDoc.ps1') -Check
+        & (Join-Path $preflightRoot 'scripts\cli\Render-CliDoc.ps1') -Check
         if ($LASTEXITCODE -eq 1) {
-            $preflightFails.Add('docs/CLI.md drifted from docs/cli-commands.json. Run tools\cli\Render-CliDoc.ps1, review the diff, commit.')
+            $preflightFails.Add('docs/CLI.md drifted from docs/cli-commands.json. Run scripts\cli\Render-CliDoc.ps1, review the diff, commit.')
         }
         elseif ($LASTEXITCODE -ne 0) {
             $preflightUnverified.Add('Could not read docs/cli-commands.json.')
         }
-        # xUnit cannot see this one: store-listings.md and store/listing-*.txt repeat the listing copy
+        # xUnit cannot see this one: store-listings.md and publishing/store/listing-*.txt repeat the listing copy
         # for the paste-by-hand path, and a mirror a release behind is exactly what gets pasted live.
         Step 'Store listing mirrors'
-        & (Join-Path $preflightRoot 'msix\render-listing-mirrors.ps1') -Check
+        & (Join-Path $preflightRoot 'publishing\msix\render-listing-mirrors.ps1') -Check
         if ($LASTEXITCODE -eq 1) {
-            $preflightFails.Add('Store listing mirrors drifted from msix/store-listing-export.csv. Run msix\render-listing-mirrors.ps1, review the diff, commit.')
+            $preflightFails.Add('Store listing mirrors drifted from publishing/msix/store-listing-export.csv. Run publishing\msix\render-listing-mirrors.ps1, review the diff, commit.')
         }
         elseif ($LASTEXITCODE -eq 2) {
-            $preflightUnverified.Add('Could not read msix/store-listing-export.csv or listing mirrors.')
+            $preflightUnverified.Add('Could not read publishing/msix/store-listing-export.csv or listing mirrors.')
         }
         elseif ($LASTEXITCODE -ne 0) {
             $preflightFails.Add("Store listing mirror check failed (exit $LASTEXITCODE).")
         }
 
         Step 'Store listing CSV import check'
-        & (Join-Path $preflightRoot 'msix\build-store-listing-csv.ps1') -Check
+        & (Join-Path $preflightRoot 'publishing\msix\build-store-listing-csv.ps1') -Check
         if ($LASTEXITCODE -eq 1) {
-            $preflightFails.Add('Store listing import CSV drifted from export + language copy. Run msix\build-store-listing-csv.ps1, review the diff, commit.')
+            $preflightFails.Add('Store listing import CSV drifted from export + language copy. Run publishing\msix\build-store-listing-csv.ps1, review the diff, commit.')
         }
         elseif ($LASTEXITCODE -eq 2) {
-            $preflightUnverified.Add('Could not read msix/store-listing-export.csv or language files.')
+            $preflightUnverified.Add('Could not read publishing/msix/store-listing-export.csv or language files.')
         }
         elseif ($LASTEXITCODE -ne 0) {
             $preflightFails.Add("Store listing import CSV check failed (exit $LASTEXITCODE).")
@@ -405,18 +472,24 @@ try {
         # channel (exit 2) prints one line - the Store step is manual - and changes neither the list nor the verdict.
         Step 'Store channel preflight (read-only)'
         if ($SkipStoreChannel -or $Offline) {
-            Write-Host 'Store step is manual (the Store channel preflight was left out by -SkipStoreChannel or -Offline).'
+            $storeNaReason = if ($Offline) { '-Offline' } else { '-SkipStoreChannel' }
+            Write-Host "Store step is manual (the Store channel preflight was left out by $storeNaReason)."
+            $preflightNotApplicable.Add("store-channel: NOT APPLICABLE ($storeNaReason)")
         }
         else {
-            & (Join-Path $preflightRoot 'msix\Invoke-StoreChannelPreflight.ps1') -Version $Version `
-                -IdentityFile (Join-Path $preflightRoot 'msix\identity.json') `
-                -EvidenceFile (Join-Path $RepoRoot 'artifacts\store-channel-evidence.jsonl')
+            & (Join-Path $preflightRoot 'publishing\msix\Invoke-StoreChannelPreflight.ps1') -Version $Version `
+                -IdentityFile (Join-Path $preflightRoot 'publishing\msix\identity.json') `
+                -EvidenceFile (Join-Path $RepoRoot 'dist\store-channel-evidence.jsonl')
             if ($LASTEXITCODE -eq 1) {
                 $preflightFails.Add('The Store channel refuses this release (reason above): clear the pending Store submission in Partner Center or fix what it names, then run the preflight again; -SkipStoreChannel leaves this check out and the Store step stays manual.')
             }
         }
     }
     finally { Pop-Location }
+    }
+}
+catch {
+    $preflightFails.Add("Unexpected preflight error: $($_.Exception.Message)")
 }
 finally {
     if ($worktreeAdded) {
@@ -446,26 +519,40 @@ if ($Push -and $preflightFails.Count -eq 0 -and $preflightUnverified.Count -eq 0
     $previousHead = (git rev-parse HEAD).Trim()
     $anchorMessage = if ($SkipTests) { "release: $Tag [skip tests]" } else { "release: $Tag" }
     $anchor = (git commit-tree 'HEAD^{tree}' -p HEAD -m $anchorMessage).Trim()
-    if ($LASTEXITCODE -ne 0 -or -not $anchor) { throw "release anchor creation failed (exit $LASTEXITCODE)." }
-    git update-ref HEAD $anchor $previousHead
-    if ($LASTEXITCODE -ne 0) { throw "Could not advance the branch to the release anchor (exit $LASTEXITCODE)." }
-    git tag $Tag
-    if ($LASTEXITCODE -ne 0) {
-        $tagExit = $LASTEXITCODE
-        git update-ref HEAD $previousHead $anchor
-        throw "git tag failed (exit $tagExit). The release anchor was removed; your working tree and index were left untouched."
+    if ($LASTEXITCODE -ne 0 -or -not $anchor) {
+        $preflightFails.Add("release anchor creation failed (exit $LASTEXITCODE).")
     }
-    git push origin $branch
-    if ($LASTEXITCODE -ne 0) { throw "git push (branch) failed (exit $LASTEXITCODE)." }
-    git push origin $Tag
-    if ($LASTEXITCODE -ne 0) { throw "git push (tag) failed (exit $LASTEXITCODE)." }
-    Write-Host "Pushed $Tag - release.yml is now building the ZIP + GitHub Release." -ForegroundColor Green
-    # The release build is now under way on the tag's own commit (release.yml builds the ZIP, an
-    # Actions build cannot write this ledger): record it and the GitHub channel step that follows it.
-    Write-Ledger @('build', '-Package', 'cyrflip', '-Kind', 'release', '-Version', $Version, '-Note', "release.yml builds the ZIP from $Tag")
-    Write-Ledger @('publish', '-Key', 'github', '-Version', $Version, '-State', 'submitted', '-Ref', $Tag, '-Url', "https://github.com/SerZhyAle/CyrFlip/releases/tag/$Tag")
-    if (Get-Command gh -ErrorAction SilentlyContinue) {
-        Write-Host 'Watch:  gh run watch   (or: gh run list --workflow=Release)' -ForegroundColor DarkGray
+    else {
+        git update-ref HEAD $anchor $previousHead
+        if ($LASTEXITCODE -ne 0) {
+            $preflightFails.Add("Could not advance the branch to the release anchor (exit $LASTEXITCODE).")
+        }
+        else {
+            git tag $Tag
+            if ($LASTEXITCODE -ne 0) {
+                $tagExit = $LASTEXITCODE
+                git update-ref HEAD $previousHead $anchor
+                $preflightFails.Add("git tag failed (exit $tagExit). The release anchor was removed; your working tree and index were left untouched.")
+            }
+            else {
+                git push origin $branch
+                if ($LASTEXITCODE -ne 0) { $preflightFails.Add("git push (branch) failed (exit $LASTEXITCODE).") }
+                else {
+                    git push origin $Tag
+                    if ($LASTEXITCODE -ne 0) { $preflightFails.Add("git push (tag) failed (exit $LASTEXITCODE).") }
+                    else {
+                        Write-Host "Pushed $Tag - release.yml is now building the ZIP + GitHub Release." -ForegroundColor Green
+                        # The release build is now under way on the tag's own commit (release.yml builds the ZIP, an
+                        # Actions build cannot write this ledger): record it and the GitHub channel step that follows it.
+                        Write-Ledger @('build', '-Package', 'cyrflip', '-Kind', 'release', '-Version', $Version, '-Note', "release.yml builds the ZIP from $Tag")
+                        Write-Ledger @('publish', '-Key', 'github', '-Version', $Version, '-State', 'submitted', '-Ref', $Tag, '-Url', "https://github.com/SerZhyAle/CyrFlip/releases/tag/$Tag")
+                        if (Get-Command gh -ErrorAction SilentlyContinue) {
+                            Write-Host 'Watch:  gh run watch   (or: gh run list --workflow=Release)' -ForegroundColor DarkGray
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 elseif (-not $Push) {
@@ -479,80 +566,65 @@ Step "РЕЛИЗ checklist for $Tag  (see RELEASE.md for detail)"
 [ ] 1. GitHub build green: release.yml produced CyrFlip-$Version-windows-x64.zip + .sha256
         and CyrFlip-$Version-windows-x86.zip + .sha256 on the GitHub Release (winget and MSIX use x64 only).
         Copy the x64 ZIP asset URL and the SHA256 from the run log.
-        Record it:  pwsh tools\release-ledger.ps1 confirm -Key github -Version $Version -State live `
+        Record it:  pwsh scripts\release-ledger.ps1 confirm -Key github -Version $Version -State live `
                     -Ref $Tag -Url https://github.com/SerZhyAle/CyrFlip/releases/tag/$Tag
         (the -Push above already recorded the build and the 'submitted' event; this closes it. 'probe'
         would write the same 'live' from the Release page by itself.)
 
-[ ] 2. Site/docs (auto-deploys from /docs on the push above) - verify GitHub Pages updated:
-        bump any version/changelog text in docs/ if the release changes user-facing behaviour.
-        The "what's new" copy lives in two sources that must agree - msix/store-listing-export.csv
-        (ReleaseNotes row, all 13 languages) and winget/*.locale.*.yaml (ReleaseNotes) - plus the
-        GitHub Release body. store/listing-*.txt and msix/store-listings.md are GENERATED from the
-        CSV: edit the CSV, then run msix\render-listing-mirrors.ps1 (the preflight checks it).
+[ ] 2. Site/docs (auto-deploys from site/ via .github/workflows/pages.yml on the push above) - verify GitHub Pages updated:
+        bump any version/changelog text in site/ if the release changes user-facing behaviour.
+        The "what's new" copy lives in two sources that must agree - publishing/msix/store-listing-export.csv
+        (ReleaseNotes row, all 13 languages) and publishing/winget/*.locale.*.yaml (ReleaseNotes) - plus the
+        GitHub Release body. publishing/store/listing-*.txt and publishing/msix/store-listings.md are GENERATED from the
+        CSV: edit the CSV, then run publishing\msix\render-listing-mirrors.ps1 (the preflight checks it).
 
 [ ] 3. winget (SerZhyAle.CyrFlip) - NOT "wingetcreate update": it rebuilds from the manifest already
         published in winget-pkgs and only bumps version/URL, so this repo's Description /
         ShortDescription / Tags / ReleaseNotes never reach the store. Build from the templates:
-          copy winget\*.yaml to a scratch dir, replace __VERSION__ / __URL__ / __SHA256__,
+          copy publishing\winget\*.yaml to a scratch dir, replace __VERSION__ / __URL__ / __SHA256__,
           point ReleaseNotesUrl at /releases/tag/$Tag, then
-          winget validate --manifest <dir>   # yaml-only copy: winget\ itself trips over README.md
+          winget validate --manifest <dir>   # yaml-only copy: publishing\winget\ itself trips over README.md
           winget install  --manifest <dir>   # required by the PR checklist
           wingetcreate submit --prtitle "SerZhyAle.CyrFlip version $Version" --no-open ``
             --token (gh auth token) <dir>
         Then FILL IN THE PR BODY by hand (gh pr edit <n> --repo microsoft/winget-pkgs --body-file):
         wingetcreate submits Microsoft's template untouched - empty description, every box unticked.
-        Record it:  pwsh tools\release-ledger.ps1 publish -Key winget -Version $Version -State submitted `
+        Record it:  pwsh scripts\release-ledger.ps1 publish -Key winget -Version $Version -State submitted `
                     -Ref "PR#<n>"
-        After the PR merges:  pwsh tools\release-ledger.ps1 probe -Key winget   (writes 'live' by itself)
+        After the PR merges:  pwsh scripts\release-ledger.ps1 probe -Key winget   (writes 'live' by itself)
 
-[ ] 4. Microsoft Store (MSIX):  .\msix\build-msix.ps1 -ReleaseZip <downloaded-release-ZIP> -Version $Version
-        (the Store identity SZA.CyrFlip / CN=F98ACEDB-... / SZA is read from msix\identity.json - the
+[ ] 4. Microsoft Store (MSIX):  .\publishing\msix\build-msix.ps1 -ReleaseZip <downloaded-release-ZIP> -Version $Version
+        (the Store identity SZA.CyrFlip / CN=F98ACEDB-... / SZA is read from publishing\msix\identity.json - the
         script stops without it; it checks the exe was built from this tag's commit.)
         Then Partner Center -> CyrFlip -> Create new submission -> replace .msix -> Store listings
-        -> Import from msix/store-listing-export.csv (the source of truth, all 13 languages; use
+        -> Import from publishing/msix/store-listing-export.csv (the source of truth, all 13 languages; use
         build-store-listing-csv.ps1 -ImportFolder when screenshots go with the copy) -> Submit.
         (Store ID 9NB4W41NGQJ4) The upload is manual. The owner's msstore channel is read-only here:
         the preflight above already read the live state before the tag (shared canon script, one
-        `submission get`, evidence line in artifacts\store-channel-evidence.jsonl); no write verb is
-        ever run, and a submission made in the console is changed in the console only (msix/README.md).
-        (The MSIX build itself is already recorded in releases\builds.json - msix\build-msix.ps1 hooks it.)
-        Record the submission:  pwsh tools\release-ledger.ps1 publish -Key msstore -Version $Version `
+        `submission get`, evidence line in dist\store-channel-evidence.jsonl); no write verb is
+        ever run, and a submission made in the console is changed in the console only (publishing/msix/README.md).
+        (The MSIX build itself is already recorded in dev\releases\builds.json - publishing\msix\build-msix.ps1 hooks it.)
+        Record the submission:  pwsh scripts\release-ledger.ps1 publish -Key msstore -Version $Version `
                                 -State submitted -Note "Partner Center submission"
-        Once certification completes:  pwsh tools\release-ledger.ps1 confirm -Key msstore -Version $Version `
+        Once certification completes:  pwsh scripts\release-ledger.ps1 confirm -Key msstore -Version $Version `
                                 -State live -Url https://apps.microsoft.com/detail/9NB4W41NGQJ4
 
 [ ] 5. VS Code extension (only if vscode-extension/ changed):
         bump version in vscode-extension/package.json, then in that folder:
         npm install ; npm run compile ; npx @vscode/vsce publish
         Record it (<ext-ver> = the package.json version you bumped to, its own version clock):
-        pwsh tools\release-ledger.ps1 publish -Key vscode -Version <ext-ver> -State submitted
-        once the Marketplace lists it (or right away):  pwsh tools\release-ledger.ps1 probe -Key vscode
+        pwsh scripts\release-ledger.ps1 publish -Key vscode -Version <ext-ver> -State submitted
+        once the Marketplace lists it (or right away):  pwsh scripts\release-ledger.ps1 probe -Key vscode
         (then 'show': the ledger should read it live; 'confirm' -State live -Url <the Marketplace page>
         is the hand alternative)
 
 [ ] 6. Smoke-test the published artefacts (winget install / Store install) once live.
-        Then:  pwsh tools\release-ledger.ps1 show   (the four channels; 'probe' re-checks them read-only)
-        and commit the releases\ writes with the next сборка if they are still uncommitted.
+        Then:  pwsh scripts\release-ledger.ps1 show   (the four channels; 'probe' re-checks them read-only)
+        and keep the dev/releases/ writes updated with the next сборка if they are still uncommitted.
 "@ | Write-Host
 
 # --- Machine-readable verdict line (last stdout line) -----------------------
 $subjectName = if ($Push) { "release v$Version" } else { "release-preflight v$Version" }
 if ($SkipTests) { Write-Host 'Tests were waived for this run (-SkipTests): the verdict covers the app build and the static gates only.' -ForegroundColor Yellow }
-if ($preflightFails.Count -gt 0) {
-    Write-Host "`nPREFLIGHT FAILURES:" -ForegroundColor Red
-    foreach ($f in $preflightFails) { Write-Host "  - $f" -ForegroundColor Red }
-    Write-Host "$($subjectName): FAIL ($($preflightFails.Count))" -ForegroundColor Red
-    exit 1
-}
-elseif ($preflightUnverified.Count -gt 0) {
-    Write-Host "`nPREFLIGHT UNVERIFIED:" -ForegroundColor Yellow
-    foreach ($u in $preflightUnverified) { Write-Host "  - $u" -ForegroundColor Yellow }
-    Write-Host "$($subjectName): COULD NOT VERIFY ($($preflightUnverified.Count))" -ForegroundColor Yellow
-    exit 2
-}
-else {
-    Write-Host "$($subjectName): PASS" -ForegroundColor Green
-    exit 0
-}
+Complete-ReleaseVerdict -Subject $subjectName
 

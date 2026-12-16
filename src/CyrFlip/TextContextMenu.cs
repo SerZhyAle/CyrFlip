@@ -13,10 +13,12 @@ namespace CyrFlip
         public readonly string Shortcut;
         /// <summary>The profile id handed back to the same handler the keyboard hook calls.</summary>
         public readonly string Id;
+        /// <summary>True when <see cref="Label"/> is already the complete menu caption (custom prompt preset).</summary>
+        public readonly bool RawCaption;
 
-        public TextMenuRow(string label, string shortcut, string id)
+        public TextMenuRow(string label, string shortcut, string id, bool rawCaption = false)
         {
-            Label = label; Shortcut = shortcut; Id = id;
+            Label = label; Shortcut = shortcut; Id = id; RawCaption = rawCaption;
         }
     }
 
@@ -201,9 +203,10 @@ namespace CyrFlip
             foreach (TextMenuRow row in state.Translations)
             {
                 string id = row.Id;
-                items.Add(Command(
-                    Localization.Format(translate, "Translate into {0}", row.Label),
-                    row.Shortcut, hasSelection, () => translateSelection(id)));
+                string caption = row.RawCaption
+                    ? EscapeMnemonics(row.Label)
+                    : Localization.Format(translate, "Translate into {0}", row.Label);
+                items.Add(Command(caption, row.Shortcut, hasSelection, () => translateSelection(id)));
             }
 
             // The last thing you do *with* a selection: keep it. Like the rest of this group it is

@@ -291,7 +291,7 @@ namespace CyrFlip
                             pin = new ExchangePin(trust.ObservedLeaf, trust.ObservedKey); // the key value comes from the leaf that matched
                             break;
                         case ExchangeTrustKind.Changed:
-                            SetProblem(ExchangeCodes.CertificateChanged, host,
+                            SetProblem(ExchangeEnrollment.PinMismatchCode(_others, _existing, host, port), host,
                                 Localization.Format(_t, "Pinned: {0}\nThe server presents: {1}", pin.Leaf, trust.ObservedLeaf));
                             return;
                         default: // NeedsAcceptance
@@ -319,7 +319,12 @@ namespace CyrFlip
                 if (!joined.Ok)
                 {
                     if (joined.Trust != null && joined.Trust.Kind == ExchangeTrustKind.Changed)
-                        SetProblem(joined.Code, host, Localization.Format(_t, "Pinned: {0}\nThe server presents: {1}", pin.Leaf, joined.Trust.ObservedLeaf));
+                    {
+                        string code = joined.Code == ExchangeCodes.CertificateChanged
+                            ? ExchangeEnrollment.PinMismatchCode(_others, _existing, host, port)
+                            : joined.Code;
+                        SetProblem(code, host, Localization.Format(_t, "Pinned: {0}\nThe server presents: {1}", pin.Leaf, joined.Trust.ObservedLeaf));
+                    }
                     else
                         SetProblem(joined.Code, host);
                     return;

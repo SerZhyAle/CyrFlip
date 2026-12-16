@@ -18,7 +18,9 @@ namespace CyrFlip
             if (parsed.Kind == AppCommandLineKind.Refused)
                 return AppCommandRunner.Refuse(parsed);
             AppCommandInvocation? invocation = parsed.Invocation;
-            // `commands` and `version` print what this executable knows and touch no running copy (item C).
+            // `commands` and `version` print what this executable knows, and the looking verbs (screenshot full and
+            // window, window list, wait and read - APP-COMMANDS 0.7 section 11, CYRFLP-0224) do their work here with the
+            // caller's own rights; none of them touches a running copy (item C).
             if (invocation != null && invocation.Spec.Forward == "never")
                 return AppCommandRunner.RunLocal(invocation);
             string? command = parsed.LegacyToken;

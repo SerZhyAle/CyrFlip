@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 #if NETFRAMEWORK
 using System.Runtime.ExceptionServices;
 #endif
@@ -6,6 +7,8 @@ using System.Runtime.InteropServices;
 #if NETFRAMEWORK
 using System.Security;
 #endif
+using System.Text;
+using Microsoft.Win32;
 
 namespace CyrFlip
 {
@@ -185,6 +188,115 @@ namespace CyrFlip
         internal static extern bool ExitWindowsEx(int flags, IntPtr reason);
 
         internal const int EwxShutdown = 0x00000001, EwxRestartWindows = 0x00000002, EwxPowerOff = 0x00000008;
+
+        /// <summary>
+        /// Last-application shutdown priority inside Windows' <c>0x100</c>..`0x1FF` range (REMOTE-CONTROL 0.17 rule 22),
+        /// so ordinary applications (<c>0x280</c>) are queried and closed before CyrFlip observes <c>WM_ENDSESSION</c>.
+        /// </summary>
+        internal const uint ShutdownLevelLastApp = 0x100u;
+
+        /// <summary>Requests a last-application shutdown level in <c>0x100..0x1FF</c> before ending the session (rule 22).</summary>
+        internal static bool TrySetLastAppShutdownLevel(uint level = ShutdownLevelLastApp)
+        {
+            if (level < 0x100u || level > 0x1FFu) return false;
+            return SetProcessShutdownParameters(level, 0u);
+        }
+
+        /// <summary>
+        /// Inspects top-level windows for an active <c>ShutdownBlockReasonCreate</c> registration owned by another
+        /// process (REMOTE-CONTROL 0.17 rule 22 <c>data.blockedBy</c>); returns null when Windows reports no blocker.
+        /// </summary>
+        internal static string? QueryShutdownBlocker()
+        {
+            int selfPid = Process.GetCurrentProcess().Id;
+            string? blocker = null;
+            try
+            {
+                EnumWindows((hwnd, _) =>
+                {
+                    GetWindowThreadProcessId(hwnd, out uint pid);
+                    if (pid == 0 || pid == (uint)selfPid) return true;
+                    uint count = 0;
+                    if (!ShutdownBlockReasonQuery(hwnd, null, ref count)) return true;
+                    string? name = ResolveWindowProgramName(hwnd, (int)pid);
+                    if (!string.IsNullOrWhiteSpace(name))
+                    {
+                        blocker = name;
+                        return false;
+                    }
+                    return true;
+                }, IntPtr.Zero);
+            }
+            catch
+            {
+                return null;
+            }
+            return blocker;
+        }
+
+        private static string? ResolveWindowProgramName(IntPtr hwnd, int pid)
+        {
+            try
+            {
+                using Process proc = Process.GetProcessById(pid);
+                string procName = proc.ProcessName;
+                if (!string.IsNullOrWhiteSpace(procName))
+                    return RemoteCommandsLog.Clean(procName, 120);
+            }
+            catch
+            {
+                // Access denied or exited process - fall back to window title below.
+            }
+            var sb = new StringBuilder(256);
+            int len = GetWindowText(hwnd, sb, sb.Capacity);
+            if (len > 0)
+            {
+                string title = RemoteCommandsLog.Clean(sb.ToString(), 120);
+                if (title != "?") return title;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Reads Windows' Winlogon auto-sign-in configuration to classify <c>device restart</c> return state
+        /// (REMOTE-CONTROL 0.17 rules 7 and 22): <c>by-itself</c>, <c>after-sign-in</c>, or null when unreadable.
+        /// </summary>
+        internal static string? DetectRestartReturns()
+        {
+            try
+            {
+                using RegistryKey? key = Registry.LocalMachine.OpenSubKey(
+                    @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon", writable: false);
+                if (key == null) return null;
+                string? autoAdmin = key.GetValue("AutoAdminLogon") as string;
+                string? defaultUser = key.GetValue("DefaultUserName") as string;
+                int? autoCount = TryParseNullableInt(key.GetValue("AutoLogonCount"));
+                return ClassifyRestartReturns(autoAdmin, defaultUser, autoCount);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        /// <summary>Pure classification of Winlogon auto-sign-in values into <c>by-itself</c> or <c>after-sign-in</c>.</summary>
+        internal static string ClassifyRestartReturns(string? autoAdminLogon, string? defaultUserName, int? autoLogonCount)
+        {
+            bool autoEnabled = string.Equals(autoAdminLogon?.Trim(), "1", StringComparison.Ordinal)
+                && !string.IsNullOrWhiteSpace(defaultUserName)
+                && (!autoLogonCount.HasValue || autoLogonCount.Value > 0);
+            return autoEnabled ? RemoteControl.RestartReturnsByItself : RemoteControl.RestartReturnsAfterSignIn;
+        }
+
+        private static int? TryParseNullableInt(object? raw)
+        {
+            if (raw == null) return null;
+            if (raw is int i) return i;
+            if (raw is long l && l >= int.MinValue && l <= int.MaxValue) return (int)l;
+            if (raw is string s && int.TryParse(s.Trim(), System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture, out int parsed)) return parsed;
+            return null;
+        }
 
         /// <summary>Enables the shutdown privilege for this process, the one <c>ExitWindowsEx</c> needs; false when the OS refuses it.</summary>
         internal static bool TryEnableShutdownPrivilege()
@@ -402,6 +514,19 @@ namespace CyrFlip
         }
         [DllImport("kernel32.dll")]
         private static extern bool GetSystemPowerStatus(ref SYSTEM_POWER_STATUS status);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        internal static extern bool SetProcessShutdownParameters(uint level, uint flags);
+
+        private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
+        [DllImport("user32.dll")]
+        private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool ShutdownBlockReasonQuery(IntPtr hwnd, StringBuilder? buffer, ref uint count);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int maxCount);
 
         [DllImport("kernel32.dll")]
         private static extern IntPtr GetCurrentProcess();

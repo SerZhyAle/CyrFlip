@@ -253,9 +253,16 @@ namespace CyrFlip
         public static ExchangeMembers SettingsGetStandard(string appId)
             => new ExchangeMembers("settings_get_standard").Add("appId", appId);
 
-        /// <summary><c>notes_list</c> (DEVICE-EXCHANGE 1.13, item FI): every record above <paramref name="since"/>.</summary>
-        public static ExchangeMembers NotesList(long since)
-            => new ExchangeMembers("notes_list").Add("since", since < 0 ? 0 : since);
+        /// <summary>
+        /// <c>notes_list</c> (DEVICE-EXCHANGE 1.13/1.17, items FI and FW): every record above <paramref name="since"/>;
+        /// <paramref name="full"/> is true only when continuing a paged <c>full</c> listing after <c>more: true</c>.
+        /// </summary>
+        public static ExchangeMembers NotesList(long since, bool full = false)
+        {
+            var m = new ExchangeMembers("notes_list").Add("since", since < 0 ? 0 : since);
+            if (full) m.Add("full", true);
+            return m;
+        }
 
         /// <summary>
         /// <c>notes_put</c> (item FI): <c>baseRevision</c> is the revision last seen for this note, 0 for a note the

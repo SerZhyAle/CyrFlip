@@ -69,7 +69,7 @@ namespace CyrFlip
             new Step("certificate", "If you did not expect this, do not go on: ask whoever runs the server. If the server was reinstalled, confirm its new fingerprint.", "any"),
             new Step("credentials", "Check the login and type the password again. If you used a one-time code, ask for a new one.", "any"),
             new Step("sign-in-rate", "Wait a few seconds and try again: the server takes about one attempt per second.", "any"),
-            new Step("invitation", "Check the invitation or ask for a new one: each works once, and this one may be wrong, used or withdrawn.", "any"),
+            new Step("invitation", "Check the invitation or ask for a new one: this one may be wrong, already used or withdrawn.", "any"),
             new Step("device-removed", "Sign in to the account again to add this device back.", "any"),
             new Step("operator", "Ask whoever runs the server: this can be fixed only on the server's side.", "any"),
         };
@@ -94,10 +94,12 @@ namespace CyrFlip
             [ExchangeCodes.Unanswered] = Row("The server did not answer.", "operator"),
             [ExchangeCodes.TlsFailed] = Row("A protected connection could not be set up.", "device-clock"),
             [ExchangeCodes.CertificateChanged] = Row("This server does not look like the one you connected to before.", "certificate"),
+            [ExchangeCodes.CertificateNotNamed] = Row("This is not the server the connection was made for.", "invitation"),
             [ExchangeCodes.CertificateUntrusted] = Row("This server does not look like the one you connected to before.", "certificate"),
             [ExchangeCodes.EmptyCredential] = Row("Enter the login and the password first.", ""),
             [ExchangeCodes.ClipboardEmpty] = Row("There is nothing in the clipboard on the server.", ""),
             [ExchangeCodes.E2eMissing] = Row("This device cannot receive protected content yet, so nothing is sent to it through the server.", ""),
+            [ExchangeCodes.NoOtherDevice] = Row("You have no other device in this account yet. Sign in to it on another device first.", ""),
             [ExchangeCodes.KeyChanged] = Row("The protection key of this device has changed, so nothing is sent to it. Remove the device from the account and add it again.", ""),
             [ExchangeCodes.ServerNoE2e] = Row("This server cannot carry protected content, so folders, broadcasts and the clipboard do not go through it.", "operator"),
             // the notes of an account (DEVICE-EXCHANGE 1.13, item FL)
@@ -219,7 +221,7 @@ namespace CyrFlip
             {
                 if (s.Id == fromStepId) started = true;
                 if (!started) continue;
-                if (s.Id == "invitation") continue;
+                if (s.Id == "invitation" && fromStepId != "invitation") continue;
                 if (s.Id == "device-removed" && fromStepId != "device-removed") continue;
                 if (s.Applies == "network" && !onOwnNetwork) continue;
                 if (s.Applies == "internet" && onOwnNetwork) continue;

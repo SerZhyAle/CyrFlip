@@ -21,6 +21,7 @@ namespace CyrFlip
         private int SearchButtonLeft => Scale(4);
         private int HideButtonLeft => Scale(32);
         private int HeaderTextLeft => Scale(60);
+        private const int WmActivate = 0x0006;
         private const int WmNcHitTest = 0x0084;
         private const int HtClient = 1;
         private const int HtLeft = 10;
@@ -40,6 +41,9 @@ namespace CyrFlip
         private readonly Action _openSearch;
         // The failure voice (S0065 E-7): the strip owns no tray, so the context lends it its balloon.
         private readonly Action<string>? _tellRestoreFailed;
+        // Opt-in direct paste (CYRFLP-0200): hides the strip after the text is copied and pastes into the previous window.
+        private readonly Action? _pasteCopiedToPreviousWindow;
+        private readonly Action<IntPtr>? _rememberPreviousWindow;
         private bool _dragging;
         private Point _dragStart;
         // The keyboard cursor through the full history, scrolling it into view; -1 until a key moves it, and again after a click.
@@ -71,10 +75,12 @@ namespace CyrFlip
         private Font? _uiFont;
 
         public ClipboardHistoryWindow(ClipboardHistoryService service, AppConfig config, Action openSearch,
-            Action<string>? tellRestoreFailed = null)
+            Action<string>? tellRestoreFailed = null, Action? pasteCopiedToPreviousWindow = null,
+            Action<IntPtr>? rememberPreviousWindow = null)
         {
             HelpLanguage = config.UiLanguage;
             _service = service; _config = config; _openSearch = openSearch; _tellRestoreFailed = tellRestoreFailed;
+            _pasteCopiedToPreviousWindow = pasteCopiedToPreviousWindow; _rememberPreviousWindow = rememberPreviousWindow;
             Text = Localization.Translate(config.UiLanguage, "Clipboard"); TopMost = true; ShowInTaskbar = false;
             RightToLeft = Localization.IsRightToLeft(config.UiLanguage) ? RightToLeft.Yes : RightToLeft.No;
             RightToLeftLayout = RightToLeft == RightToLeft.Yes;
@@ -113,6 +119,8 @@ namespace CyrFlip
         public void ToggleVisible()
         {
             if (Visible) { Hide(); return; }
+            // Record the window the user came from before this strip takes focus (CYRFLP-0200).
+            _rememberPreviousWindow?.Invoke(WindowInterop.GetForegroundWindow());
             // The replay is lazy (S0064 H-5): a start with the history off touches no file, so the
             // file's records are read on the first open - on the pool (S0082), the window showing at
             // once and filling through Changed when they land.
@@ -129,6 +137,7 @@ namespace CyrFlip
         /// </summary>
         public void ShowStrip()
         {
+            _rememberPreviousWindow?.Invoke(WindowInterop.GetForegroundWindow());
             if (Visible) { ForegroundActivator.Activate(this); return; }
             _service.StartReplay();
             RestorePlacement(); Show(); ForegroundActivator.Activate(this); Invalidate();
@@ -194,7 +203,8 @@ namespace CyrFlip
                 ClipboardHistoryEntry item = items[_cursor];
                 switch (keyData)
                 {
-                    case Keys.Enter: RestoreEntry(item); return true;
+                    case Keys.Enter: PickEntry(item, forceDirectPaste: false); return true;
+                    case Keys.Shift | Keys.Enter: PickEntry(item, forceDirectPaste: true); return true;
                     case Keys.Space: _service.TogglePin(item); return true;
                     case Keys.Delete: _service.Delete(item); return true;
                     case Keys.F2: BeginEdit(item); return true;
@@ -307,6 +317,25 @@ namespace CyrFlip
         /// to be indistinguishable from a click that worked - the user pasted the previous clipboard
         /// into their document.
         /// </summary>
+        private void PickEntry(ClipboardHistoryEntry item, bool forceDirectPaste)
+        {
+            bool directPaste = _pasteCopiedToPreviousWindow != null
+                && (forceDirectPaste || _config.ClipboardHistoryDirectPaste);
+            if (!directPaste)
+            {
+                RestoreEntry(item);
+                return;
+            }
+            if (!_service.Restore(item))
+            {
+                string? notice = RestoreNotice(false, ru => Localization.Translate(_config.UiLanguage, ru));
+                if (notice != null) _tellRestoreFailed?.Invoke(notice);
+                return;
+            }
+            Hide();
+            _pasteCopiedToPreviousWindow!();
+        }
+
         private void RestoreEntry(ClipboardHistoryEntry item)
         {
             string? notice = RestoreNotice(_service.Restore(item), ru => Localization.Translate(_config.UiLanguage, ru));
@@ -371,6 +400,12 @@ namespace CyrFlip
 
         protected override void WndProc(ref Message m)
         {
+            if (m.Msg == WmActivate)
+            {
+                int state = (int)(m.WParam.ToInt64() & 0xffff);
+                if (state != 0 && m.LParam != IntPtr.Zero)
+                    _rememberPreviousWindow?.Invoke(m.LParam);
+            }
             if (m.Msg == WmDpiChanged)
             {
                 SetDpi((int)(m.WParam.ToInt64() & 0xffff));
@@ -522,7 +557,7 @@ namespace CyrFlip
             ClipboardHistoryEntry item = items[index];
             if (e.X >= ClientSize.Width - CellButtonWidth) { if (e.Y - HeaderHeight - index * CellHeight < PinZoneHeight) _service.TogglePin(item); else _service.Delete(item); }
             else if (e.Button == MouseButtons.Right) BeginEdit(item);
-            else if (e.Button == MouseButtons.Left) RestoreEntry(item);
+            else if (e.Button == MouseButtons.Left) PickEntry(item, forceDirectPaste: (ModifierKeys & Keys.Shift) != 0);
         }
 
         /// <summary>The client-area button presses: WM_LBUTTONDOWN, WM_LBUTTONDBLCLK through WM_XBUTTONDBLCLK, ups excluded.</summary>

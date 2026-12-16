@@ -225,7 +225,8 @@ namespace CyrFlip.Modern.Ui
             IntPtr ownerHandle,
             TranslationProfile? existing,
             string uiLanguage,
-            string? model)
+            string? model,
+            bool isOpenAi = false)
         {
             string T(string en) => Localization.Translate(uiLanguage, en);
             var items = new List<ChoiceItem>
@@ -243,18 +244,39 @@ namespace CyrFlip.Modern.Ui
             if (!string.IsNullOrEmpty(initCode) && !items.Any(i => string.Equals(i.Id, initCode, StringComparison.OrdinalIgnoreCase)))
                 items.Add(new ChoiceItem(initCode, TranslationLanguages.Label(initCode, uiLanguage)));
 
+            string initAction = TranslateActionKinds.Normalize(existing?.ActionKind);
+            string initPreset = existing != null && existing.IsPrompt
+                ? TranslationPromptPresets.NormalizeKey(existing.PresetKey)
+                : TranslationPromptPresets.GrammarKey;
+            string initLabel = existing?.Label ?? "";
+            string initPrompt = existing?.CustomPrompt ?? "";
             string initHotkey = existing?.Hotkey ?? "";
             var draft = new DraftValues();
 
+            bool IsPrompt() => TranslateActionKinds.IsPrompt(HotkeySpecHelper.Current(draft, "action", initAction));
+
+            var actionRow = new ChoiceSetting("action", T("Action:"))
+            {
+                Style = ChoiceStyle.DropDown,
+                Choices = () => new[]
+                {
+                    new ChoiceItem(TranslateActionKinds.Translate, T("Translate to language")),
+                    new ChoiceItem(TranslateActionKinds.Prompt, T("Custom prompt")),
+                },
+                Read = () => initAction,
+                Write = _ => { },
+            };
             var targetRow = new ChoiceSetting("target", T("Translate into:"))
             {
                 Style = ChoiceStyle.DropDown,
+                VisibleWhen = () => !IsPrompt(),
                 Choices = () => items.ToArray(),
                 Read = () => initCode,
                 Write = _ => { },
             };
             var coverageRow = new ActionSetting("coverage", "")
             {
+                VisibleWhen = () => !IsPrompt() && !isOpenAi,
                 Commands = new[]
                 {
                     new KitCommand("open-model-page", T("Which languages the model knows is in its own description"), _ =>
@@ -263,6 +285,35 @@ namespace CyrFlip.Modern.Ui
                         return Task.CompletedTask;
                     }) { Glyph = AppGlyphs.Info },
                 },
+            };
+            var presetRow = new ChoiceSetting("preset", T("Starter preset:"))
+            {
+                Style = ChoiceStyle.DropDown,
+                VisibleWhen = IsPrompt,
+                Choices = () => new[]
+                {
+                    new ChoiceItem(TranslationPromptPresets.GrammarKey, T("Fix grammar and spelling")),
+                    new ChoiceItem(TranslationPromptPresets.SummarizeKey, T("Summarize briefly")),
+                    new ChoiceItem(TranslationPromptPresets.ExplainKey, T("Explain simply")),
+                    new ChoiceItem(TranslationPromptPresets.CustomKey, T("Write your own")),
+                },
+                Read = () => initPreset,
+                Write = _ => { },
+            };
+            var labelRow = new TextSetting("label", T("Name (optional):"))
+            {
+                VisibleWhen = IsPrompt,
+                Read = () => initLabel,
+                Write = _ => { },
+            };
+            var promptRow = new TextSetting("prompt", T("Instruction:"))
+            {
+                VisibleWhen = IsPrompt,
+                Lines = 4,
+                MaxLength = 2000,
+                Description = T("Leave empty to use the selected starter preset, or write your own instruction."),
+                Read = () => initPrompt,
+                Write = _ => { },
             };
             var hotkeyRow = new ShortcutSetting("chord", T("Hotkey:"))
             {
@@ -277,13 +328,13 @@ namespace CyrFlip.Modern.Ui
             string title = T(existing == null ? "New translation direction" : "Edit the translation direction");
             var group = new SettingGroup("tr.edit", title)
             {
-                Rows = new SettingBase[] { targetRow, coverageRow, hotkeyRow },
+                Rows = new SettingBase[] { actionRow, targetRow, coverageRow, presetRow, labelRow, promptRow, hotkeyRow },
             };
 
             TranslationProfile? result = null;
             var dialog = new EditorDialog("translation-dialog", title, new[] { group }, (values, ct) =>
             {
-                string targetLang = HotkeySpecHelper.Current(values, "target", initCode) ?? TranslationLanguages.UiToken;
+                bool isPrompt = TranslateActionKinds.IsPrompt(HotkeySpecHelper.Current(values, "action", initAction));
                 string chord = (HotkeySpecHelper.Current(values, "chord", initHotkey) ?? "").Trim();
                 if (chord.Length > 0 && !Hotkey.TryParse(chord, out Hotkey _))
                 {
@@ -297,10 +348,37 @@ namespace CyrFlip.Modern.Ui
                         return Task.FromResult(DraftResult.Refused(ruleError, "chord"));
                 }
 
+                if (isPrompt)
+                {
+                    string presetKey = TranslationPromptPresets.NormalizeKey(HotkeySpecHelper.Current(values, "preset", initPreset));
+                    string labelText = (HotkeySpecHelper.Current(values, "label", initLabel) ?? "").Trim();
+                    string promptText = (HotkeySpecHelper.Current(values, "prompt", initPrompt) ?? "").Trim();
+                    if (promptText.Length == 0 && !TranslationPromptPresets.TryGet(presetKey, out _))
+                        return Task.FromResult(DraftResult.Refused(T("Enter an instruction for this prompt."), "prompt"));
+
+                    result = new TranslationProfile
+                    {
+                        Id = existing?.Id ?? Guid.NewGuid().ToString("N"),
+                        TargetLang = existing?.TargetLang ?? TranslationLanguages.UiToken,
+                        ActionKind = TranslateActionKinds.Prompt,
+                        PresetKey = presetKey,
+                        Label = labelText,
+                        CustomPrompt = promptText,
+                        Hotkey = chord,
+                        Enabled = existing?.Enabled ?? true,
+                    };
+                    return Task.FromResult(DraftResult.Applied);
+                }
+
+                string targetLang = HotkeySpecHelper.Current(values, "target", initCode) ?? TranslationLanguages.UiToken;
                 result = new TranslationProfile
                 {
                     Id = existing?.Id ?? Guid.NewGuid().ToString("N"),
                     TargetLang = targetLang,
+                    ActionKind = TranslateActionKinds.Translate,
+                    PresetKey = "",
+                    Label = "",
+                    CustomPrompt = "",
                     Hotkey = chord,
                     Enabled = existing?.Enabled ?? true,
                 };
@@ -845,7 +923,7 @@ namespace CyrFlip.Modern.Ui
                                 pin = new ExchangePin(trust.ObservedLeaf, trust.ObservedKey);
                                 break;
                             case ExchangeTrustKind.Changed:
-                                SetProblem(ExchangeCodes.CertificateChanged, host,
+                                SetProblem(ExchangeEnrollment.PinMismatchCode(others, existing, host, port), host,
                                     Localization.Format(T, "Pinned: {0}\nThe server presents: {1}", pin.Leaf, trust.ObservedLeaf));
                                 return DraftResult.Refused(problemText, "conn");
                             default:
@@ -876,7 +954,12 @@ namespace CyrFlip.Modern.Ui
                     if (!joined.Ok)
                     {
                         if (joined.Trust != null && joined.Trust.Kind == ExchangeTrustKind.Changed)
-                            SetProblem(joined.Code, host, Localization.Format(T, "Pinned: {0}\nThe server presents: {1}", pin.Leaf, joined.Trust.ObservedLeaf));
+                        {
+                            string code = joined.Code == ExchangeCodes.CertificateChanged
+                                ? ExchangeEnrollment.PinMismatchCode(others, existing, host, port)
+                                : joined.Code;
+                            SetProblem(code, host, Localization.Format(T, "Pinned: {0}\nThe server presents: {1}", pin.Leaf, joined.Trust.ObservedLeaf));
+                        }
                         else
                             SetProblem(joined.Code, host);
                         return DraftResult.Refused(problemText, "password");

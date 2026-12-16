@@ -264,7 +264,7 @@ namespace CyrFlip
             }
 
             if (File.Exists(target) && !overwrite)
-                return AppCommandResponse.Refused(AppCommandReasons.Exists, AppCommandExit.NotReady,
+                return AppCommandResponse.Failed(AppCommandReasons.Exists, AppCommandExit.NotReady,
                     T("A file with this name already exists. Choose another name, or add --overwrite to replace it."));
             return null;
         }

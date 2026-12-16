@@ -156,7 +156,15 @@ namespace CyrFlip.Modern.Host
         public void ApplyTitleBar(IntPtr hwnd)
             => ThemeWin32.SetTitleBar(hwnd, ThemeManager.Kind == ThemeKind.Dark, visible: true);
 
-        public void EnableModelessKeyboard(Window window) { }
+        /// <summary>
+        /// The app runs on the WinForms message loop, which hands a modeless WPF window its focus and its key presses
+        /// but never the typed characters: without this call every text box shows a caret and stays empty.
+        /// Call it once per window, before the first Show.
+        /// </summary>
+        public void EnableModelessKeyboard(Window window)
+        {
+            if (window != null) System.Windows.Forms.Integration.ElementHost.EnableModelessKeyboardInterop(window);
+        }
 
         public void PrepareDialog(IntPtr dialogHwnd, IntPtr ownerHwnd)
         {

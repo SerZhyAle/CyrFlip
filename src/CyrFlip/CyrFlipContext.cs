@@ -156,6 +156,8 @@ namespace CyrFlip
 
         private string _translateSource = "";
         private string _translateCode = "";
+        private string _translatePromptInstruction = "";
+        private string _translateActionLabel = "";
         private IntPtr _translateTarget = IntPtr.Zero;
 
         private readonly SynchronizationContext? _ui;
@@ -175,6 +177,9 @@ namespace CyrFlip
         public CyrFlipContext(AppConfig config, bool openSettingsOnStart = false, string? initialCommand = null)
         {
             _config = config;
+            // Ticket CYRFLP-0232: if a previous run was killed during a temporary desktop look, put the user's
+            // earlier Windows look back before ThemeManager reads it.
+            RestorePendingDesktopLookOnStartup();
             // First, before any window or menu exists: every one of them is painted when it is created
             // (ticket S0020), and the tray menu reads the process-wide renderer this installs.
             ThemeManager.Initialize(ThemeModes.Parse(_config.Theme));
@@ -216,8 +221,13 @@ namespace CyrFlip
             _screenshotFullAnnotateChordWasLive = ScreenshotFullAnnotateChordLive;
             _screenshotFolderChordWasLive = ScreenshotFolderChordLive;
             _clipboardHistory = new ClipboardHistoryService(_config.EnableClipboardHistory, _config.PauseClipboardHistory);
+#if NETFRAMEWORK
             _clipboardHistoryWindow = new ClipboardHistoryWindow(_clipboardHistory, _config, ShowHistorySearch,
                 TellHistoryRestoreFailed);
+#else
+            _clipboardHistoryWindow = new ClipboardHistoryWindow(_clipboardHistory, _config, ShowHistorySearch,
+                TellHistoryRestoreFailed, PasteCopiedHistoryToPreviousWindow, _indicator.RecordActiveWindow);
+#endif
             _exchange = new ExchangeFlow(_config, _clipboardHistory,
                 () => { EnsureQuickNotes(); return _quickNotes; },
                 () => { if (_quickNotesWindow != null && !_quickNotesWindow.IsDisposed) _quickNotesWindow.CommitCurrent(); });
@@ -235,9 +245,9 @@ namespace CyrFlip
             // the layout files away, so their absence tells the VS Code extension nothing is running
             // (LAYOUT-SIGNAL rule 6). Only here, in the primary instance: the forwarding and one-shot
             // paths in Program never construct this context, and must not delete a live instance's files.
-            AppDomain.CurrentDomain.ProcessExit += (_, _) => { LayoutCursor.ForceRestore(); KeepAwake.Reset(); LayoutPublisher.Retract(); };
-            AppDomain.CurrentDomain.UnhandledException += (_, _) => { LayoutCursor.ForceRestore(); KeepAwake.Reset(); LayoutPublisher.Retract(); };
-            Application.ApplicationExit += (_, _) => { LayoutCursor.ForceRestore(); KeepAwake.Reset(); LayoutPublisher.Retract(); };
+            AppDomain.CurrentDomain.ProcessExit += (_, _) => { LayoutCursor.ForceRestore(); KeepAwake.Reset(); DesktopLookManager.RestoreDefaultIfPendingQuietly(); LayoutPublisher.Retract(); };
+            AppDomain.CurrentDomain.UnhandledException += (_, _) => { LayoutCursor.ForceRestore(); KeepAwake.Reset(); DesktopLookManager.RestoreDefaultIfPendingQuietly(); LayoutPublisher.Retract(); };
+            Application.ApplicationExit += (_, _) => { LayoutCursor.ForceRestore(); KeepAwake.Reset(); DesktopLookManager.RestoreDefaultIfPendingQuietly(); LayoutPublisher.Retract(); };
 
             // ---- Autostart ----
             if (Autostart.ManagedByWindows)
@@ -606,6 +616,7 @@ namespace CyrFlip
             if (_config.UnreadableValues.Count > 0)
                 ShowTrayBalloon(4000, "CyrFlip",
                     T("Some CyrFlip settings could not be read and were left as they are."), ToolTipIcon.Warning);
+            ShowDesktopLookRecoveryNoticeIfNeeded();
             _caretOverlay.Start();
             _indicator.Start();
 
@@ -784,15 +795,24 @@ namespace CyrFlip
 
         private void OnCaseHotkeyPressed(object? sender, EventArgs e)
             => RunClipboardOp(
+#if !NETFRAMEWORK
+                () => _clipboard.FlipCase(_config.FlipCapsLockAfter, _config.FixLastWordWhenNoSelection),
+#else
                 () => _clipboard.FlipCase(_config.FlipCapsLockAfter),
+#endif
                 ClipboardHandler.FlipResult.Flipped, _config.IncrementCaseFlipCount);
 
         private void OnLayoutConversionHotkeyPressed(string id)
         {
             LayoutConversionProfile? profile = _config.LayoutConversionProfiles.Find(p => p.Id == id && p.Enabled);
             if (profile == null) return;
+#if !NETFRAMEWORK
+            RunClipboardOp(() => _clipboard.ConvertLayout(profile, _config.EnableLanguageSwitch, _config.ConvertSymbols, _config.FixLastWordWhenNoSelection),
+                ClipboardHandler.FlipResult.Flipped, _config.IncrementFlipCount);
+#else
             RunClipboardOp(() => _clipboard.ConvertLayout(profile, _config.EnableLanguageSwitch, _config.ConvertSymbols),
                 ClipboardHandler.FlipResult.Flipped, _config.IncrementFlipCount);
+#endif
         }
 
         private void OnConversionProfilesChanged()
@@ -1192,8 +1212,8 @@ namespace CyrFlip
                 foreach (TranslationProfile profile in _config.TranslateProfiles)
                     if (profile.Enabled && profile.IsUsable)
                         state.Translations.Add(new TextMenuRow(
-                            TranslationLanguages.Label(profile.TargetLang, _config.UiLanguage),
-                            chordsLive ? profile.Hotkey : "", profile.Id));
+                            profile.DisplayLabel(_config.UiLanguage),
+                            chordsLive ? profile.Hotkey : "", profile.Id, rawCaption: profile.IsPrompt));
 
             return state;
         }
@@ -2141,6 +2161,15 @@ namespace CyrFlip
             if (!_config.EnableTranslate) { TranslateLog.Log("chord ignored: the translator is off"); return; }
             TranslationProfile? profile = _config.TranslateProfiles.Find(p => p.Id == id && p.Enabled);
             if (profile == null) { TranslateLog.Log("chord ignored: no enabled row with id " + id); return; }
+            if (profile.IsPrompt)
+            {
+                string instruction = profile.EffectivePrompt;
+                if (instruction.Length == 0) { TranslateLog.Log("chord ignored: prompt row has empty instruction"); return; }
+                string presetKind = string.IsNullOrEmpty(profile.PresetKey) ? TranslationPromptPresets.CustomKey : profile.PresetKey;
+                TranslateLog.Log("chord: prompt (" + presetKind + ")");
+                CaptureSelectionForTranslation("", instruction, profile.DisplayLabel(_config.UiLanguage));
+                return;
+            }
             string code = TranslationLanguages.Resolve(profile.TargetLang, _config.UiLanguage, _currentLayout);
             TranslateLog.Log("chord: row " + profile.TargetLang + " -> into " + code + " (auto-detect source)");
             CaptureSelectionForTranslation(code);
@@ -2151,7 +2180,7 @@ namespace CyrFlip
         /// clipboard straight back, and release <see cref="_busy"/>. The model call must not hold the
         /// clipboard lock: a translation takes seconds, and a flip pressed meanwhile has to work.
         /// </summary>
-        private void CaptureSelectionForTranslation(string code)
+        private void CaptureSelectionForTranslation(string code, string promptInstruction = "", string actionLabel = "")
         {
             if (Interlocked.CompareExchange(ref _busy, 1, 0) != 0)
             {
@@ -2195,7 +2224,7 @@ namespace CyrFlip
                         ShowCaptureResult(result);
                         return;
                     }
-                    BeginTranslate(selection, window, code);
+                    BeginTranslate(selection, window, code, promptInstruction, actionLabel);
                 }, null);
             });
         }
@@ -2217,11 +2246,15 @@ namespace CyrFlip
         /// the first (the user changed their mind about the fragment), which is what the token
         /// identity check at the end is for.
         /// </summary>
-        private async void BeginTranslate(string text, IntPtr target, string code)
+        private async void BeginTranslate(string text, IntPtr target, string code,
+            string promptInstruction = "", string actionLabel = "")
         {
             _translateSource = text;
             _translateTarget = target;
             _translateCode = code;
+            _translatePromptInstruction = promptInstruction;
+            _translateActionLabel = actionLabel;
+            bool isPrompt = promptInstruction.Length > 0;
 
             _translateCts?.Cancel();
             var cts = new CancellationTokenSource();
@@ -2229,7 +2262,7 @@ namespace CyrFlip
 
             TranslationResultWindow window = EnsureTranslateWindow();
             window.ShowSourcePanel(_config.TranslateShowSource);
-            window.ShowTranslating(code, text, T("Translating.. (Esc to cancel)"), target);
+            window.ShowTranslating(code, text, isPrompt ? T("Working.. (Esc to cancel)") : T("Translating.. (Esc to cancel)"), target, promptMode: isPrompt);
             // The popup never takes focus, so its own Esc never fires; the hook watches for it while
             // the model is writing, and only then.
             _hook.UpdateCancelKeyWatch(true);
@@ -2241,8 +2274,10 @@ namespace CyrFlip
                 chunk => _ui?.Post(_ => { if (ReferenceEquals(_translateCts, cts)) window.AppendChunk(chunk); }, null),
                 () => _ui?.Post(_ => { if (ReferenceEquals(_translateCts, cts)) window.ResetStream(); }, null));
 
-            TranslateLog.Log("translating " + text.Length + " chars into " + code
-                + " (model '" + _config.TranslateModel + "', keep_alive "
+            TranslateLog.Log((isPrompt ? "running prompt over " : "translating ") + text.Length + " chars"
+                + (isPrompt ? "" : " into " + code)
+                + " (mode " + TranslateServerModes.Normalize(_config.TranslateServerMode)
+                + ", model '" + _config.TranslateModel + "', keep_alive "
                 + (_config.TranslateKeepAliveMinutes < 0 ? "forever" : _config.TranslateKeepAliveMinutes + "m")
                 + ", load budget " + Math.Max(5, _config.TranslateTimeoutSeconds) + "s, then "
                 + TranslationService.IdleTimeoutMs / 1000 + "s of silence at most)");
@@ -2250,7 +2285,9 @@ namespace CyrFlip
             TranslationResult result;
             try
             {
-                result = await _translation.TranslateAsync(text, code, sink, cts.Token);
+                result = isPrompt
+                    ? await _translation.RunPromptAsync(text, promptInstruction, sink, cts.Token)
+                    : await _translation.TranslateAsync(text, code, sink, cts.Token);
             }
             catch (Exception ex)
             {
@@ -2344,7 +2381,7 @@ namespace CyrFlip
 
             IntPtr target = paste ? _translateTarget : IntPtr.Zero;
             // The language the translation is written in, for an ANSI-only target (S0009 FP-8).
-            uint locale = TranslationLanguages.LocaleId(_translateCode);
+            uint locale = _translatePromptInstruction.Length > 0 ? 0u : TranslationLanguages.LocaleId(_translateCode);
             var thread = new Thread(() =>
             {
                 // Wait briefly for a flip to finish rather than dropping the delivery: a flip owns the
@@ -2441,7 +2478,7 @@ namespace CyrFlip
             var window = new TranslationResultWindow(_config, _config.UiLanguage);
             window.CopyRequested += (_, _) => DeliverTranslation(window.ResultText, window, copy: true, paste: false, manual: true);
             window.PasteRequested += (_, _) => DeliverTranslation(window.ResultText, window, copy: false, paste: true, manual: true);
-            window.RetryRequested += (_, _) => BeginTranslate(_translateSource, _translateTarget, _translateCode);
+            window.RetryRequested += (_, _) => BeginTranslate(_translateSource, _translateTarget, _translateCode, _translatePromptInstruction, _translateActionLabel);
             window.SettingsRequested += (_, _) => ShowSettings();
             window.StartServerRequested += (_, _) => StartOllamaAndRetry();
             window.CancelRequested += (_, _) => _translateCts?.Cancel();
@@ -2468,7 +2505,9 @@ namespace CyrFlip
         /// <summary>The line above the translation: the language, and anything the user should know.</summary>
         private string TranslationNote(TranslationResult result)
         {
-            string note = TranslationLanguages.Label(_translateCode, _config.UiLanguage);
+            string note = _translatePromptInstruction.Length > 0
+                ? (_translateActionLabel.Length > 0 ? _translateActionLabel : T("Custom prompt"))
+                : TranslationLanguages.Label(_translateCode, _config.UiLanguage);
             if (result.Partial)
                 note += " - " + T("the model stopped answering - the translation may be incomplete");
             if (result.Truncated)
@@ -2484,6 +2523,7 @@ namespace CyrFlip
 
         private string TranslationMessage(TranslationStatus status, string error)
         {
+            bool openAi = TranslateServerModes.IsOpenAi(_config.TranslateServerMode);
             switch (status)
             {
                 case TranslationStatus.NoText: return T("There is no text to translate.");
@@ -2492,11 +2532,22 @@ namespace CyrFlip
                 case TranslationStatus.StartFailed: return T("Could not start Ollama.");
                 // A server on another machine: CyrFlip does not start it and says whose it is (S0010 TD-6).
                 case TranslationStatus.Unreachable:
-                    return Localization.Format(T, "The server {0} does not answer. Check the address in the settings and that Ollama is running there.", error);
-                case TranslationStatus.NoModel: return T("No model is installed. We recommend aya-expanse:8b (~4.7 GB) - download it in the settings.");
+                    return Localization.Format(T, openAi
+                        ? "The server {0} does not answer. Check the address and make sure the server is running."
+                        : "The server {0} does not answer. Check the address in the settings and that Ollama is running there.", error);
+                case TranslationStatus.NoModel:
+                    return openAi
+                        ? T("No model is loaded on the server. Load a model and try again.")
+                        : T("No model is installed. We recommend aya-expanse:8b (~4.7 GB) - download it in the settings.");
                 case TranslationStatus.Timeout: return T("The model did not answer in time. It may be too large for this computer.");
                 // The server's own words, when it gave any: "model not found" is worth reading verbatim.
                 case TranslationStatus.ServerError:
+                    if (openAi)
+                    {
+                        return error.Length > 0
+                            ? T("The server answered with an error:") + " " + error
+                            : T("The server refused the request. Check the address, access key, and model in settings.");
+                    }
                     return error.Length > 0
                         ? T("Ollama answered with an error:") + " " + error
                         : T("Ollama refused the request. Check the server address and the model in the settings.");
@@ -2508,7 +2559,7 @@ namespace CyrFlip
         private string FirstTranslationTarget()
         {
             foreach (TranslationProfile profile in _config.TranslateProfiles)
-                if (profile.Enabled) return profile.TargetLang;
+                if (profile.Enabled && !profile.IsPrompt) return profile.TargetLang;
             return TranslationLanguages.UiToken;
         }
 
@@ -2927,8 +2978,11 @@ namespace CyrFlip
             var lines = TrayChordList.BuildTooltipLines(_config, _launcherStore?.All, _config.UiLanguage, WorldLayouts.CodeForKlid, T);
 
             // Keep-awake has no chord, so the tooltip is its only ambient
-            // sign it's on. "Screen stays on" implies the system is awake too, so it wins when both.
-            if (KeepAwake.KeepScreenOn)
+            // sign it's on. A running session timer shows its live countdown; otherwise "Screen stays on"
+            // implies the system is awake too, so it wins when both.
+            if (KeepAwake.IsSessionActive())
+                lines.Add(Localization.Format(T, "Awake for {0} min left", KeepAwake.RemainingMinutes()));
+            else if (KeepAwake.KeepScreenOn)
                 lines.Add(T("screen stays on"));
             else if (KeepAwake.KeepSystemAwake)
                 lines.Add(T("keeping awake"));
@@ -3127,6 +3181,16 @@ namespace CyrFlip
                 KeepSystemAwake = _keepAwakeItem.Checked,
                 KeepScreenText = T("Keep the screen on (like video)"),
                 KeepScreenOn = _keepScreenItem.Checked,
+                KeepAwakeTimedTitle = T("Keep awake for..."),
+                KeepAwake30MinText = T("30 minutes"),
+                KeepAwake1HourText = T("1 hour"),
+                KeepAwake2HoursText = T("2 hours"),
+                KeepAwakeCustomText = T("Custom..."),
+                KeepAwakeTimerActive = KeepAwake.IsSessionActive(),
+                KeepAwakeTimerStatusText = KeepAwake.IsSessionActive()
+                    ? Localization.Format(T, "Awake for {0} min left", KeepAwake.RemainingMinutes())
+                    : "",
+                KeepAwakeStopTimerText = T("Stop timer"),
 
                 LauncherVisible = launcherOn,
                 LauncherTitle = T("Quick launch"),
@@ -3178,6 +3242,9 @@ namespace CyrFlip
                 ToggleDotMode = () => { if (_caretItem.Checked) _dotModeItem.Checked = !_dotModeItem.Checked; },
                 ToggleKeepAwake = () => _keepAwakeItem.Checked = !_keepAwakeItem.Checked,
                 ToggleKeepScreen = () => _keepScreenItem.Checked = !_keepScreenItem.Checked,
+                StartKeepAwakeTimer = minutes => BeginKeepAwakeSession(system: true, screen: true, minutes),
+                ShowKeepAwakeCustomDialog = ShowKeepAwakeCustomDialog,
+                StopKeepAwakeTimer = CancelKeepAwakeSession,
                 RunScenario = RunLauncherScenario,
                 OpenSettings = ShowSettings,
                 ImportOneClick = RequestOneClickRunnerImport,
@@ -3513,11 +3580,68 @@ namespace CyrFlip
         private void TellHistoryRestoreFailed(string text)
             => ShowTrayBalloon(2000, "CyrFlip", text, ToolTipIcon.Warning);
 
+#if !NETFRAMEWORK
+        /// <summary>
+        /// Direct paste after a history entry was already placed on the clipboard and the history window
+        /// was hidden/closed (CYRFLP-0200). Runs off the UI thread so focus polling and SendInput never
+        /// block the low-level hooks; on any failure the text stays on the clipboard and a brief hint appears.
+        /// </summary>
+        private void PasteCopiedHistoryToPreviousWindow()
+        {
+            IntPtr target = _indicator.CommandTargetWindow();
+            if (Interlocked.CompareExchange(ref _busy, 1, 0) != 0)
+            {
+                ReportDirectPasteFallback(DirectPasteOutcome.Busy);
+                return;
+            }
+
+            StartClipboardWorker(() =>
+            {
+                try
+                {
+                    DirectPasteOutcome outcome = ClipboardHistoryDirectPaste.PasteToWindow(
+                        target, ClipboardHistoryDirectPaste.Win32Platform.Instance);
+                    if (outcome != DirectPasteOutcome.Pasted)
+                        _ui?.Post(_ => ReportDirectPasteFallback(outcome), null);
+                }
+                catch (Exception ex)
+                {
+                    ClipboardHistoryLog.Log("direct-paste worker error: " + ex.GetType().Name);
+                    _ui?.Post(_ => ReportDirectPasteFallback(DirectPasteOutcome.FocusRefused), null);
+                }
+                finally
+                {
+                    Interlocked.Exchange(ref _busy, 0);
+                }
+            });
+        }
+
+        private void ReportDirectPasteFallback(DirectPasteOutcome outcome)
+        {
+            ClipboardHistoryLog.Log("direct-paste: " + outcome);
+            string? key = ClipboardHistoryDirectPaste.FallbackNoticeKey(outcome);
+            if (key != null)
+                ShowTrayBalloon(3500, "CyrFlip", T(key), ToolTipIcon.Info);
+        }
+#endif
+
         private void ShowHistorySearch()
         {
+#if !NETFRAMEWORK
+            _indicator.RecordActiveWindow(WindowInterop.GetForegroundWindow());
+#endif
             if (_clipboardHistorySearchWindow == null || _clipboardHistorySearchWindow.IsDisposed)
             {
+#if NETFRAMEWORK
                 _clipboardHistorySearchWindow = new ClipboardHistorySearchWindow(_clipboardHistory, _config.UiLanguage, RunExchange);
+#else
+                _clipboardHistorySearchWindow = new ClipboardHistorySearchWindow(
+                    _clipboardHistory,
+                    _config.UiLanguage,
+                    RunExchange,
+                    () => _config.ClipboardHistoryDirectPaste,
+                    PasteCopiedHistoryToPreviousWindow);
+#endif
                 _clipboardHistorySearchWindow.FormClosed += (_, _) => _clipboardHistorySearchWindow = null;
                 _clipboardHistorySearchWindow.Show();
             }
@@ -3591,18 +3715,30 @@ namespace CyrFlip
         // UpdateTrayTooltip surfaces "keeping awake" while either is on, which is its only other sign.
         private void OnKeepAwakeToggle(object? sender, EventArgs e)
         {
+            if (_keepAwakeSessionTimer != null)
+            {
+                StopKeepAwakeSession();
+                KeepAwake.SetScreenOn(_config.KeepScreenOn);
+            }
             KeepAwake.SetSystemAwake(_keepAwakeItem.Checked);
             _config.KeepSystemAwake = _keepAwakeItem.Checked;
             _config.Save();
             UpdateTrayTooltip();
+            RefreshSettingsState();
         }
 
         private void OnKeepScreenToggle(object? sender, EventArgs e)
         {
+            if (_keepAwakeSessionTimer != null)
+            {
+                StopKeepAwakeSession();
+                KeepAwake.SetSystemAwake(_config.KeepSystemAwake);
+            }
             KeepAwake.SetScreenOn(_keepScreenItem.Checked);
             _config.KeepScreenOn = _keepScreenItem.Checked;
             _config.Save();
             UpdateTrayTooltip();
+            RefreshSettingsState();
         }
 
         private void SetHotkeysEnabled(bool value)
@@ -4005,6 +4141,7 @@ namespace CyrFlip
                 DrainHistory = wait => _clipboardHistory.WaitForPendingWrites(wait),
                 // A no-op unless CyrFlip actually replaced the cursor (LayoutCursor.ForceRestore).
                 RestoreCursor = LayoutCursor.ForceRestore,
+                RestoreDesktopLook = RestoreDesktopLookSynchronously,
                 CompactionRunning = () => _quickNotes?.CompactionTask is System.Threading.Tasks.Task running && !running.IsCompleted,
                 Compact = () => _quickNotes?.CompactIfNeeded(),
                 FlushLogs = wait =>
@@ -4071,6 +4208,8 @@ namespace CyrFlip
                 _screenshotDelay.Stop();
                 _screenshotDelay.Dispose();
                 _regionOverlay?.Cancel();
+                _screenRecorder?.Dispose();
+                _screenRecorder = null;
                 _regionOverlay?.Dispose();
                 // The editor owns a frozen frame: cancel disposes it on the editor's own path.
                 _annotationEditor?.Cancel();
@@ -4089,6 +4228,7 @@ namespace CyrFlip
                 _indicator.Dispose();
                 KeepAwake.Reset(); // restore Windows' normal sleep/screen idle timeouts
                 _layoutCursor.Dispose(); // restores the default system cursor
+                DisposeDesktopLook(); // restores any temporary desktop look before exit
                 LayoutPublisher.Retract(); // absence of layout.txt = CyrFlip not running (LAYOUT-SIGNAL rule 6)
                 _caretOverlay.Dispose();
                 _clipboardHistoryWindow.Dispose();

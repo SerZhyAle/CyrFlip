@@ -124,5 +124,66 @@ namespace CyrFlip.Tests
             int alpha = solid.GetPixel(centre.X, centre.Y).A;
             Assert.InRange(alpha, AnnotationShape.FillAlpha - 2, AnnotationShape.FillAlpha + 2);
         }
+
+        [Fact]
+        public void BlurRedactionGlyphIsDistinctStaysInBoxAndFollowsInk()
+        {
+            Bitmap PaintBlur(Color ink)
+            {
+                var bmp = new Bitmap(ButtonSize.Width, ButtonSize.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                using Graphics g = Graphics.FromImage(bmp);
+                g.Clear(Color.Transparent);
+                Rectangle box = new Rectangle(Point.Empty, ButtonSize);
+                box.Inflate(-Margin, -Margin);
+                AnnotationToolGlyph.Draw(g, AnnotationTool.Redact, box, ink, RedactionMode.Blur);
+                return bmp;
+            }
+
+            using Bitmap pixelate = Paint(AnnotationTool.Redact, Ink);
+            using Bitmap blur = PaintBlur(Ink);
+            Assert.NotEqual(string.Join(",", Pixels(pixelate)), string.Join(",", Pixels(blur)));
+            AssertSolidPixelsAre(blur, Ink, "RedactBlur");
+            for (int y = 0; y < blur.Height; y++)
+                for (int x = 0; x < blur.Width; x++)
+                    if (!(x >= Margin && x < blur.Width - Margin && y >= Margin && y < blur.Height - Margin))
+                        Assert.True(blur.GetPixel(x, y).A <= SpillTolerance);
+        }
+
+        [Fact]
+        public void StrokePresetsAndHistoryGlyphsAreDistinctStayInBoxAndFollowInk()
+        {
+            var strokeBox = new Rectangle(4, 6, 14, 14);
+            var strokeSize = new Size(22, 26);
+            var historyBox = new Rectangle(6, 6, 14, 14);
+            var historySize = new Size(26, 26);
+
+            Bitmap Render(Size size, Action<Graphics> draw)
+            {
+                var bmp = new Bitmap(size.Width, size.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                using Graphics g = Graphics.FromImage(bmp);
+                g.Clear(Color.Transparent);
+                draw(g);
+                return bmp;
+            }
+
+            var strokePictures = new List<string>();
+            int prevDrawn = 0;
+            foreach (AnnotationStrokePreset preset in new[] { AnnotationStrokePreset.Thin, AnnotationStrokePreset.Medium, AnnotationStrokePreset.Thick })
+            {
+                using Bitmap bmp = Render(strokeSize, g => AnnotationToolGlyph.DrawStrokePreset(g, preset, strokeBox, Ink));
+                int drawn = Pixels(bmp).Count(argb => Color.FromArgb(argb).A > 0);
+                Assert.True(drawn > prevDrawn, $"{preset} should cover more pixels than the thinner preset");
+                prevDrawn = drawn;
+                AssertSolidPixelsAre(bmp, Ink, preset.ToString());
+                strokePictures.Add(string.Join(",", Pixels(bmp)));
+            }
+            Assert.Equal(3, strokePictures.Distinct().Count());
+
+            using Bitmap undo = Render(historySize, g => AnnotationToolGlyph.DrawUndo(g, historyBox, Ink));
+            using Bitmap redo = Render(historySize, g => AnnotationToolGlyph.DrawRedo(g, historyBox, Ink));
+            AssertSolidPixelsAre(undo, Ink, "Undo");
+            AssertSolidPixelsAre(redo, Ink, "Redo");
+            Assert.NotEqual(string.Join(",", Pixels(undo)), string.Join(",", Pixels(redo)));
+        }
     }
 }

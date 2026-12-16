@@ -278,7 +278,7 @@ namespace CyrFlip.Tests
             string releaseYml = File.ReadAllText(Path.Combine(RepoRoot, ".github", "workflows", "release.yml"));
             Assert.Contains("debug-trace", releaseYml);
 
-            string msixPs1 = File.ReadAllText(Path.Combine(RepoRoot, "msix", "build-msix.ps1"));
+            string msixPs1 = File.ReadAllText(Path.Combine(RepoRoot, "publishing", "msix", "build-msix.ps1"));
             Assert.Contains("debug-trace", msixPs1);
         }
     }

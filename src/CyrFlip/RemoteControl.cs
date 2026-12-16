@@ -46,14 +46,28 @@ namespace CyrFlip
         public const string Expired = "expired";
         /// <summary>Rule 22: a power action stopped in its delay or countdown. <c>refused</c>, exit 16 (rule 13).</summary>
         public const string PowerCancelled = "power-cancelled";
+        /// <summary>Rule 30: a <c>device ask</c> question timed out or was dismissed without choosing an option (<c>failed</c>, exit 2).</summary>
+        public const string NoReply = "no-reply";
+        /// <summary>Rule 30: a <c>device ask</c> question was withdrawn by <c>device ask-cancel</c> (<c>refused</c>, exit 16).</summary>
+        public const string AskWithdrawn = "ask-withdrawn";
+
+        /// <summary>REMOTE-CONTROL 0.17 rules 7 and 22: optional <c>device restart</c> return-state tokens.</summary>
+        public const string RestartReturnsByItself = "by-itself";
+        public const string RestartReturnsAfterSignIn = "after-sign-in";
 
         /// <summary>The fifth risk class of rule 21, granted to no controller by default.</summary>
         public const string DevicePowerClass = "device-power";
+        /// <summary>The sixth risk class of rule 27 (<c>device exec</c>), omitted by CyrFlip as a target.</summary>
+        public const string RunsCodeClass = "runs-code";
 
         /// <summary>The inclusive countdown floor of rule 22: <c>effectiveWait = max(15, delaySeconds)</c>, 15 to 600 seconds.</summary>
         public const int PowerFloorSeconds = 15;
         /// <summary>The highest <c>--delay-seconds</c> a power verb takes (rule 22).</summary>
         public const int MaxPowerDelaySeconds = 600;
+        /// <summary>Rule 30: <c>device ask</c> timeout bounds and default (10..3600 s, default 300 s).</summary>
+        public const int MinAskTimeoutSeconds = 10;
+        public const int DefaultAskTimeoutSeconds = 300;
+        public const int MaxAskTimeoutSeconds = 3600;
         /// <summary>The possible confirmation a controller's wait budget adds (rule 13).</summary>
         public const int ConsentMarginSeconds = 60;
         /// <summary>The execution/observation margin a controller's wait budget adds (rule 13).</summary>
@@ -71,6 +85,14 @@ namespace CyrFlip
         public static int PowerWaitBudgetSeconds(int delaySeconds)
             => EffectiveWaitSeconds(delaySeconds) + ConsentMarginSeconds + ExecutionMarginSeconds;
 
+        /// <summary>Rule 30: clamped <c>device ask</c> wait timeout in seconds (10..3600).</summary>
+        public static int EffectiveAskTimeoutSeconds(int timeoutSeconds)
+            => Math.Max(MinAskTimeoutSeconds, Math.Min(MaxAskTimeoutSeconds, timeoutSeconds));
+
+        /// <summary>Rule 13: how long a controller waits for a <c>device ask</c> answer over the exchange server.</summary>
+        public static int AskWaitBudgetSeconds(int timeoutSeconds)
+            => EffectiveAskTimeoutSeconds(timeoutSeconds) + ConsentMarginSeconds + ExecutionMarginSeconds;
+
         /// <summary>Rule 13: how long a controller waits for an ordinary verb - its timeout plus the confirmation margin.</summary>
         public static int VerbWaitBudgetSeconds(int timeoutMs)
             => Math.Max(1, timeoutMs / 1000) + ConsentMarginSeconds;
@@ -83,6 +105,7 @@ namespace CyrFlip
         public static readonly IReadOnlyList<string> Classes = new[]
             { "safe", "reads-user-data", "writes-user-data", "leaves-machine", "device-power" };
 
+        public const string ConsentNone = "no-access";
         public const string ConsentAlways = "always";
         public const string ConsentAsk = "ask";
 
@@ -90,13 +113,51 @@ namespace CyrFlip
         public const string ConfirmGrant = "grant";
         public const string ConfirmDevice = "device";
 
+        /// <summary>Stable T3 row id for the shared base-verbs row (<c>REMOTE-CONTROL</c> 0.19 rule 9).</summary>
+        public const string RowBasicsId = "row-basics";
+
+        /// <summary>Base verbs that share one access level in T3 and grants (<c>REMOTE-CONTROL</c> 0.19 rule 9).</summary>
+        public static readonly IReadOnlyList<string> BaseVerbs = new[]
+            { "commands", "version", "status", "exchange status" };
+
+        public static bool IsBaseVerb(string verb)
+            => BaseVerbs.Contains(verb, StringComparer.Ordinal);
+
+        /// <summary>Normalizes a consent token and clamps <c>confirm: device</c> so <c>always</c> becomes <c>ask</c>.</summary>
+        public static string? ClampConsent(string? consent, string? remoteConfirm)
+        {
+            if (string.IsNullOrEmpty(consent) || string.Equals(consent, ConsentNone, StringComparison.Ordinal))
+                return null;
+            if (!string.Equals(consent, ConsentAsk, StringComparison.Ordinal)
+                && !string.Equals(consent, ConsentAlways, StringComparison.Ordinal))
+                return null;
+            return string.Equals(remoteConfirm, ConfirmDevice, StringComparison.Ordinal) && consent == ConsentAlways
+                ? ConsentAsk
+                : consent;
+        }
+
+        public static int ConsentRank(string? consent)
+            => consent == ConsentAlways ? 2 : consent == ConsentAsk ? 1 : 0;
+
+        /// <summary>
+        /// Live access level this controller holds for <paramref name="spec"/> as rule 9 judges it
+        /// (<c>no-access</c>, <c>ask</c>, or <c>always</c>; <c>confirm: device</c> never exceeds <c>ask</c>).
+        /// </summary>
+        public static string AccessLevel(AppCommandSpec spec, RemoteControlGrant? grant)
+        {
+            if (grant == null) return ConsentNone;
+            return grant.ConsentForVerb(spec) ?? ConsentNone;
+        }
+
         /// <summary>
         /// Whether an option of a remote verb may be sent from another device: never a path (it names a file of this
-        /// PC), never <c>--json</c> or <c>--result</c> (they shape a local caller's console and write a local file).
+        /// PC), never <c>--json</c>, <c>--result</c>, or <c>--developer</c> (local caller options, rule 7).
         /// </summary>
         public static bool IsRemoteOption(AppCommandArg arg)
-            => arg.Kind != "path" && !string.Equals(arg.Name, "json", StringComparison.Ordinal)
-               && !string.Equals(arg.Name, "result", StringComparison.Ordinal);
+            => arg.Kind != "path"
+               && !string.Equals(arg.Name, "json", StringComparison.Ordinal)
+               && !string.Equals(arg.Name, "result", StringComparison.Ordinal)
+               && !string.Equals(arg.Name, "developer", StringComparison.Ordinal);
 
         internal static JavaScriptSerializer Json() => new JavaScriptSerializer { MaxJsonLength = 4 * 1024 * 1024 };
     }
@@ -392,7 +453,7 @@ namespace CyrFlip
         }
     }
 
-    /// <summary>One controller this target accepts on one account entry, with the classes it may ask (rules 9 and 10).</summary>
+    /// <summary>One controller this target accepts on one account entry, with per-command grants (rules 9 and 10).</summary>
     internal sealed class RemoteControlGrant
     {
         /// <summary>The local id of the account entry the controller is a device of.</summary>
@@ -400,20 +461,143 @@ namespace CyrFlip
         public string DeviceId { get; set; } = "";
         /// <summary>The controller's name as the directory last listed it - what a confirmation and the log show.</summary>
         public string Name { get; set; } = "";
-        /// <summary>Risk class to consent: <c>always</c> or <c>ask</c>. A class that is absent is not granted.</summary>
+        /// <summary>Lowest level held per risk class (<c>always</c> or <c>ask</c>), written for older builds (rule 9).</summary>
         public Dictionary<string, string> Classes { get; set; } = new Dictionary<string, string>(StringComparer.Ordinal);
+        /// <summary>Per-command consent (<c>ask</c> or <c>always</c>); a command absent here is <c>no-access</c>.</summary>
+        public Dictionary<string, string> Verbs { get; set; } = new Dictionary<string, string>(StringComparer.Ordinal);
+        /// <summary>Remote verb names known to this grant record so newly added verbs on update follow rule 9.</summary>
+        public HashSet<string> KnownVerbs { get; set; } = new HashSet<string>(StringComparer.Ordinal);
+        /// <summary>True once per-command verbs were loaded, migrated, or edited.</summary>
+        public bool HasExplicitVerbs { get; set; }
+
+        public bool HasAnyGrant => Verbs.Count > 0 || (!HasExplicitVerbs && Classes.Count > 0);
 
         /// <summary>The consent for a class, or null when the class is not granted.</summary>
         public string? ConsentFor(string riskClass)
             => Classes.TryGetValue(riskClass, out string? c) ? c : null;
 
-        /// <summary>A newly ticked controller: <c>safe</c> and nothing else, unconfirmed (rules 9 and 10).</summary>
-        public static RemoteControlGrant Ticked(string entry, string deviceId, string name)
-            => new RemoteControlGrant
+        /// <summary>The consent for <paramref name="spec"/> (<c>ask</c>, <c>always</c>, or null for <c>no-access</c>).</summary>
+        public string? ConsentForVerb(AppCommandSpec spec)
+        {
+            if (spec == null) return null;
+            if (HasExplicitVerbs || Verbs.Count > 0)
             {
-                Entry = entry, DeviceId = deviceId, Name = name,
-                Classes = new Dictionary<string, string>(StringComparer.Ordinal) { ["safe"] = RemoteControl.ConsentAlways },
+                if (Verbs.TryGetValue(spec.Name, out string? exact))
+                    return RemoteControl.ClampConsent(exact, spec.RemoteConfirm);
+                if (RemoteControl.IsBaseVerb(spec.Name))
+                {
+                    foreach (string baseVerb in RemoteControl.BaseVerbs)
+                        if (Verbs.TryGetValue(baseVerb, out string? shared))
+                            return RemoteControl.ClampConsent(shared, spec.RemoteConfirm);
+                }
+                return null;
+            }
+            return RemoteControl.ClampConsent(ConsentFor(spec.Risk), spec.RemoteConfirm);
+        }
+
+        public void SetVerb(AppCommandSpec spec, string? consent, AppCommandManifest manifest)
+        {
+            if (spec == null) throw new ArgumentNullException(nameof(spec));
+            if (manifest == null) throw new ArgumentNullException(nameof(manifest));
+            HasExplicitVerbs = true;
+            foreach (AppCommandSpec remoteSpec in manifest.Commands)
+                if (remoteSpec.RemoteConfirm != null) KnownVerbs.Add(remoteSpec.Name);
+
+            if (RemoteControl.IsBaseVerb(spec.Name))
+            {
+                foreach (string baseVerb in RemoteControl.BaseVerbs)
+                {
+                    AppCommandSpec? baseSpec = manifest.Find(baseVerb);
+                    if (baseSpec == null || baseSpec.RemoteConfirm == null) continue;
+                    string? clamped = RemoteControl.ClampConsent(consent, baseSpec.RemoteConfirm);
+                    if (clamped == null) Verbs.Remove(baseSpec.Name);
+                    else Verbs[baseSpec.Name] = clamped;
+                }
+            }
+            else
+            {
+                string? clamped = RemoteControl.ClampConsent(consent, spec.RemoteConfirm);
+                if (clamped == null) Verbs.Remove(spec.Name);
+                else Verbs[spec.Name] = clamped;
+            }
+            SyncClassesFromVerbs(manifest);
+        }
+
+        public void SetClass(string riskClass, string? consent, AppCommandManifest manifest)
+        {
+            if (manifest == null) throw new ArgumentNullException(nameof(manifest));
+            HasExplicitVerbs = true;
+            foreach (AppCommandSpec remoteSpec in manifest.Commands)
+            {
+                if (remoteSpec.RemoteConfirm == null) continue;
+                KnownVerbs.Add(remoteSpec.Name);
+                if (!string.Equals(remoteSpec.Risk, riskClass, StringComparison.Ordinal)) continue;
+                string? clamped = RemoteControl.ClampConsent(consent, remoteSpec.RemoteConfirm);
+                if (clamped == null) Verbs.Remove(remoteSpec.Name);
+                else Verbs[remoteSpec.Name] = clamped;
+            }
+            SyncClassesFromVerbs(manifest);
+        }
+
+        /// <summary>Updates <see cref="Classes"/> to the lowest level held in each risk class (rule 9 downgrade write).</summary>
+        public void SyncClassesFromVerbs(AppCommandManifest manifest)
+        {
+            Classes.Clear();
+            foreach (string riskClass in RemoteControl.Classes)
+            {
+                int minRank = int.MaxValue;
+                bool anyInClass = false;
+                foreach (AppCommandSpec spec in manifest.Commands)
+                {
+                    if (spec.RemoteConfirm == null || !string.Equals(spec.Risk, riskClass, StringComparison.Ordinal)) continue;
+                    anyInClass = true;
+                    int rank = RemoteControl.ConsentRank(ConsentForVerb(spec));
+                    if (rank < minRank) minRank = rank;
+                }
+                if (!anyInClass || minRank <= 0) continue;
+                Classes[riskClass] = minRank >= 2 ? RemoteControl.ConsentAlways : RemoteControl.ConsentAsk;
+            }
+        }
+
+        public RemoteControlGrant Clone()
+        {
+            var copy = new RemoteControlGrant
+            {
+                Entry = Entry,
+                DeviceId = DeviceId,
+                Name = Name,
+                HasExplicitVerbs = HasExplicitVerbs,
             };
+            foreach (KeyValuePair<string, string> pair in Classes) copy.Classes[pair.Key] = pair.Value;
+            foreach (KeyValuePair<string, string> pair in Verbs) copy.Verbs[pair.Key] = pair.Value;
+            foreach (string verb in KnownVerbs) copy.KnownVerbs.Add(verb);
+            return copy;
+        }
+
+        /// <summary>A newly ticked controller: every <c>safe</c> command at <c>always</c> (clamped for <c>confirm: device</c>) and nothing else (rules 9 and 10).</summary>
+        public static RemoteControlGrant Ticked(string entry, string deviceId, string name, AppCommandManifest? manifest = null)
+        {
+            AppCommandManifest effective = manifest ?? AppCommandManifest.Shipped;
+            var grant = new RemoteControlGrant
+            {
+                Entry = entry,
+                DeviceId = deviceId,
+                Name = name,
+                HasExplicitVerbs = true,
+            };
+            foreach (AppCommandSpec spec in effective.Commands)
+            {
+                if (spec.RemoteConfirm == null) continue;
+                grant.KnownVerbs.Add(spec.Name);
+                if (spec.Risk == "safe")
+                {
+                    string? consent = RemoteControl.ClampConsent(RemoteControl.ConsentAlways, spec.RemoteConfirm);
+                    if (consent != null) grant.Verbs[spec.Name] = consent;
+                }
+            }
+            grant.SyncClassesFromVerbs(effective);
+            return grant;
+        }
     }
 
     /// <summary>The grants as one registry value (a JSON array); kept on this PC only and never exported.</summary>
@@ -422,7 +606,11 @@ namespace CyrFlip
         public const int MaxGrants = 256;
 
         public static List<RemoteControlGrant> Parse(string? json)
+            => Parse(json, AppCommandManifest.Shipped, out _);
+
+        public static List<RemoteControlGrant> Parse(string? json, AppCommandManifest manifest, out bool migrated)
         {
+            migrated = false;
             var list = new List<RemoteControlGrant>();
             if (string.IsNullOrEmpty(json)) return list;
             try
@@ -439,12 +627,73 @@ namespace CyrFlip
                         Entry = entry, DeviceId = device,
                         Name = g.TryGetValue("name", out object? n) && n is string ns ? ns : "",
                     };
-                    if (g.TryGetValue("classes", out object? c) && c is Dictionary<string, object> classes)
-                        foreach (KeyValuePair<string, object> pair in classes)
-                            if (RemoteControl.Classes.Contains(pair.Key) && pair.Value is string consent
-                                && (consent == RemoteControl.ConsentAlways || consent == RemoteControl.ConsentAsk))
-                                grant.Classes[pair.Key] = consent;
-                    if (grant.Classes.Count > 0) list.Add(grant);
+
+                    if (g.TryGetValue("verbs", out object? rawVerbs) && rawVerbs is Dictionary<string, object> verbsMap)
+                    {
+                        grant.HasExplicitVerbs = true;
+                        foreach (KeyValuePair<string, object> pair in verbsMap)
+                        {
+                            AppCommandSpec? spec = manifest.Find(pair.Key);
+                            if (spec == null || spec.RemoteConfirm == null || !string.Equals(spec.Name, pair.Key, StringComparison.Ordinal))
+                                continue;
+                            if (!(pair.Value is string consent)) continue;
+                            string? clamped = RemoteControl.ClampConsent(consent, spec.RemoteConfirm);
+                            if (clamped != null) grant.Verbs[spec.Name] = clamped;
+                        }
+                        AlignBaseVerbs(grant, manifest);
+
+                        if (g.TryGetValue("knownVerbs", out object? rawKnown) && rawKnown is object[] knownArray)
+                        {
+                            foreach (object k in knownArray)
+                                if (k is string ks && ks.Length > 0) grant.KnownVerbs.Add(ks);
+                        }
+
+                        if (grant.KnownVerbs.Count > 0)
+                        {
+                            List<AppCommandSpec> added = manifest.Commands
+                                .Where(c => c.RemoteConfirm != null && !grant.KnownVerbs.Contains(c.Name))
+                                .ToList();
+                            if (added.Count > 0)
+                            {
+                                List<AppCommandSpec> priorSafe = manifest.Commands
+                                    .Where(c => c.RemoteConfirm != null && c.Risk == "safe" && grant.KnownVerbs.Contains(c.Name))
+                                    .ToList();
+                                bool allPriorSafeAlways = priorSafe.Count > 0 && priorSafe.All(c =>
+                                    string.Equals(grant.ConsentForVerb(c),
+                                        c.RemoteConfirm == RemoteControl.ConfirmDevice ? RemoteControl.ConsentAsk : RemoteControl.ConsentAlways,
+                                        StringComparison.Ordinal));
+                                foreach (AppCommandSpec newSpec in added)
+                                {
+                                    if (newSpec.Risk == "safe" && allPriorSafeAlways)
+                                    {
+                                        string? def = RemoteControl.ClampConsent(RemoteControl.ConsentAlways, newSpec.RemoteConfirm);
+                                        if (def != null) grant.Verbs[newSpec.Name] = def;
+                                    }
+                                }
+                                foreach (AppCommandSpec c in manifest.Commands)
+                                    if (c.RemoteConfirm != null) grant.KnownVerbs.Add(c.Name);
+                                migrated = true;
+                            }
+                        }
+                        else
+                        {
+                            foreach (AppCommandSpec c in manifest.Commands)
+                                if (c.RemoteConfirm != null) grant.KnownVerbs.Add(c.Name);
+                        }
+                        grant.SyncClassesFromVerbs(manifest);
+                    }
+                    else
+                    {
+                        if (g.TryGetValue("classes", out object? c) && c is Dictionary<string, object> classes)
+                            foreach (KeyValuePair<string, object> pair in classes)
+                                if (RemoteControl.Classes.Contains(pair.Key) && pair.Value is string consent
+                                    && (consent == RemoteControl.ConsentAlways || consent == RemoteControl.ConsentAsk))
+                                    grant.Classes[pair.Key] = consent;
+                        MigrateClassesToVerbs(grant, manifest);
+                        if (grant.Verbs.Count > 0) migrated = true;
+                    }
+
+                    if (grant.Verbs.Count > 0) list.Add(grant);
                 }
             }
             catch (ArgumentException) { }
@@ -452,14 +701,69 @@ namespace CyrFlip
             return list;
         }
 
-        public static string Serialize(IEnumerable<RemoteControlGrant> grants)
-            => RemoteControl.Json().Serialize(grants.Where(g => g.Classes.Count > 0).Take(MaxGrants).Select(g => (object)new Dictionary<string, object>
+        private static void AlignBaseVerbs(RemoteControlGrant grant, AppCommandManifest manifest)
+        {
+            int maxRank = 0;
+            foreach (string baseVerb in RemoteControl.BaseVerbs)
+                if (grant.Verbs.TryGetValue(baseVerb, out string? existing))
+                    maxRank = Math.Max(maxRank, RemoteControl.ConsentRank(existing));
+            if (maxRank <= 0) return;
+            string level = maxRank >= 2 ? RemoteControl.ConsentAlways : RemoteControl.ConsentAsk;
+            foreach (string baseVerb in RemoteControl.BaseVerbs)
             {
-                ["entry"] = g.Entry,
-                ["deviceId"] = g.DeviceId,
-                ["name"] = g.Name,
-                ["classes"] = g.Classes.ToDictionary(p => p.Key, p => (object)p.Value),
-            }).ToArray());
+                AppCommandSpec? spec = manifest.Find(baseVerb);
+                if (spec == null || spec.RemoteConfirm == null) continue;
+                string? clamped = RemoteControl.ClampConsent(level, spec.RemoteConfirm);
+                if (clamped != null) grant.Verbs[spec.Name] = clamped;
+            }
+        }
+
+        internal static void MigrateClassesToVerbs(RemoteControlGrant grant, AppCommandManifest manifest)
+        {
+            grant.HasExplicitVerbs = true;
+            foreach (AppCommandSpec spec in manifest.Commands)
+            {
+                if (spec.RemoteConfirm == null) continue;
+                grant.KnownVerbs.Add(spec.Name);
+                string sourceClass = RemoteControl.IsBaseVerb(spec.Name) ? "safe" : spec.Risk;
+                if (grant.Classes.TryGetValue(sourceClass, out string? clsConsent))
+                {
+                    string? clamped = RemoteControl.ClampConsent(clsConsent, spec.RemoteConfirm);
+                    if (clamped != null) grant.Verbs[spec.Name] = clamped;
+                }
+            }
+            grant.SyncClassesFromVerbs(manifest);
+        }
+
+        public static string Serialize(IEnumerable<RemoteControlGrant> grants, AppCommandManifest? manifest = null)
+        {
+            AppCommandManifest effective = manifest ?? AppCommandManifest.Shipped;
+            var serialized = new List<object>();
+            foreach (RemoteControlGrant g in grants)
+            {
+                if (!g.HasAnyGrant || serialized.Count >= MaxGrants) continue;
+                RemoteControlGrant normalized = g.Clone();
+                if (!normalized.HasExplicitVerbs)
+                    MigrateClassesToVerbs(normalized, effective);
+                else
+                {
+                    foreach (AppCommandSpec spec in effective.Commands)
+                        if (spec.RemoteConfirm != null) normalized.KnownVerbs.Add(spec.Name);
+                    normalized.SyncClassesFromVerbs(effective);
+                }
+                if (normalized.Verbs.Count == 0) continue;
+                serialized.Add(new Dictionary<string, object>
+                {
+                    ["entry"] = normalized.Entry,
+                    ["deviceId"] = normalized.DeviceId,
+                    ["name"] = normalized.Name,
+                    ["classes"] = normalized.Classes.ToDictionary(p => p.Key, p => (object)p.Value),
+                    ["verbs"] = normalized.Verbs.OrderBy(p => p.Key, StringComparer.Ordinal).ToDictionary(p => p.Key, p => (object)p.Value),
+                    ["knownVerbs"] = normalized.KnownVerbs.OrderBy(v => v, StringComparer.Ordinal).ToArray(),
+                });
+            }
+            return RemoteControl.Json().Serialize(serialized.ToArray());
+        }
 
         public static RemoteControlGrant? Find(IEnumerable<RemoteControlGrant> grants, string entry, string deviceId)
             => grants.FirstOrDefault(g => string.Equals(g.Entry, entry, StringComparison.Ordinal)
@@ -496,6 +800,8 @@ namespace CyrFlip
         /// rules 8 and 9 reads, and the wait an out-of-band <c>device power-cancel</c> stops; null for every other class.
         /// </summary>
         public RemotePowerGuard? Guard { get; internal set; }
+        /// <summary>The controller's grant evaluated when this request was decided (used by <c>commands</c> for <c>remote.access</c>).</summary>
+        public RemoteControlGrant? Grant { get; internal set; }
 
         public static RemoteControlVerdict Refuse(RemoteControlAnswer answer) => new RemoteControlVerdict { Kind = RemoteControlVerdictKind.Refuse, Refusal = answer };
         public static RemoteControlVerdict Go(RemoteControlVerdictKind kind, AppCommandSpec spec, string[] tokens)
@@ -520,7 +826,7 @@ namespace CyrFlip
                     : parseReason == AppCommandReasons.TooLarge
                         ? RemoteControlAnswer.Refused(AppCommandReasons.TooLarge, AppCommandExit.Usage, "The request is larger than 65536 bytes.")
                         : RemoteControlAnswer.Refused(AppCommandReasons.BadArgument, AppCommandExit.Usage, "The request does not read."));
-            if (!listening || grant == null || grant.Classes.Count == 0)
+            if (!listening || grant == null || !grant.HasAnyGrant)
                 return RemoteControlVerdict.Refuse(RemoteControlAnswer.Refused(RemoteControl.NotPermitted, AppCommandExit.Permission,
                     "This program does not take commands from this device."));
             if (request.IsExpired(nowUtc))
@@ -535,14 +841,15 @@ namespace CyrFlip
             if (!TryTokens(spec, request.Args, out string[] tokens, out string problem))
                 return RemoteControlVerdict.Refuse(RemoteControlAnswer.Refused(AppCommandReasons.BadArgument, AppCommandExit.Usage, problem));
             AppCommandLineResult parsed = AppCommandLine.ParseOptions(spec, tokens);
-            if (parsed.Kind != AppCommandLineKind.Command)
+            if (parsed.Kind != AppCommandLineKind.Command ||
+                (spec.Name == "show" && string.Equals(parsed.Invocation?.Option("page"), AppCommandVerbs.ExternalControlPage, StringComparison.OrdinalIgnoreCase)))
                 return RemoteControlVerdict.Refuse(RemoteControlAnswer.Refused(AppCommandReasons.BadArgument, AppCommandExit.Usage,
                     "An argument of the command does not fit it."));
 
-            string? consent = grant.ConsentFor(spec.Risk);
+            string? consent = grant.ConsentForVerb(spec);
             if (consent == null)
                 return RemoteControlVerdict.Refuse(RemoteControlAnswer.Refused(RemoteControl.NotPermitted, AppCommandExit.Permission,
-                    "This device may not ask for this kind of command."));
+                    "This device may not ask for this command."));
             bool ask = spec.RemoteConfirm == RemoteControl.ConfirmDevice || consent == RemoteControl.ConsentAsk;
             return RemoteControlVerdict.Go(ask ? RemoteControlVerdictKind.Ask : RemoteControlVerdictKind.Run, spec, tokens);
         }

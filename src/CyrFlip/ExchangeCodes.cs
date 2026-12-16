@@ -34,6 +34,7 @@ namespace CyrFlip
         public const string Unanswered = "unanswered";
         public const string TlsFailed = "tls-failed";
         public const string CertificateChanged = "certificate-changed";
+        public const string CertificateNotNamed = "certificate-not-named";
         public const string EmptyCredential = "empty-credential";
         public const string FormatUnsupported = "format-unsupported";
         public const string SealedFailed = "sealed-failed";
@@ -42,6 +43,7 @@ namespace CyrFlip
         public const string ClipboardEmpty = "clipboard-empty";
         public const string ServerNoE2e = "server-no-e2e";
         public const string E2eMissing = "e2e-missing";
+        public const string NoOtherDevice = "no-other-device";
         public const string KeyChanged = "key-changed";
 
         // ---- this program's own (not in the table; each maps to a row or to a sentence of the clipboard page) ----

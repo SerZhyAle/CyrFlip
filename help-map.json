@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "product": "CyrFlip",
-  "helpRoot": "docs/help",
+  "helpRoot": "site/help",
   "pageTemplate": "{locale}/{help}.html",
   "index": "index",
   "surfaces": [
@@ -112,6 +112,13 @@
       ]
     },
     {
+      "id": "input-banner",
+      "type": "CyrFlip.InputBanner",
+      "name": "Input Banner",
+      "form": "none",
+      "reason": "Transient non-focus-stealing banner shown while an input command runs, telling the person Esc stops it."
+    },
+    {
       "id": "launcher-scenario-dialog",
       "type": "CyrFlip.LauncherScenarioDialog",
       "name": "New scenario",
@@ -164,6 +171,13 @@
       "name": "Select a screen region",
       "form": "layer",
       "help": "region-selection-overlay--monitor-window"
+    },
+    {
+      "id": "recording-indicator-form",
+      "type": "CyrFlip.RecordingIndicatorForm",
+      "name": "Recording Indicator",
+      "form": "none",
+      "reason": "Noninteractive red dot excluded from capture, shown at the corner of the recorded area while recording."
     },
     {
       "id": "remote-consent-prompt",

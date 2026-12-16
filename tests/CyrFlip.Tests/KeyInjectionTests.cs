@@ -119,6 +119,48 @@ namespace CyrFlip.Tests
             Assert.Equal(new[] { LCtrl, RCtrl, LShift, RShift, LAlt, RAlt, LWin, RWin },
                 KeyInjection.Sides((SideModifiers)0xFF).Select(KeyInjection.VkOf).ToArray());
         }
+
+        [Fact]
+        public void CtrlShiftChordReusesHeldCtrlAndShiftAndReleasesAltAndWin()
+        {
+            const int Left = 0x25;
+            Assert.True(KeyInjection.IsExtended(Left));
+
+            List<KeyStroke> none = KeyInjection.CtrlShiftChord(SideModifiers.None, Left, out SideModifiers releasedNone);
+            Assert.Equal(Plan(new[] { Down(LCtrl), Down(LShift), Down(Left), Up(Left), Up(LShift), Up(LCtrl) }), Plan(none));
+            Assert.Equal(SideModifiers.None, releasedNone);
+
+            List<KeyStroke> heldBoth = KeyInjection.CtrlShiftChord(SideModifiers.LCtrl | SideModifiers.LShift, Left, out SideModifiers releasedBoth);
+            Assert.Equal(Plan(new[] { Down(Left), Up(Left) }), Plan(heldBoth));
+            Assert.Equal(SideModifiers.None, releasedBoth);
+
+            List<KeyStroke> heldAltRightShift = KeyInjection.CtrlShiftChord(SideModifiers.LAlt | SideModifiers.RShift, Left, out SideModifiers releasedAlt);
+            Assert.Equal(Plan(new[] { Down(Mask), Up(Mask), Up(LAlt), Down(LCtrl), Down(Left), Up(Left), Up(LCtrl) }), Plan(heldAltRightShift));
+            Assert.Equal(SideModifiers.LAlt, releasedAlt);
+
+            List<KeyStroke> heldRCtrl = KeyInjection.CtrlShiftChord(SideModifiers.RCtrl, Left, out SideModifiers releasedRCtrl);
+            Assert.Equal(Plan(new[] { Down(LShift), Down(Left), Up(Left), Up(LShift) }), Plan(heldRCtrl));
+            Assert.Equal(SideModifiers.None, releasedRCtrl);
+        }
+
+        [Fact]
+        public void PlainKeyMasksAndReleasesAllHeldModifiers()
+        {
+            const int Right = 0x27;
+            Assert.True(KeyInjection.IsExtended(Right));
+
+            List<KeyStroke> none = KeyInjection.PlainKey(SideModifiers.None, Right, out SideModifiers releasedNone);
+            Assert.Equal(Plan(new[] { Down(Right), Up(Right) }), Plan(none));
+            Assert.Equal(SideModifiers.None, releasedNone);
+
+            List<KeyStroke> heldCtrlShift = KeyInjection.PlainKey(SideModifiers.LCtrl | SideModifiers.RShift, Right, out SideModifiers releasedCtrlShift);
+            Assert.Equal(Plan(new[] { Down(Mask), Up(Mask), Up(LCtrl), Up(RShift), Down(Right), Up(Right) }), Plan(heldCtrlShift));
+            Assert.Equal(SideModifiers.LCtrl | SideModifiers.RShift, releasedCtrlShift);
+
+            List<KeyStroke> heldCtrlOnly = KeyInjection.PlainKey(SideModifiers.LCtrl, Right, out SideModifiers releasedCtrlOnly);
+            Assert.Equal(Plan(new[] { Up(LCtrl), Down(Right), Up(Right) }), Plan(heldCtrlOnly));
+            Assert.Equal(SideModifiers.LCtrl, releasedCtrlOnly);
+        }
     }
 
     /// <summary>The mouse hook's swallow-the-up flag and its expiry (ticket S0004, KC-7).</summary>

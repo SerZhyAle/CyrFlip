@@ -40,7 +40,7 @@ namespace CyrFlip.Tests
         {
             var risks = new[] { "safe", "reads-user-data", "writes-user-data", "leaves-machine", "device-power" };
             var cold = new[] { "start", "oneshot", "refuse" };
-            Assert.Equal("1.4", Manifest.CliVersion); // 1.4: exchange status base verb of REMOTE-CONTROL 0.15 (CYRFLP-0179), a MINOR
+            Assert.Equal("1.18", Manifest.CliVersion);
             foreach (AppCommandSpec c in Manifest.Commands)
             {
                 Assert.Contains(c.Risk, risks);
@@ -178,11 +178,66 @@ namespace CyrFlip.Tests
 
             var response = AppCommandResponse.Refused(AppCommandReasons.SwitchOff, AppCommandExit.Permission, "no");
             response.RequestId = request.RequestId;
-            AppCommandResponse parsed = AppCommandProtocol.TryParseResponse(AppCommandProtocol.Serialize(response))!;
+            response.Command = request.Command;
+            string responseLine = AppCommandProtocol.Serialize(response);
+            Assert.Contains("\"command\":\"scenario run\"", responseLine);
+            Assert.Contains("\"verdict\":\"Not proven\"", responseLine);
+            AppCommandResponse parsed = AppCommandProtocol.TryParseResponse(responseLine)!;
             Assert.Equal("refused", parsed.Status);
             Assert.Equal(12, parsed.ExitCode);
             Assert.Equal(AppCommandReasons.SwitchOff, parsed.Reason);
             Assert.Equal(request.RequestId, parsed.RequestId);
+            Assert.Equal("scenario run", parsed.Command);
+            Assert.Equal("Not proven", parsed.Verdict);
+        }
+
+        [Theory]
+        [InlineData("done", AppCommandExit.Done, null, "Done")]
+        [InlineData("accepted", AppCommandExit.Done, null, "Done")]
+        [InlineData("failed", AppCommandExit.Failed, AppCommandReasons.Error, "Failed")]
+        [InlineData("failed", AppCommandExit.NotProven, AppCommandReasons.Timeout, "Not proven")]
+        [InlineData("failed", AppCommandExit.NotReady, AppCommandReasons.Exists, "Not proven")]
+        [InlineData("failed", AppCommandExit.Cancelled, AppCommandReasons.Cancelled, "Stopped")]
+        [InlineData("refused", AppCommandExit.Usage, AppCommandReasons.BadArgument, "Not proven")]
+        [InlineData("refused", AppCommandExit.Permission, AppCommandReasons.SwitchOff, "Not proven")]
+        [InlineData("busy", AppCommandExit.NotReady, AppCommandReasons.Busy, "Not proven")]
+        public void ResponseEnvelopeEmitsCommandAndVerdictForAllOutcomes(string status, int exitCode, string? reason, string expectedVerdict)
+        {
+            var response = new AppCommandResponse
+            {
+                RequestId = "req-1",
+                Command = "screenshot full",
+                Status = status,
+                ExitCode = exitCode,
+                Reason = reason,
+                Message = "msg",
+            };
+            string json = AppCommandProtocol.Serialize(response);
+            Assert.Contains("\"command\":\"screenshot full\"", json);
+            Assert.Contains("\"verdict\":\"" + expectedVerdict + "\"", json);
+
+            AppCommandResponse parsed = AppCommandProtocol.TryParseResponse(json)!;
+            Assert.Equal("screenshot full", parsed.Command);
+            Assert.Equal(expectedVerdict, parsed.Verdict);
+            Assert.Equal(status, parsed.Status);
+            Assert.Equal(exitCode, parsed.ExitCode);
+        }
+
+        [Fact]
+        public void ResponseEnvelopeOmitsEmptyCommandAndParsesLegacyResponseWithoutNewFields()
+        {
+            var withoutCommand = AppCommandResponse.Refused(AppCommandReasons.BadArgument, AppCommandExit.Usage, "bad");
+            string json = AppCommandProtocol.Serialize(withoutCommand);
+            Assert.DoesNotContain("\"command\":", json);
+            Assert.Contains("\"verdict\":\"Not proven\"", json);
+
+            string legacyLine = "{\"schemaVersion\":1,\"requestId\":\"r1\",\"status\":\"done\",\"exitCode\":0,\"message\":\"ok\"}";
+            AppCommandResponse parsed = AppCommandProtocol.TryParseResponse(legacyLine)!;
+            Assert.Equal("r1", parsed.RequestId);
+            Assert.Equal("done", parsed.Status);
+            Assert.Equal(0, parsed.ExitCode);
+            Assert.Null(parsed.Command);
+            Assert.Null(parsed.Verdict);
         }
 
         [Theory]
@@ -271,9 +326,11 @@ namespace CyrFlip.Tests
         }
 
         [Fact]
-        public void EveryShowPageNamesASettingsPage()
+        public void EveryShowPageNamesASettingsPageOrTheLocalExternalControlWindow()
         {
-            foreach (string page in Manifest.Find("show")!.Arg("page")!.Values)
+            var pages = Manifest.Find("show")!.Arg("page")!.Values;
+            Assert.Contains(AppCommandVerbs.ExternalControlPage, pages);
+            foreach (string page in pages.Where(page => page != AppCommandVerbs.ExternalControlPage))
                 Assert.NotNull(AppCommandVerbs.PageOf(page));
             Assert.Null(AppCommandVerbs.PageOf(null));
         }
@@ -297,6 +354,8 @@ namespace CyrFlip.Tests
                 delivery = LauncherIpc.SendRequest(req, 3000, out response, deliveryMs: 500, pipeName: pipe);
             Assert.Equal(AppCommandDelivery.Answered, delivery);
             Assert.Equal(req.RequestId, response!.RequestId);
+            Assert.Equal("status", response.Command);
+            Assert.Equal("Done", response.Verdict);
             Assert.Equal("ok status", response.Message);
 
             // An older second process: the one-line token, write-only, no answer (item K paragraph 4).
@@ -330,6 +389,38 @@ namespace CyrFlip.Tests
             AppCommandResponse answer = AppCommandProtocol.TryParseResponse(line!)!;
             Assert.Equal("", answer.RequestId);
             Assert.Equal(10, answer.ExitCode);
+
+            Assert.Equal(AppCommandDelivery.Answered,
+                LauncherIpc.SendRequest(AppCommandRunner.NewRequest("status", new string[0]), 3000, out _, deliveryMs: 2000, pipeName: pipe));
+        }
+
+        [Fact]
+        public void ANonJsonNonLegacyLineIsAnsweredRefusedBadArgumentWithEmptyId()
+        {
+            string pipe = "CyrFlipTests_" + Guid.NewGuid().ToString("N");
+            using var ipc = new LauncherIpc(_ => { }, pipe, onRequest: (r, pid) => AppCommandResponse.Done("ok"));
+            ipc.Start();
+
+            string? line = null;
+            for (int attempt = 0; attempt < 20 && line == null; attempt++)
+            {
+                try
+                {
+                    using var client = new NamedPipeClientStream(".", pipe, PipeDirection.InOut);
+                    client.Connect(500);
+                    byte[] bytes = Encoding.UTF8.GetBytes("not-json-and-not-a-legacy-token\n");
+                    client.Write(bytes, 0, bytes.Length);
+                    client.Flush();
+                    using var reader = new StreamReader(client, Encoding.UTF8);
+                    line = reader.ReadLine();
+                }
+                catch (TimeoutException) { Thread.Sleep(100); }
+            }
+            AppCommandResponse answer = AppCommandProtocol.TryParseResponse(line!)!;
+            Assert.Equal("refused", answer.Status);
+            Assert.Equal(AppCommandReasons.BadArgument, answer.Reason);
+            Assert.Equal("", answer.RequestId);
+            Assert.Equal(AppCommandExit.Usage, answer.ExitCode);
 
             Assert.Equal(AppCommandDelivery.Answered,
                 LauncherIpc.SendRequest(AppCommandRunner.NewRequest("status", new string[0]), 3000, out _, deliveryMs: 2000, pipeName: pipe));

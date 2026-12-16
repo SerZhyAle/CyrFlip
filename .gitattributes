@@ -21,17 +21,17 @@
 *.css      text eol=crlf
 # The vendored PAGE-STYLE kit is a byte copy of the catalog reference and is served as such: no EOL
 # conversion, or GitHub Pages serves a CRLF copy that differs from the reference (a later line wins).
-docs/assets/sza-kit.css -text
-docs/help/sza-kit.css -text
+site/assets/sza-kit.css -text
+site/help/sza-kit.css -text
 # Sza.UiKit.Web 0.1.0 (PAGE-STYLE 3.15): byte-identical vendored copies, never EOL-normalised.
-docs/assets/uikit/** -text
-docs/help/uikit/** -text
+site/assets/uikit/** -text
+site/help/uikit/** -text
 # EXCHANGE-MARK rule 6: the vendored artwork is a byte copy of the catalog's (a SHA-256 per file in its MANIFEST.json), so the
 # SVGs are never normalised - a CRLF checkout would change the bytes and Find-ExchangeMark would call the copy altered. The PNGs
 # are already binary; the folders are named so a later file dropped in cannot be missed.
 assets/exchange-mark/** -text
-docs/assets/exchange-mark/** -text
-docs/help/exchange-mark/** -text
+site/assets/exchange-mark/** -text
+site/help/exchange-mark/** -text
 *.md       text eol=crlf
 *.txt      text eol=crlf
 
@@ -51,9 +51,9 @@ tests/CyrFlip.Tests/Fixtures/SettingsFile/writer-v2.json text eol=lf
 # WINDOWS-STORE rules 8 and 13: the listing export, the emptied round-trip fixture and the built
 # import CSV are compared as bytes - CRLF inside quoted cells included. Git must never normalise
 # their line endings, or a fresh checkout no longer matches what Partner Center receives.
-msix/store-listing-export.csv -text
-msix/store-listing-export.sample.csv -text
-msix/store-listing-import-13-languages.csv -text
+publishing/msix/store-listing-export.csv -text
+publishing/msix/store-listing-export.sample.csv -text
+publishing/msix/store-listing-import-13-languages.csv -text
 
 # Binary assets.
 *.ico  binary

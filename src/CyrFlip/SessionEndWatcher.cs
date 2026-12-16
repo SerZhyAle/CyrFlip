@@ -152,6 +152,8 @@ namespace CyrFlip
         public Action<TimeSpan> DrainHistory { get; set; } = _ => { };
         /// <summary>4. The system cursor.</summary>
         public Action RestoreCursor { get; set; } = () => { };
+        /// <summary>4b. Any temporary desktop look set by <c>screen look</c> (ticket CYRFLP-0232).</summary>
+        public Action RestoreDesktopLook { get; set; } = () => { };
         /// <summary>True while a background compaction runs - then there is no second one.</summary>
         public Func<bool> CompactionRunning { get; set; } = () => false;
         /// <summary>5. The compaction a clean exit would have made; skipped, a later exit makes it.</summary>
@@ -170,6 +172,7 @@ namespace CyrFlip
                 Try(() => DrainHistory(left < HistoryDrain ? left : HistoryDrain));
 
             Try(RestoreCursor);
+            Try(RestoreDesktopLook);
 
             if (elapsed() < CompactionCutoff && !Safe(CompactionRunning))
                 Try(Compact);

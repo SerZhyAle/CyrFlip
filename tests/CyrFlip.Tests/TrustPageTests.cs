@@ -19,7 +19,7 @@ namespace CyrFlip.Tests
         private static readonly string Repo = Path.GetFullPath(Path.Combine(
             AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", ".."));
 
-        private static string Docs(params string[] parts) => Path.Combine(new[] { Repo, "docs" }.Concat(parts).ToArray());
+        private static string Docs(params string[] parts) => Path.Combine(new[] { Repo, "site" }.Concat(parts).ToArray());
 
         /// <summary>English lives at the site root; every other interface language has its own folder.</summary>
         private static string TrustPage(string code) => code == "en" ? Docs("trust.html") : Docs(code, "trust.html");

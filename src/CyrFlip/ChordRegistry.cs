@@ -204,7 +204,7 @@ namespace CyrFlip
                     return layoutName(conversion.SourceKlid) + " ⇄ " + layoutName(conversion.TargetKlid);
                 case ChordKind.Translation:
                     var translation = (TranslationProfile)source!;
-                    return T("Translation") + ": " + TranslationLanguages.Label(translation.TargetLang, uiLanguage);
+                    return T("Translation") + ": " + translation.DisplayLabel(uiLanguage);
                 case ChordKind.Launcher: return ((LauncherScenario)source!).Name;
                 default: return LanguageHotkeys.LanguageName(((LanguageHotkeys.Entry)source!).TargetHkl);
             }

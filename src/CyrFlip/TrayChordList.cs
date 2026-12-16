@@ -168,7 +168,7 @@ namespace CyrFlip
                 {
                     if (ChordBinding.IsTranslationActive(config, profile) && Hotkey.TryParse(profile.Hotkey, out Hotkey trChord))
                     {
-                        string action = TranslationLanguages.Label(profile.TargetLang, uiLanguage);
+                        string action = profile.DisplayLabel(uiLanguage);
                         transRows.Add(new TrayChordRow(TrayChordGroupKind.Translation, trChord.Display, action,
                             kind: ChordKind.Translation, id: profile.Id, parsedChord: trChord));
                     }
@@ -345,7 +345,7 @@ namespace CyrFlip
                     foreach (TranslationProfile profile in config.TranslateProfiles)
                     {
                         if (ChordBinding.IsTranslationActive(config, profile) && Hotkey.TryParse(profile.Hotkey, out Hotkey trChord))
-                            lines.Add(trChord.Display + " - " + TranslationLanguages.Label(profile.TargetLang, uiLanguage));
+                            lines.Add(trChord.Display + " - " + profile.DisplayLabel(uiLanguage));
                     }
                 }
             }

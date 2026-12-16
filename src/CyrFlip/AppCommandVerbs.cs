@@ -77,6 +77,8 @@ namespace CyrFlip
         }
 
         /// <summary>The <c>show --page</c> word to a settings page; null when the option was not given.</summary>
+        internal const string ExternalControlPage = "external-control";
+
         public static SettingsPageKey? PageOf(string? word)
         {
             switch ((word ?? "").ToLowerInvariant())

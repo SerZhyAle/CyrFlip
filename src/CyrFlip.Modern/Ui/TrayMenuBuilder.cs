@@ -33,6 +33,14 @@ namespace CyrFlip.Modern.Ui
         public bool KeepSystemAwake { get; set; }
         public string KeepScreenText { get; set; } = "";
         public bool KeepScreenOn { get; set; }
+        public string KeepAwakeTimedTitle { get; set; } = "";
+        public string KeepAwake30MinText { get; set; } = "";
+        public string KeepAwake1HourText { get; set; } = "";
+        public string KeepAwake2HoursText { get; set; } = "";
+        public string KeepAwakeCustomText { get; set; } = "";
+        public bool KeepAwakeTimerActive { get; set; }
+        public string KeepAwakeTimerStatusText { get; set; } = "";
+        public string KeepAwakeStopTimerText { get; set; } = "";
 
         public bool LauncherVisible { get; set; }
         public string LauncherTitle { get; set; } = "";
@@ -84,6 +92,9 @@ namespace CyrFlip.Modern.Ui
         public Action ToggleDotMode { get; set; } = () => { };
         public Action ToggleKeepAwake { get; set; } = () => { };
         public Action ToggleKeepScreen { get; set; } = () => { };
+        public Action<int> StartKeepAwakeTimer { get; set; } = _ => { };
+        public Action ShowKeepAwakeCustomDialog { get; set; } = () => { };
+        public Action StopKeepAwakeTimer { get; set; } = () => { };
         public Action<LauncherScenario> RunScenario { get; set; } = _ => { };
         public Action OpenSettings { get; set; } = () => { };
         public Action? ImportOneClick { get; set; }
@@ -122,7 +133,17 @@ namespace CyrFlip.Modern.Ui
 
                 Cmd("tray.keepawake", snap.KeepAwakeText, actions.ToggleKeepAwake, isChecked: () => snap.KeepSystemAwake, startsGroup: true),
                 Cmd("tray.keepscreen", snap.KeepScreenText, actions.ToggleKeepScreen, isChecked: () => snap.KeepScreenOn),
+                new KitCommand("tray.keepawake.timed", snap.KeepAwakeTimedTitle, _ => Task.CompletedTask)
+                {
+                    Submenu = () => BuildKeepAwakeTimedSubmenu(snap, actions),
+                },
             };
+
+            if (snap.KeepAwakeTimerActive)
+            {
+                list.Add(Cmd("tray.keepawake.status", snap.KeepAwakeTimerStatusText, () => { }, canRun: _ => false));
+                list.Add(Cmd("tray.keepawake.stop", snap.KeepAwakeStopTimerText, actions.StopKeepAwakeTimer));
+            }
 
             bool needGroup = true;
             void AddModuleItem(KitCommand cmd)
@@ -164,6 +185,17 @@ namespace CyrFlip.Modern.Ui
             list.Add(Cmd("tray.exit", snap.ExitText, actions.Exit, startsGroup: true));
 
             return list;
+        }
+
+        private static KitCommand[] BuildKeepAwakeTimedSubmenu(TrayMenuSnapshot snap, TrayMenuActions actions)
+        {
+            return new[]
+            {
+                Cmd("tray.keepawake.timed.30m", snap.KeepAwake30MinText, () => actions.StartKeepAwakeTimer(30)),
+                Cmd("tray.keepawake.timed.1h", snap.KeepAwake1HourText, () => actions.StartKeepAwakeTimer(60)),
+                Cmd("tray.keepawake.timed.2h", snap.KeepAwake2HoursText, () => actions.StartKeepAwakeTimer(120)),
+                Cmd("tray.keepawake.timed.custom", snap.KeepAwakeCustomText, actions.ShowKeepAwakeCustomDialog, startsGroup: true),
+            };
         }
 
         private static KitCommand[] BuildLauncherSubmenu(TrayMenuSnapshot snap, TrayMenuActions actions)

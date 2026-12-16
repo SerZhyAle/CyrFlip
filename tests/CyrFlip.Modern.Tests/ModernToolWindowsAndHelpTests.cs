@@ -49,6 +49,46 @@ namespace CyrFlip.Modern.Tests
         }
 
         [Fact]
+        public void HelpCacheRootUsesDataFolderForPackagedAndUnpackagedPaths()
+        {
+            const string localAppData = @"C:\Users\a\AppData\Local";
+            const string family = "SZA.CyrFlip_fdk7e19xt9z9j";
+
+            Assert.Equal(Path.Combine(DataFolder.Current, "Help"), ContextHelp.DefaultCacheRoot);
+            Assert.Equal(@"C:\Users\a\AppData\Local\CyrFlip\Help",
+                ContextHelp.DefaultCacheRootFor(packaged: false, localAppData, family));
+            Assert.Equal(@"C:\Users\a\AppData\Local\Packages\SZA.CyrFlip_fdk7e19xt9z9j\LocalCache\Local\CyrFlip\Help",
+                ContextHelp.DefaultCacheRootFor(packaged: true, localAppData, family));
+            Assert.Equal(@"C:\Users\a\AppData\Local\CyrFlip\Help",
+                ContextHelp.DefaultCacheRootFor(packaged: true, localAppData, ""));
+            Assert.Equal("en/settings-graphics.html", ContextHelp.Resolve("settings.Graphics", "English"));
+        }
+
+        /// <summary>
+        /// A modeless WPF window on the WinForms loop takes no typed text until the host hooks it up (2026-12-12: no text
+        /// box of the 64-bit edition accepted a character). A window made with <c>new KitWindow</c> bypasses the kit's own call.
+        /// </summary>
+        [Fact]
+        public void EveryModelessKitWindowIsHookedUpForTypedText()
+        {
+            string source = Path.Combine(ModernTestHelpers.RepoRoot(), "src", "CyrFlip.Modern");
+            string host = File.ReadAllText(Path.Combine(source, "Host", "CyrFlipKitHost.cs"));
+            Assert.Contains("ElementHost.EnableModelessKeyboardInterop(window)", host);
+
+            int created = 0;
+            foreach (string file in new[] { "Ui", "Host" }
+                .SelectMany(d => Directory.GetFiles(Path.Combine(source, d), "*.cs", SearchOption.AllDirectories)))
+            {
+                string text = File.ReadAllText(file);
+                int windows = text.Split(new[] { "new KitWindow(" }, StringSplitOptions.None).Length - 1;
+                int hooked = text.Split(new[] { "host.EnableModelessKeyboard(" }, StringSplitOptions.None).Length - 1;
+                Assert.True(windows == hooked, $"{Path.GetFileName(file)}: {windows} KitWindow created, {hooked} hooked up for typed text");
+                created += windows;
+            }
+            Assert.True(created >= 2);
+        }
+
+        [Fact]
         public void TrayMenuBuilderRespectsOptionalModuleVisibility()
         {
             var offSnap = new TrayMenuSnapshot
@@ -95,7 +135,7 @@ namespace CyrFlip.Modern.Tests
         public void RemoteControl015ManifestAndOnboardingHold()
         {
             AppCommandManifest manifest = AppCommandManifest.Shipped;
-            Assert.Equal("1.4", manifest.CliVersion);
+            Assert.Equal("1.18", manifest.CliVersion);
             AppCommandSpec? exchangeStatus = manifest.Find("exchange status");
             Assert.NotNull(exchangeStatus);
             Assert.Equal("safe", exchangeStatus!.Risk);
@@ -127,6 +167,95 @@ namespace CyrFlip.Modern.Tests
             Assert.Contains("e2", roundTripped.SeenEntries);
             Assert.Contains("e2|d1", roundTripped.SeenDevices);
             Assert.Contains("e2|d1", roundTripped.OfferedDevices);
+        }
+
+        [Fact]
+        public void ExternalControlWindowViewShowsLastSeenForControllerOnlyOfflineDevice()
+        {
+            long ticks = new DateTime(2026, 12, 11, 17, 7, 0, DateTimeKind.Utc).Ticks;
+            var viewModel = new RemoteCommandsView
+            {
+                Listening = true,
+                Entries =
+                {
+                    new RemoteCommandsEntryView
+                    {
+                        EntryId = "e1",
+                        Label = "alice @ nas.example.org",
+                        ServerCommand = true,
+                        State = RemoteStreamState.Online,
+                        Devices =
+                        {
+                            new RemoteCommandsDeviceView
+                            {
+                                DeviceId = "web-1",
+                                Name = "Browser",
+                                Product = "fms-web",
+                                Online = false,
+                                LastSeenUtcTicks = ticks,
+                                CommandCapable = false,
+                            },
+                            new RemoteCommandsDeviceView
+                            {
+                                DeviceId = "win-1",
+                                Name = "Desktop",
+                                Product = "fms-windows",
+                                Online = false,
+                                LastSeenUtcTicks = ticks,
+                                CommandCapable = true,
+                            },
+                        },
+                    },
+                },
+                Targets =
+                {
+                    new RemoteTargetRowView
+                    {
+                        EntryId = "e1",
+                        Label = "alice @ nas.example.org",
+                        Device = new RemoteController.RemoteTargetDevice
+                        {
+                            DeviceId = "win-1",
+                            Name = "Desktop",
+                            Product = "fms-windows",
+                            Online = false,
+                            LastSeenUtcTicks = ticks,
+                        },
+                    },
+                },
+            };
+
+            var config = new AppConfig { UiLanguage = "English", ExternalControlView = "this" };
+            using var view = ExternalControlWindowView.CreateHeadlessForTest(config, "English", () => viewModel);
+            SettingsPage page = view.BuildPage();
+            SettingGroup t3 = page.Groups.Single(g => g.Id == "t3");
+            ChoiceSetting t3Picker = t3.DynamicRows!().OfType<ChoiceSetting>().Single(r => r.Id == "t3-for");
+            ChoiceItem[] t3Choices = t3Picker.Choices!();
+            ChoiceItem webChoice = t3Choices.Single(c => c.Id.EndsWith("|web-1", StringComparison.Ordinal));
+            ChoiceItem winChoice = t3Choices.Single(c => c.Id.EndsWith("|win-1", StringComparison.Ordinal));
+
+            Assert.Equal(new[] { "all-devices", "device.1", "device.2" }, t3Choices.Select(c => c.AutomationId));
+            ChoiceTableSetting table = t3.DynamicRows!().OfType<ChoiceTableSetting>().Single();
+            ChoiceTableData tableData = table.Read!();
+            Assert.Equal("col-command", tableData.CaptionHeadingAutomationId);
+            Assert.Equal(new[] { "col-none", "col-ask", "col-always" }, tableData.Columns.Select(c => c.AutomationId));
+            Assert.Equal(new[] { "none", "ask", "always" }, tableData.Columns.Select(c => c.Id));
+            ChoiceTableGroup safe = tableData.Groups.Single(group => group.Id == "safe");
+            ChoiceTableRow basics = safe.Rows.Single(row => row.Id == "row-basics");
+            Assert.Equal("cell.class-safe", safe.CellIdPrefix);
+            Assert.Equal("row.row-basics", basics.AutomationId);
+            Assert.Equal("cell.row-basics", basics.CellIdPrefix);
+
+            Assert.Contains("Last seen ", webChoice.Text);
+            Assert.DoesNotContain("Offline since ", webChoice.Text);
+            Assert.Contains("Offline since ", winChoice.Text);
+
+            SettingGroup c1 = page.Groups.Single(g => g.Id == "c1");
+            ChoiceSetting picker = c1.DynamicRows!().OfType<ChoiceSetting>().Single();
+            ChoiceItem[] c1Items = picker.Choices!();
+            Assert.Contains("Offline since ", c1Items[0].Text);
+            Assert.Equal("device.1", c1Items[0].AutomationId);
+            Assert.False(c1Items[0].IsEnabled);
         }
 
         [UiSweepFact]

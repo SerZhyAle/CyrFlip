@@ -18,6 +18,12 @@ namespace CyrFlip
         OverlayFailed,
         /// <summary>The named window has no on-screen rectangle - minimized or entirely outside the screens (ticket S0130).</summary>
         WindowHidden,
+        /// <summary>The named window runs as administrator and refused covered capture (ticket CYRFLP-0203).</summary>
+        WindowElevated,
+        /// <summary>The named window disallows direct capture or rendered a blank/black frame (ticket CYRFLP-0203).</summary>
+        CoveredRefused,
+        /// <summary>The named control or group is off-screen or outside the window's visible area (ticket CYRFLP-0204).</summary>
+        ControlOffscreen,
     }
 
     /// <summary>A picture a capture hands over: its size and its two encodings, owned by the receiver, which disposes it.</summary>
@@ -338,7 +344,7 @@ namespace CyrFlip
                         held.Data = data;
                         return held;
                     case ScreenshotSaver.SaveToOutcome.Exists:
-                        return AppCommandResponse.Refused(AppCommandReasons.Exists, AppCommandExit.NotReady, MessageOf(OutputProblem.Exists, T));
+                        return AppCommandResponse.Failed(AppCommandReasons.Exists, AppCommandExit.NotReady, MessageOf(OutputProblem.Exists, T));
                     case ScreenshotSaver.SaveToOutcome.DiskFull:
                         return AppCommandResponse.Failed(AppCommandReasons.NoSpace, AppCommandExit.NoSpace,
                             T("The disk is full. The capture was not saved."));

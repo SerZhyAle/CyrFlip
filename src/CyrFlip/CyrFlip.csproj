@@ -30,7 +30,7 @@
 
   <!-- Parallel DebugTrace build for local slowdown diagnostics (CYRFLP-0147).
        Optimized like Release with PDBs and CYRFLIP_DEBUG_TRACE enabled; stamped +debug-trace so
-       release.ps1, release.yml and msix/build-msix.ps1 refuse to publish it. -->
+       release.ps1, release.yml and publishing/msix/build-msix.ps1 refuse to publish it. -->
   <PropertyGroup Condition="'$(Configuration)' == 'DebugTrace'">
     <Optimize>true</Optimize>
     <DebugSymbols>true</DebugSymbols>
@@ -59,7 +59,7 @@
     <EmbeddedResource Include="..\..\help-map.json" LogicalName="CyrFlip.help-map.json" />
     <!-- The command manifest (APP-COMMANDS rule 18, S0107): the `commands` verb prints these exact bytes. -->
     <EmbeddedResource Include="..\..\docs\cli-commands.json" LogicalName="CyrFlip.cli-commands.json" />
-    <EmbeddedResource Include="..\..\docs\help\**\*" LogicalName="CyrFlip.help/$([System.String]::Copy('%(RecursiveDir)').Replace('\', '/'))%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\site\help\**\*" LogicalName="CyrFlip.help/$([System.String]::Copy('%(RecursiveDir)').Replace('\', '/'))%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

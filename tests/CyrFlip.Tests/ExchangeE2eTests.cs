@@ -41,7 +41,7 @@ namespace CyrFlip.Tests
 
         [Theory]
         // The contract states this hash for vectors/e2e-v1.json (README, items DE to DR, conformance artifacts).
-        [InlineData("e2e-v1.json", "5391a9ae33450c5de82b622278a5acb38773bdf2819ebe8ff8604114758fde35")]
+        [InlineData("e2e-v1.json", "bd979a809d37084befd4416ac28471b69304eee3924ae36853973ec3dc101b5c")]
         // The `sealed` member of proposed-vectors/fmsw-234-2026-10-16/frames-v2.json (whole file SHA-256
         // 7ddf9fb472b825efcc77d54405681cdbf0f2e2b485e0b58bc7782bddfce5d2fd), cut out verbatim: the text from the `{`
         // after `"sealed": ` to its closing `}`.
@@ -499,7 +499,7 @@ namespace CyrFlip.Tests
                     opened++;
                 }
             }
-            Assert.Equal(7, opened);   // access x2, grant x1, broadcast x2, clipboard x2
+            Assert.Equal(9, opened);   // access x2, grant x1, broadcast x2, clipboard x2, command x1, command-result x1
         }
 
         [Fact]

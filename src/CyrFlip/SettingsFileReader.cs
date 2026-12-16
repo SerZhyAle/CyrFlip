@@ -104,6 +104,7 @@ namespace CyrFlip
         private static readonly string[] StringRowKeys =
         {
             "Id", "Hotkey", "SourceKlid", "TargetKlid", "TargetLang",
+            "ActionKind", "PresetKey", "CustomPrompt",
             "Label", "Kind", "Address", "Fingerprint", "Group", "AcceptedStatusCodes",
         };
         private static readonly string[] IntRowKeys = { "Ordinal", "IntervalSeconds", "TimeoutMs", "YellowThresholdMs", "FailuresBeforeDown" };

@@ -44,6 +44,13 @@ namespace CyrFlip
         /// </summary>
         public static readonly System.IntPtr Tag = (System.IntPtr)0x43594650; // "CYFP"
 
+        /// <summary>
+        /// Carried in <c>dwExtraInfo</c> when <c>input keys</c> injects a key combination on purpose
+        /// (ticket CYRFLP-0227): <see cref="ChordMatcher"/> still evaluates it so CyrFlip's own chords
+        /// fire, while <see cref="Tag"/> keeps clipboard/text injections ignored by the hook.
+        /// </summary>
+        public static readonly System.IntPtr CommandInputTag = (System.IntPtr)0x4359494E; // "CYIN"
+
         /// <summary>An unassigned virtual key: nothing acts on it, but it ends a bare-modifier gesture.</summary>
         public const int MaskVk = 0xE8;
 
@@ -85,6 +92,52 @@ namespace CyrFlip
             plan.Add(new KeyStroke(vk, false));
             plan.Add(new KeyStroke(vk, true));
             if (!ctrlHeld) plan.Add(new KeyStroke(VkOf(ctrl), true));
+            return plan;
+        }
+
+        /// <summary>
+        /// A clean Ctrl+Shift+<paramref name="vk"/> while the user physically holds <paramref name="held"/>:
+        /// mask and release any held Alt/Win keys, reuse held Ctrl and Shift when already held, and press
+        /// the trigger key under Ctrl+Shift (used by the last-word fallback to send Ctrl+Shift+Left).
+        /// </summary>
+        /// <param name="released">The side-specific keys the plan released; hand them to <see cref="Restore"/>.</param>
+        public static List<KeyStroke> CtrlShiftChord(SideModifiers held, int vk, out SideModifiers released)
+        {
+            SideModifiers releaseMask = SideModifiers.Alt | SideModifiers.Win;
+            released = held & releaseMask;
+            var plan = Mask(released);
+            foreach (SideModifiers side in Sides(released))
+                plan.Add(new KeyStroke(VkOf(side), true));
+
+            SideModifiers ctrl = (held & SideModifiers.RCtrl) != 0 && (held & SideModifiers.LCtrl) == 0
+                ? SideModifiers.RCtrl : SideModifiers.LCtrl;
+            bool ctrlHeld = (held & ctrl) != 0;
+            SideModifiers shift = (held & SideModifiers.RShift) != 0 && (held & SideModifiers.LShift) == 0
+                ? SideModifiers.RShift : SideModifiers.LShift;
+            bool shiftHeld = (held & shift) != 0;
+
+            if (!ctrlHeld) plan.Add(new KeyStroke(VkOf(ctrl), false));
+            if (!shiftHeld) plan.Add(new KeyStroke(VkOf(shift), false));
+            plan.Add(new KeyStroke(vk, false));
+            plan.Add(new KeyStroke(vk, true));
+            if (!shiftHeld) plan.Add(new KeyStroke(VkOf(shift), true));
+            if (!ctrlHeld) plan.Add(new KeyStroke(VkOf(ctrl), true));
+            return plan;
+        }
+
+        /// <summary>
+        /// A clean unmodified <paramref name="vk"/> tap while the user physically holds <paramref name="held"/>:
+        /// mask, release every held modifier key, tap <paramref name="vk"/>, and report what was released.
+        /// </summary>
+        /// <param name="released">The side-specific keys the plan released; hand them to <see cref="Restore"/>.</param>
+        public static List<KeyStroke> PlainKey(SideModifiers held, int vk, out SideModifiers released)
+        {
+            var plan = Mask(held);
+            released = held;
+            foreach (SideModifiers side in Sides(released))
+                plan.Add(new KeyStroke(VkOf(side), true));
+            plan.Add(new KeyStroke(vk, false));
+            plan.Add(new KeyStroke(vk, true));
             return plan;
         }
 
@@ -149,9 +202,12 @@ namespace CyrFlip
         public static void SendMask(SideModifiers held) => Send(Mask(held));
 
         /// <summary>Inject <paramref name="keys"/> in order, each with its real scan code and our tag.</summary>
-        public static void Send(IList<KeyStroke> keys)
+        public static void Send(IList<KeyStroke> keys) => SendChecked(keys);
+
+        /// <summary>Inject <paramref name="keys"/> and return how many events Windows accepted (0 means blocked).</summary>
+        internal static uint SendChecked(IList<KeyStroke> keys)
         {
-            if (keys.Count == 0) return;
+            if (keys.Count == 0) return 0;
             INPUT[] inputs = keys.Select(k => new INPUT
             {
                 type = INPUT_KEYBOARD,
@@ -167,7 +223,7 @@ namespace CyrFlip
                 },
             }).ToArray();
 
-            SendInput((uint)inputs.Length, inputs, Marshal.SizeOf(typeof(INPUT)));
+            return SendInput((uint)inputs.Length, inputs, Marshal.SizeOf(typeof(INPUT)));
         }
 
         /// <summary>Convenience for a fixed sequence (a Delete tap, a CapsLock tap).</summary>

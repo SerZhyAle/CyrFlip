@@ -109,3 +109,18 @@ tools/harness.ps1
 /tools/site/bootstrap-document-registry.py
 /tools/store/make-screenshot-ru.ps1
 /tools/symbols/UnicodeData.txt
+
+# REPO-LAYOUT 0.13: channel store copy, build outputs, and scripts glue
+publishing/store/
+publishing/msix/dist/
+publishing/msix/stage/
+publishing/msix/screenshots/
+publishing/msix/store-listing-import/
+publishing/msix/listingData-*.csv
+scripts/harness.ps1
+scripts/uitest/longrun-*.csv
+scripts/nuget.exe
+/scripts/site/__pycache__/
+/scripts/site/bootstrap-document-registry.py
+/scripts/store/make-screenshot-ru.ps1
+/scripts/symbols/UnicodeData.txt

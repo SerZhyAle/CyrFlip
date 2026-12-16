@@ -159,6 +159,7 @@ namespace CyrFlip
                 case "conversions/after": return "After conversion";
                 case "conversions/symbols": return "Punctuation";
                 case "conversions/case": return "Letter case";
+                case "conversions/last-word": return "Last typed word";
                 case "clipboard/recording": return "Recording";
                 case "clipboard/window": return "History window";
                 case "selection/mouse": return "Menu over a selection";
@@ -274,6 +275,7 @@ namespace CyrFlip
                 case "conversions/after": return "After conversion";
                 case "conversions/symbols": return "Punctuation";
                 case "conversions/case": return "Letter case";
+                case "conversions/last-word": return "Last typed word";
                 case "clipboard/recording": return "Recording";
                 case "clipboard/window": return "History window";
                 case "selection/mouse": return "Menu over a selection";

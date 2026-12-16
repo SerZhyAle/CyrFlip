@@ -14,6 +14,14 @@ namespace CyrFlip
         public static void Log(string verb, string origin, uint callerPid, AppCommandResponse outcome)
             => DiagnosticLog.Append(DiagnosticLog.Path(FileName), Line(DateTime.Now, verb, origin, callerPid, outcome));
 
+        /// <summary>
+        /// The same line, written now and straight to the file (ticket CYRFLP-0224, APP-COMMANDS 0.7 section 11 item 3): a
+        /// <c>forward: never</c> verb that reads the person's data ran in the caller's own process, which shares this file
+        /// with a running copy it never contacts. False when the line could not be written.
+        /// </summary>
+        public static bool LogNow(string verb, string origin, uint callerPid, AppCommandResponse outcome)
+            => DiagnosticLog.AppendNow(DiagnosticLog.Path(FileName), Line(DateTime.Now, verb, origin, callerPid, outcome));
+
         /// <summary>The line itself - testable without a file. Only manifest words and closed tokens go in.</summary>
         internal static string Line(DateTime at, string verb, string origin, uint callerPid, AppCommandResponse outcome)
             => at.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)

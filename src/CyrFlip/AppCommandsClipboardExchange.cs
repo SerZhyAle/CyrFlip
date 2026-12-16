@@ -209,7 +209,7 @@ namespace CyrFlip
                     return (null, AppCommandResponse.Failed(AppCommandReasons.TargetMissing, AppCommandExit.NotReady,
                         T("The folder in --out does not exist. CyrFlip does not create it.")));
                 case OutputProblem.Exists:
-                    return (null, AppCommandResponse.Refused(AppCommandReasons.Exists, AppCommandExit.NotReady,
+                    return (null, AppCommandResponse.Failed(AppCommandReasons.Exists, AppCommandExit.NotReady,
                         T("A file with this name already exists. Choose another name, or add --overwrite to replace it.")));
                 case OutputProblem.NotAFile:
                     return (null, AppCommandResponse.Refused(AppCommandReasons.BadArgument, AppCommandExit.Usage,
@@ -287,7 +287,7 @@ namespace CyrFlip
                             ["savedTo"] = plan.Path,
                         });
                 case ReceivedWriteOutcome.Exists:
-                    return AppCommandResponse.Refused(AppCommandReasons.Exists, AppCommandExit.NotReady,
+                    return AppCommandResponse.Failed(AppCommandReasons.Exists, AppCommandExit.NotReady,
                         T("A file with this name already exists. Choose another name, or add --overwrite to replace it."));
                 case ReceivedWriteOutcome.DiskFull:
                     return AppCommandResponse.Failed(AppCommandReasons.DiskFull, AppCommandExit.NoSpace,

@@ -1,0 +1,5 @@
+# Glyphs that a vendored artwork file draws instead of the ICON-SET catalog's glyph file (the `glyphs` verb reads this
+# beside glyph-ids.txt). One `<id> <path relative to the repository root>` per line; the id must also be in glyph-ids.txt.
+#
+# Empty since 2026-12-15 (CYRFLP-0213): ICON-SET glyphs/source.exchange-server.svg now renders the five-ray one-tone
+# exchange star matching assets/exchange-mark/exchange-mark-mono.svg, so the temporary override was removed.

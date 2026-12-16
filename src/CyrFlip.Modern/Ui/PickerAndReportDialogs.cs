@@ -367,12 +367,11 @@ namespace CyrFlip.Modern.Ui
                 DynamicRows = () =>
                 {
                     var rows = new List<SettingBase>();
-                    int idx = 0;
                     foreach (var change in currentPlan.Changes)
                     {
                         var captured = change;
                         string line = FormatValue(captured, captured.Before) + " \u2192 " + FormatValue(captured, captured.After);
-                        rows.Add(new InfoSetting("transfer.chg." + idx, T(captured.Entry.Caption))
+                        rows.Add(new InfoSetting("transfer.chg." + captured.Entry.Key, T(captured.Entry.Caption))
                         {
                             Value = () => line,
                             Description = captured.Entry.IsTable && captured.Entry.Key != "scenarios"
@@ -380,13 +379,12 @@ namespace CyrFlip.Modern.Ui
                                 : null,
                             IsData = true,
                         });
-                        idx++;
                     }
                     int issueIdx = 0;
                     foreach (var issue in currentPlan.Issues)
                     {
                         var capturedIssue = issue;
-                        rows.Add(new InfoSetting("transfer.iss." + issueIdx, capturedIssue.Key)
+                        rows.Add(new InfoSetting("transfer.iss." + capturedIssue.Key + "." + issueIdx, capturedIssue.Key)
                         {
                             Value = () => T(SettingsTransferDialog.Reason(capturedIssue.Reason)),
                             Tone = () => Tone.Warning,

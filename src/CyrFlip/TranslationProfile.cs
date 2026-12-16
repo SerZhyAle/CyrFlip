@@ -5,8 +5,81 @@ using System.Web.Script.Serialization;
 
 namespace CyrFlip
 {
+    /// <summary>What a translator hotkey row performs: translate into a language or run a text prompt.</summary>
+    internal static class TranslateActionKinds
+    {
+        public const string Translate = "translate";
+        public const string Prompt = "prompt";
+
+        public static string Normalize(string? value)
+            => string.Equals((value ?? "").Trim(), Prompt, StringComparison.OrdinalIgnoreCase)
+                ? Prompt
+                : Translate;
+
+        public static bool IsPrompt(string? value)
+            => string.Equals(Normalize(value), Prompt, StringComparison.Ordinal);
+    }
+
+    internal sealed class TranslationPromptPreset
+    {
+        public TranslationPromptPreset(string key, string nameKey, string instruction)
+        {
+            Key = key;
+            NameKey = nameKey;
+            Instruction = instruction;
+        }
+
+        public string Key { get; }
+        public string NameKey { get; }
+        public string Instruction { get; }
+    }
+
+    /// <summary>Built-in starter presets for quick text-action hotkeys.</summary>
+    internal static class TranslationPromptPresets
+    {
+        public const string GrammarKey = "grammar";
+        public const string SummarizeKey = "summarize";
+        public const string ExplainKey = "explain";
+        public const string CustomKey = "custom";
+
+        public static readonly TranslationPromptPreset[] StarterPresets =
+        {
+            new TranslationPromptPreset(
+                GrammarKey,
+                "Fix grammar and spelling",
+                "Fix grammar, spelling, and punctuation in the following text. Preserve the original language, meaning, and tone. Output only the corrected text without notes or quotes."),
+            new TranslationPromptPreset(
+                SummarizeKey,
+                "Summarize briefly",
+                "Summarize the following text briefly in its original language, keeping only the key points. Output only the summary without notes or quotes."),
+            new TranslationPromptPreset(
+                ExplainKey,
+                "Explain simply",
+                "Explain the following text in simple, clear terms in its original language. Output only the explanation without filler."),
+        };
+
+        public static bool TryGet(string? key, out TranslationPromptPreset? preset)
+        {
+            string trimmed = (key ?? "").Trim();
+            foreach (TranslationPromptPreset item in StarterPresets)
+            {
+                if (string.Equals(item.Key, trimmed, StringComparison.OrdinalIgnoreCase))
+                {
+                    preset = item;
+                    return true;
+                }
+            }
+            preset = null;
+            return false;
+        }
+
+        public static string NormalizeKey(string? key)
+            => TryGet(key, out TranslationPromptPreset? preset) ? preset!.Key : CustomKey;
+    }
+
     /// <summary>
-    /// One row of the translation table: "translate the selection into this language, on this chord".
+    /// One row of the translation table: either "translate the selection into this language, on this chord"
+    /// or "run this custom text-action prompt, on this chord".
     /// Same shape as <see cref="LayoutConversionProfile"/> - a string id that survives edits, its own
     /// switch, and no position field (the order in the list is the order in the table).
     /// </summary>
@@ -23,13 +96,78 @@ namespace CyrFlip
         public string Hotkey { get; set; } = "";
         public bool Enabled { get; set; } = true;
 
+        /// <summary><see cref="TranslateActionKinds.Translate"/> (default) or <see cref="TranslateActionKinds.Prompt"/>.</summary>
+        public string ActionKind { get; set; } = TranslateActionKinds.Translate;
+
+        /// <summary>Starter preset key (<c>grammar</c>, <c>summarize</c>, <c>explain</c>) or <c>custom</c>.</summary>
+        public string PresetKey { get; set; } = "";
+
+        /// <summary>Optional user-facing name for a prompt row.</summary>
+        public string Label { get; set; } = "";
+
+        /// <summary>User-written prompt instruction; overrides the starter preset when non-empty.</summary>
+        public string CustomPrompt { get; set; } = "";
+
+        [ScriptIgnore]
+        public bool IsPrompt => TranslateActionKinds.IsPrompt(ActionKind);
+
+        /// <summary>Effective prompt instruction sent to the model for prompt rows.</summary>
+        [ScriptIgnore]
+        public string EffectivePrompt
+        {
+            get
+            {
+                string custom = (CustomPrompt ?? "").Trim();
+                if (custom.Length > 0) return custom;
+                return TranslationPromptPresets.TryGet(PresetKey, out TranslationPromptPreset? preset)
+                    ? preset!.Instruction
+                    : "";
+            }
+        }
+
         /// <summary>A row with no chord is inert: it is shown in the table but never fires.</summary>
         [ScriptIgnore]
-        public bool IsUsable => TargetLang.Length > 0 && Hotkey.Length > 0;
+        public bool IsUsable => Hotkey.Length > 0 && (IsPrompt ? EffectivePrompt.Length > 0 : TargetLang.Length > 0);
+
+        public string DisplayLabel(string uiLanguage)
+        {
+            if (!IsPrompt) return TranslationLanguages.Label(TargetLang, uiLanguage);
+            if (!string.IsNullOrWhiteSpace(Label)) return Label.Trim();
+            if (TranslationPromptPresets.TryGet(PresetKey, out TranslationPromptPreset? preset))
+                return Localization.Translate(uiLanguage, preset!.NameKey);
+            if (!string.IsNullOrWhiteSpace(CustomPrompt))
+            {
+                var sb = new System.Text.StringBuilder();
+                bool prevSpace = true;
+                foreach (char ch in CustomPrompt!)
+                {
+                    if (char.IsWhiteSpace(ch))
+                    {
+                        if (!prevSpace) { sb.Append(' '); prevSpace = true; }
+                    }
+                    else
+                    {
+                        sb.Append(ch);
+                        prevSpace = false;
+                    }
+                }
+                string single = sb.ToString().Trim();
+                if (single.Length > 40) return single.Substring(0, 38) + "..";
+                if (single.Length > 0) return single;
+            }
+            return Localization.Translate(uiLanguage, "Custom prompt");
+        }
 
         public TranslationProfile Clone() => new TranslationProfile
         {
-            Id = Id, TargetLang = TargetLang, Hotkey = Hotkey, Enabled = Enabled,
+            Id = Id,
+            TargetLang = TargetLang,
+            Hotkey = Hotkey,
+            Enabled = Enabled,
+            ActionKind = ActionKind,
+            PresetKey = PresetKey,
+            Label = Label,
+            CustomPrompt = CustomPrompt,
         };
     }
 

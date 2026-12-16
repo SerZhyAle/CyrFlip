@@ -26,8 +26,41 @@ namespace CyrFlip
     /// </summary>
     internal static class KeepAwake
     {
+        public const int MinTimerMinutes = 1;
+        public const int MaxTimerMinutes = 480;
+
         public static bool KeepSystemAwake { get; private set; } // option 1: don't sleep
         public static bool KeepScreenOn { get; private set; }    // option 2: don't blank/lock the screen
+        public static DateTime? SessionEndsUtc { get; private set; }
+
+        /// <summary>True while a session-only keep-awake timer has not yet expired.</summary>
+        public static bool IsSessionActive(DateTime? nowUtc = null)
+            => RemainingMinutes(SessionEndsUtc, nowUtc ?? DateTime.UtcNow) > 0;
+
+        /// <summary>Whole minutes remaining on the active session timer (rounded up, 0 when inactive).</summary>
+        public static int RemainingMinutes(DateTime? nowUtc = null)
+            => RemainingMinutes(SessionEndsUtc, nowUtc ?? DateTime.UtcNow);
+
+        internal static int RemainingMinutes(DateTime? endsUtc, DateTime nowUtc)
+        {
+            if (!endsUtc.HasValue) return 0;
+            TimeSpan left = endsUtc.Value - nowUtc;
+            if (left <= TimeSpan.Zero) return 0;
+            return Math.Max(1, (int)Math.Ceiling(left.TotalMinutes));
+        }
+
+        internal static bool TryParseTimerMinutes(string? text, out int minutes)
+        {
+            minutes = 0;
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            if (!int.TryParse(text!.Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int parsed))
+                return false;
+            if (parsed < MinTimerMinutes || parsed > MaxTimerMinutes) return false;
+            minutes = parsed;
+            return true;
+        }
+
+        internal static void SetSessionEndsUtc(DateTime? endsUtc) => SessionEndsUtc = endsUtc;
 
         /// <summary>
         /// Seam for unit tests (§10): the real work is the P/Invoke; tests swap in a recorder to
@@ -75,6 +108,7 @@ namespace CyrFlip
         {
             KeepSystemAwake = false;
             KeepScreenOn = false;
+            SessionEndsUtc = null;
             Apply();
         }
 

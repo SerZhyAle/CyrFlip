@@ -6,9 +6,10 @@ using System.Windows.Forms;
 namespace CyrFlip
 {
     /// <summary>
-    /// The draw-on-capture editor's toolbar (S0071 6.4): one small borderless topmost window -
-    /// the six shape tools, the eraser, a separator, the eight palette swatches, a separator,
-    /// Cancel / Clear / OK - draggable by any non-button part of its surface.
+    /// The draw-on-capture editor's toolbar (S0071 6.4, CYRFLP-0198): one compact single-row
+    /// borderless topmost window holding the drawing tools (including freehand, highlighter, redaction,
+    /// text callout, numbered step badge, and eraser), stroke-width presets, the eight palette swatches,
+    /// Undo/Redo buttons, and Cancel / Clear / OK / Help - draggable by any non-button part of its surface.
     ///
     /// <para><b>Never in the picture by construction</b>: the delivered image is composed from the
     /// frozen frame + shape objects (<see cref="AnnotationComposer"/>), not re-grabbed from the
@@ -16,27 +17,23 @@ namespace CyrFlip
     /// visible to the user's eye anyway, so <c>WDA_EXCLUDEFROMCAPTURE</c> is deliberately not used
     /// here (unlike the caret overlay, which hides from other people's captures).</para>
     ///
-    /// <para>Each tool button shows its shape as a vector preview (<see cref="AnnotationToolGlyph"/>) in the
-    /// theme's text ink; the active tool is the pressed one.</para>
-    ///
     /// <para>Chrome entirely from <c>ThemePalette</c> roles (<c>APP-STYLE</c> rule 4) - built in
     /// <c>ThemePalette.Light</c> like every control, and every themed part is its own
-    /// <c>IThemeAware</c> control: the theme walk recolours each control when it reaches it, so no
-    /// window-level pass can write a child before the walk has recorded what its constructor built.
-    /// The swatches are content, not theme, drawn in <see cref="SwatchButton.OnPaint"/> so no control
-    /// property ever carries a colour the theme cannot reach, and they keep their colours in high
-    /// contrast (<see cref="AnnotationPalette"/>, the LAYOUT-PALETTE precedent). <c>Opacity</c> is
-    /// <see cref="ToolbarOpacity"/>, the computed floor of S0093: the whole window is blended with
-    /// the screen, so the ground under every caption is the screen's too, and the floor is the lowest
-    /// opacity at which the body text and the button captions still hold 4.5:1 over any backdrop grey
-    /// (the light OK caption decides it). The position is session-only, never stored.</para>
+    /// <c>IThemeAware</c> control. <c>Opacity</c> is <see cref="ToolbarOpacity"/>, the computed floor
+    /// of S0093. The position is session-only, never stored.</para>
     /// </summary>
     internal sealed class ScreenshotToolbar : ThemedForm, IThemeAware
     {
         /// <summary>Raised when the user picks a tool (the eraser included).</summary>
         public event Action<AnnotationTool>? ToolChanged;
+        /// <summary>Raised when the user toggles the redaction mode (pixelate <-> blur).</summary>
+        public event Action<RedactionMode>? RedactionModeChanged;
+        /// <summary>Raised when the user picks a stroke-width preset.</summary>
+        public event Action<AnnotationStrokePreset>? StrokePresetChanged;
         /// <summary>Raised when the user picks a swatch.</summary>
         public event Action<Color>? ColorChanged;
+        public event Action? UndoRequested;
+        public event Action? RedoRequested;
         public event Action? CancelRequested;
         public event Action? ClearRequested;
         public event Action? OkRequested;
@@ -53,11 +50,16 @@ namespace CyrFlip
         public const double ToolbarOpacity = 0.90;
 
         private readonly Dictionary<AnnotationTool, ToolButton> _tools = new Dictionary<AnnotationTool, ToolButton>();
+        private readonly Dictionary<AnnotationStrokePreset, StrokeButton> _strokes = new Dictionary<AnnotationStrokePreset, StrokeButton>();
         private readonly List<SwatchButton> _swatches = new List<SwatchButton>();
         private readonly List<SeparatorBar> _separators = new List<SeparatorBar>();
         private readonly List<Control> _navItems = new List<Control>();
+        private readonly HistoryActionButton _undoButton;
+        private readonly HistoryActionButton _redoButton;
         private readonly Func<string, string> _translate;
         private AnnotationTool _tool;
+        private RedactionMode _redactionMode = RedactionMode.Pixelate;
+        private AnnotationStrokePreset _strokePreset = AnnotationStrokePreset.Medium;
         private Color _ink = AnnotationPalette.Default;
         // The chrome palette in force - ThemePalette.Light at build time (the design-time default),
         // then whatever the last theme application brought. User actions repaint from this.
@@ -114,15 +116,25 @@ namespace CyrFlip
                      {
                          AnnotationTool.Ellipse, AnnotationTool.FilledEllipse, AnnotationTool.Rectangle,
                          AnnotationTool.FilledRectangle, AnnotationTool.Line, AnnotationTool.Arrow,
+                         AnnotationTool.Freehand, AnnotationTool.Highlighter, AnnotationTool.Redact,
+                         AnnotationTool.Text, AnnotationTool.StepBadge, AnnotationTool.Eraser,
                      })
             {
                 ToolButton button = MakeToolButton(toolKind);
                 _tools[toolKind] = button;
                 row.Controls.Add(button);
             }
-            ToolButton eraser = MakeToolButton(AnnotationTool.Eraser);
-            _tools[AnnotationTool.Eraser] = eraser;
-            row.Controls.Add(eraser);
+            row.Controls.Add(Separ());
+
+            foreach (AnnotationStrokePreset preset in new[]
+                     {
+                         AnnotationStrokePreset.Thin, AnnotationStrokePreset.Medium, AnnotationStrokePreset.Thick,
+                     })
+            {
+                StrokeButton button = MakeStrokeButton(preset);
+                _strokes[preset] = button;
+                row.Controls.Add(button);
+            }
             row.Controls.Add(Separ());
 
             for (int i = 0; i < AnnotationPalette.Swatches.Length; i++)
@@ -143,6 +155,31 @@ namespace CyrFlip
                 _swatches.Add(swatch);
                 row.Controls.Add(swatch);
             }
+            row.Controls.Add(Separ());
+
+            _undoButton = new HistoryActionButton(isUndo: true)
+            {
+                Size = new Size(26, 26),
+                Margin = new Padding(1, 2, 1, 2),
+                AccessibleName = translate("Undo (Ctrl+Z)"),
+                TabStop = false,
+                Enabled = false,
+            };
+            _undoButton.Click += (_, _) => UndoRequested?.Invoke();
+            _tips.SetToolTip(_undoButton, translate("Undo (Ctrl+Z)"));
+            row.Controls.Add(_undoButton);
+
+            _redoButton = new HistoryActionButton(isUndo: false)
+            {
+                Size = new Size(26, 26),
+                Margin = new Padding(1, 2, 1, 2),
+                AccessibleName = translate("Redo (Ctrl+Y)"),
+                TabStop = false,
+                Enabled = false,
+            };
+            _redoButton.Click += (_, _) => RedoRequested?.Invoke();
+            _tips.SetToolTip(_redoButton, translate("Redo (Ctrl+Y)"));
+            row.Controls.Add(_redoButton);
             row.Controls.Add(Separ());
 
             Button cancel = new CommandButton { Text = translate("Cancel") };
@@ -168,10 +205,23 @@ namespace CyrFlip
                 child.GotFocus += (_, _) => SetActiveNav(child);
                 _navItems.Add(child);
             }
-            SetActiveNav(_tools.TryGetValue(_tool, out ToolButton toolButton) ? toolButton : _navItems[0]);
+            SetActiveNav(_tools.TryGetValue(_tool, out ToolButton? toolButton) ? toolButton : _navItems[0]);
 
             PickTool(_tool, raise: false);
+            PickStrokePreset(_strokePreset, raise: false);
             PickColor(AnnotationPalette.IndexOf(_ink), raise: false);
+        }
+
+        public RedactionMode RedactionMode => _redactionMode;
+        public AnnotationStrokePreset StrokePreset => _strokePreset;
+        public ThemePalette CurrentPalette => _chrome;
+
+        public void SetHistoryState(bool canUndo, bool canRedo)
+        {
+            _undoButton.Enabled = canUndo;
+            _redoButton.Enabled = canRedo;
+            _undoButton.ApplyChrome(_chrome);
+            _redoButton.ApplyChrome(_chrome);
         }
 
         private void SetActiveNav(Control target)
@@ -184,6 +234,21 @@ namespace CyrFlip
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
             if (base.ProcessCmdKey(ref msg, keyData)) return true;
+            if (keyData == (Keys.Control | Keys.Z))
+            {
+                UndoRequested?.Invoke();
+                return true;
+            }
+            if (keyData == (Keys.Control | Keys.Y) || keyData == (Keys.Control | Keys.Shift | Keys.Z))
+            {
+                RedoRequested?.Invoke();
+                return true;
+            }
+            if (keyData == Keys.Escape)
+            {
+                CancelRequested?.Invoke();
+                return true;
+            }
             if (keyData != Keys.Left && keyData != Keys.Right && keyData != Keys.Up
                 && keyData != Keys.Down && keyData != Keys.Home && keyData != Keys.End)
                 return false;
@@ -250,21 +315,57 @@ namespace CyrFlip
             var button = new ToolButton
             {
                 Tool = tool,
+                RedactionMode = _redactionMode,
+                AutoCheck = false,
                 Size = new Size(28, 26),
                 Margin = new Padding(1, 2, 1, 2),
                 TabStop = false,
             };
-            button.AccessibleName = ToolName(tool, _translate);
-            _tips.SetToolTip(button, ToolName(tool, _translate));
-            button.CheckedChanged += (_, _) =>
+            string name = ToolName(tool, _redactionMode, _translate);
+            button.AccessibleName = name;
+            _tips.SetToolTip(button, name);
+            button.Click += (_, _) =>
             {
-                if (button.Checked) PickTool(tool, raise: true);
+                if (tool == AnnotationTool.Redact && _tool == AnnotationTool.Redact)
+                    ToggleRedactionMode();
+                else
+                    PickTool(tool, raise: true);
             };
+            if (tool == AnnotationTool.Redact)
+            {
+                button.MouseUp += (_, e) =>
+                {
+                    if (e.Button != MouseButtons.Right) return;
+                    ToggleRedactionMode();
+                    if (_tool != AnnotationTool.Redact)
+                        PickTool(AnnotationTool.Redact, raise: true);
+                };
+            }
+            return button;
+        }
+
+        private StrokeButton MakeStrokeButton(AnnotationStrokePreset preset)
+        {
+            var button = new StrokeButton
+            {
+                Preset = preset,
+                AutoCheck = false,
+                Size = new Size(22, 26),
+                Margin = new Padding(1, 2, 1, 2),
+                TabStop = false,
+            };
+            string name = StrokePresetName(preset, _translate);
+            button.AccessibleName = name;
+            _tips.SetToolTip(button, name);
+            button.Click += (_, _) => PickStrokePreset(preset, raise: true);
             return button;
         }
 
         /// <summary>The tool's words - the tooltip and the accessible name are the same sentence.</summary>
         public static string ToolName(AnnotationTool tool, Func<string, string> translate)
+            => ToolName(tool, RedactionMode.Pixelate, translate);
+
+        public static string ToolName(AnnotationTool tool, RedactionMode redactionMode, Func<string, string> translate)
         {
             switch (tool)
             {
@@ -274,9 +375,44 @@ namespace CyrFlip
                 case AnnotationTool.FilledRectangle: return translate("Draw a filled rectangle");
                 case AnnotationTool.Line: return translate("Draw a line");
                 case AnnotationTool.Arrow: return translate("Draw an arrow");
+                case AnnotationTool.Freehand: return translate("Draw freehand");
+                case AnnotationTool.Highlighter: return translate("Highlight with a translucent marker");
+                case AnnotationTool.Redact:
+                    return redactionMode == RedactionMode.Blur
+                        ? translate("Redact area (blur) - click again to switch to pixelate")
+                        : translate("Redact area (pixelate) - click again to switch to blur");
+                case AnnotationTool.Text: return translate("Add a text callout");
+                case AnnotationTool.StepBadge: return translate("Place a numbered step badge");
                 case AnnotationTool.Eraser: return translate("Erase drawn shapes");
                 default: return tool.ToString();
             }
+        }
+
+        public static string StrokePresetName(AnnotationStrokePreset preset, Func<string, string> translate)
+        {
+            switch (preset)
+            {
+                case AnnotationStrokePreset.Thin: return translate("Thin stroke");
+                case AnnotationStrokePreset.Medium: return translate("Medium stroke");
+                case AnnotationStrokePreset.Thick: return translate("Thick stroke");
+                default: return preset.ToString();
+            }
+        }
+
+        private void ToggleRedactionMode()
+        {
+            _redactionMode = _redactionMode == RedactionMode.Pixelate
+                ? RedactionMode.Blur
+                : RedactionMode.Pixelate;
+            if (_tools.TryGetValue(AnnotationTool.Redact, out ToolButton? button))
+            {
+                button.RedactionMode = _redactionMode;
+                string name = ToolName(AnnotationTool.Redact, _redactionMode, _translate);
+                button.AccessibleName = name;
+                _tips.SetToolTip(button, name);
+                button.Invalidate();
+            }
+            RedactionModeChanged?.Invoke(_redactionMode);
         }
 
         private void PickTool(AnnotationTool tool, bool raise)
@@ -291,6 +427,18 @@ namespace CyrFlip
                 pair.Value.ApplyChrome(_chrome);
             }
             if (raise) ToolChanged?.Invoke(tool);
+        }
+
+        private void PickStrokePreset(AnnotationStrokePreset preset, bool raise)
+        {
+            _strokePreset = preset;
+            foreach (KeyValuePair<AnnotationStrokePreset, StrokeButton> pair in _strokes)
+            {
+                pair.Value.Selected = pair.Key == preset;
+                pair.Value.Checked = pair.Key == preset;
+                pair.Value.ApplyChrome(_chrome);
+            }
+            if (raise) StrokePresetChanged?.Invoke(preset);
         }
 
         private void PickColor(int index, bool raise = true)
@@ -365,7 +513,8 @@ namespace CyrFlip
 
         /// <summary>
         /// The size profile reaches the fixed-size parts too (S0076, UI-SIZING section 2): the captioned commands
-        /// follow the window font in the base class, the tools, the swatches and the dividers the interface scale here.
+        /// follow the window font in the base class, the tools, strokes, swatches, history buttons and dividers
+        /// follow the interface scale here.
         /// </summary>
         protected override void OnUiProfileApplied(UiMetrics metrics)
         {
@@ -374,6 +523,9 @@ namespace CyrFlip
             try
             {
                 foreach (ToolButton tool in _tools.Values) tool.Size = new Size(metrics.Logical(28), metrics.Logical(26));
+                foreach (StrokeButton stroke in _strokes.Values) stroke.Size = new Size(metrics.Logical(22), metrics.Logical(26));
+                _undoButton.Size = new Size(metrics.Logical(26), metrics.Logical(26));
+                _redoButton.Size = new Size(metrics.Logical(26), metrics.Logical(26));
                 foreach (SwatchButton swatch in _swatches) swatch.Size = new Size(metrics.Logical(22), metrics.Logical(22));
                 foreach (SeparatorBar bar in _separators) bar.Height = metrics.Logical(26);
             }
@@ -395,13 +547,9 @@ namespace CyrFlip
             }
 
             public AnnotationTool Tool { get; set; }
+            public RedactionMode RedactionMode { get; set; }
             public bool Selected { get; set; }
 
-            /// <summary>
-            /// The button's face is the tool's own picture, in the theme's text ink. It has no caption
-            /// (the tooltip and the accessible name carry the words), so without this it is a blank
-            /// square - which is what the toolbar shipped with.
-            /// </summary>
             protected override void OnPaint(PaintEventArgs e)
             {
                 base.OnPaint(e);
@@ -409,7 +557,7 @@ namespace CyrFlip
                 // 6 of the ordinary 26 px: the picture keeps its proportion at every interface size.
                 int margin = Math.Max(2, (int)Math.Round(ClientSize.Height * 6 / 26.0));
                 box.Inflate(-margin, -margin);
-                AnnotationToolGlyph.Draw(e.Graphics, Tool, box, ForeColor);
+                AnnotationToolGlyph.Draw(e.Graphics, Tool, box, ForeColor, RedactionMode);
             }
 
             public void ApplyTheme(ThemePalette palette) => ApplyChrome(palette);
@@ -418,6 +566,93 @@ namespace CyrFlip
             {
                 BackColor = Selected ? palette.SurfaceSelected : palette.Control;
                 ForeColor = palette.TextPrimary;
+                FlatAppearance.BorderColor = palette.Border;
+                Invalidate();
+            }
+        }
+
+        /// <summary>A stroke-width preset button: thin, medium, or thick.</summary>
+        private sealed class StrokeButton : CheckBox, IThemeAware
+        {
+            public StrokeButton()
+            {
+                Appearance = Appearance.Button;
+                FlatStyle = FlatStyle.Flat;
+                UseVisualStyleBackColor = false;
+                BackColor = ThemePalette.Light.Control;
+                ForeColor = ThemePalette.Light.TextPrimary;
+                FlatAppearance.BorderColor = ThemePalette.Light.Border;
+            }
+
+            public AnnotationStrokePreset Preset { get; set; }
+            public bool Selected { get; set; }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                base.OnPaint(e);
+                Rectangle box = ClientRectangle;
+                int marginX = Math.Max(2, (int)Math.Round(ClientSize.Width * 4 / 22.0));
+                int marginY = Math.Max(2, (int)Math.Round(ClientSize.Height * 6 / 26.0));
+                box.Inflate(-marginX, -marginY);
+                AnnotationToolGlyph.DrawStrokePreset(e.Graphics, Preset, box, ForeColor);
+            }
+
+            public void ApplyTheme(ThemePalette palette) => ApplyChrome(palette);
+
+            public void ApplyChrome(ThemePalette palette)
+            {
+                BackColor = Selected ? palette.SurfaceSelected : palette.Control;
+                ForeColor = palette.TextPrimary;
+                FlatAppearance.BorderColor = palette.Border;
+                Invalidate();
+            }
+        }
+
+        /// <summary>Undo or Redo action button with disabled state tracking in all themes.</summary>
+        private sealed class HistoryActionButton : Button, IThemeAware
+        {
+            private readonly bool _isUndo;
+            private ThemePalette _palette = ThemePalette.Light;
+
+            public HistoryActionButton(bool isUndo)
+            {
+                _isUndo = isUndo;
+                FlatStyle = FlatStyle.Flat;
+                UseVisualStyleBackColor = false;
+                BackColor = ThemePalette.Light.Control;
+                ForeColor = ThemePalette.Light.TextDisabled;
+                FlatAppearance.BorderColor = ThemePalette.Light.Border;
+            }
+
+            protected override void OnEnabledChanged(EventArgs e)
+            {
+                base.OnEnabledChanged(e);
+                ApplyChrome(_palette);
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                base.OnPaint(e);
+                Rectangle box = ClientRectangle;
+                int margin = Math.Max(2, (int)Math.Round(ClientSize.Height * 6 / 26.0));
+                box.Inflate(-margin, -margin);
+                if (_isUndo)
+                    AnnotationToolGlyph.DrawUndo(e.Graphics, box, ForeColor);
+                else
+                    AnnotationToolGlyph.DrawRedo(e.Graphics, box, ForeColor);
+            }
+
+            public void ApplyTheme(ThemePalette palette)
+            {
+                _palette = palette;
+                ApplyChrome(palette);
+            }
+
+            public void ApplyChrome(ThemePalette palette)
+            {
+                _palette = palette;
+                BackColor = palette.Control;
+                ForeColor = Enabled ? palette.TextPrimary : palette.TextDisabled;
                 FlatAppearance.BorderColor = palette.Border;
                 Invalidate();
             }

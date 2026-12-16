@@ -257,8 +257,8 @@ namespace CyrFlip
             }
         }
 
-        /// <summary><c>refused</c> for a value the caller must change, <c>failed</c> for a thing that does not exist (rule 12).</summary>
-        public string Status => Problem == OutputProblem.MissingFolder ? "failed" : "refused";
+        /// <summary><c>refused</c> for a value the caller must change, <c>failed</c> for a missing folder or an existing file without <c>--overwrite</c> (rule 12, APP-COMMANDS 0.3 item V.3).</summary>
+        public string Status => Problem == OutputProblem.MissingFolder || Problem == OutputProblem.Exists ? "failed" : "refused";
 
         public int ExitCode
         {

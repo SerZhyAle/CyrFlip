@@ -149,5 +149,121 @@ namespace CyrFlip.Tests
                 Assert.False(string.IsNullOrEmpty(AnnotationPalette.Name(i, s => s)));
             Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationPalette.Name(8, s => s));
         }
+
+        [Fact]
+        public void HistoryUndoRedoHandlesDrawEraseClearAndStepNumbers()
+        {
+            var history = new AnnotationHistory();
+            Assert.False(history.CanUndo);
+            Assert.False(history.CanRedo);
+            Assert.Equal(1, history.NextStepNumber);
+            Assert.False(history.Undo());
+            Assert.False(history.Redo());
+
+            AnnotationShape rect = Shape(AnnotationKind.Rectangle, 10, 10, 40, 40, index: 0);
+            AnnotationShape step1 = AnnotationShape.CreateStepBadge(new Point(20, 20), history.NextStepNumber, Ink, 3, index: 1);
+            history.Commit(rect);
+            history.Commit(step1);
+
+            Assert.True(history.CanUndo);
+            Assert.False(history.CanRedo);
+            Assert.Equal(2, history.NextStepNumber);
+
+            Assert.True(history.Undo());
+            Assert.Single(history.Shapes);
+            Assert.True(history.CanRedo);
+            Assert.Equal(1, history.NextStepNumber);
+
+            Assert.True(history.Redo());
+            Assert.Equal(2, history.Shapes.Count);
+            Assert.False(history.CanRedo);
+            Assert.Equal(2, history.NextStepNumber);
+
+            // Committing a new shape clears the redo stack.
+            Assert.True(history.Undo());
+            Assert.True(history.CanRedo);
+            AnnotationShape line = Shape(AnnotationKind.Line, 5, 5, 30, 30, index: 2);
+            history.Commit(line);
+            Assert.False(history.CanRedo);
+
+            // Erase & Clear round-trip through Undo/Redo.
+            history.RemoveDuringErase(rect);
+            history.CommitErase(new[] { rect });
+            Assert.Single(history.Shapes);
+            Assert.True(history.Undo());
+            Assert.Equal(2, history.Shapes.Count);
+            Assert.True(history.Clear());
+            Assert.Empty(history.Shapes);
+            Assert.True(history.Undo());
+            Assert.Equal(2, history.Shapes.Count);
+            Assert.True(history.Redo());
+            Assert.Empty(history.Shapes);
+        }
+
+        [Fact]
+        public void FreehandAndHighlighterHitTestFollowTheStrokeNotTheEmptyCorner()
+        {
+            var points = new[] { new Point(10, 10), new Point(90, 10), new Point(90, 90) };
+            AnnotationShape freehand = AnnotationShape.CreateFreehand(AnnotationKind.Freehand, points, Ink, 3, index: 0);
+            Assert.Equal(new Rectangle(10, 10, 80, 80), freehand.Bounds);
+            Assert.True(freehand.HitTest(new Point(50, 12), 4));
+            Assert.False(freehand.HitTest(new Point(20, 80), 4));
+
+            Assert.True(AnnotationShape.IsDegeneratePolyline(new[] { new Point(5, 5), new Point(6, 6) }));
+            Assert.False(AnnotationShape.IsDegeneratePolyline(points));
+
+            AnnotationShape hl = AnnotationShape.CreateFreehand(AnnotationKind.Highlighter, points, Ink, 3, index: 1);
+            using var bitmap = new Bitmap(120, 120);
+            using (Graphics g = Graphics.FromImage(bitmap))
+            {
+                g.Clear(Color.White);
+                hl.Draw(g, 3);
+            }
+            Color overStroke = bitmap.GetPixel(50, 10);
+            Assert.True(overStroke.R > overStroke.B && overStroke.B > 0, "highlighter must blend over white: " + overStroke);
+            Assert.NotEqual(Ink.ToArgb(), overStroke.ToArgb());
+        }
+
+        [Fact]
+        public void TextCalloutRendersReadablePillWithHighContrastTextForEverySwatch()
+        {
+            foreach (Color swatch in AnnotationPalette.Swatches)
+            {
+                Color fg = AnnotationPalette.ContrastInk(swatch);
+                Assert.True(ThemePalette.Contrast(fg, swatch) >= 4.5,
+                    $"ContrastInk {fg} on {swatch} fell below 4.5:1");
+            }
+
+            AnnotationShape text = AnnotationShape.CreateText(new Point(10, 15), "Step A", Color.Yellow, 3, index: 0);
+            Assert.True(text.Bounds.Width > 20 && text.Bounds.Height > 14);
+            using var bitmap = new Bitmap(200, 80);
+            using (Graphics g = Graphics.FromImage(bitmap))
+            {
+                g.Clear(Color.White);
+                text.Draw(g, 3);
+            }
+            Color borderOrInk = bitmap.GetPixel(text.Bounds.Left + 2, text.Bounds.Top + 2);
+            Assert.NotEqual(Color.White.ToArgb(), borderOrInk.ToArgb());
+        }
+
+        [Fact]
+        public void StepBadgeScalesWithStrokePresetsAndDrawsTwoDigitNumbers()
+        {
+            int thin = AnnotationShape.StepBadgeDiameterFor(2);
+            int medium = AnnotationShape.StepBadgeDiameterFor(3);
+            int thick = AnnotationShape.StepBadgeDiameterFor(6);
+            Assert.True(thin < medium && medium < thick);
+
+            AnnotationShape badge = AnnotationShape.CreateStepBadge(new Point(40, 40), 12, Ink, 4, index: 0);
+            using var bitmap = new Bitmap(80, 80);
+            using (Graphics g = Graphics.FromImage(bitmap))
+            {
+                g.Clear(Color.White);
+                badge.Draw(g, 4);
+            }
+            Color inside = bitmap.GetPixel(40, 40);
+            Assert.NotEqual(Color.White.ToArgb(), inside.ToArgb());
+            Assert.Equal(Color.White.ToArgb(), bitmap.GetPixel(5, 5).ToArgb());
+        }
     }
 }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -42,8 +43,17 @@ namespace CyrFlip
             int timeoutMs, int idleTimeoutMs, int maxAnswerMs, CancellationToken ct);
     }
 
+    /// <summary>Optional extension of <see cref="IOllamaTransport"/> for OpenAI-compatible bearer access keys.</summary>
+    internal interface IAuthenticatedOllamaTransport : IOllamaTransport
+    {
+        Task<string?> GetStringAsync(string url, string? bearerToken, int timeoutMs, CancellationToken ct);
+
+        Task<bool> PostLinesAsync(string url, string json, string? bearerToken, Action<string> onLine,
+            int timeoutMs, int idleTimeoutMs, int maxAnswerMs, CancellationToken ct);
+    }
+
     /// <summary>The real transport: one shared <see cref="HttpClient"/>, per-request timeouts.</summary>
-    internal sealed class HttpOllamaTransport : IOllamaTransport
+    internal sealed class HttpOllamaTransport : IAuthenticatedOllamaTransport
     {
         /// <summary>
         /// One client for the whole app: a new HttpClient per request leaks sockets in TIME_WAIT,
@@ -60,12 +70,17 @@ namespace CyrFlip
             return new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
         }
 
-        public async Task<string?> GetStringAsync(string url, int timeoutMs, CancellationToken ct)
+        public Task<string?> GetStringAsync(string url, int timeoutMs, CancellationToken ct)
+            => GetStringAsync(url, null, timeoutMs, ct);
+
+        public async Task<string?> GetStringAsync(string url, string? bearerToken, int timeoutMs, CancellationToken ct)
         {
             try
             {
                 using var linked = Linked(ct, timeoutMs);
-                using HttpResponseMessage response = await Client.GetAsync(url, linked.Token).ConfigureAwait(false);
+                using var request = new HttpRequestMessage(HttpMethod.Get, url);
+                AttachBearer(request, bearerToken);
+                using HttpResponseMessage response = await Client.SendAsync(request, linked.Token).ConfigureAwait(false);
                 if (!response.IsSuccessStatusCode) return null;
                 return await response.Content.ReadAsStringAsync().ConfigureAwait(false);
             }
@@ -73,7 +88,11 @@ namespace CyrFlip
             catch { return null; }
         }
 
-        public async Task<bool> PostLinesAsync(string url, string json, Action<string> onLine,
+        public Task<bool> PostLinesAsync(string url, string json, Action<string> onLine,
+            int timeoutMs, int idleTimeoutMs, int maxAnswerMs, CancellationToken ct)
+            => PostLinesAsync(url, json, null, onLine, timeoutMs, idleTimeoutMs, maxAnswerMs, ct);
+
+        public async Task<bool> PostLinesAsync(string url, string json, string? bearerToken, Action<string> onLine,
             int timeoutMs, int idleTimeoutMs, int maxAnswerMs, CancellationToken ct)
         {
             using var linked = Linked(ct, timeoutMs);
@@ -81,6 +100,7 @@ namespace CyrFlip
             {
                 using var content = new StringContent(json, Encoding.UTF8, "application/json");
                 using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = content };
+                AttachBearer(request, bearerToken);
                 using HttpResponseMessage response = await Client
                     .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, linked.Token).ConfigureAwait(false);
                 if (!response.IsSuccessStatusCode)
@@ -166,6 +186,13 @@ namespace CyrFlip
             return true;
         }
 
+        private static void AttachBearer(HttpRequestMessage request, string? bearerToken)
+        {
+            string trimmed = (bearerToken ?? "").Trim();
+            if (trimmed.Length > 0)
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", trimmed);
+        }
+
         private static CancellationTokenSource Linked(CancellationToken ct, int timeoutMs)
         {
             CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -175,29 +202,48 @@ namespace CyrFlip
     }
 
     /// <summary>
-    /// Talks to a local Ollama server (http://localhost:11434 by default): availability, installed
-    /// models, model download, and one streaming completion. It knows the protocol, not the feature -
+    /// Talks to a local Ollama server (http://localhost:11434 by default) or an OpenAI-compatible
+    /// local server (http://localhost:1234 by default): availability, installed models, model
+    /// download (Ollama), and one streaming completion. It knows the protocol, not the feature -
     /// prompts, retries and language choice live in <see cref="TranslationService"/>.
     /// </summary>
     internal sealed class OllamaClient
     {
         public const string DefaultEndpoint = "http://localhost:11434";
+        public const string DefaultOpenAiEndpoint = "http://localhost:1234";
         private const int ProbeTimeoutMs = 2500;
         private const int TagsTimeoutMs = 4000;
 
         private readonly IOllamaTransport _transport;
+        private readonly string _accessKey;
 
         public OllamaClient(string? endpoint)
-            : this(endpoint, HttpOllamaTransport.Instance)
+            : this(endpoint, TranslateServerModes.Ollama, null, HttpOllamaTransport.Instance)
         {
         }
 
         internal OllamaClient(string? endpoint, IOllamaTransport transport)
+            : this(endpoint, TranslateServerModes.Ollama, null, transport)
         {
-            BaseUrl = NormalizeBase(endpoint);
+        }
+
+        public OllamaClient(string? endpoint, string? serverMode, string? accessKey = null)
+            : this(endpoint, serverMode, accessKey, HttpOllamaTransport.Instance)
+        {
+        }
+
+        internal OllamaClient(string? endpoint, string? serverMode, string? accessKey, IOllamaTransport transport)
+        {
+            ServerMode = TranslateServerModes.Normalize(serverMode);
+            _accessKey = (accessKey ?? "").Trim();
+            BaseUrl = NormalizeBase(endpoint, IsOpenAi);
             _transport = transport;
             RaiseConnectionLimit(BaseUrl);
         }
+
+        public string ServerMode { get; }
+
+        public bool IsOpenAi => TranslateServerModes.IsOpenAi(ServerMode);
 
         /// <summary>Connections .NET Framework allows to the Ollama endpoint at once.</summary>
         internal const int ConnectionLimit = 4;
@@ -248,12 +294,32 @@ namespace CyrFlip
         /// Accepts what a user actually types: an empty box, a trailing slash, or the /api root.
         /// </summary>
         internal static string NormalizeBase(string? endpoint)
+            => NormalizeBase(endpoint, openAiCompatible: false);
+
+        internal static string NormalizeBase(string? endpoint, bool openAiCompatible)
         {
+            string fallback = openAiCompatible ? DefaultOpenAiEndpoint : DefaultEndpoint;
             string value = (endpoint ?? "").Trim();
-            if (value.Length == 0) return DefaultEndpoint;
+            if (value.Length == 0) return fallback;
             while (value.EndsWith("/", StringComparison.Ordinal)) value = value.Substring(0, value.Length - 1);
-            if (value.EndsWith("/api", StringComparison.OrdinalIgnoreCase)) value = value.Substring(0, value.Length - 4);
-            if (value.Length == 0) return DefaultEndpoint;
+            if (openAiCompatible)
+            {
+                if (value.EndsWith("/chat/completions", StringComparison.OrdinalIgnoreCase))
+                {
+                    value = value.Substring(0, value.Length - "/chat/completions".Length);
+                    while (value.EndsWith("/", StringComparison.Ordinal)) value = value.Substring(0, value.Length - 1);
+                }
+                if (value.EndsWith("/v1", StringComparison.OrdinalIgnoreCase))
+                {
+                    value = value.Substring(0, value.Length - "/v1".Length);
+                    while (value.EndsWith("/", StringComparison.Ordinal)) value = value.Substring(0, value.Length - 1);
+                }
+            }
+            else if (value.EndsWith("/api", StringComparison.OrdinalIgnoreCase))
+            {
+                value = value.Substring(0, value.Length - 4);
+            }
+            if (value.Length == 0) return fallback;
             // "127.0.0.1:11434" and "localhost:11434" are Ollama's own OLLAMA_HOST shape. Without a
             // scheme, Uri reads the host as one, every request failed, and the local default server
             // was reported as an unreachable remote one and never auto-started (S0037 TR-2).
@@ -261,8 +327,28 @@ namespace CyrFlip
             return value;
         }
 
+        private Task<string?> GetStringInternalAsync(string url, int timeoutMs, CancellationToken ct)
+        {
+            string? token = IsOpenAi && _accessKey.Length > 0 ? _accessKey : null;
+            if (_transport is IAuthenticatedOllamaTransport auth)
+                return auth.GetStringAsync(url, token, timeoutMs, ct);
+            return _transport.GetStringAsync(url, timeoutMs, ct);
+        }
+
+        private Task<bool> PostLinesInternalAsync(string url, string json, Action<string> onLine,
+            int timeoutMs, int idleTimeoutMs, int maxAnswerMs, CancellationToken ct)
+        {
+            string? token = IsOpenAi && _accessKey.Length > 0 ? _accessKey : null;
+            if (_transport is IAuthenticatedOllamaTransport auth)
+                return auth.PostLinesAsync(url, json, token, onLine, timeoutMs, idleTimeoutMs, maxAnswerMs, ct);
+            return _transport.PostLinesAsync(url, json, onLine, timeoutMs, idleTimeoutMs, maxAnswerMs, ct);
+        }
+
         public async Task<bool> ProbeAsync(CancellationToken ct)
-            => await _transport.GetStringAsync(BaseUrl + "/api/tags", ProbeTimeoutMs, ct).ConfigureAwait(false) != null;
+        {
+            string url = BaseUrl + (IsOpenAi ? "/v1/models" : "/api/tags");
+            return await GetStringInternalAsync(url, ProbeTimeoutMs, ct).ConfigureAwait(false) != null;
+        }
 
         /// <summary>
         /// The installed models, or <b>null</b> when the list could not be read at all. The difference
@@ -272,8 +358,10 @@ namespace CyrFlip
         /// </summary>
         public async Task<List<string>?> ListModelsAsync(CancellationToken ct)
         {
-            string? body = await _transport.GetStringAsync(BaseUrl + "/api/tags", TagsTimeoutMs, ct).ConfigureAwait(false);
-            return body == null ? null : ParseModelNames(body);
+            string url = BaseUrl + (IsOpenAi ? "/v1/models" : "/api/tags");
+            string? body = await GetStringInternalAsync(url, TagsTimeoutMs, ct).ConfigureAwait(false);
+            if (body == null) return null;
+            return IsOpenAi ? ParseOpenAiModelNames(body) : ParseModelNames(body);
         }
 
         /// <summary>
@@ -328,15 +416,39 @@ namespace CyrFlip
             int keepAliveMinutes, Action<string>? partial, int timeoutMs, int idleTimeoutMs,
             int maxAnswerMs, CancellationToken ct)
         {
-            string body = Json(new Dictionary<string, object>
+            string url;
+            string body;
+            if (IsOpenAi)
             {
-                { "model", model },
-                { "system", system },
-                { "prompt", prompt },
-                { "stream", true },
-                { "keep_alive", KeepAliveValue(keepAliveMinutes) },
-                { "options", new Dictionary<string, object> { { "temperature", 0 } } },
-            });
+                url = BaseUrl + "/v1/chat/completions";
+                body = Json(new Dictionary<string, object>
+                {
+                    { "model", model },
+                    {
+                        "messages",
+                        new object[]
+                        {
+                            new Dictionary<string, object> { { "role", "system" }, { "content", system } },
+                            new Dictionary<string, object> { { "role", "user" }, { "content", prompt } },
+                        }
+                    },
+                    { "stream", true },
+                    { "temperature", 0 },
+                });
+            }
+            else
+            {
+                url = BaseUrl + "/api/generate";
+                body = Json(new Dictionary<string, object>
+                {
+                    { "model", model },
+                    { "system", system },
+                    { "prompt", prompt },
+                    { "stream", true },
+                    { "keep_alive", KeepAliveValue(keepAliveMinutes) },
+                    { "options", new Dictionary<string, object> { { "temperature", 0 } } },
+                });
+            }
 
             LastError = "";
             LastStoppedEarly = false;
@@ -345,9 +457,11 @@ namespace CyrFlip
             bool ok;
             try
             {
-                ok = await _transport.PostLinesAsync(BaseUrl + "/api/generate", body, line =>
+                ok = await PostLinesInternalAsync(url, body, line =>
                 {
-                    string chunk = ParseGenerateChunk(line, out bool _, out string? error);
+                    string chunk = IsOpenAi
+                        ? ParseOpenAiChunk(line, out bool _, out string? error)
+                        : ParseGenerateChunk(line, out bool _, out error);
                     if (error != null) { serverError = true; LastError = error; return; }
                     if (chunk.Length == 0) return;
                     text.Append(chunk);
@@ -399,6 +513,108 @@ namespace CyrFlip
             }
             catch { /* a body we don't understand is the same as no models */ }
             return names;
+        }
+
+        /// <summary>Model ids in an OpenAI-compatible /v1/models body; anything unexpected yields an empty list.</summary>
+        internal static List<string> ParseOpenAiModelNames(string? json)
+        {
+            var names = new List<string>();
+            if (string.IsNullOrEmpty(json)) return names;
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                if (!(Serializer().DeserializeObject(json) is Dictionary<string, object> root)) return names;
+                object? itemsObj = null;
+                if (!root.TryGetValue("data", out itemsObj) && !root.TryGetValue("models", out itemsObj)) return names;
+                if (!(itemsObj is object[] items)) return names;
+                foreach (object item in items)
+                {
+                    if (!(item is Dictionary<string, object> map)) continue;
+                    string text = "";
+                    if (map.TryGetValue("id", out object? id)) text = (Convert.ToString(id) ?? "").Trim();
+                    else if (map.TryGetValue("name", out object? name)) text = (Convert.ToString(name) ?? "").Trim();
+                    if (text.Length > 0 && seen.Add(text)) names.Add(text);
+                }
+                return names;
+            }
+            catch { return names; }
+        }
+
+        /// <summary>One SSE or JSON line of /v1/chat/completions: the text chunk, plus done/error flags.</summary>
+        internal static string ParseOpenAiChunk(string line, out bool done, out string? error)
+        {
+            done = false;
+            error = null;
+            if (string.IsNullOrWhiteSpace(line)) return "";
+            string trimmed = line.Trim();
+            if (trimmed.StartsWith(":", StringComparison.Ordinal)
+                || trimmed.StartsWith("event:", StringComparison.OrdinalIgnoreCase)
+                || trimmed.StartsWith("id:", StringComparison.OrdinalIgnoreCase)
+                || trimmed.StartsWith("retry:", StringComparison.OrdinalIgnoreCase))
+                return "";
+
+            if (trimmed.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+                trimmed = trimmed.Substring(5).Trim();
+            if (trimmed.Length == 0) return "";
+            if (string.Equals(trimmed, "[DONE]", StringComparison.OrdinalIgnoreCase))
+            {
+                done = true;
+                return "";
+            }
+
+            try
+            {
+                if (!(Serializer().DeserializeObject(trimmed) is Dictionary<string, object> root)) return "";
+                if (root.TryGetValue("error", out object? err))
+                {
+                    if (err is Dictionary<string, object> errMap && errMap.TryGetValue("message", out object? errMsg))
+                        error = Convert.ToString(errMsg) ?? "error";
+                    else
+                        error = Convert.ToString(err) ?? "error";
+                    return "";
+                }
+                if (root.TryGetValue("detail", out object? detail))
+                {
+                    error = Convert.ToString(detail) ?? "error";
+                    return "";
+                }
+                if (!root.TryGetValue("choices", out object? choicesObj) || !(choicesObj is object[] choices) || choices.Length == 0)
+                    return "";
+                if (!(choices[0] is Dictionary<string, object> first)) return "";
+                if (first.TryGetValue("finish_reason", out object? finishReason) && finishReason != null
+                    && !string.IsNullOrEmpty(Convert.ToString(finishReason)))
+                    done = true;
+
+                if (first.TryGetValue("delta", out object? deltaObj) && deltaObj is Dictionary<string, object> delta
+                    && delta.TryGetValue("content", out object? deltaContent))
+                    return ExtractTextContent(deltaContent);
+
+                if (first.TryGetValue("message", out object? msgObj) && msgObj is Dictionary<string, object> msg
+                    && msg.TryGetValue("content", out object? msgContent))
+                    return ExtractTextContent(msgContent);
+
+                if (first.TryGetValue("text", out object? textObj))
+                    return Convert.ToString(textObj) ?? "";
+                return "";
+            }
+            catch { return ""; }
+        }
+
+        private static string ExtractTextContent(object? content)
+        {
+            if (content == null) return "";
+            if (content is string text) return text;
+            if (content is object[] parts)
+            {
+                var sb = new StringBuilder();
+                foreach (object part in parts)
+                {
+                    if (part is Dictionary<string, object> map && map.TryGetValue("text", out object? partText))
+                        sb.Append(Convert.ToString(partText) ?? "");
+                }
+                return sb.ToString();
+            }
+            return "";
         }
 
         /// <summary>One NDJSON line of /api/generate: the text chunk, plus the done/error flags.</summary>

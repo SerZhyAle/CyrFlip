@@ -6,7 +6,7 @@ using System.Linq;
 namespace CyrFlip
 {
     /// <summary>
-    /// Pure handler for the <c>exchange status</c> base remote verb (REMOTE-CONTROL 0.15 rules 6 and 29, ticket CYRFLP-0179):
+    /// Pure handler for the <c>exchange status</c> base remote verb (REMOTE-CONTROL 0.23 rules 6 and 29, tickets CYRFLP-0179 and CYRFLP-0205):
     /// reports whether CyrFlip is connected to an exchange server, which server, since when (UTC), and which exchange
     /// functions are enabled. Never exposes device tokens, private keys, passwords, or trusted keys.
     /// </summary>
@@ -27,7 +27,7 @@ namespace CyrFlip
             bool anyConnected = false;
             string connectedServer = "";
             string firstServer = "";
-            DateTime? earliestUtc = null;
+            DateTime? selectedSinceUtc = null;
 
             foreach (ExchangeAccountEntry entry in config.ExchangeClipboardAccounts)
             {
@@ -40,13 +40,11 @@ namespace CyrFlip
                 DateTime? entrySince = entryConnected && connectedSinceUtc.TryGetValue(entry.Id, out DateTime? dt) ? dt : null;
                 string sinceText = entrySince.HasValue ? FormatUtc(entrySince.Value) : "";
 
-                if (entryConnected)
+                if (entryConnected && !anyConnected)
                 {
                     anyConnected = true;
-                    if (connectedServer.Length == 0 && server.Length > 0)
-                        connectedServer = server;
-                    if (entrySince.HasValue && (!earliestUtc.HasValue || entrySince.Value < earliestUtc.Value))
-                        earliestUtc = entrySince.Value;
+                    connectedServer = server;
+                    selectedSinceUtc = entrySince;
                 }
 
                 accounts.Add(new Dictionary<string, object>
@@ -65,21 +63,22 @@ namespace CyrFlip
             if (config.EnableExchangeClipboard)
             {
                 functions.Add("clipboard");
-                if (NotesSyncGate.Live(config)) functions.Add("notes-sync");
-                if (config.RemoteCommandsListen) functions.Add("remote-control");
+                if (NotesSyncGate.Live(config)) functions.Add("notes");
+                if (config.RemoteCommandsListen) functions.Add("commands");
                 if (config.ExchangeClipboardAccounts.Any(ExchangeSettingsStandardService.Offered)) functions.Add("settings-standard");
             }
 
             string effectiveServer = anyConnected ? connectedServer : firstServer;
-            string effectiveSince = anyConnected && earliestUtc.HasValue ? FormatUtc(earliestUtc.Value) : "";
+            string effectiveSince = anyConnected && selectedSinceUtc.HasValue ? FormatUtc(selectedSinceUtc.Value) : "";
 
             var data = new Dictionary<string, object>
             {
                 ["connected"] = anyConnected,
                 ["moduleOn"] = config.EnableExchangeClipboard,
                 ["server"] = effectiveServer,
+                ["since"] = effectiveSince,
                 ["sinceUtc"] = effectiveSince,
-                ["functions"] = functions.ToArray(),
+                ["functions"] = string.Join(",", functions),
                 ["accounts"] = accounts.ToArray(),
             };
 

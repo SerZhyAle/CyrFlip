@@ -10,7 +10,8 @@ namespace CyrFlip
 {
     /// <summary>
     /// The second process of a command (APP-COMMANDS rules 6 to 10, ticket S0107): it never builds the tray, a hook
-    /// or a window. It answers <c>commands</c> and <c>version</c> itself (item C, <c>forward: never</c>), carries every
+    /// or a window. It answers <c>commands</c> and <c>version</c> itself (item C, <c>forward: never</c>), does the work of
+    /// the looking verbs itself (ticket CYRFLP-0224, APP-COMMANDS 0.7 section 11 - <see cref="AppCommandsLooking"/>), carries every
     /// other verb to the running copy and exits with the answer's code, or - with nothing running - does what the
     /// verb's <c>coldStart</c> says. What it prints goes to the console that started it, and the two channels a caller
     /// can always rely on are the exit code and the <c>--result</c> file (rule 9).
@@ -37,6 +38,8 @@ namespace CyrFlip
         /// <summary>A <c>forward: never</c> verb, answered by this process from what it holds.</summary>
         public static int RunLocal(AppCommandInvocation invocation)
         {
+            if (AppCommandsLooking.IsLookingVerb(invocation.Spec.Name))
+                return RunLooking(invocation);
             bool json = invocation.Flag("json");
             AppCommandManifest manifest = AppCommandManifest.Shipped;
             if (invocation.Spec.Name == "commands")
@@ -56,6 +59,23 @@ namespace CyrFlip
             else
                 WriteOut(Encoding.UTF8.GetBytes("CyrFlip " + version + " (commands " + manifest.CliVersion + ")\n"));
             return AppCommandExit.Done;
+        }
+
+        /// <summary>
+        /// A looking verb (ticket CYRFLP-0224, APP-COMMANDS 0.7 section 11): the work is done here, with the caller's own
+        /// rights, whether or not a copy is running and whatever the rule-13 setting says - only an option that changes
+        /// something beyond the caller's file asks the setting. No pipe, window message or mutex of a running copy is
+        /// touched; the command's line goes straight into <c>app-commands.log</c> with the process that started this one.
+        /// </summary>
+        private static int RunLooking(AppCommandInvocation invocation)
+        {
+            Func<string, string> T = Translator();
+            string dir;
+            try { dir = Environment.CurrentDirectory; }
+            catch (Exception) { dir = ""; } // a deleted current folder leaves a relative path unresolvable, nothing else
+            AppCommandResponse response = AppCommandsLooking.Run(invocation, dir, new OneShotScreenshotHost(),
+                new CyrFlipContext.WindowInspectCommandHost(), AppCommandsLooking.ExternalCommandsOn, T);
+            return Finish(invocation, response, logNow: !invocation.Spec.IsSafe);
         }
 
         /// <summary>The running copy runs elevated and this caller cannot open what it holds (rule 11, <c>elevation</c>).</summary>
@@ -110,6 +130,7 @@ namespace CyrFlip
                 case "scenario run":
                 case "autostart set":
                 case "cursor restore":
+                case AppCommandsScreen.RestoreVerb:
                     break;
                 default:
                     return AppCommandResponse.Refused(AppCommandReasons.UnknownVerb, AppCommandExit.Usage, T("CyrFlip is not running."));
@@ -125,6 +146,8 @@ namespace CyrFlip
                 return AppCommandsStateSwitches.AutostartSet(invocation, OneShotAutostart, T);
             if (invocation.Spec.Name == "cursor restore")
                 return AppCommandsStateSwitches.CursorRestore(LayoutCursor.ReloadScheme, T);
+            if (invocation.Spec.Name == AppCommandsScreen.RestoreVerb)
+                return AppCommandsScreen.ScreenRestore(CyrFlipContext.OneShotScreenRestoreHost.Instance, T);
             if (!config.EnableScenarioLauncher)
                 return AppCommandVerbs.ModuleOff(T("The scenario launcher is switched off. Turn it on in the settings of CyrFlip."));
             var store = new LauncherScenarioStore();
@@ -156,8 +179,7 @@ namespace CyrFlip
         {
             try
             {
-                using Process? started = Process.Start(new ProcessStartInfo(Application.ExecutablePath) { UseShellExecute = false });
-                if (started == null)
+                if (!WindowInterop.TryStartDetached(Application.ExecutablePath))
                     return AppCommandResponse.Failed(AppCommandReasons.Error, AppCommandExit.Failed, T("CyrFlip could not be started."));
             }
             catch (Exception ex)
@@ -226,18 +248,24 @@ namespace CyrFlip
         // ------------------------------------------------------------------ the answer
 
         /// <summary>Print, write <c>--result</c>, log when this process did the work, and return the exit code.</summary>
-        private static int Finish(AppCommandInvocation invocation, AppCommandResponse response, bool log = false)
+        private static int Finish(AppCommandInvocation invocation, AppCommandResponse response, bool log = false, bool logNow = false)
         {
+            if (string.IsNullOrEmpty(response.Command))
+                response.Command = invocation.Spec.Name;
             if (log)
             {
                 using Process self = Process.GetCurrentProcess();
                 AppCommandsLog.Log(invocation.Spec.Name, "cli", (uint)self.Id, response);
             }
+            if (logNow)
+                // APP-COMMANDS 0.7 section 11 item 3: straight to the file, the calling process named.
+                AppCommandsLog.LogNow(invocation.Spec.Name, "cli", WindowInterop.ParentProcessIdOrSelf(), response);
             string? resultPath = invocation.Option("result");
             if (resultPath != null && !WriteResult(resultPath, response))
             {
                 response = AppCommandResponse.Failed(AppCommandReasons.IoError, AppCommandExit.Failed,
                     Translator()("The answer could not be written to the file you named."));
+                response.Command = invocation.Spec.Name;
             }
             Print(response, invocation.Flag("json"));
             DiagnosticLog.Flush(TimeSpan.FromSeconds(1));

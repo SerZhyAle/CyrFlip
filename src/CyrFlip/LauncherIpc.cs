@@ -350,13 +350,27 @@ namespace CyrFlip
                         backoffMs = FirstBackoffMs;
 
                         string? line = ReadLine(server, out bool overlong);
-                        if (line != null && AppCommandProtocol.LooksLikeRequest(line) || overlong)
+                        if (overlong || (line != null && AppCommandProtocol.LooksLikeRequest(line)))
                         {
                             Answer(server, line, overlong);
                             continue;
                         }
+                        string? command = ParseCommand(line);
+                        if (command != null)
+                        {
+                            try { server.Disconnect(); } catch { /* already disconnected */ }
+                            Dispatch(command);
+                            continue;
+                        }
+                        if (line != null && line.Length > 0)
+                        {
+                            // APP-COMMANDS 0.3 item X: a line that is neither a legacy token nor a JSON request
+                            // is an unreadable request answered refused / bad-argument with an empty requestId.
+                            LauncherLog.Log("IPC: answering non-JSON non-command line (" + line.Length + " chars)");
+                            Answer(server, line, false);
+                            continue;
+                        }
                         try { server.Disconnect(); } catch { /* already disconnected */ }
-                        Dispatch(line);
                     }
                 }
                 catch (Exception ex)
@@ -377,14 +391,8 @@ namespace CyrFlip
             LauncherLog.Log("IPC: listener stopped");
         }
 
-        private void Dispatch(string? line)
+        private void Dispatch(string command)
         {
-            string? command = ParseCommand(line);
-            if (command == null)
-            {
-                if (line != null) LauncherLog.Log("IPC: ignored a line that is not a command (" + line.Length + " chars)");
-                return;
-            }
             if (!IsAccepted(command, _launcherCommands))
             {
                 LauncherLog.Log("IPC: ignored while the launcher is off: " + command);
@@ -506,6 +514,8 @@ namespace CyrFlip
                 ? _onRequest(request, callerPid)
                 : AppCommandResponse.Refused(AppCommandReasons.UnknownVerb, AppCommandExit.Usage, "");
             response.RequestId = request.RequestId;
+            if (string.IsNullOrEmpty(response.Command) && !string.IsNullOrEmpty(request.Command))
+                response.Command = request.Command;
             return response;
         }
 

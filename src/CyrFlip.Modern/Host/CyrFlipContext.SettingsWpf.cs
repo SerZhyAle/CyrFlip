@@ -229,12 +229,17 @@ namespace CyrFlip
                     _capsAfterItem.Checked = _config.FlipCapsLockAfter;
                     break;
                 case SettingsAreas.ConvertSymbols:
+                case SettingsAreas.LastWordFallback:
                 case SettingsAreas.ExternalCommands:
                 case SettingsAreas.SettingsBackup:
                 case SettingsAreas.Theme:
                 case SettingsAreas.UiProfile:
                 case SettingsAreas.SystemState:
                     _config.Save();
+                    break;
+                case SettingsAreas.HistoryDirectPaste:
+                    _config.Save();
+                    _clipboardHistorySearchWindow?.RefreshDirectPasteMode();
                     break;
                 case SettingsAreas.Conversions:
                     OnConversionProfilesChanged();
@@ -263,6 +268,12 @@ namespace CyrFlip
             }
         }
 
+        private void ShowKeepAwakeCustomDialog()
+        {
+            if (Modern.Ui.KeepAwakeTimerDialogSpec.Show(IntPtr.Zero, _config.UiLanguage, out int minutes, out bool keepScreen))
+                BeginKeepAwakeSession(system: true, screen: keepScreen, minutes: minutes);
+        }
+
         private void OnSettingsRequest(string area, object? value)
         {
             switch (area)
@@ -276,6 +287,13 @@ namespace CyrFlip
                     break;
                 case SettingsAreas.KeepScreen:
                     if (value is bool screen) _keepScreenItem.Checked = screen;
+                    break;
+                case SettingsAreas.KeepAwakeTimerStart:
+                    if (value is ValueTuple<int, bool> timed)
+                        BeginKeepAwakeSession(system: true, screen: timed.Item2, minutes: timed.Item1);
+                    break;
+                case SettingsAreas.KeepAwakeTimerStop:
+                    CancelKeepAwakeSession();
                     break;
                 case SettingsAreas.UiLanguage:
                     if (value is string lang && !string.IsNullOrEmpty(lang)) SetUiLanguage(lang);

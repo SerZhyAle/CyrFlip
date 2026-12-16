@@ -53,13 +53,14 @@ namespace CyrFlip
                 Buttons = MessageBoxButtons.OK; Danger = false; Failure = true; CanRetry = canRetry;
                 EqualChoice = false; YesCaption = ""; NotNowCaption = "";
             }
-            private Presentation(string yesCaption, string notNowCaption)
+            private Presentation(string yesCaption, string notNowCaption, bool equalChoice)
             {
-                Buttons = MessageBoxButtons.YesNo; Danger = false; Failure = false; CanRetry = false;
-                EqualChoice = true; YesCaption = yesCaption; NotNowCaption = notNowCaption;
+                Buttons = MessageBoxButtons.YesNo; Danger = !equalChoice; Failure = false; CanRetry = false;
+                EqualChoice = equalChoice; YesCaption = yesCaption; NotNowCaption = notNowCaption;
             }
             public static Presentation ForFailure(bool canRetry) => new Presentation(canRetry);
-            public static Presentation ForEqualChoice(string yesCaption, string notNowCaption) => new Presentation(yesCaption, notNowCaption);
+            public static Presentation ForEqualChoice(string yesCaption, string notNowCaption) => new Presentation(yesCaption, notNowCaption, true);
+            public static Presentation ForDangerousChoice(string yesCaption, string cancelCaption) => new Presentation(yesCaption, cancelCaption, false);
             public MessageBoxButtons Buttons { get; }
             public bool Danger { get; }
             public bool Failure { get; }
@@ -84,6 +85,13 @@ namespace CyrFlip
 
         internal ConfirmDialog(string language, string message, string yesCaption, string notNowCaption, bool owned)
             : this(language, message, MessageBoxIcon.Information, owned, Presentation.ForEqualChoice(yesCaption, notNowCaption))
+        {
+            HelpLanguage = language;
+        }
+
+        internal ConfirmDialog(string language, string message, string yesCaption, string cancelCaption, bool dangerousChoice, bool owned)
+            : this(language, message, MessageBoxIcon.Warning, owned,
+                dangerousChoice ? Presentation.ForDangerousChoice(yesCaption, cancelCaption) : Presentation.ForEqualChoice(yesCaption, cancelCaption))
         {
             HelpLanguage = language;
         }
@@ -194,6 +202,15 @@ namespace CyrFlip
                 AcceptButton = null;
                 CancelButton = notNow;
             }
+            else if (!string.IsNullOrEmpty(presentation.YesCaption))
+            {
+                Button cancel = Answer(presentation.NotNowCaption, DialogResult.Cancel, AppGlyphs.Cancel, ButtonLook.DismissingSafe);
+                Button acting = Answer(presentation.YesCaption, DialogResult.Yes, AppGlyphs.Confirm, ButtonLook.Acting);
+                MarkDanger(acting);
+                Buttons = new[] { acting, cancel };
+                AcceptButton = cancel;
+                CancelButton = cancel;
+            }
             else
             switch (buttons)
             {
@@ -289,6 +306,18 @@ namespace CyrFlip
             string yesCaption, string notNowCaption)
         {
             using var dialog = new ConfirmDialog(language, message, yesCaption, notNowCaption, owner != null);
+            DialogResult answer = owner != null ? dialog.ShowDialog(owner) : dialog.ShowDialog();
+            return answer == DialogResult.Yes;
+        }
+
+        /// <summary>
+        /// Dangerous confirmation with custom acting/cancel captions (<c>WINDOW.md</c> section 4 T3):
+        /// Cancel holds the focus and is the answer to Enter and Escape.
+        /// </summary>
+        public static bool ShowDangerousChoice(IWin32Window? owner, string language, string message,
+            string actingCaption, string cancelCaption)
+        {
+            using var dialog = new ConfirmDialog(language, message, actingCaption, cancelCaption, dangerousChoice: true, owned: owner != null);
             DialogResult answer = owner != null ? dialog.ShowDialog(owner) : dialog.ShowDialog();
             return answer == DialogResult.Yes;
         }

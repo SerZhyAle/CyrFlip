@@ -5,7 +5,7 @@ the guide, the READMEs, the Microsoft Store listing, the winget manifests, the V
 and the first-run tour. Every other text derives from this file; none of them is a second source
 (`SITE-REPRESENTATION` rules 1 and 2). Decided by the owner on 2026-10-07 (ticket S0058, decisions O1 to O3).
 
-The facts block at the end of this file is read by `tools/site/Test-Positioning.ps1`, which fails a surface
+The facts block at the end of this file is read by `scripts/site/Test-Positioning.ps1`, which fails a surface
 that lost the descriptor, kept a retired phrase or moved a frozen anchor.
 
 ## The name
@@ -115,24 +115,24 @@ works from the first start and the one people search for; it is one group among 
   "frozen": [
     { "file": "src/CyrFlip.Modern/CyrFlip.Modern.csproj", "regex": "<AssemblyName>([^<]+)</AssemblyName>", "value": "CyrFlip" },
     { "file": "src/CyrFlip.Modern/CyrFlip.Modern.csproj", "regex": "<Product>([^<]+)</Product>", "value": "CyrFlip" },
-    { "file": "winget/SerZhyAle.CyrFlip.yaml", "regex": "(?m)^PackageIdentifier: (.+)$", "value": "SerZhyAle.CyrFlip" },
-    { "file": "winget/SerZhyAle.CyrFlip.installer.yaml", "regex": "(?m)^PackageIdentifier: (.+)$", "value": "SerZhyAle.CyrFlip" },
-    { "file": "winget/SerZhyAle.CyrFlip.locale.en-US.yaml", "regex": "(?m)^PackageIdentifier: (.+)$", "value": "SerZhyAle.CyrFlip" },
-    { "file": "winget/SerZhyAle.CyrFlip.locale.en-US.yaml", "regex": "(?m)^PackageName: (.+)$", "value": "CyrFlip" },
-    { "file": "winget/SerZhyAle.CyrFlip.locale.en-US.yaml", "regex": "(?m)^Moniker: (.+)$", "value": "cyrflip" },
-    { "file": "winget/SerZhyAle.CyrFlip.locale.ru-RU.yaml", "regex": "(?m)^PackageIdentifier: (.+)$", "value": "SerZhyAle.CyrFlip" },
-    { "file": "winget/SerZhyAle.CyrFlip.locale.ru-RU.yaml", "regex": "(?m)^PackageName: (.+)$", "value": "CyrFlip" },
-    { "file": "winget/SerZhyAle.CyrFlip.locale.uk-UA.yaml", "regex": "(?m)^PackageIdentifier: (.+)$", "value": "SerZhyAle.CyrFlip" },
-    { "file": "winget/SerZhyAle.CyrFlip.locale.uk-UA.yaml", "regex": "(?m)^PackageName: (.+)$", "value": "CyrFlip" },
-    { "file": "msix/build-msix.ps1", "regex": "(?m)^\\$IdentityFile\\s*=\\s*Join-Path \\$PSScriptRoot '([^']+)'", "value": "identity.json" },
-    { "file": "msix/identity.json", "regex": "\"IdentityName\"\\s*:\\s*\"([^\"]+)\"", "value": "SZA.CyrFlip" },
-    { "file": "msix/identity.json", "regex": "\"Publisher\"\\s*:\\s*\"([^\"]+)\"", "value": "CN=F98ACEDB-1E22-4C39-AF63-F9FCFE807DCD" },
-    { "file": "msix/identity.json", "regex": "\"PublisherDisplayName\"\\s*:\\s*\"([^\"]+)\"", "value": "SZA" },
-    { "file": "msix/identity.json", "regex": "\"StoreId\"\\s*:\\s*\"([^\"]+)\"", "value": "9NB4W41NGQJ4" },
-    { "file": "msix/identity.json", "regex": "\"PackageFamilyName\"\\s*:\\s*\"([^\"]+)\"", "value": "SZA.CyrFlip_fdk7e19xt9z9j" },
-    { "file": "msix/AppxManifest.xml", "regex": "<DisplayName>([^<]+)</DisplayName>", "value": "CyrFlip" },
-    { "file": "msix/AppxManifest.xml", "regex": "uap:VisualElements[^>]*?DisplayName=\"([^\"]+)\"", "value": "CyrFlip" },
-    { "file": "msix/AppxManifest.xml", "regex": "StartupTask TaskId=\"([^\"]+)\"", "value": "CyrFlipStartup" },
+    { "file": "publishing/winget/SerZhyAle.CyrFlip.yaml", "regex": "(?m)^PackageIdentifier: (.+)$", "value": "SerZhyAle.CyrFlip" },
+    { "file": "publishing/winget/SerZhyAle.CyrFlip.installer.yaml", "regex": "(?m)^PackageIdentifier: (.+)$", "value": "SerZhyAle.CyrFlip" },
+    { "file": "publishing/winget/SerZhyAle.CyrFlip.locale.en-US.yaml", "regex": "(?m)^PackageIdentifier: (.+)$", "value": "SerZhyAle.CyrFlip" },
+    { "file": "publishing/winget/SerZhyAle.CyrFlip.locale.en-US.yaml", "regex": "(?m)^PackageName: (.+)$", "value": "CyrFlip" },
+    { "file": "publishing/winget/SerZhyAle.CyrFlip.locale.en-US.yaml", "regex": "(?m)^Moniker: (.+)$", "value": "cyrflip" },
+    { "file": "publishing/winget/SerZhyAle.CyrFlip.locale.ru-RU.yaml", "regex": "(?m)^PackageIdentifier: (.+)$", "value": "SerZhyAle.CyrFlip" },
+    { "file": "publishing/winget/SerZhyAle.CyrFlip.locale.ru-RU.yaml", "regex": "(?m)^PackageName: (.+)$", "value": "CyrFlip" },
+    { "file": "publishing/winget/SerZhyAle.CyrFlip.locale.uk-UA.yaml", "regex": "(?m)^PackageIdentifier: (.+)$", "value": "SerZhyAle.CyrFlip" },
+    { "file": "publishing/winget/SerZhyAle.CyrFlip.locale.uk-UA.yaml", "regex": "(?m)^PackageName: (.+)$", "value": "CyrFlip" },
+    { "file": "publishing/msix/build-msix.ps1", "regex": "(?m)^\\$IdentityFile\\s*=\\s*Join-Path \\$PSScriptRoot '([^']+)'", "value": "identity.json" },
+    { "file": "publishing/msix/identity.json", "regex": "\"IdentityName\"\\s*:\\s*\"([^\"]+)\"", "value": "SZA.CyrFlip" },
+    { "file": "publishing/msix/identity.json", "regex": "\"Publisher\"\\s*:\\s*\"([^\"]+)\"", "value": "CN=F98ACEDB-1E22-4C39-AF63-F9FCFE807DCD" },
+    { "file": "publishing/msix/identity.json", "regex": "\"PublisherDisplayName\"\\s*:\\s*\"([^\"]+)\"", "value": "SZA" },
+    { "file": "publishing/msix/identity.json", "regex": "\"StoreId\"\\s*:\\s*\"([^\"]+)\"", "value": "9NB4W41NGQJ4" },
+    { "file": "publishing/msix/identity.json", "regex": "\"PackageFamilyName\"\\s*:\\s*\"([^\"]+)\"", "value": "SZA.CyrFlip_fdk7e19xt9z9j" },
+    { "file": "publishing/msix/AppxManifest.xml", "regex": "<DisplayName>([^<]+)</DisplayName>", "value": "CyrFlip" },
+    { "file": "publishing/msix/AppxManifest.xml", "regex": "uap:VisualElements[^>]*?DisplayName=\"([^\"]+)\"", "value": "CyrFlip" },
+    { "file": "publishing/msix/AppxManifest.xml", "regex": "StartupTask TaskId=\"([^\"]+)\"", "value": "CyrFlipStartup" },
     { "file": "vscode-extension/package.json", "regex": "\"name\":\\s*\"([^\"]+)\"", "value": "cyrflip-vscode" },
     { "file": "vscode-extension/package.json", "regex": "\"publisher\":\\s*\"([^\"]+)\"", "value": "SerZhyAle" }
   ]

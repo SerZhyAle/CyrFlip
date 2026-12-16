@@ -157,5 +157,21 @@ namespace CyrFlip.Tests
             Assert.True(thread.Join(30000));
             if (error != null) throw error;
         }
+
+        /// <summary>CYRFLP-0086: packaged builds root the help cache under the real LocalCache data folder so an external browser resolves the file URI.</summary>
+        [Fact]
+        public void DefaultCacheRootUsesDataFolderAndResolvesPackagedPath()
+        {
+            const string localAppData = @"C:\Users\a\AppData\Local";
+            const string family = "SZA.CyrFlip_fdk7e19xt9z9j";
+
+            Assert.Equal(Path.Combine(DataFolder.Current, "Help"), ContextHelp.DefaultCacheRoot);
+            Assert.Equal(@"C:\Users\a\AppData\Local\CyrFlip\Help",
+                ContextHelp.DefaultCacheRootFor(packaged: false, localAppData, family));
+            Assert.Equal(@"C:\Users\a\AppData\Local\Packages\SZA.CyrFlip_fdk7e19xt9z9j\LocalCache\Local\CyrFlip\Help",
+                ContextHelp.DefaultCacheRootFor(packaged: true, localAppData, family));
+            Assert.Equal(@"C:\Users\a\AppData\Local\CyrFlip\Help",
+                ContextHelp.DefaultCacheRootFor(packaged: true, localAppData, ""));
+        }
     }
 }

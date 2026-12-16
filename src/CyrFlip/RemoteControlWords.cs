@@ -14,6 +14,26 @@ namespace CyrFlip
     /// </summary>
     internal static class RemoteControlWords
     {
+        public static string VerbId(string verb) => verb.Replace(' ', '-');
+
+        public static string ArgumentElementId(string verb, string argument) => "arg." + VerbId(verb) + "." + argument;
+
+        public static string DeviceIdAt(int index) => "device." + (index + 1).ToString(CultureInfo.InvariantCulture);
+
+        public static string PanelGroupElementId(string id) => id == RemoteControlPanel.GroupProgram ? "g-program" : id;
+
+        public static string ThisDeviceStateId(RemoteThisDeviceState state)
+        {
+            switch (state)
+            {
+                case RemoteThisDeviceState.Off: return "state-off";
+                case RemoteThisDeviceState.NoServer: return "state-no-server";
+                case RemoteThisDeviceState.SignIn: return "state-sign-in";
+                case RemoteThisDeviceState.Offline: return "state-offline";
+                default: return "state-ready";
+            }
+        }
+
         /// <summary>The caption key of a risk class (`class-*`).</summary>
         public static string ClassCaption(string riskClass)
         {
@@ -24,6 +44,22 @@ namespace CyrFlip
                 case "writes-user-data": return "Commands that change your data";
                 case "leaves-machine": return "Commands that send your data off this device";
                 case RemoteControl.DevicePowerClass: return "Commands that control this device's power and screen";
+                case RemoteControl.RunsCodeClass: return "Commands that run your terminal text on this device";
+                default: return riskClass;
+            }
+        }
+
+        /// <summary>Controller-side risk class wording without "this device" (<c>WINDOW.md</c> 0.17/0.20 section 6).</summary>
+        public static string ControllerClassCaption(string riskClass)
+        {
+            switch (riskClass)
+            {
+                case "safe": return "Safe commands";
+                case "reads-user-data": return "Commands that read your data";
+                case "writes-user-data": return "Commands that change your data";
+                case "leaves-machine": return "Commands that send your data off the device";
+                case RemoteControl.DevicePowerClass: return "Commands that control the device's power and screen";
+                case RemoteControl.RunsCodeClass: return "Commands that run your terminal text on the device";
                 default: return riskClass;
             }
         }
@@ -43,6 +79,8 @@ namespace CyrFlip
             ["sealed-failed"] = "could not be opened",
             [RemoteControl.PowerCancelled] = "cancelled on the device",
             ["timeout"] = "no answer in time",
+            [RemoteControl.NoReply] = "no reply",
+            [RemoteControl.AskWithdrawn] = "question withdrawn",
         };
 
         /// <summary>The English outcome word for a logged <c>status</c> or <c>status:reason</c>, and whether it is a key of the table.</summary>
@@ -92,6 +130,8 @@ namespace CyrFlip
                 case "device keep-awake": return "Keep the device awake";
                 case "device brightness-set": return "Set the screen brightness";
                 case "device notify": return "Show a notification";
+                case "device ask": return "Ask a question";
+                case "device ask-cancel": return "Withdraw question";
                 case "device ring": return "Ring the device";
                 case "device screenshot": return "Take a screenshot of the device";
                 case "device sleep": return "Sleep";
@@ -119,29 +159,199 @@ namespace CyrFlip
         /// <summary>Whether <see cref="VerbSummary"/> has a summary of its own for <paramref name="verb"/> (then it is translated).</summary>
         public static bool HasSummary(string verb) => VerbSummary(verb) != verb;
 
-        /// <summary>C2's line for a peer device's verb in plain words (REMOTE-CONTROL 0.15 rule 25).</summary>
-        public static string ControllerVerbLine(RemoteTargetVerb verb, Func<string, string> translate)
+        /// <summary>
+        /// Short controller-facing caption key (<c>remote.title</c>, &lt;= 40 chars, verb-first, no option names)
+        /// for CyrFlip's own non-standardized remote verbs (<c>REMOTE-CONTROL</c> 0.20 rule 7); null for
+        /// standardized verbs already named in <c>WINDOW.md</c> section 6.
+        /// </summary>
+        public static string? RemoteTitleKey(string verb)
         {
-            string text = HasSummary(verb.Name)
-                ? translate(VerbSummary(verb.Name))
-                : !string.IsNullOrWhiteSpace(verb.Summary)
-                    ? verb.Summary
-                    : verb.Name;
-            if (verb.Confirm == RemoteControl.ConfirmDevice)
-                text += " - " + translate("Confirm on that device");
-            return text;
+            switch (verb)
+            {
+                case "layout list": return "List keyboard layouts";
+                case "layout current": return "Show current layout";
+                case "layout switch": return "Switch keyboard layout";
+                case "text convert": return "Convert text layout";
+                case "text flip-case": return "Flip text case";
+                case "note show": return "Open quick notes";
+                case "clipboard-history show": return "Open clipboard history";
+                case "hotkeys pause": return "Pause hotkeys";
+                case "symbols show": return "Open symbols window";
+                case "trafficlight show": return "Open traffic light";
+                case "keepawake set": return "Keep awake";
+                default: return null;
+            }
         }
 
-        /// <summary>Plain-word caption for a known exchange-function argument; falls back to <c>--name</c>.</summary>
-        public static string ArgCaption(string argName, Func<string, string> translate)
+        /// <summary>Localized plain-word argument title key for CyrFlip's remote manifest entries (rule 7).</summary>
+        public static string? RemoteArgTitleKey(string verb, string argName)
         {
             switch (argName)
             {
-                case "folder": return translate("Folder");
-                case "for": return translate("For device or account");
+                case "lang": return "Language";
+                case "title": return "Title";
+                case "text": return "Text";
+                case "minutes": return "Minutes";
+                case "seconds": return "Seconds";
+                case "delay-seconds": return "In, seconds";
+                case "to": return verb == "text convert" ? "To layout" : "Target layout";
+                case "from": return "From layout";
+                case "symbols": return "Convert symbols";
+                case "new": return "New note";
+                case "page": return "Settings page";
+                case "paused": return "Pause";
+                case "system": return "Keep system awake";
+                case "screen": return "Keep screen on";
+                case "sound": return "Play sound";
+                case "level": return "Level";
+                case "delta": return "Change";
+                case "mute": return "Mute";
+                case "stream": return "Stream";
+                case "action": return "Action";
+                case "enabled": return "Enabled";
+                case "stop": return "Stop (broadcast)";
+                default: return null;
+            }
+        }
+
+        /// <summary>Standardized single-caption verbs of <c>WINDOW.md</c> 0.20 section 6, in the person's language.</summary>
+        public static string? StandardizedControllerCaption(string verb, Func<string, string> translate)
+        {
+            switch (verb)
+            {
+                case "show": return translate("Show the window");
+                case "quit": return translate("Close the program");
+                case "device lock": return translate("Lock");
+                case "device screen-off": return translate("Turn the screen off");
+                case "device keep-awake": return translate("Keep awake");
+                case "device flashlight": return translate("Flashlight");
+                case "device power-cancel": return translate("Cancel it");
+                case "device sleep": return translate("Sleep");
+                case "device hibernate": return translate("Hibernate");
+                case "device restart": return translate("Restart");
+                case "device shutdown": return translate("Shut down");
+                case "device ring": return translate("Ring");
+                case "device notify": return translate("Show a message");
+                case "device ask": return translate("Ask a question");
+                case "device ask-cancel": return translate("Withdraw question");
+                case "device screenshot": return translate("Screenshot");
+                case "device dnd-set": return translate("Do not disturb");
+                case "broadcast list":
+                case "share list":
+                case "schedule list": return translate("Show");
+                case "broadcast stop": return translate("Stop (broadcast)");
+                case "share add": return translate("Share a folder");
+                case "share remove": return translate("Stop sharing");
+                case "schedule history": return translate("History");
+                case "schedule add": return translate("Add");
+                case "schedule run": return translate("Run now");
+                case "schedule remove": return translate("Remove");
+                case "resource list": return translate("Connected sources");
+                case "device exec": return translate("Run a command");
+                default: return null;
+            }
+        }
+
+        /// <summary>
+        /// Reduces a developer summary or title to its first sentence on one line, capped at
+        /// <paramref name="maxLength"/> characters (<c>REMOTE-CONTROL</c> 0.20 rule 14 fallback).
+        /// </summary>
+        public static string FirstSentenceOneLine(string? text, int maxLength = 80)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return "";
+            var sb = new System.Text.StringBuilder(text!.Length);
+            bool space = true;
+            foreach (char ch in text)
+            {
+                if (char.IsControl(ch) || ch == '\u00A0' || char.IsWhiteSpace(ch))
+                {
+                    if (!space) { sb.Append(' '); space = true; }
+                }
+                else
+                {
+                    sb.Append(ch);
+                    space = false;
+                }
+            }
+            string one = sb.ToString().Trim();
+            if (one.Length == 0) return "";
+            int dot = one.IndexOf(". ", StringComparison.Ordinal);
+            int bang = one.IndexOf("! ", StringComparison.Ordinal);
+            int quest = one.IndexOf("? ", StringComparison.Ordinal);
+            int cut = -1;
+            if (dot >= 0) cut = dot;
+            if (bang >= 0 && (cut < 0 || bang < cut)) cut = bang + 1;
+            if (quest >= 0 && (cut < 0 || quest < cut)) cut = quest + 1;
+            if (cut > 0) one = one.Substring(0, cut).TrimEnd();
+            else if (one.EndsWith(".", StringComparison.Ordinal) && one.Length > 1 && !one.EndsWith("..", StringComparison.Ordinal))
+                one = one.Substring(0, one.Length - 1);
+            if (one.Length <= maxLength) return one;
+            return maxLength > 2 ? one.Substring(0, maxLength - 2).TrimEnd() + ".." : one.Substring(0, maxLength);
+        }
+
+        /// <summary>
+        /// Plain-word caption for a target verb in C2 (<c>REMOTE-CONTROL</c> 0.20 rules 7 &amp; 14):
+        /// standardized section 6 table first, then target <c>remote.title</c>, then first-sentence <c>summary</c>
+        /// fallback; never shows CyrFlip's own program name or <c>--</c> option names.
+        /// </summary>
+        public static string ControllerVerbLine(RemoteTargetVerb verb, Func<string, string> translate)
+        {
+            string? standard = StandardizedControllerCaption(verb.Name, translate);
+            if (standard != null) return standard;
+            if (!string.IsNullOrWhiteSpace(verb.RemoteTitle))
+                return FirstSentenceOneLine(verb.RemoteTitle, 40);
+            if (!string.IsNullOrWhiteSpace(verb.Summary))
+                return FirstSentenceOneLine(verb.Summary, 60);
+            return verb.Name;
+        }
+
+        /// <summary>
+        /// Plain-word caption for an argument field in C2 (<c>WINDOW.md</c> 0.20 section 6 and rule 7):
+        /// standardized section 6 field name, else manifest <c>arg.title</c>, else known plain-word key, else
+        /// humanized field name (never <c>--name</c>).
+        /// </summary>
+        public static string ArgCaption(string argName, Func<string, string> translate, string? manifestTitle = null)
+        {
+            switch (argName)
+            {
+                case "title": return translate("Title");
+                case "text": return translate("Text");
+                case "minutes": return translate("Minutes");
+                case "seconds": return translate("Seconds");
+                case "delay-seconds": return translate("In, seconds");
+                case "folder": return translate("Folder on that device");
+                case "for": return translate("For whom");
+                case "command": return translate("Command");
+                case "question": return translate("Question");
+                case "options": return translate("Answers");
+                case "timeout-seconds": return translate("Wait, seconds");
+            }
+            if (!string.IsNullOrWhiteSpace(manifestTitle))
+                return FirstSentenceOneLine(manifestTitle, 40);
+            switch (argName)
+            {
                 case "name": return translate("Name");
                 case "id": return translate("Task or item");
-                default: return "--" + argName;
+                case "timeout": return translate("Timeout");
+                case "enabled": return translate("Enabled");
+                case "sound": return translate("Play sound");
+                case "stop": return translate("Stop (broadcast)");
+                case "level": return translate("Level");
+                case "delta": return translate("Change");
+                case "mute": return translate("Mute");
+                case "stream": return translate("Stream");
+                case "action": return translate("Action");
+                case "to": return translate("To layout");
+                case "from": return translate("From layout");
+                case "symbols": return translate("Convert symbols");
+                case "new": return translate("New note");
+                case "paused": return translate("Pause");
+                case "system": return translate("Keep system awake");
+                case "screen": return translate("Keep screen on");
+                case "page": return translate("Settings page");
+                default:
+                    string plain = argName.Replace('-', ' ').Trim();
+                    return plain.Length == 0 ? argName : char.ToUpperInvariant(plain[0]) + plain.Substring(1);
             }
         }
 
@@ -212,9 +422,46 @@ namespace CyrFlip
         public static List<string> Recent(IReadOnlyList<string> oldestFirst, Func<string, string> translate)
             => oldestFirst.Reverse().Select(l => Display(l, translate)).ToList();
 
+        /// <summary>
+        /// Formats a C3 sent-command line (<c>WINDOW.md</c> 0.20 section 4 C3): same shape as T5, using
+        /// controller-side captions so <c>quit</c>/<c>show</c> never read "Close CyrFlip" / "Open the settings".
+        /// </summary>
+        public static string DisplaySent(string line, Func<string, string> translate)
+        {
+            string[] parts = line.Split(new[] { " | " }, StringSplitOptions.None);
+            if (parts.Length < 5) return Display(line, translate);
+            string time = parts[0];
+            if (DateTime.TryParseExact(parts[0], "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime at))
+                time = at.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+            string device = parts[1];
+            int idOpen = device.LastIndexOf(" (", StringComparison.Ordinal);
+            if (idOpen > 0 && device.EndsWith(")", StringComparison.Ordinal)) device = device.Substring(0, idOpen);
+            string verb = parts[2];
+            string summary = StandardizedControllerCaption(verb, translate)
+                ?? (HasSummary(verb) ? translate(VerbSummary(verb)) : verb);
+            string outcome = OutcomeKey(parts[4], out bool known);
+            return time + " " + device + " - " + summary + ": " + (known ? translate(outcome) : outcome);
+        }
+
         /// <summary>The verbs of a manifest another device may ask, in the manifest's order (T4).</summary>
         public static List<AppCommandSpec> RemoteVerbs(AppCommandManifest manifest)
             => manifest.Commands.Where(c => c.RemoteConfirm != null).ToList();
+
+        /// <summary>
+        /// Presence text of a device in External control (<c>WINDOW.md</c> 0.22 section 4 T3/C1 and section 6, case W19;
+        /// <c>DEVICE-EXCHANGE</c> 1.34 item HN): online, else <c>offline-since</c> for a device that declares
+        /// <c>command-v1</c> (C1 and target-capable T3 rows) or <c>last-seen</c> for an offline controller-only device in T3.
+        /// Reads <c>lastSeen</c> only and returns empty when absent.
+        /// </summary>
+        public static string Presence(bool online, long lastSeenUtcTicks, bool commandCapable, Func<string, string> translate, CultureInfo? culture = null)
+        {
+            if (online) return translate("Online");
+            if (lastSeenUtcTicks <= 0) return "";
+            string when = new DateTime(lastSeenUtcTicks, DateTimeKind.Utc).ToLocalTime().ToString("g", culture ?? CultureInfo.CurrentCulture);
+            return commandCapable
+                ? Localization.Format(translate, "Offline since {0}", when)
+                : Localization.Format(translate, "Last seen {0}", when);
+        }
 
         /// <summary>The risk classes in which <paramref name="manifest"/> has a remote verb, in the fixed order of section 4 T3.</summary>
         public static List<string> ShownClasses(AppCommandManifest manifest)

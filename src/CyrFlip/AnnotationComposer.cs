@@ -19,7 +19,7 @@ namespace CyrFlip
     {
         /// <summary>
         /// Compose the delivery copy. <paramref name="shapes"/> is drawn in <see cref="AnnotationShape.Index"/>
-        /// order, so later ink wins where two shapes overlap.
+        /// order, so later ink and redactions apply in commit order over earlier ones.
         /// </summary>
         public static Bitmap Compose(Bitmap frame, Rectangle virtualScreen, Rectangle? region,
             IReadOnlyList<AnnotationShape> shapes, int strokeWidth)
@@ -29,16 +29,44 @@ namespace CyrFlip
             // capture's crop.
             Rectangle target = region ?? virtualScreen;
             Bitmap copy = ScreenCapture.Crop(frame, virtualScreen, target);
-            if (shapes.Count > 0)
+            if (shapes.Count == 0)
+                return copy;
+
+            Graphics? g = null;
+            try
             {
-                using (Graphics g = Graphics.FromImage(copy))
+                foreach (AnnotationShape shape in shapes.OrderBy(s => s.Index))
                 {
-                    // Image pixel (0,0) is virtual-screen pixel target.Location.
-                    g.TranslateTransform(-target.X, -target.Y);
-                    g.SmoothingMode = SmoothingMode.AntiAlias;
-                    foreach (AnnotationShape shape in shapes.OrderBy(s => s.Index))
-                        shape.Draw(g, strokeWidth);
+                    if (shape.IsRedaction)
+                    {
+                        // Flush and release GDI+ surface lock before LockBits pixel manipulation.
+                        if (g != null)
+                        {
+                            g.Dispose();
+                            g = null;
+                        }
+                        Rectangle localRect = shape.Bounds;
+                        localRect.Offset(-target.X, -target.Y);
+                        int blockSize = shape.RedactionBlockSize > 0
+                            ? shape.RedactionBlockSize
+                            : AnnotationRedactor.BlockSizeForDpi(96);
+                        AnnotationRedactor.ApplyInPlace(copy, localRect, shape.RedactionMode, blockSize);
+                        continue;
+                    }
+
+                    if (g == null)
+                    {
+                        g = Graphics.FromImage(copy);
+                        // Image pixel (0,0) is virtual-screen pixel target.Location.
+                        g.TranslateTransform(-target.X, -target.Y);
+                        g.SmoothingMode = SmoothingMode.AntiAlias;
+                    }
+                    shape.Draw(g, strokeWidth);
                 }
+            }
+            finally
+            {
+                g?.Dispose();
             }
             return copy;
         }

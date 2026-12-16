@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <RootNamespace>CyrFlip.Cli</RootNamespace>
+    <AssemblyName>CyrFlip.Cli</AssemblyName>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <!-- ImplicitUsings is a .NET 6+ feature; keep usings explicit on net48. -->
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
+    <GenerateRuntimeConfigurationFiles>false</GenerateRuntimeConfigurationFiles>
+
+    <!-- Treat a fixed set of "unused / unreachable / shadowing" warnings as errors
+         (our cross-project convention). Nullable issues stay warnings, not errors. -->
+    <WarningsAsErrors>CS0108;CS0162;CS0164;CS0168;CS0219;CS0414;CS0649;CS1998</WarningsAsErrors>
+
+    <!-- Version is stamped at build time as YY.M.D.HHmm (e.g. 26.6.11.1627). -->
+    <Version>$([System.DateTime]::Now.ToString('yy.M.d.HHmm'))</Version>
+    <Company>SerZhyAle</Company>
+    <Product>CyrFlip</Product>
+    <Description>CyrFlip command-line launcher</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- net48 reference assemblies so the project builds with the .NET SDK alone,
+         without a Visual Studio targeting pack installed. -->
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="CyrFlip.Tests" />
+  </ItemGroup>
+
+  <!-- Emit a console-subsystem PE binary named cyrflip.com beside the output so shells resolve
+       cyrflip.com before CyrFlip.exe via PATHEXT and wait synchronously for output and exit code (CYRFLP-0235). -->
+  <Target Name="EmitComLauncher" AfterTargets="Build">
+    <Copy SourceFiles="$(TargetPath)" DestinationFiles="$(TargetDir)cyrflip.com" SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>

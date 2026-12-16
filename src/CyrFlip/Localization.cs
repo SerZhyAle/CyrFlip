@@ -71,12 +71,21 @@ namespace CyrFlip
             AddAppCommandsLayoutTextStrings();
             AddAppCommandsScreenshotsStrings();
             AddAppCommandsScreenshotExtrasStrings();
+            AddAppCommandsWindowInspectStrings();
+            AddAppCommandsWindowAuditStrings();
             AddAppCommandsInspectionStrings();
             AddAppCommandsTrafficLightStrings();
             AddAppCommandsWindowsStrings();
             AddAppCommandsStateSwitchesStrings();
             AddAppCommandsTranslateStrings();
             AddAppCommandsSelectionStrings();
+            AddAppCommandsControlsStrings();
+            AddAppCommandsWindowArrangeStrings();
+            AddAppCommandsInputStrings();
+            AddAppCommandsPictureStrings();
+            AddAppCommandsRecordStrings();
+            AddAppCommandsTrayStrings();
+            AddAppCommandsScreenStrings();
             AddSymbolsStrings();
             AddHotkeysOverviewStrings();
             AddTrayPopupStrings();
@@ -98,6 +107,21 @@ namespace CyrFlip
             if (index >= 0) return index;
             index = Array.IndexOf(Codes, language);
             return index < 0 ? English : index;
+        }
+
+        /// <summary>ISO code (such as <c>en</c>, <c>ru</c>, <c>uk</c>) for an endonym or code; defaults to <c>en</c>.</summary>
+        internal static string CodeOf(string? language) => Codes[IndexOf(language)];
+
+        /// <summary>
+        /// Resolves a BCP-47 language tag (e.g. <c>ru</c>, <c>ru-RU</c>, <c>uk_UA</c>) to a UI language endonym;
+        /// unknown or empty tags fall back to <c>English</c> (REMOTE-CONTROL 0.20 rule 7).
+        /// </summary>
+        internal static string ResolveLanguageTag(string? tag)
+        {
+            if (string.IsNullOrWhiteSpace(tag)) return "English";
+            string primary = tag!.Trim().Split(new[] { '-', '_' }, 2)[0].ToLowerInvariant();
+            int index = Array.IndexOf(Codes, primary);
+            return index >= 0 ? Names[index] : "English";
         }
 
         /// <summary>

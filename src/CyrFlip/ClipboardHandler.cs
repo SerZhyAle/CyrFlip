@@ -26,6 +26,8 @@ namespace CyrFlip
     {
         private const int VK_C = 0x43;
         private const int VK_V = 0x56;
+        private const int VK_LEFT = 0x25;
+        private const int VK_RIGHT = 0x27;
         private const int VK_DELETE = 0x2E;
 
         /// <summary>
@@ -224,7 +226,7 @@ namespace CyrFlip
         /// When true, after a successful conversion also switch the target window's input language to
         /// the layout the text now reads in, so the user can keep typing in it.
         /// </param>
-        public FlipResult ConvertLayout(LayoutConversionProfile profile, bool switchLayoutAfter = false, bool convertSymbols = true)
+        public FlipResult ConvertLayout(LayoutConversionProfile profile, bool switchLayoutAfter = false, bool convertSymbols = true, bool fixLastWordFallback = false)
         {
             if (profile == null || !profile.IsUsable) return FlipResult.Failed;
 
@@ -234,7 +236,8 @@ namespace CyrFlip
             // The converted text is in the target layout's language, and that is the locale an ANSI-only
             // app needs to turn it back into characters rather than question marks (FP-8).
             return Run(text => KeyboardLayoutConverter.Convert(text, from, to, convertSymbols),
-                syncCapsAfter: false, targetKlid: switchLayoutAfter ? to : null, locale: InputLayouts.LangIdOf(to));
+                syncCapsAfter: false, targetKlid: switchLayoutAfter ? to : null, locale: InputLayouts.LangIdOf(to),
+                fixLastWordFallback: fixLastWordFallback);
         }
 
         /// <summary>
@@ -248,8 +251,8 @@ namespace CyrFlip
         /// is now on screen. The exact analogue of switchLayoutAfter, which likewise sets the layout
         /// the text now reads in rather than merely changing it.
         /// </param>
-        public FlipResult FlipCase(bool syncCapsAfter = false)
-            => Run(CaseFlipEngine.Flip, syncCapsAfter: syncCapsAfter); // same language: keep the selection's own locale
+        public FlipResult FlipCase(bool syncCapsAfter = false, bool fixLastWordFallback = false)
+            => Run(CaseFlipEngine.Flip, syncCapsAfter: syncCapsAfter, fixLastWordFallback: fixLastWordFallback); // same language: keep the selection's own locale
 
         /// <summary>
         /// Convert the selection by an explicit layout pair (ticket S0129, the command side): the same pipeline a
@@ -326,7 +329,7 @@ namespace CyrFlip
         /// <param name="locale">
         /// The CF_LOCALE to write beside the result; null keeps the one the selection was copied with.
         /// </param>
-        private FlipResult Run(Func<string, string> transform, bool syncCapsAfter, string? targetKlid = null, uint? locale = null)
+        private FlipResult Run(Func<string, string> transform, bool syncCapsAfter, string? targetKlid = null, uint? locale = null, bool fixLastWordFallback = false)
         {
             ClipboardBackup backup = BackupClipboard(_reader);
             if (backup.Unreadable)
@@ -345,12 +348,21 @@ namespace CyrFlip
                 SideModifiers released = SideModifiers.None;
                 try { captured = CaptureSelection(MaxFlipChars, refuseLineCopy: true, out read, out foreground, out released); }
                 finally { RestorePhysicalModifiers(released); }
+
+                bool usedLastWordFallback = false;
+                if (captured == CaptureResult.NoSelection && fixLastWordFallback)
+                    captured = LastWordFallback.TryCapture(foreground, new FallbackHost(this), out read, out usedLastWordFallback, out _);
+
                 if (captured != CaptureResult.Captured) return ToFlipResult(captured); // spec §5.3 - nothing selected → no-op
 
                 string selected = read.Text;
                 string converted = transform(selected);
                 if (converted == selected)
+                {
+                    if (usedLastWordFallback)
+                        CollapseFallbackSelection(foreground);
                     return FlipResult.NoChange;
+                }
 
                 // The desired CapsLock state is read off the text we are about to paste, not off the
                 // key's current state - see CaseFlipEngine.DesiredCapsLock.
@@ -689,6 +701,63 @@ namespace CyrFlip
             List<KeyStroke> plan = KeyInjection.CtrlChord(PhysicalModifiers.Shared.Snapshot(), vk, out SideModifiers released);
             _send(plan);
             return released;
+        }
+
+        /// <summary>Send a clean Ctrl+Shift+<paramref name="vk"/>; returns any Alt/Win modifier keys it released.</summary>
+        private SideModifiers SendCtrlShiftChord(int vk)
+        {
+            List<KeyStroke> plan = KeyInjection.CtrlShiftChord(PhysicalModifiers.Shared.Snapshot(), vk, out SideModifiers released);
+            _send(plan);
+            return released;
+        }
+
+        /// <summary>Collapse an unwanted fallback word selection back to the caret if focus has not moved.</summary>
+        private void CollapseFallbackSelection(IntPtr expectedForeground)
+        {
+            if (expectedForeground == IntPtr.Zero || GetForegroundWindow() != expectedForeground)
+                return;
+            SideModifiers released = SideModifiers.None;
+            try
+            {
+                List<KeyStroke> plan = KeyInjection.PlainKey(PhysicalModifiers.Shared.Snapshot(), VK_RIGHT, out released);
+                _send(plan);
+                Thread.Sleep(LastWordFallback.CollapseSettleMs);
+            }
+            finally
+            {
+                RestorePhysicalModifiers(released);
+            }
+        }
+
+        private sealed class FallbackHost : ILastWordFallbackHost
+        {
+            private readonly ClipboardHandler _owner;
+
+            internal FallbackHost(ClipboardHandler owner) => _owner = owner;
+
+            public IntPtr ForegroundWindow() => GetForegroundWindow();
+            public bool IsTerminalTarget(IntPtr foreground) => LastWordFallback.IsTerminalWindow(foreground);
+            public bool IsReadOnlyTarget(IntPtr foreground) => LastWordFallback.IsReadOnlyTarget(foreground);
+
+            public void SelectPreviousWord()
+            {
+                SideModifiers released = SideModifiers.None;
+                try { released = _owner.SendCtrlShiftChord(VK_LEFT); }
+                finally { _owner.RestorePhysicalModifiers(released); }
+            }
+
+            public void CollapseSelectionToCaret(IntPtr expectedForeground)
+                => _owner.CollapseFallbackSelection(expectedForeground);
+
+            public CaptureResult CaptureWordSelection(int maxChars, out Win32Clipboard.CaptureRead read, out IntPtr captureForeground)
+            {
+                SideModifiers released = SideModifiers.None;
+                try { return _owner.CaptureSelection(maxChars, refuseLineCopy: true, out read, out captureForeground, out released); }
+                finally { _owner.RestorePhysicalModifiers(released); }
+            }
+
+            public void Sleep(int ms) => Thread.Sleep(ms);
+            public void Log(string message) => ClipboardFlipLog.Log(message);
         }
 
         /// <summary>

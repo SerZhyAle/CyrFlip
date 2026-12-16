@@ -47,6 +47,7 @@ namespace CyrFlip
         private bool _busy;
         private bool _canPaste = true;
         private bool _loading;
+        private bool _promptMode;
 
         public TranslationResultWindow(AppConfig config, string uiLanguage)
         {
@@ -175,12 +176,13 @@ namespace CyrFlip
         /// the anchor from the foreground window would capture the popup itself on the retry and
         /// change-language paths, which are reached by clicking the popup.
         /// </param>
-        public void ShowTranslating(string targetCode, string sourceText, string status, IntPtr target)
+        public void ShowTranslating(string targetCode, string sourceText, string status, IntPtr target, bool promptMode = false)
         {
             TargetCode = targetCode;
+            _promptMode = promptMode;
             _busy = true;
             AnchorOn(target);
-            SelectLanguage(targetCode);
+            if (!promptMode) SelectLanguage(targetCode);
             _source.Text = sourceText;
             _result.Text = "";
             _header.Text = status;
@@ -360,7 +362,7 @@ namespace CyrFlip
             _retry.Visible = retry;
             _start.Visible = start;
             _settings.Visible = settings;
-            _language.Visible = result || retry;
+            _language.Visible = !_promptMode && (result || retry);
         }
 
         private void StartWatchers()

@@ -251,7 +251,7 @@ namespace CyrFlip
 
         /// <summary>Codes of the stream itself: the pass stops at once, everything not yet sent stays marked.</summary>
         private static bool StopsThePass(string code)
-            => code != ExchangeCodes.LimitReached && code != ExchangeCodes.InvalidPayload;
+            => code != ExchangeCodes.LimitReached && code != ExchangeCodes.InvalidPayload && code != ExchangeCodes.Capacity;
 
         /// <summary>The state of one running pass, so the steps share it without a dozen parameters.</summary>
         private sealed class Pass
@@ -268,6 +268,8 @@ namespace CyrFlip
             private readonly string _deviceName;
             /// <summary>New notes made during the pass (a conflict's surviving version): put before the pass ends.</summary>
             private readonly Queue<Guid> _created = new Queue<Guid>();
+            /// <summary>Smallest create box refused with <c>limit-reached</c> in this pass; equal or larger creates cannot fit (items FL, FZ).</summary>
+            private int _smallestRefusedCreateBox = int.MaxValue;
 
             public Pass(ExchangeNotesSync owner, ExchangeSession session, ExchangeAccountEntry entry, ExchangeDeviceKey key,
                 IExchangeNotesLocal local, ExchangeNotesSyncState state, ExchangeNotesSyncReport report,
@@ -292,23 +294,32 @@ namespace CyrFlip
                 long since = _state.NotesRevision;
                 long top = since;
                 bool full = false;
+                bool completed = false;
                 var latest = new Dictionary<string, ExchangeNoteRecord>(StringComparer.Ordinal);
                 for (int step = 0; step < MaxSteps; step++)
                 {
-                    ExchangeOutcome<ExchangeNotesChanges> got = await _owner._client.NotesListAsync(_session, since, ct).ConfigureAwait(false);
+                    ExchangeOutcome<ExchangeNotesChanges> got = await _owner._client.NotesListAsync(_session, since, full, ct).ConfigureAwait(false);
                     if (!got.Ok) return got.Code;
                     ExchangeNotesChanges page = got.Value!;
-                    if (page.Full && !full)
+                    bool startedFull = !full && page.Full;
+                    if (startedFull)
                     {
                         full = true;
-                        if (since != 0) { since = 0; latest.Clear(); continue; } // a full listing is read from the start (A8)
+                        latest.Clear(); // item FW: a non-full request below notesHorizon starts a full listing from the lowest record
                     }
-                    foreach (ExchangeNoteRecord r in page.Records) latest[r.NoteId] = r; // ascending: the last one wins
+                    foreach (ExchangeNoteRecord r in page.Records)
+                    {
+                        latest[r.NoteId] = r; // ascending: the last one wins
+                        if (r.Revision > top) top = r.Revision;
+                    }
                     if (page.NotesRevision > top) top = page.NotesRevision;
-                    long last = page.Records.Count > 0 ? page.Records[page.Records.Count - 1].Revision : since;
-                    if (!page.More || last <= since) break;
+                    if (!page.More) { completed = true; break; }
+                    if (page.Records.Count == 0) return ExchangeCodes.Unanswered; // item FW: while more is true, a page holds at least one record
+                    long last = page.Records[page.Records.Count - 1].Revision;
+                    if (last <= 0 || (!startedFull && last <= since)) return ExchangeCodes.Unanswered; // a continuation must advance past since
                     since = last;
                 }
+                if (!completed) return ExchangeCodes.Unanswered; // item FW: apply the deletion rule and advance state only after more: false
 
                 var seen = new HashSet<Guid>();
                 foreach (ExchangeNoteRecord record in latest.Values.OrderBy(r => r.Revision))
@@ -404,14 +415,26 @@ namespace CyrFlip
 
             public async Task<string> PushAsync(CancellationToken ct)
             {
-                foreach (QuickNote note in _local.Snapshot())
-                {
-                    string code = await PutContentAsync(note, ct).ConfigureAwait(false);
-                    if (code.Length > 0) return code;
-                }
+                // Deletes first: tombstones count 0 bytes and are never refused for count or bytes (items FL, FZ),
+                // so sending them first frees byte quota for pending edits and creates in the same pass.
                 foreach (KeyValuePair<Guid, ExchangeNoteSyncState> pair in _state.Notes.Where(p => p.Value.DeletedLocally).ToList())
                 {
                     string code = await PutDeleteAsync(pair.Key, pair.Value, ct).ConfigureAwait(false);
+                    if (code.Length > 0) return code;
+                }
+                // Existing-note edits and reseals before creates: non-raising edits are exempt from limits (item FZ)
+                // and shrinking edits free byte quota for new notes.
+                var creates = new List<QuickNote>();
+                foreach (QuickNote note in _local.Snapshot())
+                {
+                    bool isCreate = !_state.Notes.TryGetValue(note.Id, out ExchangeNoteSyncState? st) || st.Revision == 0;
+                    if (isCreate) { creates.Add(note); continue; }
+                    string code = await PutContentAsync(note, ct).ConfigureAwait(false);
+                    if (code.Length > 0) return code;
+                }
+                foreach (QuickNote note in creates)
+                {
+                    string code = await PutContentAsync(note, ct).ConfigureAwait(false);
                     if (code.Length > 0) return code;
                 }
                 for (int step = 0; step < MaxSteps && _created.Count > 0; step++)
@@ -428,11 +451,12 @@ namespace CyrFlip
             {
                 _state.Notes.TryGetValue(note.Id, out ExchangeNoteSyncState? st);
                 if (st != null && (st.Unsupported || st.DeletedLocally)) return "";
+                if (st != null && st.TooLarge) { _report.TooLarge++; return ""; } // item FX: do not send the same too-large box again
                 bool create = st == null || st.Revision == 0;
                 bool changed = create || st!.Changed;
                 bool reseal = !changed && !_recipientIds.All(st!.Recipients.Contains);
                 if (!changed && !reseal) return "";
-                if (create && (note.IsEmpty || _report.LimitReached)) return "";
+                if (create && note.IsEmpty) return "";
 
                 byte[] payload = ExchangeNotePayload.Encode(note);
                 if (ExchangeNotePayload.ExceedsLimit(payload))
@@ -449,16 +473,25 @@ namespace CyrFlip
                 }
                 finally { Array.Clear(payload, 0, payload.Length); }
 
+                int boxBytes = Encoding.UTF8.GetByteCount(box);
+                if (create && boxBytes >= _smallestRefusedCreateBox) return "";
+
                 long baseRevision = create ? 0 : st!.Revision;
                 ExchangeOutcome<ExchangeNotePutResult> put = await _owner._client.NotesPutAsync(_session,
                     ExchangeNotes.NoteIdOf(note.Id), baseRevision, false, box, ct).ConfigureAwait(false);
                 if (!put.Ok)
                 {
-                    if (put.Code == ExchangeCodes.LimitReached && create) { _report.LimitReached = true; return ""; }
-                    if (put.Code == ExchangeNotes.ReasonNoteConflict && !create)
+                    if (put.Code == ExchangeCodes.LimitReached)
                     {
-                        // a conflict with no record to carry: the note's record was purged, i.e. it was deleted (item FG)
-                        Resolve(new ExchangeNoteRecord { NoteId = ExchangeNotes.NoteIdOf(note.Id), Deleted = true }, note, changed);
+                        _report.LimitReached = true; // items FL and FZ: applies to creates and raising edits
+                        if (create && boxBytes < _smallestRefusedCreateBox) _smallestRefusedCreateBox = boxBytes;
+                        return "";
+                    }
+                    if (put.Code == ExchangeCodes.Capacity)
+                    {
+                        // item FX: note stays on this device, reported as too large (item FH), same box is not sent again
+                        _state.Of(note.Id).TooLarge = true;
+                        _report.TooLarge++;
                         return "";
                     }
                     return StopsThePass(put.Code) ? put.Code : "";
@@ -474,6 +507,13 @@ namespace CyrFlip
                     QuickNote? now = _local.Find(note.Id);
                     done.Changed = now != null && !ExchangeNotePayload.SameContent(now, note); // edited while it travelled
                     if (changed) _report.Sent++;
+                    return "";
+                }
+                if (result.ConflictMissing)
+                {
+                    // item FX: a note-conflict without current means no record holds the noteId (purged or never stored)
+                    if (!create)
+                        Resolve(new ExchangeNoteRecord { NoteId = ExchangeNotes.NoteIdOf(note.Id), Deleted = true }, note, changed);
                     return "";
                 }
                 Resolve(result.Conflict!, note, changed);
@@ -541,16 +581,12 @@ namespace CyrFlip
             {
                 ExchangeOutcome<ExchangeNotePutResult> put = await _owner._client.NotesPutAsync(_session,
                     ExchangeNotes.NoteIdOf(id), st.Revision, true, null, ct).ConfigureAwait(false);
-                if (!put.Ok)
-                {
-                    if (put.Code == ExchangeNotes.ReasonNoteConflict) { _state.Notes.Remove(id); return ""; } // purged: gone everywhere
-                    return StopsThePass(put.Code) ? put.Code : "";
-                }
+                if (!put.Ok) return StopsThePass(put.Code) ? put.Code : "";
 
                 ExchangeNotePutResult result = put.Value!;
-                if (result.Stored || result.Conflict!.Deleted)
+                if (result.Stored || result.ConflictMissing || result.Conflict!.Deleted)
                 {
-                    _state.Notes.Remove(id); // deleted everywhere
+                    _state.Notes.Remove(id); // deleted everywhere (or purged: item FX)
                     if (result.Stored) _report.Sent++;
                     return "";
                 }

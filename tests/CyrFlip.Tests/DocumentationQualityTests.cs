@@ -17,57 +17,95 @@ namespace CyrFlip.Tests
         private static readonly string Repo = Path.GetFullPath(Path.Combine(
             AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", ".."));
         private static readonly string Docs = Path.Combine(Repo, "docs");
+        private static readonly string Site = Path.Combine(Repo, "site");
+        private static readonly string Dev = Path.Combine(Repo, "dev");
         private static string Relative(string path) => path.Substring(Repo.Length + 1).Replace('\\', '/');
         private static readonly string[] Locales = { "en", "ru", "uk", "de", "it", "es", "fr", "pt", "ar", "hi", "bn", "ur", "zh" };
+        private static readonly HashSet<string> LocalRootDocs = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "CLAUDE.md", "AGENTS.md", "GEMINI.md" };
 
-        private static IEnumerable<string> Corpus()
+        private static IEnumerable<string> PublishedCorpus()
         {
-            foreach (string file in Directory.GetFiles(Repo, "*.md", SearchOption.TopDirectoryOnly)) yield return file;
-            foreach (string subdir in new[] { "docs/contracts", "msix", "winget", "tools/uitest", "vscode-extension", ".github" })
+            foreach (string file in Directory.GetFiles(Repo, "*.md", SearchOption.TopDirectoryOnly))
+                if (!LocalRootDocs.Contains(Path.GetFileName(file))) yield return file;
+            foreach (string subdir in new[] { "publishing/msix", "publishing/winget", "scripts/uitest", "vscode-extension", ".github" })
             {
-                string folder = Path.Combine(Repo, subdir);
+                string folder = Path.Combine(Repo, subdir.Replace('/', Path.DirectorySeparatorChar));
                 if (Directory.Exists(folder))
                     foreach (string file in Directory.GetFiles(folder, "*.md", SearchOption.TopDirectoryOnly)) yield return file;
             }
-            foreach (string file in Directory.GetFiles(Docs, "*.html", SearchOption.AllDirectories)) yield return file;
-            foreach (string file in Directory.GetFiles(Path.Combine(Repo, "store"), "listing-*.txt")) yield return file;
+            foreach (string file in Directory.GetFiles(Site, "*.html", SearchOption.AllDirectories)) yield return file;
             // The registry tracks this one as a release-affecting source file (ICON-EXTERNAL rule 5
             // ships its content beside the exe), so the corpus has to see it for the two-way check.
             yield return Path.Combine(Repo, "THIRD-PARTY-NOTICES.txt");
-            yield return Path.Combine(Docs, "sitemap.xml");
-            yield return Path.Combine(Docs, "search-index.json");
-            yield return Path.Combine(Docs, "termbase.json");
+            yield return Path.Combine(Site, "sitemap.xml");
+            yield return Path.Combine(Site, "search-index.json");
+            yield return Path.Combine(Site, "termbase.json");
             // The command line document, rendered from docs/cli-commands.json (APP-COMMANDS rule 20, S0107).
             yield return Path.Combine(Docs, "CLI.md");
         }
 
-        [Fact]
-        public void DocumentRegistryCoversBothDirections()
+        private static IEnumerable<string> LocalCorpus()
         {
-            string registry = Path.Combine(Docs, "DOCUMENT_REGISTRY.jsonl");
-            // docs/DOCUMENT_REGISTRY.jsonl is local-only per REPO-LAYOUT 0.12 rule 8 and absent on fresh clones or CI checkouts.
-            if (!File.Exists(registry)) return;
+            foreach (string name in new[] { "CLAUDE.md", "AGENTS.md", "GEMINI.md" })
+            {
+                string path = Path.Combine(Repo, name);
+                if (File.Exists(path)) yield return path;
+            }
+            string rulesDir = Path.Combine(Repo, ".claude", "rules");
+            if (Directory.Exists(rulesDir))
+                foreach (string file in Directory.GetFiles(rulesDir, "*.md", SearchOption.TopDirectoryOnly)) yield return file;
+            string contractsDir = Path.Combine(Dev, "contracts");
+            if (Directory.Exists(contractsDir))
+                foreach (string file in Directory.GetFiles(contractsDir, "*.md", SearchOption.TopDirectoryOnly)) yield return file;
+            string storeDir = Path.Combine(Repo, "publishing", "store");
+            if (Directory.Exists(storeDir))
+                foreach (string file in Directory.GetFiles(storeDir, "listing-*.txt", SearchOption.TopDirectoryOnly)) yield return file;
+            string releasesDoc = Path.Combine(Dev, "releases", "RELEASES.md");
+            if (File.Exists(releasesDoc)) yield return releasesDoc;
+            foreach (string name in new[] { "RELEASE_QUEUE.md", "RELEASE_READY.md", "TICKET_TEMPLATE.md", "Contract_Conformance_Backlog_v0.1.md" })
+            {
+                string path = Path.Combine(Repo, "PLAN", name);
+                if (File.Exists(path)) yield return path;
+            }
+        }
+
+        private static HashSet<string> ValidateRegistry(string registryPath, IEnumerable<string> corpus, HashSet<string> allSeen)
+        {
             var parser = new JavaScriptSerializer();
-            var rows = File.ReadAllLines(registry).Select(line => parser.Deserialize<Dictionary<string, object>>(line)).ToArray();
+            var rows = File.ReadAllLines(registryPath).Where(l => !string.IsNullOrWhiteSpace(l))
+                .Select(line => parser.Deserialize<Dictionary<string, object>>(line)).ToArray();
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var row in rows)
             {
                 string name = (string)row["file"];
                 Assert.True(names.Add(name), "duplicate registry entry: " + name);
+                Assert.True(allSeen.Add(name), "registry overlap between published and local corpora: " + name);
                 Assert.True(File.Exists(Path.Combine(Repo, name.Replace('/', Path.DirectorySeparatorChar))), "missing registry file: " + name);
                 Assert.False(string.IsNullOrWhiteSpace((string)row["topic"]), name + " lacks topic");
                 Assert.False(string.IsNullOrWhiteSpace((string)row["area"]), name + " lacks area");
                 Assert.NotEmpty((System.Collections.ICollection)row["triggers"]);
                 Assert.Contains((string)row["role"], new[] { "source", "render" });
             }
-            Assert.Equal(Corpus().Select(Relative).OrderBy(x => x), names.OrderBy(x => x));
+            Assert.Equal(corpus.Select(Relative).OrderBy(x => x), names.OrderBy(x => x));
+            return names;
+        }
+
+        [Fact]
+        public void DocumentRegistryCoversBothDirections()
+        {
+            string registry = Path.Combine(Dev, "DOCUMENT_REGISTRY.jsonl");
+            string localRegistry = Path.Combine(Dev, "LOCAL_DOCUMENT_REGISTRY.jsonl");
+            // dev/ registries are local-only per REPO-LAYOUT 0.13 rule 8 / DOC-INTERNAL-QUALITY 0.14 item AA and absent on fresh clones or CI checkouts.
+            var allSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (File.Exists(registry)) ValidateRegistry(registry, PublishedCorpus(), allSeen);
+            if (File.Exists(localRegistry)) ValidateRegistry(localRegistry, LocalCorpus(), allSeen);
         }
 
         [Fact]
         public void LocalLinksAnchorsAndAssetsResolve()
         {
             var errors = new List<string>();
-            foreach (string file in Corpus().Where(x => x.EndsWith(".md") || x.EndsWith(".html")))
+            foreach (string file in PublishedCorpus().Concat(LocalCorpus()).Where(x => x.EndsWith(".md") || x.EndsWith(".html")))
             {
                 string content = File.ReadAllText(file);
                 IEnumerable<string> links = file.EndsWith(".md")
@@ -124,7 +162,7 @@ namespace CyrFlip.Tests
         {
             var parser = new JavaScriptSerializer();
             var entries = new List<HeldEntry>();
-            foreach (string line in File.ReadAllLines(Path.Combine(Docs, "site-held-addresses.jsonl")).Where(l => l.Trim().Length > 0))
+            foreach (string line in File.ReadAllLines(Path.Combine(Site, "site-held-addresses.jsonl")).Where(l => l.Trim().Length > 0))
             {
                 var row = parser.Deserialize<Dictionary<string, object>>(line);
                 var entry = new HeldEntry { Path = (string)row["path"], Anchor = (string)row["anchor"] };
@@ -153,12 +191,12 @@ namespace CyrFlip.Tests
             Add("vscode-extension", "*.md");
             Add("vscode-extension", "package.json");
             Add("vscode-extension/src", "*.ts");
-            Add("winget", "*.yaml");
-            Add("msix", "*.xml");
-            Add("msix", "*.csv");
-            Add("msix", "*.md");
-            Add("msix/listing", "*.txt");
-            Add("store", "listing-*.txt");
+            Add("publishing/winget", "*.yaml");
+            Add("publishing/msix", "*.xml");
+            Add("publishing/msix", "*.csv");
+            Add("publishing/msix", "*.md");
+            Add("publishing/msix/listing", "*.txt");
+            Add("publishing/store", "listing-*.txt");
             return sources;
         }
 
@@ -180,7 +218,7 @@ namespace CyrFlip.Tests
         private static string PageFileFor(string path)
         {
             string local = path.Length == 0 ? "index.html" : path.EndsWith("/") ? path + "index.html" : path;
-            return Path.Combine(Docs, local.Replace('/', Path.DirectorySeparatorChar));
+            return Path.Combine(Site, local.Replace('/', Path.DirectorySeparatorChar));
         }
 
         private static List<string> CompareHeldAddresses(List<HeldEntry> entries, Dictionary<string, SortedSet<string>> found, string sitemap)
@@ -217,7 +255,7 @@ namespace CyrFlip.Tests
             var entries = ReadHeldAddressList();
             Assert.NotEmpty(entries);
             var errors = CompareHeldAddresses(entries, FindHeldAddresses(HeldAddressSources()),
-                File.ReadAllText(Path.Combine(Docs, "sitemap.xml")));
+                File.ReadAllText(Path.Combine(Site, "sitemap.xml")));
             Assert.True(errors.Count == 0, string.Join(Environment.NewLine, errors));
             // SITE-STRUCTURE rule 8: a section anchor an outside surface links is never renamed.
             Assert.Contains(entries, e => e.Anchor == "layout-colours" && e.Path == "guide.html");
@@ -226,7 +264,7 @@ namespace CyrFlip.Tests
         [Fact]
         public void HeldAddressGateFailsOnAPlantedWrongEntry()
         {
-            string sitemap = File.ReadAllText(Path.Combine(Docs, "sitemap.xml"));
+            string sitemap = File.ReadAllText(Path.Combine(Site, "sitemap.xml"));
             var found = FindHeldAddresses(HeldAddressSources());
             Assert.Empty(CompareHeldAddresses(ReadHeldAddressList(), found, sitemap));
 
@@ -255,7 +293,7 @@ namespace CyrFlip.Tests
         [Fact]
         public void NotFoundPageIsNoindexAbsoluteAndOffersTheCorePages()
         {
-            string page = File.ReadAllText(Path.Combine(Docs, "404.html"));
+            string page = File.ReadAllText(Path.Combine(Site, "404.html"));
             Assert.Matches("<meta name=\"robots\" content=\"noindex\">", page);
             foreach (string lang in new[] { "ru", "en", "ua" })
                 Assert.Contains("data-l=\"" + lang + "\"", page);
@@ -272,7 +310,7 @@ namespace CyrFlip.Tests
                 Assert.Contains(SiteBase + path, links);
                 Assert.True(File.Exists(PageFileFor(path)), "404.html offers a page that does not exist: " + path);
             }
-            Assert.DoesNotContain("404.html", File.ReadAllText(Path.Combine(Docs, "sitemap.xml")));
+            Assert.DoesNotContain("404.html", File.ReadAllText(Path.Combine(Site, "sitemap.xml")));
         }
 
         private static HashSet<string> MarkdownAnchors(string markdown)
@@ -288,7 +326,7 @@ namespace CyrFlip.Tests
             return ids;
         }
 
-        private static string Page(string kind, string locale) => Path.Combine(Docs,
+        private static string Page(string kind, string locale) => Path.Combine(Site,
             locale == "en" ? kind + ".html" : locale + "/" + kind + ".html");
         private static string Url(string kind, string locale) => "https://serzhyale.github.io/CyrFlip/" +
             (kind == "index" ? locale == "en" ? "" : locale + "/" :
@@ -301,8 +339,8 @@ namespace CyrFlip.Tests
                 ["index"] = Locales,
                 ["guide"] = new[] { "en", "ru", "uk" }, ["store"] = new[] { "en", "ru", "uk" }, ["privacy"] = Locales, ["trust"] = Locales,
                 ["support"] = new[] { "en", "ru", "uk" }, ["faq"] = new[] { "en", "ru", "uk" } };
-            var sitemap = File.ReadAllText(Path.Combine(Docs, "sitemap.xml"));
-            var index = File.ReadAllText(Path.Combine(Docs, "search-index.json"));
+            var sitemap = File.ReadAllText(Path.Combine(Site, "sitemap.xml"));
+            var index = File.ReadAllText(Path.Combine(Site, "search-index.json"));
             foreach (var group in groups)
             {
                 string source = File.ReadAllText(Page(group.Key, "en"));
@@ -311,7 +349,7 @@ namespace CyrFlip.Tests
                 // The release facts block (version, date, ZIP links) is outside the content fingerprint, exactly as in
                 // tools/site/sync-doc-quality.py: a release moves no translation stamp.
                 body = Regex.Replace(body,
-                    Regex.Escape("<!-- release-facts: generated by tools/site/sync-doc-quality.py from tools/site/release-facts.json -->") + ".*?" + Regex.Escape("<!-- /release-facts -->"),
+                    Regex.Escape("<!-- release-facts: generated by scripts/site/sync-doc-quality.py from scripts/site/release-facts.json -->") + ".*?" + Regex.Escape("<!-- /release-facts -->"),
                     "", RegexOptions.Singleline);
                 // So is the identity picture in the brand (PRODUCT-IDENTITY rule 8, tools/site/apply-identity.py).
                 body = Regex.Replace(body, "<img class=\"brand-mark\"[^>]*>", "");
@@ -356,7 +394,7 @@ namespace CyrFlip.Tests
         [Fact]
         public void TermbaseHasFiveTermsPerLocaleAndGuidesUseThem()
         {
-            var data = Assert.IsType<Dictionary<string, object>>(new JavaScriptSerializer().DeserializeObject(File.ReadAllText(Path.Combine(Docs, "termbase.json"))));
+            var data = Assert.IsType<Dictionary<string, object>>(new JavaScriptSerializer().DeserializeObject(File.ReadAllText(Path.Combine(Site, "termbase.json"))));
             Assert.NotNull(data);
             var concepts = (object[])data!["concepts"];
             Assert.Equal(new[] { "layout", "conversion", "case flip", "CapsLock", "quick notes" }, concepts.Cast<string>());
@@ -376,9 +414,9 @@ namespace CyrFlip.Tests
             var forbidden = (Dictionary<string, object>)data["forbidden"];
             foreach (var locale in forbidden)
             {
-                string combined = string.Join(" ", Directory.GetFiles(Path.Combine(Docs, locale.Key), "*.html")
+                string combined = string.Join(" ", Directory.GetFiles(Path.Combine(Site, locale.Key), "*.html")
                     .Select(File.ReadAllText));
-                if (locale.Key == "en") combined = string.Join(" ", Directory.GetFiles(Docs, "*.html", SearchOption.TopDirectoryOnly).Select(File.ReadAllText));
+                if (locale.Key == "en") combined = string.Join(" ", Directory.GetFiles(Site, "*.html", SearchOption.TopDirectoryOnly).Select(File.ReadAllText));
                 foreach (string bad in (object[])locale.Value)
                     Assert.DoesNotContain(bad, combined, StringComparison.OrdinalIgnoreCase);
             }
@@ -389,7 +427,7 @@ namespace CyrFlip.Tests
         {
             // SITE-REPRESENTATION rule 8 (ticket S0054 D5): a control the guide names is the product's own
             // string of that language, in the app's strings and quoted by the guide.
-            var data = Assert.IsType<Dictionary<string, object>>(new JavaScriptSerializer().DeserializeObject(File.ReadAllText(Path.Combine(Docs, "termbase.json"))));
+            var data = Assert.IsType<Dictionary<string, object>>(new JavaScriptSerializer().DeserializeObject(File.ReadAllText(Path.Combine(Site, "termbase.json"))));
             var controls = (Dictionary<string, object>)data["controls"];
             string table = string.Join(" ", Directory.GetFiles(Path.Combine(Repo, "src", "CyrFlip"), "Localization*.cs").Select(File.ReadAllText));
             var appStrings = new Dictionary<string, HashSet<string>>

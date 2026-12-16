@@ -474,13 +474,20 @@ namespace CyrFlip
 
         /// <summary>
         /// <c>notes_list</c>: answered by <c>notes_changes</c> or <c>refused</c>. One page - the caller asks again
-        /// from the last revision it received while <see cref="ExchangeNotesChanges.More"/> is set.
+        /// from the last revision it received while <see cref="ExchangeNotesChanges.More"/> is set, passing
+        /// <paramref name="full"/> true while continuing a <c>full</c> listing (item FW).
         /// </summary>
-        public async Task<ExchangeOutcome<ExchangeNotesChanges>> NotesListAsync(ExchangeSession session, long since, CancellationToken ct)
+        public Task<ExchangeOutcome<ExchangeNotesChanges>> NotesListAsync(ExchangeSession session, long since, CancellationToken ct)
+            => NotesListAsync(session, since, false, ct);
+
+        /// <summary>
+        /// <c>notes_list</c> with an explicit <c>full</c> continuation flag (DEVICE-EXCHANGE 1.17, item FW).
+        /// </summary>
+        public async Task<ExchangeOutcome<ExchangeNotesChanges>> NotesListAsync(ExchangeSession session, long since, bool full, CancellationToken ct)
         {
             try
             {
-                await session.Connection.SendAsync(ExchangeMembers.NotesList(since), ct).ConfigureAwait(false);
+                await session.Connection.SendAsync(ExchangeMembers.NotesList(since, full), ct).ConfigureAwait(false);
                 ExchangeFrame? answer = await ReceiveAnswerAsync(session, ct, "notes_changes").ConfigureAwait(false);
                 if (answer == null) return ExchangeOutcome.Fail<ExchangeNotesChanges>(ExchangeCodes.Unanswered);
                 if (answer.Type == "refused") return ExchangeOutcome.Fail<ExchangeNotesChanges>(ReasonOf(answer));
@@ -508,9 +515,16 @@ namespace CyrFlip
                 if (answer == null) return ExchangeOutcome.Fail<ExchangeNotePutResult>(ExchangeCodes.Unanswered);
                 if (answer.Type == "refused")
                 {
-                    ExchangeFrame? current = answer.Obj("current");
-                    if (answer.Str("reason") == ExchangeNotes.ReasonNoteConflict && current != null)
-                        return ExchangeOutcome.Success(new ExchangeNotePutResult { NoteId = noteId, Conflict = ExchangeNoteRecord.From(current) });
+                    if (answer.Str("reason") == ExchangeNotes.ReasonNoteConflict)
+                    {
+                        ExchangeFrame? current = answer.Obj("current");
+                        return ExchangeOutcome.Success(new ExchangeNotePutResult
+                        {
+                            NoteId = noteId,
+                            Conflict = current != null ? ExchangeNoteRecord.From(current) : null,
+                            ConflictMissing = current == null,
+                        });
+                    }
                     return ExchangeOutcome.Fail<ExchangeNotePutResult>(ReasonOf(answer));
                 }
                 return ExchangeOutcome.Success(new ExchangeNotePutResult

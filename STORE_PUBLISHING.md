@@ -37,10 +37,10 @@ clipboard, `SetSystemCursor`, etc. - so the desktop app behaves exactly as unpac
 
 | File | Role |
 | --- | --- |
-| `msix/AppxManifest.xml` | Package manifest: Identity placeholders, `runFullTrust`, `startupTask`, visual assets. |
-| `msix/identity.json` | The Store identity (name, publisher, display name, Store ID, package family name) - read first by the build script, which stops without it. |
-| `msix/build-msix.ps1` | build → version remap → stage payload → generate logos → fill manifest → `makeappx pack` → optional self-sign. |
-| `msix/README.md` | Build/submit instructions. |
+| `publishing/msix/AppxManifest.xml` | Package manifest: Identity placeholders, `runFullTrust`, `startupTask`, visual assets. |
+| `publishing/msix/identity.json` | The Store identity (name, publisher, display name, Store ID, package family name) - read first by the build script, which stops without it. |
+| `publishing/msix/build-msix.ps1` | build → version remap → stage payload → generate logos → fill manifest → `makeappx pack` → optional self-sign. |
+| `publishing/msix/README.md` | Build/submit instructions. |
 
 **Version gotcha (important):** the Store requires a 4-part version with the **revision = 0**
 (`Major.Minor.Build.0`), and each part ≤ 65535. The build script remaps the app's `YY.M.D.HHmm`
@@ -56,7 +56,7 @@ winget install Microsoft.WindowsSDK.10.0.26100
 ## Phase 3 - Verify locally before uploading
 
 ```powershell
-.\msix\build-msix.ps1 -SelfSign
+.\publishing\msix\build-msix.ps1 -SelfSign
 # prints two commands: Import-Certificate (run as admin) + Add-AppxPackage
 ```
 Pitfalls hit in practice:
@@ -74,7 +74,7 @@ Pitfalls hit in practice:
 1. **Account settings → Programs → Windows → Get started** (NOT "Windows Desktop Applications" - that
    one is telemetry for EV-signed Win32 apps). Registration is free (choose **Individual**).
 2. **Create a new product → MSIX or PWA app** → reserve the app name.
-3. **Product ▸ Product identity** → copy three values into `msix/identity.json`:
+3. **Product ▸ Product identity** → copy three values into `publishing/msix/identity.json`:
    - `Package/Identity/Name` → `IdentityName`
    - `Package/Identity/Publisher` (e.g. `CN=..`) → `Publisher`
    - `Package/Properties/PublisherDisplayName` → `PublisherDisplayName`
@@ -83,7 +83,7 @@ Pitfalls hit in practice:
 4. Build the Store package (no `-SelfSign`) - the script reads the identity from that file - and upload
    the **unsigned** `.msix`:
    ```powershell
-   .\msix\build-msix.ps1 -ReleaseZip <the tag's release ZIP> -Version <YY.M.D.HHmm>
+   .\publishing\msix\build-msix.ps1 -ReleaseZip <the tag's release ZIP> -Version <YY.M.D.HHmm>
    ```
 
 ---
@@ -92,8 +92,8 @@ Pitfalls hit in practice:
 
 | Item | Requirement / gotcha | How CyrFlip did it |
 | --- | --- | --- |
-| **Privacy policy** | Required when the app touches keyboard/clipboard/personal data | `docs/privacy.html` on GitHub Pages → URL (text variant also accepted) |
-| **Screenshots** | At least 1, PNG **≥ 1366×768** | `tools/store/make-screenshot.ps1` composes a promo image from brand assets |
+| **Privacy policy** | Required when the app touches keyboard/clipboard/personal data | `site/privacy.html` on GitHub Pages → URL (text variant also accepted) |
+| **Screenshots** | At least 1, PNG **≥ 1366×768** | `scripts/store/make-screenshot.ps1` composes a promo image from brand assets |
 | **Store logos** | Optional (Store falls back to package logos), but Box art improves the page | `dotnet run --project tools/IconGen -- store` → branded Box art + tile icons + 9:16 poster |
 | **Description** | Required | see template below |
 | **Product features** | Bullet list, each ≤ 200 chars | see template below |
@@ -114,16 +114,16 @@ justification + a clear description pre-empt most questions.
 
 The identity is fixed once the app is reserved, so an update is just a new submission:
 
-1. Rebuild the package - the **same** identity is read from `msix/identity.json`, and the build's
+1. Rebuild the package - the **same** identity is read from `publishing/msix/identity.json`, and the build's
    read-back fails when the packed archive differs from it. The version remap (`YY.(M*100+D).HHmm.0`) is monotonic, so the new package is automatically newer
    - no manual bump. Verify it exceeds the currently published version.
 2. Partner Center ▸ **Create new submission** ▸ replace the package ▸ refresh the listing(s) ▸ submit.
-3. **Localized listings**: all 13 live in `msix/store-listing-export.csv`, the source of truth, and go
-   in through *Store listings ▸ Import* (see `msix/README.md` for the export-then-merge cycle and the
+3. **Localized listings**: all 13 live in `publishing/msix/store-listing-export.csv`, the source of truth, and go
+   in through *Store listings ▸ Import* (see `publishing/msix/README.md` for the export-then-merge cycle and the
    import-folder trap). A language must exist on the submission first: *Manage additional languages* ▸
    add the locale, or its CSV column is dropped without a word. Pasting by hand is the fallback only -
-   `msix/store-listings.md` and `store/listing-*.txt` hold EN/RU/UK for that case and are **generated**
-   from the CSV by `msix/render-listing-mirrors.ps1`, so never edit the copy in them. A listing
+   `publishing/msix/store-listings.md` and `publishing/store/listing-*.txt` hold EN/RU/UK for that case and are **generated**
+   from the CSV by `publishing/msix/render-listing-mirrors.ps1`, so never edit the copy in them. A listing
    language is independent of the package's `<Resource Language>` set, so an English-UI app can still
    have a Russian product page.
 
@@ -136,17 +136,17 @@ The identity is fixed once the app is reserved, so an update is just a new submi
 > preflight reads the live state through it once, before the tag (shared canon script, one
 > `submission get`, a refusal stops the release, an unavailable channel prints that the Store step is
 > manual). What may be run, the credential rules, the preflight and the output traps are in
-> [msix/README.md](msix/README.md).
+> [publishing/msix/README.md](publishing/msix/README.md).
 
 ---
 
 ## Reuse checklist for the next product
 
-1. Copy **`msix/`** → edit `AppxManifest.xml` (`DisplayName`, `Description`, `Application Id`) and the
-   `msix/identity.json` (the identity the build script reads).
-2. Copy **`tools/store/make-screenshot.ps1`** and the **store branch of `tools/IconGen`** → point at the
+1. Copy **`publishing/msix/`** → edit `AppxManifest.xml` (`DisplayName`, `Description`, `Application Id`) and the
+   `publishing/msix/identity.json` (the identity the build script reads).
+2. Copy **`scripts/store/make-screenshot.ps1`** and the **store branch of `scripts/IconGen`** → point at the
    new app's assets.
-3. Copy **`docs/privacy.html`** → rewrite the "what the app accesses" section for the new product.
+3. Copy **`site/privacy.html`** → rewrite the "what the app accesses" section for the new product.
 4. If it's also a tray/desktop app, reuse the **code patterns**: `PackageInfo`, `startupTask` instead of
    `HKCU\Run`, `%ProgramData%` instead of `%LOCALAPPDATA%` for externally-read files.
 5. Rewrite the **text templates** below for the new product (same structure).
@@ -200,5 +200,5 @@ Data sharing: none. Children: no data collected. Open source: <repo URL>. Contac
 
 ---
 
-_Generated while publishing CyrFlip. See `msix/README.md` for the packaging detail and `docs/privacy.html`
+_Generated while publishing CyrFlip. See `publishing/msix/README.md` for the packaging detail and `site/privacy.html`
 for the live privacy-policy page._

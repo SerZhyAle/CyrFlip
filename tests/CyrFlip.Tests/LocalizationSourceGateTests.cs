@@ -292,7 +292,7 @@ namespace CyrFlip.Tests
                 Assert.True(Regex.IsMatch(key, @"^.+ \([^()]+\)$"), "an English display text on a key without a context: " + key);
                 Assert.Equal(key.Substring(0, key.LastIndexOf(" (", StringComparison.Ordinal)), display);
             }
-            Assert.Equal(8, withDisplay.Count);   // Context-qualified display names, including the microscopic tile size.
+            Assert.Equal(13, withDisplay.Count);  // Context-qualified display names: 8 original + 4 remote-control + Closed "{0}". (control).
         }
 
         /// <summary>

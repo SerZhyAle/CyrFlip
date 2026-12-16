@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net.Security;
@@ -130,12 +131,19 @@ namespace CyrFlip.Tests
         public long StandardVersion;
         public string StandardUpdatedAt = "";
 
-        // the notes store (DEVICE-EXCHANGE 1.13, item FG): one record per noteId, the latest; sealed, never opened
+        // the notes store (DEVICE-EXCHANGE 1.13/1.17, items FG, FL, FX, FZ): one record per noteId, the latest; sealed, never opened
         public readonly List<ExchangeNoteRecord> Notes = new List<ExchangeNoteRecord>();
         public long NotesRevision;
         public long NotesHorizon;
         public int NotesCount = 5000;
+        /// <summary>Item FZ default byte limit (256 MiB): sum of UTF-8 bytes of <c>sealed</c> over live records; tombstones count 0.</summary>
+        public long NotesBytes = 268435456L;
+        /// <summary>Item FX delivery bound: maximum body bytes of a single-record <c>notes_changes</c> frame.</summary>
+        public int MaxNotesChangesFrameBytes = ExchangeWire.MaxFramePostAuth;
         public int NotesPageSize = 100;
+
+        /// <summary>Item FZ measure: UTF-8 byte sum of <c>sealed</c> across live records.</summary>
+        public long LiveNotesBytes() => Notes.Where(r => !r.Deleted).Sum(r => (long)Encoding.UTF8.GetByteCount(r.BoxJson));
 
         /// <summary>Purges every tombstone and raises the horizon to the highest revision purged (item FG).</summary>
         public void PurgeTombstones()
@@ -170,6 +178,12 @@ namespace CyrFlip.Tests
         public Action? OnInfoAnswered;
         /// <summary>When 0 or more, an unsolicited notes_changed with this revision precedes the next notes answer.</summary>
         public long PushNotesChangedBeforeAnswer = -1;
+        /// <summary>Every <c>notes_list</c> frame received by the server, in order (for asserting item FW <c>full</c>/<c>since</c>).</summary>
+        public readonly List<ExchangeFrame> NotesListRequests = new List<ExchangeFrame>();
+        /// <summary>Optional override for <c>notes_list</c> answers (e.g. stalled <c>more: true</c> pages).</summary>
+        public Func<ExchangeFrame, ExchangeMembers?>? OverrideNotesList;
+        /// <summary>When &gt; 0, drops the stream on the Nth <c>notes_list</c> request without answering (mid-listing disconnect).</summary>
+        public int DropNotesListOnCall;
         private int _tokenCounter;
         private int _clipCounter;
         private readonly object _gate = new object();
@@ -278,10 +292,17 @@ namespace CyrFlip.Tests
                             if (gone != null) { gone.Token = ""; account.Devices.Remove(gone); }
                             break;
                         case "notes_list":
+                            lock (_gate) NotesListRequests.Add(next);
+                            if (DropNotesListOnCall > 0 && Interlocked.Decrement(ref DropNotesListOnCall) == 0) return;
+                            long listPush = Interlocked.Exchange(ref PushNotesChangedBeforeAnswer, -1);
+                            if (listPush >= 0) await Write(s, new ExchangeMembers("notes_changed").Add("notesRevision", listPush));
+                            ExchangeMembers listReply = OverrideNotesList?.Invoke(next) ?? NotesChanges(account!, next);
+                            await Write(s, listReply);
+                            break;
                         case "notes_put":
                             long push = Interlocked.Exchange(ref PushNotesChangedBeforeAnswer, -1);
                             if (push >= 0) await Write(s, new ExchangeMembers("notes_changed").Add("notesRevision", push));
-                            await Write(s, next.Type == "notes_list" ? NotesChanges(account!, next) : NotesPut(account!, device!, next));
+                            await Write(s, NotesPut(account!, device!, next));
                             break;
                         case "keepalive":
                             await Write(s, new ExchangeMembers("keepalive")); break;
@@ -366,24 +387,50 @@ namespace CyrFlip.Tests
         }
 
         /// <summary>
-        /// notes_list (item FI): the records above since, ascending, paged; <c>full</c> when since is below the horizon.
-        /// A full listing is the pages of <c>since: 0</c> - the paging stays "above the last revision received", so a
-        /// client that restarts at 0 on <c>full</c> receives every record of the store exactly once (ticket S0105, A8).
+        /// notes_list (items FI and FW): when <c>full: true</c> is sent, the horizon test is skipped and records above
+        /// <c>since</c> are returned with <c>full: true</c>; otherwise <c>since &lt; notesHorizon</c> starts a <c>full</c>
+        /// listing from the lowest record of the store. Paging respects both <see cref="FakeAccount.NotesPageSize"/> and
+        /// the 262144-byte frame limit.
         /// </summary>
         private static ExchangeMembers NotesChanges(FakeAccount account, ExchangeFrame request)
         {
             if (account.Kind == "guest") return new ExchangeMembers("refused").Add("reason", "not-permitted");
             long since = request.Long("since");
             if (since < 0) return new ExchangeMembers("refused").Add("reason", "invalid-payload");
-            bool full = since < account.NotesHorizon;
-            List<ExchangeNoteRecord> above = account.Notes.Where(r => r.Revision > since).OrderBy(r => r.Revision).ToList();
-            bool more = above.Count > account.NotesPageSize;
-            var records = above.Take(account.NotesPageSize).Select(r => (object)RecordMembers(r)).ToList();
+            bool continueFull = request.Bool("full");
+            bool full = continueFull || since < account.NotesHorizon;
+            List<ExchangeNoteRecord> candidates = (full && !continueFull
+                ? account.Notes
+                : account.Notes.Where(r => r.Revision > since))
+                .OrderBy(r => r.Revision).ToList();
+
+            var page = new List<object>();
+            int limit = Math.Max(1, account.NotesPageSize);
+            for (int i = 0; i < candidates.Count && page.Count < limit; i++)
+            {
+                page.Add(RecordMembers(candidates[i]));
+                if (page.Count > 1)
+                {
+                    bool moreIfTake = i + 1 < candidates.Count;
+                    var probe = new ExchangeMembers("notes_changes")
+                        .Add("notesRevision", account.NotesRevision).Add("notesHorizon", account.NotesHorizon)
+                        .Add("records", page).Add("more", moreIfTake).Add("full", full);
+                    if (BodyByteCount(probe) > account.MaxNotesChangesFrameBytes)
+                    {
+                        page.RemoveAt(page.Count - 1);
+                        break;
+                    }
+                }
+            }
+            bool more = page.Count < candidates.Count;
             return new ExchangeMembers("notes_changes").Add("notesRevision", account.NotesRevision).Add("notesHorizon", account.NotesHorizon)
-                .Add("records", records).Add("more", more).Add("full", full);
+                .Add("records", page).Add("more", more).Add("full", full);
         }
 
-        /// <summary>notes_put (items FI, FJ, FL), the checks in the contract's order: guest, members, conflict, limits.</summary>
+        /// <summary>
+        /// notes_put (items FI, FJ, FL, FX, FZ), the checks in the contract's order: guest, members, conflict, then
+        /// limits (count, byte limit, delivery bound).
+        /// </summary>
         private ExchangeMembers NotesPut(FakeAccount account, FakeDevice device, ExchangeFrame put)
         {
             ExchangeMembers Refused(string reason) => new ExchangeMembers("refused").Add("reason", reason);
@@ -403,15 +450,44 @@ namespace CyrFlip.Tests
                 return conflict;
             }
             if (stored == null && account.Notes.Count >= account.NotesCount) return Refused("limit-reached");
-            if (stored != null) account.Notes.Remove(stored);
-            long revision = ++account.NotesRevision;
+            long newBytes = deleted ? 0 : Encoding.UTF8.GetByteCount(box);
+            long oldBytes = stored != null && !stored.Deleted ? Encoding.UTF8.GetByteCount(stored.BoxJson) : 0;
+            if (!deleted && newBytes > oldBytes && account.LiveNotesBytes() - oldBytes + newBytes > account.NotesBytes)
+                return Refused("limit-reached");
+
+            long revision = account.NotesRevision + 1;
             var record = new ExchangeNoteRecord
             {
                 NoteId = noteId, Revision = revision, SourceDeviceId = device.DeviceId, Deleted = deleted, BoxJson = deleted ? "" : box,
                 StoredAt = new DateTime(2026, 11, 15, 10, 0, 0, DateTimeKind.Utc).AddSeconds(revision).ToString("yyyy-MM-ddTHH:mm:ssZ"),
             };
+            if (!deleted)
+            {
+                var alone = new ExchangeMembers("notes_changes")
+                    .Add("notesRevision", revision).Add("notesHorizon", account.NotesHorizon)
+                    .Add("records", new object[] { RecordMembers(record) }).Add("more", false).Add("full", false);
+                if (BodyByteCount(alone) > account.MaxNotesChangesFrameBytes) return Refused("capacity");
+            }
+            if (stored != null) account.Notes.Remove(stored);
+            account.NotesRevision = revision;
             account.Notes.Add(record);
             return new ExchangeMembers("notes_stored").Add("noteId", noteId).Add("revision", revision).Add("storedAt", record.StoredAt);
+        }
+
+        /// <summary>UTF-8 JSON body byte count matching <see cref="ExchangeWire.Encode"/> without throwing above 262144 bytes.</summary>
+        internal static int BodyByteCount(ExchangeMembers members)
+        {
+            var body = new StringBuilder(256);
+            body.Append("{\"schemaVersion\":").Append(ExchangeWire.SchemaVersion.ToString(CultureInfo.InvariantCulture));
+            foreach (KeyValuePair<string, object?> member in members.Items)
+            {
+                body.Append(',');
+                ExchangeJson.WriteString(body, member.Key);
+                body.Append(':');
+                ExchangeJson.WriteValue(body, member.Value);
+            }
+            body.Append('}');
+            return Encoding.UTF8.GetByteCount(body.ToString());
         }
 
         private ExchangeMembers Info(FakeAccount account)

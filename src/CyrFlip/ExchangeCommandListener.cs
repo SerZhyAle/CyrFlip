@@ -341,8 +341,10 @@ namespace CyrFlip
             DateTime keepUntil = request?.WindowEndUtc ?? now.AddSeconds(RemoteControl.MaxTtlSeconds + 2 * RemoteControl.ClockSkewSeconds);
             if (keepUntil < now) keepUntil = now.AddSeconds(RemoteControl.ClockSkewSeconds);
             bool listening = _host.Listening;
+            RemoteControlGrant? grant = _host.GrantFor(entry.Id, controller);
             RemoteControlVerdict verdict = RemoteControlPolicy.Decide(request, parseReason, listening,
-                _host.GrantFor(entry.Id, controller), _manifest, now);
+                grant, _manifest, now);
+            verdict.Grant = grant;
             string verb = request?.Verb ?? "?";
             string risk = verdict.Spec?.Risk ?? "-";
             IReadOnlyList<string> argNames = request?.Args.Keys.ToList() ?? new List<string>();
@@ -663,7 +665,7 @@ namespace CyrFlip
                 Task pulse = Task.Run(() => PulseAsync(session, interval, alive.Token));
                 try
                 {
-                    // The first envelope after welcome makes this the control stream (7.2); list also teaches the keys.
+                    // The first envelope goes at once after welcome to claim the control stream (DEVICE-EXCHANGE 7.2 and 1.34 item HP); list also teaches the keys.
                     if (!TrySend(session, ExchangeMembers.List(), 10000)) return "retry";
                     Interlocked.Exchange(ref _connectedSinceUtcTicks, DateTime.UtcNow.Ticks);
                     SetState(RemoteStreamState.Online);

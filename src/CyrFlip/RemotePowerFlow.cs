@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -170,21 +171,95 @@ namespace CyrFlip
         }
 
         /// <summary>
-        /// <c>restart</c> and <c>shutdown</c> (rule 22): a non-forced <c>ExitWindowsEx</c>, then a bounded 15-second
-        /// observation of <c>WM_ENDSESSION</c> on a hidden window of ours - <c>TRUE</c> flushes a best-effort
-        /// <c>accepted</c>, a veto or a silence that long answers <c>failed</c> with every application still running.
+        /// OS boundary for <c>device restart</c> and <c>device shutdown</c> (REMOTE-CONTROL 0.17 rule 22): lets unit
+        /// tests verify last-application shutdown priority, probe-before-submit order, <c>data.returns</c>, and
+        /// <c>data.blockedBy</c> without calling <c>ExitWindowsEx</c>.
         /// </summary>
-        private static AppCommandResponse EndSession(bool restart, Func<string, string> T, SynchronizationContext? ui)
+        internal interface IEndSessionObserver : IDisposable
         {
-            if (!DeviceInterop.TryEnableShutdownPrivilege() || !DeviceInterop.ExitWindowsEx(restart ? DeviceInterop.EwxRestartWindows : DeviceInterop.EwxShutdown, IntPtr.Zero))
+            bool ObserveEnded(TimeSpan bound);
+        }
+
+        internal interface IEndSessionOs
+        {
+            bool SetLastAppShutdownLevel(uint level);
+            bool EnableShutdownPrivilege();
+            IEndSessionObserver? BeginObserve(SynchronizationContext? ui);
+            bool ExitWindows(bool restart);
+            string? QueryBlockingApplication();
+            string? DetectRestartReturns();
+        }
+
+        private sealed class WindowsEndSessionOs : IEndSessionOs
+        {
+            public static readonly WindowsEndSessionOs Instance = new WindowsEndSessionOs();
+            public bool SetLastAppShutdownLevel(uint level) => DeviceInterop.TrySetLastAppShutdownLevel(level);
+            public bool EnableShutdownPrivilege() => DeviceInterop.TryEnableShutdownPrivilege();
+            public IEndSessionObserver? BeginObserve(SynchronizationContext? ui) => ProbeOnUi(ui);
+            public bool ExitWindows(bool restart)
+                => DeviceInterop.ExitWindowsEx(restart ? DeviceInterop.EwxRestartWindows : DeviceInterop.EwxShutdown, IntPtr.Zero);
+            public string? QueryBlockingApplication() => DeviceInterop.QueryShutdownBlocker();
+            public string? DetectRestartReturns() => DeviceInterop.DetectRestartReturns();
+        }
+
+        /// <summary>Validates a <c>device restart</c> return token (<c>by-itself</c> or <c>after-sign-in</c>); null when unknown.</summary>
+        internal static string? NormalizeRestartReturns(string? value)
+        {
+            if (string.Equals(value, RemoteControl.RestartReturnsByItself, StringComparison.Ordinal))
+                return RemoteControl.RestartReturnsByItself;
+            if (string.Equals(value, RemoteControl.RestartReturnsAfterSignIn, StringComparison.Ordinal))
+                return RemoteControl.RestartReturnsAfterSignIn;
+            return null;
+        }
+
+        private static string? CleanBlocker(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return null;
+            string cleaned = RemoteCommandsLog.Clean(raw, 120);
+            return cleaned == "?" || cleaned.Length == 0 ? null : cleaned;
+        }
+
+        /// <summary>
+        /// <c>restart</c> and <c>shutdown</c> (REMOTE-CONTROL 0.17 rule 22): sets last-application shutdown priority
+        /// (<c>0x100</c>..`0x1FF` via <c>SetProcessShutdownParameters</c>) and opens the <c>WM_ENDSESSION</c> probe
+        /// before calling non-forced <c>ExitWindowsEx</c>. <c>WM_ENDSESSION(TRUE)</c> flushes a best-effort
+        /// <c>accepted</c> (with additive <c>data.returns</c> on <c>device restart</c> when known); a veto or a
+        /// 15-second timeout answers <c>failed</c> with additive <c>data.blockedBy</c> when Windows reports the
+        /// blocking application and forces nothing (programs already closed by Windows stay closed).
+        /// </summary>
+        internal static AppCommandResponse EndSession(bool restart, Func<string, string> T, SynchronizationContext? ui, IEndSessionOs? os = null)
+        {
+            IEndSessionOs boundary = os ?? WindowsEndSessionOs.Instance;
+            if (!boundary.SetLastAppShutdownLevel(DeviceInterop.ShutdownLevelLastApp))
                 return Failed(T("Windows refused the request."));
-            RemoteEndSessionProbe? probe = ProbeOnUi(ui);
+            if (!boundary.EnableShutdownPrivilege())
+                return Failed(T("Windows refused the request."));
+            IEndSessionObserver? probe = boundary.BeginObserve(ui);
             if (probe == null) return Failed(T("Windows refused the request."));
             using (probe)
             {
+                if (!boundary.ExitWindows(restart))
+                    return Failed(T("Windows refused the request."));
                 bool ending = probe.ObserveEnded(TimeSpan.FromSeconds(RemoteControl.EndSessionObserveSeconds));
-                if (ending) return AppCommandResponse.Accepted(T("Accepted; the session is ending."));
-                return Failed(T("An application with unsaved work did not agree, so nothing was closed."));
+                if (ending)
+                {
+                    Dictionary<string, object>? data = null;
+                    if (restart)
+                    {
+                        string? returns = NormalizeRestartReturns(boundary.DetectRestartReturns());
+                        if (returns != null)
+                            data = new Dictionary<string, object>(StringComparer.Ordinal) { ["returns"] = returns };
+                    }
+                    return AppCommandResponse.Accepted(T("Accepted; the session is ending."), data);
+                }
+                string? blockedBy = CleanBlocker(boundary.QueryBlockingApplication());
+                string message = blockedBy != null
+                    ? Localization.Format(T, "An application ({0}) did not agree to close, so nothing was forced; programs that Windows already closed stay closed.", blockedBy)
+                    : T("An application did not agree to close, so nothing was forced; programs that Windows already closed stay closed.");
+                AppCommandResponse failed = Failed(message);
+                if (blockedBy != null)
+                    failed.Data = new Dictionary<string, object>(StringComparer.Ordinal) { ["blockedBy"] = blockedBy };
+                return failed;
             }
         }
 
@@ -256,7 +331,7 @@ namespace CyrFlip
     /// REMOTE-CONTROL rule 22 - top-level because those messages go only to top-level windows, and
     /// <c>WS_EX_TOOLWINDOW</c> so it stays off Alt+Tab. Lives on the UI thread, which pumps it.
     /// </summary>
-    internal sealed class RemoteEndSessionProbe : NativeWindow, IDisposable
+    internal sealed class RemoteEndSessionProbe : NativeWindow, RemotePowerFlow.IEndSessionObserver
     {
         internal const int WM_ENDSESSION = 0x0016;
         private const int WS_EX_TOOLWINDOW = 0x00000080;

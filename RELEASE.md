@@ -26,8 +26,8 @@ GitHub-минуты **не тратятся**.
 .\build.ps1 -Commit -Message "fix caret" -Push # ещё и push в main
 ```
 
-Каждая успешная сборка последним шагом записывается в **учёт релизов** `releases/`
-(контракт `RELEASE-LEDGER`, скрипт `tools\release-ledger.ps1`): последняя собранная версия каждого
+Каждая успешная сборка последним шагом записывается в **учёт релизов** `dev/releases/`
+(контракт `RELEASE-LEDGER`, скрипт `scripts\release-ledger.ps1`): последняя собранная версия каждого
 пакета, включая тестовые сборки. Запись учёта никогда не валит сборку - сбой это одна жёлтая строка.
 
 Почему пуш сборки не платный: коммит получает `[skip ci]` в сообщении, и GitHub **нативно
@@ -62,8 +62,8 @@ GitHub-минуты **не тратятся**.
 1. Создаёт **пустой коммит** `release: vX.Y.Z` (якорь без `[skip ci]`).
 2. Ставит тег `vX.Y.Z` и пушит ветку + тег.
 3. Тег запускает `release.yml` → подписанный ZIP + `.sha256` + GitHub Release.
-4. Записывает в учёт релизов (`releases/builds.json`, kind `release`) и событие канала
-   GitHub `submitted` - остальные шаги каналов записывает чек-лист (см. `tools\release-ledger.ps1`).
+4. Записывает в учёт релизов (`dev/releases/builds.json`, kind `release`) и событие канала
+   GitHub `submitted` - остальные шаги каналов записывает чек-лист (см. `scripts\release-ledger.ps1`).
 
 ### Защита от двойной оплаты
 - `ci.yml` запускается только вручную (Actions -> CI -> Run workflow, S0081): ни пуш в `main`, ни
@@ -74,27 +74,27 @@ GitHub-минуты **не тратятся**.
 ### Полный чек-лист релиза (его же печатает `release.ps1`)
 1. **GitHub-сборка зелёная** - `release.yml` собрал `CyrFlip-<ver>-windows-x64.zip` + `.sha256`
    и создал GitHub Release. Скопировать URL ZIP-ассета и SHA256 из лога.
-2. **Сайт/доки** - деплоятся из `/docs` автоматически на пуше выше. Проверить GitHub Pages;
-   обновить версии/чейнджлог в `docs/`, если менялось поведение для пользователя.
+2. **Сайт/доки** - деплоятся из `site/` через `.github/workflows/pages.yml` на пуше выше. Проверить GitHub Pages;
+   обновить версии/чейнджлог в `site/`, если менялось поведение для пользователя.
 3. **winget** (`SerZhyAle.CyrFlip`) - **не** `wingetcreate update`: та команда пересобирает манифест из
    уже опубликованного в winget-pkgs и меняет только версию с URL, так что `Description`,
    `ShortDescription`, `Tags` и `ReleaseNotes` этого репозитория до магазина не доезжают. Собирать из
-   шаблонов `winget/*.yaml`: скопировать их в отдельную папку, подставить `__VERSION__` / `__URL__` /
+   шаблонов `publishing/winget/*.yaml`: скопировать их в отдельную папку, подставить `__VERSION__` / `__URL__` /
    `__SHA256__`, нацелить `ReleaseNotesUrl` на `/releases/tag/v<ver>`, затем `winget validate` +
    `winget install --manifest <dir>` и `wingetcreate submit --prtitle "SerZhyAle.CyrFlip version <ver>"`.
    **Тело PR заполнить руками** (`gh pr edit`): `wingetcreate` отправляет шаблон Microsoft нетронутым,
    с пустым описанием и снятыми галочками, и такой PR читается как «ничего не проверено».
-4. **Microsoft Store (MSIX)** - `msix\build-msix.ps1 -ReleaseZip <ZIP релиза> -Version <версия>` (identity
-   Store скрипт читает из `msix\identity.json` и без него не собирает; Store ID `9NB4W41NGQJ4`),
+4. **Microsoft Store (MSIX)** - `publishing\msix\build-msix.ps1 -ReleaseZip <ZIP релиза> -Version <версия>` (identity
+   Store скрипт читает из `publishing\msix\identity.json` и без него не собирает; Store ID `9NB4W41NGQJ4`),
    затем Partner Center → Create new submission → заменить `.msix` → *Store listings → Import* из
-   `msix/store-listing-export.csv` (источник истины, все 13 языков; `msix/store-listings.md` и
-   `store/listing-*.txt` **генерируются** из него скриптом `msix/render-listing-mirrors.ps1` и годятся
+   `publishing/msix/store-listing-export.csv` (источник истины, все 13 языков; `publishing/msix/store-listings.md` и
+   `publishing/store/listing-*.txt` **генерируются** из него скриптом `publishing/msix/render-listing-mirrors.ps1` и годятся
    только как ручной фолбэк) → Submit. Канал `msstore` здесь только на чтение: preflight `release.ps1` до
    тега читает живое состояние общим скриптом канона (один `msstore submission get`; код 1 останавливает
    релиз с причиной - например, висит черновик, сделанный в консоли; код 2 печатает, что шаг Store
-   ручной, и ничего не меняет; одна строка-свидетельство на запуск в `artifacts\store-channel-evidence.jsonl`;
+   ручной, и ничего не меняет; одна строка-свидетельство на запуск в `dist\store-channel-evidence.jsonl`;
    `-SkipStoreChannel` пропускает проверку), загрузку и отправку делает человек в Partner Center.
-   Детали: [msix/README.md](msix/README.md), [STORE_PUBLISHING.md](STORE_PUBLISHING.md).
+   Детали: [publishing/msix/README.md](publishing/msix/README.md), [STORE_PUBLISHING.md](STORE_PUBLISHING.md).
 5. **Расширение VS Code** (только если менялся `vscode-extension/`) - поднять `version` в
    `vscode-extension/package.json`, затем `npm install ; npm run compile ; npx @vscode/vsce publish`.
 6. **Smoke-тест** опубликованного: `winget install` / установка из Store после прохождения сертификации.
@@ -102,28 +102,28 @@ GitHub-минуты **не тратятся**.
 > Шаги 3-5 требуют внешних кредов/интерактива и оставлены ручными намеренно - `release.ps1`
 > их не выполняет, но печатает как чек-лист, чтобы ничего не забыть.
 
-### Учёт релизов - `releases/` (`RELEASE-LEDGER`)
+### Учёт релизов - `dev/releases/` (`RELEASE-LEDGER`)
 
 Какая версия где опубликована, больше не спрашивается у площадок или у автора - это читается из
-`releases/`: `channels.json` (пакеты и каналы), `builds.json` (последняя сборка каждого пакета:
+`dev/releases/`: `channels.json` (пакеты и каналы), `builds.json` (последняя сборка каждого пакета:
 локальные сборки - `test`, релизный ZIP - `release`, MSIX - `release`/`msix`), `history.jsonl`
 (все события публикации, append-only) и `RELEASES.md` (человекочитаемый рендер, руками не правится).
 Пакета два - `cyrflip` (ZIP, winget, Store, одна версия `YY.M.D.HHmm`) и `cyrflip-vscode`
-(Marketplace, своя версия). Один писатель - `tools\release-ledger.ps1`; каждая строка чек-листа
+(Marketplace, своя версия). Один писатель - `scripts\release-ledger.ps1`; каждая строка чек-листа
 выше несёт свою команду записи. Посмотреть:
 
 ```powershell
-pwsh tools\release-ledger.ps1 show      # что собрано, что live, что в полёте, по всем каналам
-pwsh tools\release-ledger.ps1 probe     # перечитать каналы (read-only) и дописать то, что изменилось
+pwsh scripts\release-ledger.ps1 show      # что собрано, что live, что в полёте, по всем каналам
+pwsh scripts\release-ledger.ps1 probe     # перечитать каналы (read-only) и дописать то, что изменилось
 ```
 
-`msix\build-msix.ps1` тоже пишет в учёт: собранный им Store-пакет появляется в `builds.json`
+`publishing\msix\build-msix.ps1` тоже пишет в учёт: собранный им Store-пакет появляется в `builds.json`
 последним шагом. Консоль сборки `msstore` остаётся read-only: учёт подтверждает рукой
 (`confirm`) с публичной страницей как свидетельством.
 
 ### Заметка автора: белый список антивирусов
 
-Пользовательская сторона предупреждений - страница `docs/trust.html` (13 языков, контракт
+Пользовательская сторона предупреждений - страница `site/trust.html` (13 языков, контракт
 `INSTALL-TRUST`). Авторская сторона живёт здесь, а не на пользовательских страницах: если новая сборка
 снова ловит `IDP.Generic`, можно подать файл в
 [Avast/AVG Whitelisting Program](https://businesshelp.avast.com/Content/Products/General_Help/Whitelisting/WhitelistingProgram.htm),

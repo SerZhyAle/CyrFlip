@@ -45,6 +45,8 @@ namespace CyrFlip.Tests
                 "the draw-on-capture editor's window: the same frozen picture, the dimming and the shapes (S0071 6.3)",
             ["CyrFlip.LauncherTaskbarWindow"] =
                 "a 1x1 window at Opacity 0 that exists only to own a taskbar button - there is nothing to paint",
+            ["CyrFlip.RecordingIndicatorForm"] =
+                "non-activating capture-excluded red recording dot painted with ThemePalette.Light.StatusErrorFill and ThemePalette.CaptureFrame",
         };
 
         private readonly string _root = Path.Combine(Path.GetTempPath(), "CyrFlipThemeTests", Guid.NewGuid().ToString("N"));
@@ -251,6 +253,7 @@ namespace CyrFlip.Tests
                 return new SettingsForm.SettingsSearchDialog(owner);
             });
             yield return ("SettingsLoadingNotice", () => new SettingsLoadingNotice(language));
+            yield return ("InputBanner", () => new InputBanner(language));
             yield return ("HotkeyDialog", () => new HotkeyDialog("Ctrl+Shift+F12", Localization.Translate(language, "Shortcut"), language));
             yield return ("LayoutPickerDialog", () => new LayoutPickerDialog(new string[0], language, available));
             yield return ("LayoutConversionDialog", () => new LayoutConversionDialog(layouts, null, language));

@@ -96,12 +96,18 @@ namespace CyrFlip
 #endif
         }
 
+        /// <summary>Record <paramref name="hwnd"/> immediately if it is another program's window, without waiting for the 150 ms poll.</summary>
+        internal void RecordActiveWindow(IntPtr hwnd)
+        {
+            if (IsUserWindow(hwnd)) _lastActive = hwnd;
+        }
+
         /// <summary>
         /// True when the window is somebody else's document/input window: not the shell's taskbar
         /// surfaces (which the notification area belongs to) and not one of ours - the settings
         /// window, the history strip and the overlay must never become the layout-switch target.
         /// </summary>
-        private static bool IsUserWindow(IntPtr hwnd)
+        internal static bool IsUserWindow(IntPtr hwnd)
         {
             if (hwnd == IntPtr.Zero) return false;
 

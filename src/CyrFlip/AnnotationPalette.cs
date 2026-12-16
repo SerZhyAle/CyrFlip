@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Globalization;
 
 namespace CyrFlip
 {
@@ -32,6 +33,46 @@ namespace CyrFlip
         public static Color Default => Color.Red;
 
         public const int DefaultIndex = 2;
+
+        /// <summary>Alpha of the translucent highlighter stroke so text underneath stays legible.</summary>
+        public const int HighlighterAlpha = 104;
+
+        /// <summary>The highlighter colour for <paramref name="ink"/>.</summary>
+        public static Color HighlighterColor(Color ink) => Color.FromArgb(HighlighterAlpha, ink);
+
+        /// <summary>Black or white ink - whichever holds higher WCAG contrast against <paramref name="fill"/>.</summary>
+        public static Color ContrastInk(Color fill)
+            => ThemePalette.Contrast(Color.Black, fill) > ThemePalette.Contrast(Color.White, fill)
+                ? Color.Black
+                : Color.White;
+
+        /// <summary>Default fill for CLI numbered callout badges (<c>picture annotate</c>, ticket CYRFLP-0238): crimson red (#D32F2F).</summary>
+        public static Color DefaultCalloutFill => Color.FromArgb(255, 211, 47, 47);
+
+        /// <summary>Outer halo ring around a callout badge: white on normal/dark fills, black on near-white fills so the ring stays visible.</summary>
+        public static Color CalloutRingColor(Color fill)
+            => ThemePalette.Contrast(Color.White, fill) < 1.5
+                ? Color.Black
+                : Color.White;
+
+        /// <summary>Parse a <c>#RRGGBB</c> or <c>#AARRGGBB</c> hex colour literal for <c>picture annotate</c>.</summary>
+        public static bool TryParseHexColor(string? text, out Color color)
+        {
+            color = Color.Empty;
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            string s = text!.Trim();
+            if (s.Length != 7 && s.Length != 9) return false;
+            if (s[0] != '#') return false;
+            if (!uint.TryParse(s.Substring(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint hex))
+                return false;
+            if (s.Length == 7)
+            {
+                color = Color.FromArgb(255, (int)((hex >> 16) & 0xFF), (int)((hex >> 8) & 0xFF), (int)(hex & 0xFF));
+                return true;
+            }
+            color = Color.FromArgb((int)((hex >> 24) & 0xFF), (int)((hex >> 16) & 0xFF), (int)((hex >> 8) & 0xFF), (int)(hex & 0xFF));
+            return true;
+        }
 
         /// <summary>The swatch index of an ink the toolbar currently holds; 0 when it is none of them.</summary>
         public static int IndexOf(Color ink)

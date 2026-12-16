@@ -6,6 +6,9 @@ on:
   # It runs only when the owner names it (Actions -> CI -> Run workflow). The release runs the same build
   # and suite against the tag's own tree: release.ps1 (the preflight, which also builds IconGen) and
   # release.yml (after the tag).
+  # CHECK-PLACEMENT 0.11 rule 2: because this workflow is workflow_dispatch-only with no push/PR path
+  # filter, no path-filter exclusion can hide DocumentationQualityTests or TrustPageTests (both run as
+  # part of CyrFlip.sln here and in release.ps1 / release.yml).
   workflow_dispatch:
 
 # A second dispatch on the same ref cancels the previous still-running CI run, so a burst
@@ -58,7 +61,7 @@ jobs:
         run: |
           dotnet test CyrFlip.sln -c Release --no-build --verbosity normal --logger trx --results-directory TestResults
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ./tools/Assert-TestRun.ps1 -ResultsDirectory TestResults -AllowSkipped
+          ./scripts/Assert-TestRun.ps1 -ResultsDirectory TestResults -AllowSkipped
 
       - name: Build IconGen
-        run: dotnet build tools/IconGen --configuration Release
+        run: dotnet build scripts/IconGen --configuration Release

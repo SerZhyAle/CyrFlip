@@ -19,6 +19,8 @@ namespace CyrFlip.Modern.Ui
         internal const string Autostart = "autostart";                 // bool  -> SetAutostartFromSettings
         internal const string KeepAwake = "keep-awake";                // bool  -> keep-awake tray item
         internal const string KeepScreen = "keep-screen";              // bool  -> keep-screen tray item
+        internal const string KeepAwakeTimerStart = "keep-awake-timer-start"; // (int Minutes, bool KeepScreen) -> BeginKeepAwakeSession
+        internal const string KeepAwakeTimerStop = "keep-awake-timer-stop";   // null -> CancelKeepAwakeSession
         internal const string UiLanguage = "ui-language";              // string language name -> SetUiLanguage
         internal const string Transfer = "settings-transfer";          // "export" | "import" | "restore"
         internal const string CaseEnabled = "case-enabled";            // bool  -> SetCaseHotkeyEnabled
@@ -88,6 +90,8 @@ namespace CyrFlip.Modern.Ui
         internal const string LanguageSwitch = "language-switch";      // EnableLanguageSwitch
         internal const string CapsAfter = "caps-after";                // FlipCapsLockAfter
         internal const string ConvertSymbols = "convert-symbols";      // ConvertSymbols
+        internal const string LastWordFallback = "last-word-fallback"; // FixLastWordWhenNoSelection
+        internal const string HistoryDirectPaste = "history-direct-paste"; // ClipboardHistoryDirectPaste
         internal const string Conversions = "conversion-profiles";     // LayoutConversionProfiles
         internal const string ExternalCommands = "external-commands";  // EnableExternalCommands
         internal const string SettingsBackup = "settings-backup";      // SettingsBackupEnabled
@@ -251,6 +255,10 @@ namespace CyrFlip.Modern.Ui
                     _ => { OpenBackupsFolder(); return Task.CompletedTask; }));
             transfer.HeaderCommands = new[] { s.GuideCommand("settings-transfer") };
 
+            bool timedKeepScreen = true;
+            string customMinutes = "60";
+            string? customMinutesError = null;
+
             return new SettingsPage
             {
                 Commands = s.PageGuideCommands(SettingsPageKey.General),
@@ -264,16 +272,100 @@ namespace CyrFlip.Modern.Ui
                         {
                             Description = s.T("While on, Windows will not sleep or hibernate on idle - handy for long downloads, copies or renders. The state is saved: a switch left on keeps the computer awake after a restart too - CyrFlip will not watch your battery for you."),
                             Apply = ApplyMode.AtOnce,
-                            Read = () => KeepAwake.KeepSystemAwake,
+                            Read = () => s.Config.KeepSystemAwake,
                             Write = value => s.Request(SettingsAreas.KeepAwake, value),
                         },
                         new BoolSetting("setting.keep-screen-on", s.T("Keep the screen on (like video)"))
                         {
                             Description = s.T("The screen does not turn off or lock on idle, just like while watching a video. It does not override a password lock (Win+L or a security policy). The state is saved: a switch left on keeps the screen alive after a restart too."),
                             Apply = ApplyMode.AtOnce,
-                            Read = () => KeepAwake.KeepScreenOn,
+                            Read = () => s.Config.KeepScreenOn,
                             Write = value => s.Request(SettingsAreas.KeepScreen, value),
-                        }),
+                        },
+                        new InfoSetting("setting.keep-awake-timer-status", s.T("Timed keep-awake"))
+                        {
+                            Value = () => KeepAwake.IsSessionActive()
+                                ? Localization.Format(s.T, "Awake for {0} min left", KeepAwake.RemainingMinutes())
+                                : s.T("Timer off"),
+                            Tone = () => KeepAwake.IsSessionActive() ? Tone.Info : Tone.Neutral,
+                        },
+                        new ChoiceSetting("setting.keep-awake-timer-scope", s.T("Timer scope:"))
+                        {
+                            Style = ChoiceStyle.DropDown,
+                            Apply = ApplyMode.AtOnce,
+                            Choices = () => new[]
+                            {
+                                new ChoiceItem("both", s.T("PC and screen")),
+                                new ChoiceItem("system", s.T("PC only")),
+                            },
+                            Read = () => timedKeepScreen ? "both" : "system",
+                            Write = v => timedKeepScreen = !string.Equals(v, "system", StringComparison.Ordinal),
+                        },
+                        new ActionSetting("setting.keep-awake-timer-presets", s.T("Quick timer"))
+                        {
+                            Commands = new[]
+                            {
+                                new KitCommand("keepawake.timer.30m", s.T("30 minutes"), _ =>
+                                {
+                                    customMinutesError = null;
+                                    s.Request(SettingsAreas.KeepAwakeTimerStart, (30, timedKeepScreen));
+                                    return Task.CompletedTask;
+                                }),
+                                new KitCommand("keepawake.timer.1h", s.T("1 hour"), _ =>
+                                {
+                                    customMinutesError = null;
+                                    s.Request(SettingsAreas.KeepAwakeTimerStart, (60, timedKeepScreen));
+                                    return Task.CompletedTask;
+                                }),
+                                new KitCommand("keepawake.timer.2h", s.T("2 hours"), _ =>
+                                {
+                                    customMinutesError = null;
+                                    s.Request(SettingsAreas.KeepAwakeTimerStart, (120, timedKeepScreen));
+                                    return Task.CompletedTask;
+                                }),
+                                new KitCommand("keepawake.timer.stop", s.T("Stop timer"), _ =>
+                                {
+                                    s.Request(SettingsAreas.KeepAwakeTimerStop, null);
+                                    return Task.CompletedTask;
+                                })
+                                {
+                                    CanRun = _ => KeepAwake.IsSessionActive(),
+                                },
+                            },
+                        },
+                        new TextSetting("setting.keep-awake-timer-custom", s.T("Custom duration (minutes):"))
+                        {
+                            Description = s.T("Session-only (1-480 minutes). Restores your saved switches when the timer ends."),
+                            Apply = ApplyMode.AtOnce,
+                            LtrValue = true,
+                            Read = () => customMinutes,
+                            Write = v =>
+                            {
+                                customMinutes = (v ?? "").Trim();
+                                customMinutesError = KeepAwake.TryParseTimerMinutes(customMinutes, out _)
+                                    ? null
+                                    : s.T("Enter a duration from 1 to 480 minutes.");
+                            },
+                        },
+                        new InfoSetting("setting.keep-awake-timer-error", "")
+                        {
+                            Value = () => customMinutesError ?? "",
+                            Tone = () => string.IsNullOrEmpty(customMinutesError) ? Tone.Neutral : Tone.Warning,
+                        },
+                        Button(s, "setting.keep-awake-timer-start", "Start timer", AppGlyphs.Confirm, "",
+                            _ =>
+                            {
+                                if (KeepAwake.TryParseTimerMinutes(customMinutes, out int parsed))
+                                {
+                                    customMinutesError = null;
+                                    s.Request(SettingsAreas.KeepAwakeTimerStart, (parsed, timedKeepScreen));
+                                }
+                                else
+                                {
+                                    customMinutesError = s.T("Enter a duration from 1 to 480 minutes.");
+                                }
+                                return Task.CompletedTask;
+                            })),
                     commands,
                     transfer,
                 },
@@ -375,6 +467,7 @@ namespace CyrFlip.Modern.Ui
     {
         private readonly SettingsShellSession _s;
         private readonly ValueRows _rows = new ValueRows();
+        private List<InputLayouts.Installed> _installedLayouts = new List<InputLayouts.Installed>();
         private bool _layoutNoticeShown, _hotkeyNoticeShown;
 
         internal WindowsLanguagesPage(SettingsShellSession session) => _s = session;
@@ -423,26 +516,32 @@ namespace CyrFlip.Modern.Ui
         private SettingBase[] LayoutRows()
         {
             var rows = new List<SettingBase>();
-            List<InputLayouts.Installed> all = InputLayouts.ListInstalled();
-            for (int i = 0; i < all.Count; i++)
+            _installedLayouts = InputLayouts.ListInstalled();
+            for (int i = 0; i < _installedLayouts.Count; i++)
             {
-                InputLayouts.Installed layout = all[i];
-                int index = i;
+                InputLayouts.Installed layout = _installedLayouts[i];
+                string klid = layout.Klid;
                 string plain = layout.LanguageName + (layout.DisplayName.Length > 0 ? " - " + layout.DisplayName : "");
                 string name = layout.IsDefault ? Localization.Format(T, "{0} (default)", plain) : plain;
-                rows.Add(new ActionSetting("layout." + layout.Klid, name)
+                // Include default state in the id so the "(default)" caption refreshes when another layout becomes default.
+                string rowId = "layout." + klid + (layout.IsDefault ? ".default" : "");
+                rows.Add(new ActionSetting(rowId, name)
                 {
-                    Description = layout.Klid,
+                    Description = klid,
                     Commands = new[]
                     {
-                        new KitCommand("up", T("Move up"), ctx => Run(ctx, () => MoveLayout(ctx.Session.OwnerHandle, layout.Klid, -1)))
-                        { Glyph = AppGlyphs.MoveUp, HideCaption = true, CanRun = _ => InputLayouts.CanMove(all, index, -1) },
-                        new KitCommand("down", T("Move down"), ctx => Run(ctx, () => MoveLayout(ctx.Session.OwnerHandle, layout.Klid, +1)))
-                        { Glyph = AppGlyphs.MoveDown, HideCaption = true, CanRun = _ => InputLayouts.CanMove(all, index, +1) },
-                        new KitCommand("default", T("Set default"), ctx => Run(ctx, () => MakeDefault(ctx.Session.OwnerHandle, layout.Klid)))
-                        { Glyph = AppGlyphs.Pin, CanRun = _ => !layout.IsDefault },
-                        new KitCommand("delete", T("Delete"), ctx => Run(ctx, () => RemoveLayout(ctx.Session.OwnerHandle, layout)))
-                        { Glyph = AppGlyphs.Delete, CanRun = _ => all.Count > 1 },
+                        new KitCommand("up", T("Move up"), ctx => Run(ctx, () => MoveLayout(ctx.Session.OwnerHandle, klid, -1)))
+                        { Glyph = AppGlyphs.MoveUp, HideCaption = true, CanRun = _ => CanMoveLayout(klid, -1) },
+                        new KitCommand("down", T("Move down"), ctx => Run(ctx, () => MoveLayout(ctx.Session.OwnerHandle, klid, +1)))
+                        { Glyph = AppGlyphs.MoveDown, HideCaption = true, CanRun = _ => CanMoveLayout(klid, +1) },
+                        new KitCommand("default", T("Set default"), ctx => Run(ctx, () => MakeDefault(ctx.Session.OwnerHandle, klid)))
+                        { Glyph = AppGlyphs.Pin, CanRun = _ => FindLayout(klid) is { IsDefault: false } },
+                        new KitCommand("delete", T("Delete"), ctx => Run(ctx, () =>
+                        {
+                            InputLayouts.Installed? live = FindLayout(klid);
+                            if (live != null) RemoveLayout(ctx.Session.OwnerHandle, live);
+                        }))
+                        { Glyph = AppGlyphs.Delete, CanRun = _ => _installedLayouts.Count > 1 },
                     },
                 });
             }
@@ -464,6 +563,21 @@ namespace CyrFlip.Modern.Ui
                 () => SettingsDependencies.NothingToRestore(_s, _s.Config.InputLayoutsBackup.Length > 0)));
             rows.Add(SettingsCorePages.Note(_s, "languages.popular-note", "English, Chinese, Hindi, Spanish, French, Arabic, Bengali, Portuguese, Russian, Urdu, German, Italian and Ukrainian. For popular variants (for example US International and Spanish Latin American), use «Add layout...»."));
             return rows.ToArray();
+        }
+
+        private InputLayouts.Installed? FindLayout(string klid)
+        {
+            foreach (InputLayouts.Installed layout in _installedLayouts)
+                if (string.Equals(layout.Klid, klid, StringComparison.OrdinalIgnoreCase)) return layout;
+            return null;
+        }
+
+        private bool CanMoveLayout(string klid, int delta)
+        {
+            for (int i = 0; i < _installedLayouts.Count; i++)
+                if (string.Equals(_installedLayouts[i].Klid, klid, StringComparison.OrdinalIgnoreCase))
+                    return InputLayouts.CanMove(_installedLayouts, i, delta);
+            return false;
         }
 
         private SettingBase[] HotkeyRows()
@@ -840,6 +954,10 @@ namespace CyrFlip.Modern.Ui
                         _s.Option("setting.caps-sync", "Synchronize CapsLock after case correction",
                             "Changes the physical CapsLock state after case correction, so subsequent keystrokes match the corrected text.",
                             SettingsAreas.CapsAfter, c => c.FlipCapsLockAfter, (c, v) => c.FlipCapsLockAfter = v)),
+                    _s.Group("conversions/last-word", "Last typed word",
+                        _s.Option("setting.last-word-fallback", "When nothing is selected, fix the last typed word before the cursor",
+                            "Off by default. When you press a layout-conversion or case-fix shortcut with no selection, CyrFlip selects the single word immediately before the cursor, converts it in place, and restores your clipboard. Manual selections still take priority; terminals, read-only fields, empty fields, and positions right after spaces or punctuation are skipped.",
+                            SettingsAreas.LastWordFallback, c => c.FixLastWordWhenNoSelection, (c, v) => c.FixLastWordWhenNoSelection = v)),
                 },
             };
         }

@@ -153,6 +153,8 @@ namespace CyrFlip.Tests
         public void TheNotesFramesCarryTheirMembersInOrderAndADeleteCarriesNoBox()
         {
             Assert.Equal("{\"schemaVersion\":2,\"type\":\"notes_list\",\"since\":12}", Body(ExchangeMembers.NotesList(12)));
+            Assert.Equal("{\"schemaVersion\":2,\"type\":\"notes_list\",\"since\":12}", Body(ExchangeMembers.NotesList(12, full: false)));
+            Assert.Equal("{\"schemaVersion\":2,\"type\":\"notes_list\",\"since\":12,\"full\":true}", Body(ExchangeMembers.NotesList(12, full: true)));
             Assert.Equal("{\"schemaVersion\":2,\"type\":\"notes_put\",\"noteId\":\"n\",\"baseRevision\":3,\"deleted\":false,\"sealed\":" + Box + "}",
                 Body(ExchangeMembers.NotesPut("n", 3, false, Box)));
             Assert.Equal("{\"schemaVersion\":2,\"type\":\"notes_put\",\"noteId\":\"n\",\"baseRevision\":4,\"deleted\":true}",
@@ -288,6 +290,122 @@ namespace CyrFlip.Tests
                 ExchangeOutcome<ExchangeNotesChanges> list = await Client().NotesListAsync(s, 0, CancellationToken.None);
                 Assert.True(list.Ok, list.Code);
                 Assert.Equal(9, s.NotesChangedRevision);
+            }
+        }
+
+        // ---------------------------------------------------------------- DEVICE-EXCHANGE 1.17 (items FX, FZ, GB)
+
+        [Fact]
+        public async Task ANoteConflictWithoutCurrentIsReturnedAsConflictMissing()
+        {
+            // Item FX / Item GB notes-conflict-without-current: baseRevision > 0 for an absent noteId
+            using (ExchangeSession s = await Open())
+            {
+                string a = ExchangeNotes.NoteIdOf(NoteA);
+                ExchangeOutcome<ExchangeNotePutResult> conflict = await Client().NotesPutAsync(s, a, 5, false, Box, CancellationToken.None);
+                Assert.True(conflict.Ok, conflict.Code);
+                Assert.False(conflict.Value!.Stored);
+                Assert.Null(conflict.Value.Conflict);
+                Assert.True(conflict.Value.ConflictMissing);
+            }
+        }
+
+        [Fact]
+        public async Task ABoxAtTheExactDeliveryBoundIsStoredAndOneByteLargerIsRefusedCapacity()
+        {
+            // Item FX / Item GB notes-box-bound: delivered notes_changes frame <= 262144 bytes stores; 262145 -> capacity
+            using (ExchangeSession s = await Open())
+            {
+                string a = ExchangeNotes.NoteIdOf(NoteA);
+                string deviceId = _alice.Devices.Single().DeviceId;
+                const string boxPrefix = "{\"v\":1,\"pad\":\"";
+                const string boxSuffix = "\"}";
+                var probeRecord = new ExchangeMembers.Plain()
+                    .Add("noteId", a).Add("revision", 1L).Add("storedAt", "2026-11-15T10:00:01Z")
+                    .Add("sourceDeviceId", deviceId).Add("sealed", new ExchangeRawJson(boxPrefix + boxSuffix));
+                var probeFrame = new ExchangeMembers("notes_changes")
+                    .Add("notesRevision", 1L).Add("notesHorizon", 0L)
+                    .Add("records", new object[] { probeRecord }).Add("more", false).Add("full", false);
+                int exactPad = ExchangeWire.MaxFramePostAuth - FakeExchangeServer.BodyByteCount(probeFrame);
+                string exactBox = boxPrefix + new string('a', exactPad) + boxSuffix;
+                string oneByteOver = boxPrefix + new string('a', exactPad + 1) + boxSuffix;
+
+                // One byte over the delivery bound is refused capacity and stores nothing (revision stays 0).
+                ExchangeOutcome<ExchangeNotePutResult> over = await Client().NotesPutAsync(s, a, 0, false, oneByteOver, CancellationToken.None);
+                Assert.False(over.Ok);
+                Assert.Equal(ExchangeCodes.Capacity, over.Code);
+                Assert.Empty(_alice.Notes);
+                Assert.Equal(0, _alice.NotesRevision);
+
+                // Exactly 262144 bytes on the delivered notes_changes frame is stored and listed cleanly.
+                ExchangeOutcome<ExchangeNotePutResult> atBound = await Client().NotesPutAsync(s, a, 0, false, exactBox, CancellationToken.None);
+                Assert.True(atBound.Ok && atBound.Value!.Stored, atBound.Code);
+                ExchangeOutcome<ExchangeNotesChanges> listed = await Client().NotesListAsync(s, 0, CancellationToken.None);
+                Assert.True(listed.Ok, listed.Code);
+                Assert.Single(listed.Value!.Records);
+            }
+        }
+
+        [Fact]
+        public async Task AMaxPayloadBoxWithFortyRecipientsFitsTheDeliveryBound()
+        {
+            // Item FX / Item GB notes-box-bound: 131072-byte clear payload + 40 recipients is stored
+            using (ExchangeSession s = await Open())
+            {
+                using (ExchangeDeviceKey sender = ExchangeDeviceKey.Generate())
+                {
+                    var recipients = new List<ExchangeE2eRecipient>();
+                    var extraKeys = new List<ExchangeDeviceKey>();
+                    try
+                    {
+                        for (int i = 0; i < ExchangeNotes.MaxRecipients; i++)
+                        {
+                            ExchangeDeviceKey rk = ExchangeDeviceKey.Generate();
+                            extraKeys.Add(rk);
+                            byte[] rawKem = ExchangeClipboardService.DecodeKem(rk.PublicKemBase64Url)!;
+                            recipients.Add(new ExchangeE2eRecipient("dev-" + i.ToString("D2"), rawKem));
+                        }
+                        int overhead = ExchangeNotePayload.Encode(TextNote("")).Length;
+                        byte[] payload = ExchangeNotePayload.Encode(TextNote(new string('m', ExchangeNotes.MaxPayloadBytes - overhead)));
+                        Assert.Equal(ExchangeNotes.MaxPayloadBytes, payload.Length);
+                        string box = ExchangeE2e.SealBox(ExchangeNotes.BoxContext(NoteA), payload, "sender-01", sender, recipients, out byte[] ck);
+                        ExchangeE2e.Wipe(ck);
+
+                        ExchangeOutcome<ExchangeNotePutResult> put = await Client().NotesPutAsync(s, ExchangeNotes.NoteIdOf(NoteA), 0, false, box, CancellationToken.None);
+                        Assert.True(put.Ok && put.Value!.Stored, put.Code);
+                    }
+                    finally
+                    {
+                        foreach (ExchangeDeviceKey rk in extraKeys) rk.Dispose();
+                    }
+                }
+            }
+        }
+
+        [Fact]
+        public async Task ByteLimitRefusesRaisingPutsAndAcceptsNonRaisingEditsAndDeletes()
+        {
+            // Item FZ / Item GB notes-count-bytes: raising put -> limit-reached; same/smaller edit and delete accepted
+            string smallBox = "{\"v\":1,\"p\":\"1234\"}";
+            string bigBox = "{\"v\":1,\"p\":\"" + new string('z', 200) + "\"}";
+            _alice.NotesBytes = Encoding.UTF8.GetByteCount(bigBox);
+            using (ExchangeSession s = await Open())
+            {
+                string a = ExchangeNotes.NoteIdOf(NoteA);
+                string b = ExchangeNotes.NoteIdOf(NoteB);
+                Assert.True((await Client().NotesPutAsync(s, a, 0, false, smallBox, CancellationToken.None)).Value!.Stored);
+
+                // Raising create above NotesBytes is refused limit-reached.
+                ExchangeOutcome<ExchangeNotePutResult> createOver = await Client().NotesPutAsync(s, b, 0, false, bigBox, CancellationToken.None);
+                Assert.Equal(ExchangeCodes.LimitReached, createOver.Code);
+
+                // Lowered limit below current bytes still accepts a non-raising edit and a delete, and refuses a raising edit.
+                _alice.NotesBytes = Encoding.UTF8.GetByteCount(smallBox) - 5;
+                ExchangeOutcome<ExchangeNotePutResult> growEdit = await Client().NotesPutAsync(s, a, 1, false, bigBox, CancellationToken.None);
+                Assert.Equal(ExchangeCodes.LimitReached, growEdit.Code);
+
+                Assert.True((await Client().NotesPutAsync(s, a, 1, false, smallBox, CancellationToken.None)).Value!.Stored);
+                Assert.True((await Client().NotesPutAsync(s, a, 2, true, null, CancellationToken.None)).Value!.Stored);
             }
         }
 

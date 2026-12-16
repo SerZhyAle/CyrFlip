@@ -366,8 +366,8 @@ namespace CyrFlip
             }
 
             // Synthesized keys never fire a chord - ours would re-enter the hook - and never touch
-            // the state of a physical trigger either.
-            if (injected) return Verdict.Pass;
+            // the state of a physical trigger either, except explicit `input keys` command injections.
+            if (injected && extraInfo != KeyInjection.CommandInputTag) return Verdict.Pass;
 
             if (_firedVk != 0 && vk == _firedVk)
             {

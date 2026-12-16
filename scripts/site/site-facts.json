@@ -1,0 +1,87 @@
+{
+  "$comment": "S0054 D2-D3 (SITE-REPRESENTATION rules 3 and 4; owner decision O4, 2026-10-07: one edition, one build, obtained through three channels, with the VS Code extension as a companion surface, each under one display name). The facts the site states, each with the file a program reads it from: the channel ids are the stamp's channels (.sza-canon.json), the Windows minimum is the MSIX MinVersion, the language count is the localization table's Codes. scripts/site/Test-SiteFacts.ps1 compares the pages with this file; build.ps1 and release.ps1 run it. A page that types a fact by hand in another wording is a defect the check names.",
+
+  "editions": [
+    {
+      "id": "windows-x64",
+      "name": "CyrFlip",
+      "note": "mainline .NET 10 self-contained single-file x64 WPF edition (Microsoft Store, winget, and GitHub Releases CyrFlip-<ver>-windows-x64.zip)"
+    },
+    {
+      "id": "windows-x86",
+      "name": "CyrFlip_x86",
+      "note": "maintenance-only 32-bit .NET Framework 4.8 WinForms edition (GitHub Releases CyrFlip-<ver>-windows-x86.zip)"
+    }
+  ],
+
+  "channels": [
+    {
+      "id": "msstore",
+      "display": { "en": "Microsoft Store", "ru": "Microsoft Store", "uk": "Microsoft Store" },
+      "evidence": [ "publishing/msix/AppxManifest.xml", "publishing/msix/build-msix.ps1" ],
+      "ownPage": "site/store.html",
+      "namedOn": [
+        "site/guide.html", "site/ru/guide.html", "site/uk/guide.html",
+        "README.md", "README_RU.md", "README_UK.md", "site/index.html",
+        "site/ru/index.html", "site/uk/index.html",
+        "site/ar/index.html", "site/bn/index.html", "site/de/index.html", "site/es/index.html",
+        "site/fr/index.html", "site/hi/index.html", "site/it/index.html", "site/pt/index.html",
+        "site/ur/index.html", "site/zh/index.html"
+      ]
+    },
+    {
+      "id": "winget",
+      "display": { "en": "winget", "ru": "winget", "uk": "winget" },
+      "evidence": [ "publishing/winget/SerZhyAle.CyrFlip.installer.yaml", "publishing/winget/SerZhyAle.CyrFlip.locale.en-US.yaml" ],
+      "namedOn": [
+        "site/guide.html", "site/ru/guide.html", "site/uk/guide.html",
+        "README.md", "README_RU.md", "README_UK.md", "site/index.html",
+        "site/ru/index.html", "site/uk/index.html",
+        "site/ar/index.html", "site/bn/index.html", "site/de/index.html", "site/es/index.html",
+        "site/fr/index.html", "site/hi/index.html", "site/it/index.html", "site/pt/index.html",
+        "site/ur/index.html", "site/zh/index.html"
+      ]
+    },
+    {
+      "id": "github",
+      "display": { "en": "Portable ZIP", "ru": "Портативный ZIP", "uk": "Портативний ZIP" },
+      "landingName": "GitHub Releases",
+      "evidence": [ ".github/workflows/release.yml" ],
+      "namedOnByLocale": {
+        "en": [ "site/guide.html", "README.md" ],
+        "ru": [ "site/ru/guide.html", "README_RU.md" ],
+        "uk": [ "site/uk/guide.html", "README_UK.md" ]
+      },
+      "landingNamedOn": [
+        "site/index.html",
+        "site/ru/index.html", "site/uk/index.html",
+        "site/ar/index.html", "site/bn/index.html", "site/de/index.html", "site/es/index.html",
+        "site/fr/index.html", "site/hi/index.html", "site/it/index.html", "site/pt/index.html",
+        "site/ur/index.html", "site/zh/index.html"
+      ],
+      "forbidden": [ "Переносимый ZIP", "переносимый ZIP", "Переносний ZIP", "переносний ZIP" ]
+    },
+    {
+      "id": "vscode",
+      "role": "companion - the extension adds the marker inside VS Code; it is not a channel the app is obtained through",
+      "display": { "en": "VS Code extension", "ru": "расширение для VS Code", "uk": "розширення для VS Code" },
+      "evidence": [ "vscode-extension/package.json", "vscode-extension/README.md" ],
+      "namedOnByLocale": {
+        "en": [ "site/guide.html", "README.md" ],
+        "ru": [ "site/ru/guide.html", "README_RU.md" ],
+        "uk": [ "site/uk/guide.html", "README_UK.md" ]
+      }
+    }
+  ],
+
+  "windowsMinimum": {
+    "source": { "path": "publishing/msix/AppxManifest.xml", "pattern": "MinVersion=\"(\\d+)\\.(\\d+)" },
+    "agree": { "path": "publishing/winget/SerZhyAle.CyrFlip.installer.yaml", "pattern": "(?m)^MinimumOSVersion:\\s*(\\d+)\\.(\\d+)" },
+    "statedAs": [ "Windows 10/11", "Windows 10 / 11" ]
+  },
+
+  "interfaceLanguages": {
+    "source": "src/CyrFlip/Localization.cs - the Codes array; its length is the count every page states",
+    "countStatement": 13
+  }
+}

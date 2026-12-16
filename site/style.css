@@ -1,0 +1,209 @@
+/* CyrFlip docs - built on the shared SZA Web Kit (Pine + Gold, PAGE-STYLE 3.16)
+   plus the additive Sza.UiKit.Web 0.1.0 layer.
+   HTML pages link assets/sza-kit.css and assets/uikit/{tokens,glyphs,sza-uikit}.css before this file.
+   This file keeps only CyrFlip-specific layout, local @font-face rules, and legacy guide helpers. */
+
+/* ── Fonts served from this site (S0053 C1): no request leaves the origin for a typeface.
+   Both families are variable fonts under the SIL OFL 1.1 (assets/fonts/OFL-*.txt, THIRD-PARTY-NOTICES.txt);
+   one file per script subset, the browser fetches only the subsets a page uses. ── */
+@font-face { font-family: 'Outfit'; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url("assets/fonts/outfit-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Outfit'; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url("assets/fonts/outfit-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Plus Jakarta Sans'; font-style: normal; font-weight: 200 800; font-display: swap;
+  src: url("assets/fonts/plus-jakarta-sans-cyrillic-ext.woff2") format("woff2");
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F; }
+@font-face { font-family: 'Plus Jakarta Sans'; font-style: normal; font-weight: 200 800; font-display: swap;
+  src: url("assets/fonts/plus-jakarta-sans-vietnamese.woff2") format("woff2");
+  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB; }
+@font-face { font-family: 'Plus Jakarta Sans'; font-style: normal; font-weight: 200 800; font-display: swap;
+  src: url("assets/fonts/plus-jakarta-sans-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Plus Jakarta Sans'; font-style: normal; font-weight: 200 800; font-display: swap;
+  src: url("assets/fonts/plus-jakarta-sans-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
+:root {
+  --font-heading: 'Outfit', system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+/* ── i18n: pure-CSS data-lang toggle (RU / EN / UA) ──────────────── */
+html[data-lang="ru"] [data-l]:not([data-l="ru"]) { display: none; }
+html[data-lang="en"] [data-l]:not([data-l="en"]) { display: none; }
+html[data-lang="ua"] [data-l]:not([data-l="ua"]) { display: none; }
+
+/* ── CyrFlip-specific page layout ─────────────────────────────── */
+.intro { color: var(--text-2); margin: 0 0 1rem; }
+.intro p { margin: 0; }
+.scenarios { padding-top: 1.5rem; }
+.section > h2 { font-size: clamp(1.35rem, 3vw, 1.8rem); margin-bottom: .85rem; }
+.scenario-grid { grid-template-columns: 1fr; gap: .8rem; }
+.scenario-grid .card { padding: 1.1rem; }
+.scenario-grid h3 { font-size: 1.05rem; margin-bottom: .45rem; }
+.scenario-grid p, .guides > p { color: var(--text-2); }
+.guides { padding-top: 1.3rem; }
+.guides .channels { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
+.details-section { padding-top: 1.3rem; }
+.details-section ul { padding-left: 1.25rem; color: var(--text-2); }
+.details-section li { margin: .45rem 0; }
+.details-section p { color: var(--text-2); }
+.get { margin-left: 0; margin-right: 0; }
+@media (min-width: 640px) { .scenario-grid { grid-template-columns: repeat(2, 1fr); } }
+
+/* Inline code chips inside prose. */
+:not(pre):not(.copybox) > code {
+  background: rgba(255, 255, 255, .06);
+  border: 1px solid var(--border);
+  padding: .1rem .4rem; border-radius: 6px;
+  font-size: .88em; color: var(--text); overflow-wrap: anywhere;
+}
+html[data-theme="light"] :not(pre):not(.copybox) > code { background: rgba(16, 40, 20, .06); }
+
+/* =================================================================
+   LEGACY COMPAT — guide.html (EN/RU/UK) still ships the old markup.
+   Recolour those classes to Pine + Gold so no indigo/cyan survives.
+   ================================================================= */
+.wrap { padding: 0 var(--gutter) 3rem; position: relative; z-index: 1; }
+
+/* Compact sticky header, shared with index.html — replaces the old tall
+   banner-image header so guide/privacy pages don't burn a screen's worth
+   of scroll before any content shows. */
+.wrap h1 { font-size: clamp(1.7rem, 3.6vw, 2.3rem); font-weight: 800; margin: 1.6rem 0 .5rem; color: var(--text); }
+.tagline { color: var(--muted); font-size: 1.02rem; margin: .4rem 0 0; max-width: 860px; }
+
+/* language row (SITE-EXPERIENCE rule 10, PAGE-STYLE 4.2): every locale of the page as endonym plus code,
+   RU / EN / UA first, the current one marked with aria-current. A wrapping row, not a pill inside the header. */
+.langbar { display: flex; flex-wrap: wrap; gap: .4rem; margin: 1rem 0 .25rem; padding: 0; }
+.langbar a {
+  display: inline-flex; align-items: center; gap: .45rem; min-height: 44px; padding: 0 .95rem;
+  border: 1px solid var(--border); border-radius: 22px; background: rgba(255, 255, 255, .04);
+  color: var(--muted); font-size: .9rem; text-decoration: none;
+}
+html[data-theme="light"] .langbar a { background: rgba(16, 40, 20, .05); }
+.langbar a .code { font-family: var(--font-heading); font-weight: 700; font-size: 11px; letter-spacing: .04em; }
+.langbar a:hover { color: var(--text); border-color: var(--border-hover); }
+.langbar a.active, .langbar a[aria-current="page"] { background: var(--acc); color: var(--acc-ink); border-color: transparent; }
+
+.cta { display: flex; gap: .6rem; flex-wrap: wrap; }
+
+/* old section cards (guide pages) */
+.wrap section {
+  margin-top: 1rem; background: var(--card); border: 1px solid var(--border);
+  border-radius: var(--radius); backdrop-filter: blur(16px);
+  padding: 1.3rem 1.5rem; transition: border-color .3s, background .3s;
+}
+.wrap section:hover { border-color: var(--border-hover); }
+/* Prose stays readable even in the wide container; tables/code/lists still run full width. */
+.wrap section > p { max-width: 1040px; }
+.wrap section h2 {
+  font-family: var(--font-heading); font-weight: 700; font-size: 1.35rem;
+  margin: 0 0 1rem; color: var(--text); display: flex; align-items: center; gap: .75rem;
+}
+.wrap section h2::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, var(--border), transparent); }
+.wrap .note { color: var(--text-2); font-size: .92rem; }
+
+.wrap pre {
+  background: var(--code-bg); border: 1px solid var(--border);
+  border-radius: var(--radius-sm); padding: .9rem 1.1rem; overflow-x: auto;
+}
+.wrap pre code { background: none; border: none; padding: 0; color: var(--code-ink); font-size: .9rem; }
+
+.wrap table { width: 100%; border-collapse: collapse; margin-top: .75rem; font-size: .92rem; }
+.wrap th, .wrap td { text-align: left; padding: .6rem .8rem; border: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; }
+.wrap th { background: color-mix(in srgb, var(--acc) 10%, transparent); font-family: var(--font-heading); font-weight: 600; color: var(--text); }
+.wrap td:first-child { font-weight: 600; color: var(--text); }
+
+/* Colour sample in the layout-colour table. The ring keeps a pale shade visible on the light theme. */
+.wrap .swatch {
+  display: inline-block; width: 13px; height: 13px; border-radius: 50%;
+  vertical-align: -2px; margin-right: .25rem; border: 1px solid color-mix(in srgb, var(--text) 35%, transparent);
+}
+
+.wrap footer {
+  margin-top: 2rem; text-align: center; color: var(--muted); font-size: .9rem;
+  border-top: 1px solid var(--border); padding-top: 1.2rem;
+}
+.wrap footer a { color: var(--text-2); }
+.wrap footer a:hover { color: var(--text); }
+
+.details-ctrl { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--ui-gap); margin-bottom: 1rem; }
+
+@media (pointer: coarse) {
+  .langbar a {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
+/* Guide captures retain readable UI text and fit narrow screens. */
+.guide-shot { margin: 1.5rem 0; }
+.guide-shot img { display: block; width: 100%; height: auto; border-radius: 8px; }
+.guide-shot figcaption { margin-top: .5rem; font-size: .9rem; opacity: .8; }
+
+/* S0052 / CYRFLP-0163: CyrFlip-specific page edges, keyboard entry and guide helpers
+   over PAGE-STYLE 3.16 sza-kit.css and Sza.UiKit.Web 0.1.0. */
+.site-header > .container { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; width: 100%; padding-inline: 0; }
+.site-header a.brand { display: inline-flex; align-items: center; min-height: 44px; }
+.site-header .cta { margin-inline-start: auto; }
+.wrap section { padding-inline: 0; margin-inline: -1px; }
+.wrap footer { text-align: start; }
+.tagline { max-width: none; }
+.skip-link { position: fixed; inset-block-start: 8px; inset-inline-start: var(--gutter); z-index: 100;
+  transform: translateY(-200%); background: var(--bg); color: var(--text); padding: .75rem 1rem;
+  min-height: 44px; border: 2px solid var(--acc); border-radius: var(--radius-sm); }
+.skip-link:focus { transform: none; }
+#main-content { scroll-margin-top: 100px; }
+.scenario-grid .scenario-title { font-size: 1.05rem; margin-bottom: .45rem; }
+.theme-btn { flex-shrink: 0; }
+.theme-btn svg { display: block; }
+.tools-grid a { min-height: 44px; }
+.copybox { flex-wrap: wrap; }
+.copybox .copy { margin-inline-start: auto; }
+/* The strip stays dark in both themes; prose-chip rules must not recolour it. */
+.demo code:not(.out) { color: var(--code-ink); background: none; border: none; padding: 0; }
+.demo code.out { color: #e6c35a; background: none; border: none; padding: 0; }
+html[data-theme="light"] .langbar a.active,
+html[data-theme="light"] .langbar a[aria-current="page"] { background: var(--acc); }
+html[data-theme="light"] .hero .kicker { color: var(--acc-strong); }
+.wrap .note .tag { color: var(--text); }
+.callout-tip { border-inline-start-color: var(--acc); }
+.callout-warning { border-inline-start-color: var(--gold); }
+.callout-outcome { border-inline-start-color: var(--acc); }
+.wrap .tab-glyph { vertical-align: -4px; margin-inline-end: .45rem; }
+/* EXCHANGE-MARK rules 10 and 12: the exchange server's mark beside the heading of its chapter, never the product's icon. */
+.wrap .mark-inline { vertical-align: middle; margin-inline-end: .5rem; }
+.wrap .swatch-2f8cf0 { background:#2F8CF0; }
+.wrap .swatch-0a58ff { background:#0A58FF; }
+.wrap .swatch-35c6b4 { background:#35C6B4; }
+.wrap .swatch-3fd039 { background:#3FD039; }
+.wrap .swatch-46b978 { background:#46B978; }
+.wrap .swatch-4da3ff { background:#4DA3FF; }
+.wrap .swatch-5ad86a { background:#5AD86A; }
+.wrap .swatch-633bec { background:#633BEC; }
+.wrap .swatch-6587b7 { background:#6587B7; }
+.wrap .swatch-7fb2e5 { background:#7FB2E5; }
+.wrap .swatch-8be0c7 { background:#8BE0C7; }
+.wrap .swatch-8d7cf2 { background:#8D7CF2; }
+.wrap .swatch-96c0a1 { background:#96C0A1; }
+.wrap .swatch-9aa6b2 { background:#9AA6B2; }
+.wrap .swatch-c2e3f4 { background:#C2E3F4; }
+.wrap .swatch-c67cda { background:#C67CDA; }
+.wrap .swatch-ced4a5 { background:#CED4A5; }
+.wrap .swatch-d8d14a { background:#D8D14A; }
+.wrap .swatch-e5a3c7 { background:#E5A3C7; }
+.wrap .swatch-e68742 { background:#E68742; }
+.wrap .swatch-e92d8f { background:#E92D8F; }
+.wrap .swatch-f06e9c { background:#F06E9C; }
+
+.wrap .swatch-f0b88f { background:#F0B88F; }
+.wrap .swatch-f3b33d { background:#F3B33D; }
+.wrap .swatch-faeaa7 { background:#FAEAA7; }
+.wrap .swatch-ff1313 { background:#FF1313; }
+.wrap .swatch-ff5a5a { background:#FF5A5A; }
+/* PRODUCT-IDENTITY rule 8 (CYRFLP-0139): the application icon once, in the identity block, as the site.identity
+   rendition. Written into every page by tools/site/apply-identity.py; the name beside it carries the meaning. */
+.brand .brand-mark { display: inline-block; width: 20px; height: 20px; vertical-align: -4px; margin-inline-end: 6px; border-radius: 4px; }

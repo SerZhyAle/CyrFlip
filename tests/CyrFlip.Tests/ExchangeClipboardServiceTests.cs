@@ -303,6 +303,33 @@ namespace CyrFlip.Tests
         }
 
         [Fact]
+        public async Task WithNoOtherDeviceInTheAccountSendReturnsNoOtherDevice()
+        {
+            await Join();
+            ExchangeSendReport report = await Service().SendAsync(TextPayload("x"), CancellationToken.None);
+            Assert.False(report.Ok);
+            Assert.Equal(ExchangeCodes.NoOtherDevice, report.Entries.Single().Code);
+            Assert.Null(_alice.SlotBytes);
+            Assert.DoesNotContain("clipboard-put", _server.Seen);
+        }
+
+        [Fact]
+        public async Task TheResidentStreamSendsItsFirstEnvelopeImmediatelyAfterWelcome()
+        {
+            _server.Features.Add(ExchangeWire.FeatureCommand);
+            ExchangeAccountEntry e = await Join();
+            _server.Seen.Clear();
+            var host = new ListenerHost();
+            using var listener = new ExchangeCommandListener(Client(), host, AppCommandManifest.Shipped,
+                new RemoteControlRingFile(Path.Combine(_dir, "ring.dat")));
+
+            listener.Update(new[] { e });
+            await Until(() => listener.States().TryGetValue(e.Id, out RemoteStreamState st) && st == RemoteStreamState.Online,
+                "resident stream reaches Online immediately after sending first envelope");
+            Assert.Equal(new[] { "hello", "list" }, _server.Seen.Take(2));
+        }
+
+        [Fact]
         public async Task ADeviceWhoseKeyChangedIsSealedNothingAndIsNamed()
         {
             FakeDevice phone = _server.AddDevice(_alice, "phone-0123456789abcdef", "Phone");

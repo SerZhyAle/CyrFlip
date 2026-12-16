@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\CyrFlip\CyrFlip.csproj" />
+    <ProjectReference Include="..\..\src\CyrFlip.Cli\CyrFlip.Cli.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -40,7 +41,7 @@
   <ItemGroup>
     <!-- The source gates (LocalizationSourceGateTests) read string literals with the lexer of the migration tool,
          so a literal is found wherever it stands and the tool and the gate cannot disagree about what one is. -->
-    <Compile Include="..\..\tools\l10n\CsLexer.cs" Link="Tools\CsLexer.cs" />
+    <Compile Include="..\..\scripts\l10n\CsLexer.cs" Link="Tools\CsLexer.cs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -13,7 +13,7 @@ namespace CyrFlip.Tests
     {
         // S0072 classifies the current tree: the original spec counted 89/17 before the
         // backup markers and the S0071/S0074 preferences arrived. Credentials remain excluded.
-        private const int ExportedV2 = 106, ExcludedV2 = 29;   // 21 + the three per-PC display values of S0076 + the two notes-sync values of S0105 + the commands consent of S0107 + the two remote-command values of CYRFLP-0140
+        private const int ExportedV2 = 109, ExcludedV2 = 29;   // 21 + the three per-PC display values of S0076 + the two notes-sync values of S0105 + the commands consent of S0107 + the two remote-command values of CYRFLP-0140; +1 exported ClipboardHistoryDirectPaste (CYRFLP-0200); +1 exported TranslateServerMode (CYRFLP-0201); +1 exported FixLastWordWhenNoSelection (CYRFLP-0202)
         [Fact]
         public void EveryAppOwnedOverviewChordIsInTheTransferFile()
         {
@@ -84,7 +84,7 @@ namespace CyrFlip.Tests
             string Normalize(string text) => System.Text.RegularExpressions.Regex.Replace(
                 System.Net.WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(text, "<[^>]+>", " ")).Replace(' ', ' '),
                 @"\s+", " ").ToLowerInvariant();
-            string guide = Normalize(File.ReadAllText(Path.Combine(repo, "docs", page), Encoding.UTF8));
+            string guide = Normalize(File.ReadAllText(Path.Combine(repo, "site", page), Encoding.UTF8));
             string language = Localization.Names[Array.IndexOf(Localization.Codes, code)];
             var missing = SettingsFileInventory.Exported.Concat(new[] { SettingsFileInventory.Scenarios })
                 .Where(e => !e.Group.StartsWith("navigation/", StringComparison.Ordinal))

@@ -90,18 +90,21 @@ namespace CyrFlip
     }
 
     /// <summary>
-    /// The answer to <c>notes_put</c>: stored, or a <c>note-conflict</c> carrying the stored record (item FJ). A conflict
-    /// is a result, not a failure - the sync resolves it; every other refusal is a failure code.
+    /// The answer to <c>notes_put</c>: stored, or a <c>note-conflict</c> carrying the stored record (item FJ) or no
+    /// <c>current</c> when no record holds the id (item FX). A conflict is a result, not a failure - the sync resolves
+    /// it; every other refusal is a failure code.
     /// </summary>
     internal sealed class ExchangeNotePutResult
     {
         public string NoteId = "";
         public long Revision;
         public string StoredAt = "";
-        /// <summary>Set on <c>note-conflict</c>: the record the server holds, box included. Nothing was stored.</summary>
+        /// <summary>Set on <c>note-conflict</c> with <c>current</c>: the record the server holds, box included. Nothing was stored.</summary>
         public ExchangeNoteRecord? Conflict;
+        /// <summary>Set on <c>note-conflict</c> without <c>current</c> (item FX): no record holds the <c>noteId</c> (purged or never stored).</summary>
+        public bool ConflictMissing;
 
-        public bool Stored => Conflict == null;
+        public bool Stored => Conflict == null && !ConflictMissing;
     }
 
     /// <summary>

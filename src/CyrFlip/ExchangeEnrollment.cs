@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Threading;
@@ -134,5 +135,18 @@ namespace CyrFlip
             string identity = host.ToLowerInvariant() + ":" + port.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/" + login.ToLowerInvariant();
             return entries.FirstOrDefault(e => string.Equals(e.Identity, identity, StringComparison.Ordinal));
         }
+
+        /// <summary>Whether this device already holds an entry for <paramref name="host"/>:<paramref name="port"/>.</summary>
+        internal static bool HasServerEntry(IEnumerable<ExchangeAccountEntry> entries, string host, int port)
+            => entries.Any(e => string.Equals(e.Host, host, StringComparison.OrdinalIgnoreCase) && e.Port == port);
+
+        /// <summary>
+        /// The failure code for a mismatched pin (<c>DEVICE-EXCHANGE</c> 1.34 item HQ): <c>certificate-changed</c>
+        /// when this device holds an entry for that server, else <c>certificate-not-named</c>.
+        /// </summary>
+        internal static string PinMismatchCode(IEnumerable<ExchangeAccountEntry> entries, ExchangeAccountEntry? existing, string host, int port)
+            => existing != null || HasServerEntry(entries, host, port)
+                ? ExchangeCodes.CertificateChanged
+                : ExchangeCodes.CertificateNotNamed;
     }
 }

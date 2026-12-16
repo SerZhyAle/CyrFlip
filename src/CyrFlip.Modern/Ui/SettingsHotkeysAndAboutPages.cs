@@ -159,10 +159,10 @@ namespace CyrFlip.Modern.Ui
                         Choices = () => MouseChord.Choices.Select(t => new ChoiceItem(t, MouseChord.Parse(t).Display(T))).ToArray(),
                         Read = () => MouseChord.Parse(_s.Config.ContextMenuChord).Token,
                         Write = token => _s.Commit(SettingsAreas.TextMenu, c => c.ContextMenuChord = MouseChord.Parse(token).Token),
-                        Command = new KitCommand("reset", T("Set default"), ctx => RunAndRefresh(ctx, () => OverviewReset(Owner(ctx), item)))
+                        Command = new KitCommand("reset", T("Set default"), ctx => RunAndRefresh(ctx, () => OverviewResetMouse(Owner(ctx))))
                         {
                             Glyph = AppGlyphs.Reset,
-                            CanRun = _ => item.CanReset,
+                            CanRun = _ => !string.Equals(MouseChord.Parse(_s.Config.ContextMenuChord).Token, ChordDefaults.MouseChordToken, StringComparison.Ordinal),
                         },
                     };
                     result.Add(mouse);
@@ -323,6 +323,19 @@ namespace CyrFlip.Modern.Ui
                     _s.Commit(SettingsAreas.Translate, _ => translation.Enabled = on);
                     break;
             }
+        }
+
+        private void OverviewResetMouse(IntPtr owner)
+        {
+            List<ChordOverviewRow> rows = ChordOverviewModel.Build(
+                _s.Config,
+                Scenarios(),
+                LanguageHotkeys.ReadAll(),
+                LanguageHotkeys.ToggleCode(),
+                _s.Config.UiLanguage,
+                _s.LayoutName);
+            ChordOverviewRow? mouse = rows.Find(r => r.IsMouse);
+            if (mouse != null) OverviewReset(owner, mouse);
         }
 
         private void OverviewReset(IntPtr owner, ChordOverviewRow row)

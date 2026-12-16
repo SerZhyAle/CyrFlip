@@ -14,6 +14,9 @@ namespace CyrFlip
     {
         public string Name = "";
         public string Summary = "";
+        public string RemoteTitle = "";
+        public string RemoteAccess = "";
+        public string RemoteReturns = "";
         public string Risk = "";
         public string Confirm = RemoteControl.ConfirmGrant;
         public int TimeoutMs = 30000;
@@ -24,8 +27,11 @@ namespace CyrFlip
     internal sealed class RemoteTargetArg
     {
         public string Name = "";
-        /// <summary><c>string</c>, <c>path</c>, <c>int</c>, <c>bool</c>, <c>enum</c> or <c>guid</c>.</summary>
+        public string Title = "";
+        /// <summary><c>string</c>, <c>path</c>, <c>int</c>, <c>bool</c>, <c>enum</c>, <c>guid</c>, or remote-only <c>array</c>.</summary>
         public string Kind = "";
+        /// <summary>Element kind when <see cref="Kind"/> is <c>array</c> (REMOTE-CONTROL 0.25 rule 7: <c>string</c>).</summary>
+        public string ItemKind = "";
         public bool Required;
         public List<string> Values = new List<string>();
     }
@@ -91,12 +97,21 @@ namespace CyrFlip
             public string Product = "";
             public bool Online;
             public long LastSeenUtcTicks;
-            /// <summary>The <c>cliVersion</c> the cached verbs were read under (the cache's second key, rule 14).</summary>
+            /// <summary>The <c>cliVersion</c> and language the cached verbs were read under (rule 14).</summary>
             public string CliVersion = "";
+            public string CommandsLang = "";
+            public bool SupportsCommandsLang;
             public List<RemoteTargetVerb> Verbs = new List<RemoteTargetVerb>();
-            /// <summary>C1's state line: the <c>status</c> answer's data, once asked (rule 14).</summary>
+            /// <summary>C1's state line parts: <c>status</c>, <c>exchange status</c>, and <c>device status</c> data (rule 14).</summary>
             public Dictionary<string, object>? StatusData;
+            public Dictionary<string, object>? ExchangeStatusData;
+            public Dictionary<string, object>? DeviceStatusData;
+            public int? VolumePercent;
+            public bool? VolumeMuted;
+            public int? BrightnessPercent;
             public RemoteTargetAnswer? LastAnswer;
+            public Dictionary<string, RemoteTargetAnswer> GroupAnswers = new Dictionary<string, RemoteTargetAnswer>(StringComparer.Ordinal);
+            public Dictionary<string, RemoteTargetAnswer> ListAnswers = new Dictionary<string, RemoteTargetAnswer>(StringComparer.Ordinal);
         }
 
         private sealed class PendingSend
@@ -104,6 +119,9 @@ namespace CyrFlip
             public string EntryId = "";
             public string DeviceId = "";
             public string Verb = "";
+            public bool IsPower;
+            public bool IsAsk;
+            public string AskQuestionId = "";
             public int WaitSeconds;
             public TaskCompletionSource<RemoteControlAnswer?> Done
                 = new TaskCompletionSource<RemoteControlAnswer?>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -119,6 +137,10 @@ namespace CyrFlip
             public RemoteTargetDevice? Chosen;
             /// <summary>A send to the chosen device is waiting for its answer (C2's <c>waiting</c> line).</summary>
             public string WaitingVerb = "";
+            public Dictionary<string, string> WaitingGroups = new Dictionary<string, string>(StringComparer.Ordinal);
+            public bool PowerCountdownActive;
+            /// <summary>Active <c>device ask</c> question id waiting on the chosen target (drives conditional <c>device ask-cancel</c>).</summary>
+            public string ActiveAskQuestionId = "";
             public List<string> Sent = new List<string>(); // raw lines, newest first
         }
 
@@ -129,10 +151,27 @@ namespace CyrFlip
             {
                 if (_chosenDevice.Length > 0 && _targets.TryGetValue(_chosenDevice, out RemoteTargetDevice? t)) snap.Chosen = t;
                 foreach (KeyValuePair<string, PendingSend> wait in _waits)
-                    if (wait.Value.DeviceId == _chosenDevice && wait.Value.Verb.Length > 0) { snap.WaitingVerb = wait.Value.Verb; break; }
+                {
+                    if (wait.Value.DeviceId != _chosenDevice || wait.Value.Verb.Length == 0) continue;
+                    if (snap.WaitingVerb.Length == 0) snap.WaitingVerb = wait.Value.Verb;
+                    if (wait.Value.IsPower) snap.PowerCountdownActive = true;
+                    if (wait.Value.IsAsk && wait.Value.AskQuestionId.Length > 0 && snap.ActiveAskQuestionId.Length == 0)
+                        snap.ActiveAskQuestionId = wait.Value.AskQuestionId;
+                    if (!IsMetaStateVerb(wait.Value.Verb))
+                        snap.WaitingGroups[RemoteControlPanel.GroupIdOf(wait.Value.Verb)] = wait.Value.Verb;
+                }
                 snap.Sent = _sent.Reverse<string>().ToList();
             }
             return snap;
+        }
+
+        internal bool NeedsCommandsFetch(string deviceId, string langCode)
+        {
+            lock (_gate)
+            {
+                if (!_targets.TryGetValue(deviceId, out RemoteTargetDevice? t) || t.Verbs.Count == 0) return true;
+                return t.SupportsCommandsLang && !string.Equals(t.CommandsLang, langCode, StringComparison.OrdinalIgnoreCase);
+            }
         }
 
         /// <summary>C1's rows: the targets the account's directories listed as declaring <c>command-v1</c>, with their caches.</summary>
@@ -174,28 +213,56 @@ namespace CyrFlip
         /// opened by <see cref="OnResult"/>. No answer in time is the controller's <c>timeout</c> - <c>failed</c>,
         /// exit 2, never <c>done</c>.
         /// </summary>
-        internal async Task<RemoteTargetAnswer> SendAsync(ExchangeAccountEntry entry, ExchangePeer target, string verb,
+        internal Task<RemoteTargetAnswer> SendAsync(ExchangeAccountEntry entry, ExchangePeer target, string verb,
             Dictionary<string, object>? args)
+            => SendAsync(entry, target, verb, args, recordInHistory: true, commandsLang: null);
+
+        internal async Task<RemoteTargetAnswer> SendAsync(ExchangeAccountEntry entry, ExchangePeer target, string verb,
+            Dictionary<string, object>? args, bool recordInHistory, string? commandsLang)
         {
             if (_disposed) return new RemoteTargetAnswer { Verb = verb };
             string requestId = Interlocked.Increment(ref _requestCount).ToString(CultureInfo.InvariantCulture) + "-"
                 + Guid.NewGuid().ToString("N");
             bool power = IsPowerVerb(target.DeviceId, verb, args);
-            int delaySeconds = PowerDelayOf(args);
+            bool isAsk = string.Equals(verb, "device ask", StringComparison.Ordinal);
+            string askQuestionId = "";
+            Dictionary<string, object>? sendArgs = args;
+            if (isAsk)
+            {
+                sendArgs = args != null
+                    ? new Dictionary<string, object>(args, StringComparer.Ordinal)
+                    : new Dictionary<string, object>(StringComparer.Ordinal);
+                if (sendArgs.TryGetValue("question-id", out object? rawQid) && rawQid is string existingQid && existingQid.Length > 0)
+                {
+                    askQuestionId = existingQid;
+                }
+                else
+                {
+                    askQuestionId = "q-" + Guid.NewGuid().ToString("N").Substring(0, 12);
+                    sendArgs["question-id"] = askQuestionId;
+                }
+            }
+            int delaySeconds = PowerDelayOf(sendArgs);
+            int askTimeoutSeconds = AskTimeoutOf(sendArgs);
             var pending = new PendingSend
             {
                 EntryId = entry.Id,
                 DeviceId = target.DeviceId,
                 Verb = verb,
+                IsPower = power,
+                IsAsk = isAsk,
+                AskQuestionId = askQuestionId,
                 WaitSeconds = power
                     ? RemoteControl.PowerWaitBudgetSeconds(delaySeconds)
-                    : VerbBudgetOf(target.DeviceId, verb),
+                    : isAsk
+                        ? RemoteControl.AskWaitBudgetSeconds(askTimeoutSeconds)
+                        : VerbBudgetOf(target.DeviceId, verb),
             };
             _waits[requestId] = pending;
             RemoteTargetAnswer answer;
             try
             {
-                string? box = Seal(entry, target, requestId, verb, args, power);
+                string? box = Seal(entry, target, requestId, verb, sendArgs, power);
                 bool sent = box != null
                     && _listener.SendControllerFrame(entry.Id, ExchangeMembers.CommandRequest(target.DeviceId, requestId, box));
                 if (!sent)
@@ -213,7 +280,7 @@ namespace CyrFlip
                         return Record(target, new RemoteTargetAnswer
                         {
                             Verb = verb, Status = "failed", Exit = AppCommandExit.NotProven, Reason = "timeout", TimedOut = true,
-                        });
+                        }, recordInHistory, commandsLang);
                     }
                     RemoteControlAnswer? result = pending.Done.Task.Result;
                     answer = result == null
@@ -225,7 +292,7 @@ namespace CyrFlip
             {
                 _waits.TryRemove(requestId, out _);
             }
-            return Record(target, answer);
+            return Record(target, answer, recordInHistory, commandsLang);
         }
 
         /// <summary>Rule 13's ordinary budget: the verb's own timeout (default 30 s, at most 600) plus 60 seconds of confirmation.</summary>
@@ -252,10 +319,25 @@ namespace CyrFlip
 
         private static int PowerDelayOf(Dictionary<string, object>? args)
         {
-            if (args != null && args.TryGetValue("delay-seconds", out object? raw)
-                && raw is string text && int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int delay)
-                && delay >= 0) return delay;
+            if (args != null && args.TryGetValue("delay-seconds", out object? raw))
+            {
+                if (raw is int i && i >= 0) return i;
+                if (raw is string text && int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int delay)
+                    && delay >= 0) return delay;
+            }
             return 0;
+        }
+
+        private static int AskTimeoutOf(Dictionary<string, object>? args)
+        {
+            if (args != null && args.TryGetValue("timeout-seconds", out object? raw))
+            {
+                if (raw is int i) return RemoteControl.EffectiveAskTimeoutSeconds(i);
+                if (raw is long l && l >= int.MinValue && l <= int.MaxValue) return RemoteControl.EffectiveAskTimeoutSeconds((int)l);
+                if (raw is string text && int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int secs))
+                    return RemoteControl.EffectiveAskTimeoutSeconds(secs);
+            }
+            return RemoteControl.DefaultAskTimeoutSeconds;
         }
 
         /// <summary>Seals the request of rule 5 to the target alone; null when this device holds no key or the target's key is not trusted yet.</summary>
@@ -343,8 +425,8 @@ namespace CyrFlip
             }
         }
 
-        /// <summary>Records the answer: C3's line, the <c>commands</c> cache of rule 14, C1's status line, C2's answer line.</summary>
-        private RemoteTargetAnswer Record(ExchangePeer target, RemoteTargetAnswer answer)
+        /// <summary>Records the answer: C3's line, the <c>commands</c> cache of rule 14, C1's status line, C2's group answer line.</summary>
+        private RemoteTargetAnswer Record(ExchangePeer target, RemoteTargetAnswer answer, bool recordInHistory, string? commandsLang)
         {
             lock (_gate)
             {
@@ -354,34 +436,146 @@ namespace CyrFlip
                     _targets[target.DeviceId] = device;
                 }
                 device.LastAnswer = answer;
-                if (answer.Verb == "commands" && answer.Data != null) LearnVerbs(device, answer.Data);
-                if (answer.Verb == "status" && answer.Status == "done") device.StatusData = answer.Data;
-                _sent.Add(SentLine(DateTime.Now, device.Name, device.DeviceId, answer));
-                while (_sent.Count > RemoteCommandsLog.RecentLines) _sent.RemoveAt(0);
+                if (answer.Verb == "commands" && answer.Status == "done" && answer.Data != null)
+                    LearnVerbs(device, answer.Data, commandsLang ?? "");
+                if (answer.Verb == "status" && answer.Status == "done")
+                    device.StatusData = answer.Data;
+                if (answer.Verb == "exchange status" && answer.Status == "done")
+                    device.ExchangeStatusData = answer.Data;
+                if (answer.Verb == "device status" && answer.Status == "done")
+                {
+                    device.DeviceStatusData = answer.Data;
+                    UpdateAudioFromData(device, answer.Data);
+                }
+                if ((answer.Verb == "device volume-get" || answer.Verb == "device volume-set")
+                    && answer.Status == "done" && answer.Data != null)
+                {
+                    UpdateAudioFromData(device, answer.Data);
+                }
+                if (answer.Verb == "device brightness-set" && answer.Status == "done" && answer.Data != null
+                    && TryReadInt(answer.Data, "level", out int level) && level >= 0 && level <= 100)
+                {
+                    device.BrightnessPercent = level;
+                }
+                if (!IsMetaStateVerb(answer.Verb))
+                    device.GroupAnswers[RemoteControlPanel.GroupIdOf(answer.Verb)] = answer;
+                if ((answer.Verb == "broadcast list" || answer.Verb == "share list" || answer.Verb == "schedule list")
+                    && answer.Status == "done")
+                {
+                    device.ListAnswers[answer.Verb] = answer;
+                }
+                if (recordInHistory)
+                {
+                    _sent.Add(SentLine(DateTime.Now, device.Name, device.DeviceId, answer));
+                    while (_sent.Count > RemoteCommandsLog.RecentLines) _sent.RemoveAt(0);
+                }
             }
             return answer;
         }
 
-        /// <summary>Rule 14's cache: the verbs of a <c>commands</c> answer, keyed per <c>deviceId</c> and <c>cliVersion</c>.</summary>
-        private static void LearnVerbs(RemoteTargetDevice device, Dictionary<string, object> data)
+        private static bool IsMetaStateVerb(string verb)
+            => verb == "commands" || verb == "version" || verb == "status"
+               || verb == "exchange status" || verb == "device status" || verb == "device volume-get";
+
+        private static void UpdateAudioFromData(RemoteTargetDevice device, Dictionary<string, object>? data)
+        {
+            if (data == null) return;
+            if (TryReadInt(data, "volume", out int vol) && vol >= 0 && vol <= 100) device.VolumePercent = vol;
+            if (data.TryGetValue("muted", out object? rawMute) && rawMute is bool muted) device.VolumeMuted = muted;
+        }
+
+        private static bool TryReadInt(Dictionary<string, object> data, string key, out int value)
+        {
+            value = 0;
+            if (!data.TryGetValue(key, out object? raw) || raw == null) return false;
+            if (raw is int i) { value = i; return true; }
+            if (raw is long l && l >= int.MinValue && l <= int.MaxValue) { value = (int)l; return true; }
+            return int.TryParse(Convert.ToString(raw, CultureInfo.InvariantCulture), NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
+        }
+
+        /// <summary>Splits a UI multi-option input into trimmed non-empty strings (lines, pipes, semicolons, or commas).</summary>
+        internal static string[] ParseStringArray(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return Array.Empty<string>();
+            char[] separators = raw!.IndexOf('\n') >= 0 || raw.IndexOf('\r') >= 0
+                ? new[] { '\r', '\n' }
+                : raw.IndexOf('|') >= 0
+                    ? new[] { '|' }
+                    : raw.IndexOf(';') >= 0
+                        ? new[] { ';' }
+                        : new[] { ',' };
+            return raw
+                .Split(separators, StringSplitOptions.RemoveEmptyEntries)
+                .Select(item => item.Trim())
+                .Where(item => item.Length > 0)
+                .ToArray();
+        }
+
+        /// <summary>Converts raw UI string arguments into typed JSON values matching the manifest's <c>args[].kind</c>.</summary>
+        internal static Dictionary<string, object> ConvertArgs(RemoteTargetVerb? verb, Dictionary<string, string> raw)
+        {
+            var result = new Dictionary<string, object>(StringComparer.Ordinal);
+            foreach (KeyValuePair<string, string> pair in raw)
+            {
+                if (string.IsNullOrEmpty(pair.Value)) continue;
+                RemoteTargetArg? arg = verb?.Args.FirstOrDefault(a => string.Equals(a.Name, pair.Key, StringComparison.Ordinal));
+                string? kind = arg?.Kind;
+                if (kind == "bool" && bool.TryParse(pair.Value, out bool b))
+                {
+                    result[pair.Key] = b;
+                }
+                else if (kind == "int" && int.TryParse(pair.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n))
+                {
+                    result[pair.Key] = n;
+                }
+                else if (kind == "array" && (string.IsNullOrEmpty(arg?.ItemKind) || string.Equals(arg!.ItemKind, "string", StringComparison.Ordinal)))
+                {
+                    string[] items = ParseStringArray(pair.Value);
+                    if (items.Length > 0) result[pair.Key] = items;
+                }
+                else
+                {
+                    result[pair.Key] = pair.Value;
+                }
+            }
+            return result;
+        }
+
+        /// <summary>Rule 14's cache: the verbs of a <c>commands</c> answer, keyed per <c>deviceId</c>, <c>cliVersion</c>, and language.</summary>
+        internal static void LearnVerbs(RemoteTargetDevice device, Dictionary<string, object> data, string commandsLang = "")
         {
             string cliVersion = data.TryGetValue("cliVersion", out object? v) && v is string version ? version : "";
             if (cliVersion.Length == 0 || !(data.TryGetValue("commands", out object? raw) && raw is object[] commands)) return;
             var verbs = new List<RemoteTargetVerb>();
+            bool supportsLang = false;
             foreach (object item in commands)
             {
                 if (!(item is Dictionary<string, object> c)) continue;
                 string name = c.TryGetValue("name", out object? n) && n is string s ? s : "";
                 if (name.Length == 0) continue;
                 string confirm = RemoteControl.ConfirmGrant;
-                if (c.TryGetValue("remote", out object? rawRemote) && rawRemote is Dictionary<string, object> remoteMap
-                    && remoteMap.TryGetValue("confirm", out object? rawConfirm) && rawConfirm is string confirmText
-                    && string.Equals(confirmText, RemoteControl.ConfirmDevice, StringComparison.Ordinal))
-                    confirm = RemoteControl.ConfirmDevice;
+                string remoteTitle = "";
+                string remoteAccess = "";
+                string remoteReturns = "";
+                if (c.TryGetValue("remote", out object? rawRemote) && rawRemote is Dictionary<string, object> remoteMap)
+                {
+                    if (remoteMap.TryGetValue("confirm", out object? rawConfirm) && rawConfirm is string confirmText
+                        && string.Equals(confirmText, RemoteControl.ConfirmDevice, StringComparison.Ordinal))
+                        confirm = RemoteControl.ConfirmDevice;
+                    if (remoteMap.TryGetValue("title", out object? rawTitle) && rawTitle is string titleText)
+                        remoteTitle = titleText;
+                    if (remoteMap.TryGetValue("access", out object? rawAccess) && rawAccess is string accessText)
+                        remoteAccess = accessText;
+                    if (remoteMap.TryGetValue("returns", out object? rawReturns) && rawReturns is string returnsText)
+                        remoteReturns = returnsText;
+                }
                 var verb = new RemoteTargetVerb
                 {
                     Name = name,
                     Summary = c.TryGetValue("summary", out object? sum) && sum is string summary ? summary : name,
+                    RemoteTitle = remoteTitle,
+                    RemoteAccess = remoteAccess,
+                    RemoteReturns = remoteReturns,
                     Risk = c.TryGetValue("risk", out object? r) && r is string risk ? risk : "safe",
                     Confirm = confirm,
                     TimeoutMs = c.TryGetValue("timeoutMs", out object? t) && t is int timeout ? timeout : 30000,
@@ -393,16 +587,26 @@ namespace CyrFlip
                         var arg = new RemoteTargetArg
                         {
                             Name = a.TryGetValue("name", out object? an) && an is string argName ? argName : "",
+                            Title = a.TryGetValue("title", out object? at) && at is string argTitle ? argTitle : "",
                             Kind = a.TryGetValue("kind", out object? k) && k is string kind ? kind : "string",
+                            ItemKind = a.TryGetValue("items", out object? rawItems)
+                                && rawItems is Dictionary<string, object> itemsMap
+                                && itemsMap.TryGetValue("kind", out object? ik) && ik is string itemKind
+                                ? itemKind : "",
                             Required = a.TryGetValue("required", out object? req) && req is bool required && required,
                         };
                         if (a.TryGetValue("values", out object? rawValues) && rawValues is object[] values)
                             foreach (object value in values) if (value is string text) arg.Values.Add(text);
                         if (arg.Name.Length > 0) verb.Args.Add(arg);
                     }
+                if (string.Equals(verb.Name, "commands", StringComparison.Ordinal)
+                    && verb.Args.Any(a => string.Equals(a.Name, "lang", StringComparison.Ordinal)))
+                    supportsLang = true;
                 verbs.Add(verb);
             }
             device.CliVersion = cliVersion;
+            device.CommandsLang = commandsLang;
+            device.SupportsCommandsLang = supportsLang;
             device.Verbs = verbs;
         }
 

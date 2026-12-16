@@ -41,7 +41,7 @@ namespace CyrFlip
 
         /// <param name="id">The stable internal id the group's expansion is remembered under - never a
         /// translated caption (WINDOWS-UI section 3 rule 3).</param>
-        public CollapsibleGroup(string id, string caption)
+        public CollapsibleGroup(string id, string caption, string headerName = "")
         {
             Id = id;
             FlowDirection = FlowDirection.TopDown;
@@ -52,6 +52,7 @@ namespace CyrFlip
 
             _header = new HeaderButton(this)
             {
+                Name = headerName,
                 Text = caption,
                 AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,

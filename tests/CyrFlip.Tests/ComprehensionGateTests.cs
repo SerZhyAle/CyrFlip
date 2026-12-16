@@ -25,7 +25,7 @@ namespace CyrFlip.Tests
         private static readonly string Repo = Path.GetFullPath(Path.Combine(
             AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", ".."));
         private static readonly string SourceRoot = Path.Combine(Repo, "src", "CyrFlip");
-        private static readonly string TermbasePath = Path.Combine(Repo, "docs", "termbase.json");
+        private static readonly string TermbasePath = Path.Combine(Repo, "site", "termbase.json");
 
         // ------------------------------------------------------------------ G-CU1: jargon
 
@@ -112,6 +112,9 @@ namespace CyrFlip.Tests
         /// and the exchange clipboard's picture-first hint (S0074). Shortening them is a wording ticket with the 13
         /// translations of every row, so the ratchet moves here and each shortened string lowers it again. The
         /// 140-character ratchet moved from 62 to 64 for the same strings (the long command answers and sync texts).
+        /// 102 over 20 words and 68 over 140 characters since 2026-12-16 (CYRFLP-0234): 8 command-line answers
+        /// (CYRFLP-0203, CYRFLP-0204, CYRFLP-0225, CYRFLP-0226, CYRFLP-0230) and 2 settings hints
+        /// (Localization.Clipboard.cs, Localization.Conversions.cs).
         /// </summary>
         [Fact]
         public void EnglishStringsOverThePlainLanguageCeilingAreRatcheted()
@@ -130,12 +133,12 @@ namespace CyrFlip.Tests
                 if (en.Length > 140) overChars.Add(entry.Key);
             }
 
-            Assert.True(overWords.Count <= 92,
-                "English strings over 20 words: " + overWords.Count + " (ratchet 92, S0061 CU-2h). Split the text at the first "
+            Assert.True(overWords.Count <= 102,
+                "English strings over 20 words: " + overWords.Count + " (ratchet 102, S0061 CU-2h). Split the text at the first "
                 + "full stop - the first sentence says the outcome - or lower the ratchet by removing one:" + Environment.NewLine
                 + string.Join(Environment.NewLine, overWords));
-            Assert.True(overChars.Count <= 64,
-                "English strings over 140 characters: " + overChars.Count + " (ratchet 64, S0061 CU-2h):" + Environment.NewLine
+            Assert.True(overChars.Count <= 68,
+                "English strings over 140 characters: " + overChars.Count + " (ratchet 68, S0061 CU-2h):" + Environment.NewLine
                 + string.Join(Environment.NewLine, overChars));
         }
 
@@ -392,7 +395,7 @@ namespace CyrFlip.Tests
 
         private static Dictionary<string, object> Termbase()
         {
-            Assert.True(File.Exists(TermbasePath), "docs/termbase.json not found: " + TermbasePath);
+            Assert.True(File.Exists(TermbasePath), "site/termbase.json not found: " + TermbasePath);
             return new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(TermbasePath));
         }
 

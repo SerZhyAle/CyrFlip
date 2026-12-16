@@ -336,6 +336,16 @@ namespace CyrFlip.Modern.Host
             }
         }
 
+        internal static void ClearFirstEditableTextBox(KitWindow window)
+        {
+            foreach (TextBox tb in FindVisualChildren<TextBox>(window))
+            {
+                if (!tb.IsVisible || !tb.IsEnabled || tb.IsReadOnly) continue;
+                if (tb.Text.Length > 0) tb.Text = "";
+                return;
+            }
+        }
+
         internal static void AttachSearchDownUpNavigation(KitWindow window, Func<bool> hasMatches)
         {
             window.PreviewKeyDown += (_, e) =>
@@ -350,6 +360,51 @@ namespace CyrFlip.Modern.Host
                     list.Focus();
                 e.Handled = true;
             };
+        }
+
+        internal static void AttachSearchEnterShortcuts(
+            KitWindow window,
+            Func<bool> directPasteEnabled,
+            Action<string> onRestoreByKey,
+            Action<string> onPasteNowByKey,
+            Func<string?> firstMatchKey)
+        {
+            window.PreviewKeyDown += (_, e) =>
+            {
+                if (e.Key != Key.Enter) return;
+                ModifierKeys mods = Keyboard.Modifiers;
+                if (mods != ModifierKeys.None && mods != ModifierKeys.Shift) return;
+
+                KitList? list = FindVisualChildren<KitList>(window).FirstOrDefault(l => l.IsVisible && l.IsEnabled);
+                string? key = list?.Selection.Keys.FirstOrDefault();
+                if (string.IsNullOrEmpty(key)) key = list?.Selection.CursorKey;
+
+                if (mods == ModifierKeys.Shift)
+                {
+                    if (string.IsNullOrEmpty(key) && Keyboard.FocusedElement is TextBox tb && !tb.IsReadOnly)
+                        key = firstMatchKey();
+                    if (string.IsNullOrEmpty(key)) return;
+                    onPasteNowByKey(key!);
+                    e.Handled = true;
+                    return;
+                }
+
+                if (list == null || string.IsNullOrEmpty(key)) return;
+                if (!IsDescendantOf(Keyboard.FocusedElement as DependencyObject, list)) return;
+                if (directPasteEnabled()) onPasteNowByKey(key!);
+                else onRestoreByKey(key!);
+                e.Handled = true;
+            };
+        }
+
+        private static bool IsDescendantOf(DependencyObject? node, DependencyObject ancestor)
+        {
+            while (node != null)
+            {
+                if (ReferenceEquals(node, ancestor)) return true;
+                node = VisualTreeHelper.GetParent(node);
+            }
+            return false;
         }
     }
 }

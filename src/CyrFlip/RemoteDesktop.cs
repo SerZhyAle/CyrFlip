@@ -89,7 +89,7 @@ namespace CyrFlip
             return false;
         }
 
-        private static string? TryGetProcessBaseName(uint pid)
+        internal static string? TryGetProcessBaseName(uint pid)
         {
             IntPtr h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
             if (h == IntPtr.Zero) return null;

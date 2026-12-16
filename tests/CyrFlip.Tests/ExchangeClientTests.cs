@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net.Security;
+using System.Security.Authentication;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -287,6 +288,65 @@ namespace CyrFlip.Tests
             await WaitFor(() => _alice.Devices.All(d => d.DeviceId != entry.DeviceId));
             _server.Unreachable = true;
             Assert.False(await Client().RevokeAsync(entry, CancellationToken.None));
+        }
+
+        [Fact]
+        public void DroppedPreHandshakeReadsAsUnansweredWhileAlertsAndCertificateFailuresStayTlsFailed()
+        {
+            Assert.Equal(ExchangeCodes.Unanswered, TlsExchangeTransport.ClassifyHandshakeFailure(new IOException("EOF")));
+            Assert.Equal(ExchangeCodes.Unanswered, TlsExchangeTransport.ClassifyHandshakeFailure(new EndOfStreamException()));
+            Assert.Equal(ExchangeCodes.Unanswered, TlsExchangeTransport.ClassifyHandshakeFailure(
+                new IOException("reset", new System.Net.Sockets.SocketException((int)System.Net.Sockets.SocketError.ConnectionReset))));
+            Assert.Equal(ExchangeCodes.Unanswered, TlsExchangeTransport.ClassifyHandshakeFailure(
+                new IOException("aborted", new System.Net.Sockets.SocketException((int)System.Net.Sockets.SocketError.ConnectionAborted))));
+            Assert.Equal(ExchangeCodes.Unanswered, TlsExchangeTransport.ClassifyHandshakeFailure(
+                new System.Net.Sockets.SocketException((int)System.Net.Sockets.SocketError.ConnectionReset)));
+            Assert.Equal(ExchangeCodes.TlsFailed, TlsExchangeTransport.ClassifyHandshakeFailure(
+                new AuthenticationException("alert", new System.ComponentModel.Win32Exception(unchecked((int)0x80090326)))));
+            Assert.Equal(ExchangeCodes.TlsFailed, TlsExchangeTransport.ClassifyHandshakeFailure(
+                new IOException("schannel", new System.ComponentModel.Win32Exception(unchecked((int)0x80090326)))));
+        }
+
+        [Fact]
+        public void PeersOfReadsLastSeenSeparatelyFromUpdatedAt()
+        {
+            var directory = new ExchangeFrame(new Dictionary<string, object>
+            {
+                ["type"] = "directory",
+                ["devices"] = new object[]
+                {
+                    new Dictionary<string, object>
+                    {
+                        ["deviceId"] = "d1",
+                        ["deviceName"] = "Web",
+                        ["presence"] = "offline",
+                        ["lastSeen"] = "2026-12-11T17:07:52Z",
+                        ["updatedAt"] = "2026-12-11T17:09:22Z",
+                    },
+                    new Dictionary<string, object>
+                    {
+                        ["deviceId"] = "d2",
+                        ["deviceName"] = "Old",
+                        ["presence"] = "offline",
+                        ["updatedAt"] = "2026-12-11T17:09:22Z",
+                    },
+                },
+            });
+            List<ExchangePeer> peers = ExchangeClient.PeersOf(directory);
+            Assert.Equal(new DateTime(2026, 12, 11, 17, 7, 52, DateTimeKind.Utc).Ticks, peers[0].LastSeenUtcTicks);
+            Assert.Equal(new DateTime(2026, 12, 11, 17, 9, 22, DateTimeKind.Utc).Ticks, peers[0].UpdatedAtUtcTicks);
+            Assert.Equal(0, peers[1].LastSeenUtcTicks);
+            Assert.True(peers[1].UpdatedAtUtcTicks > 0);
+        }
+
+        [Fact]
+        public void PinMismatchIsCertificateNotNamedOnlyWhenNoEntryOfThatServerIsHeld()
+        {
+            var held = new ExchangeAccountEntry { Host = "NAS.Example.Org", Port = 22022 };
+            Assert.Equal(ExchangeCodes.CertificateNotNamed, ExchangeEnrollment.PinMismatchCode(Array.Empty<ExchangeAccountEntry>(), null, "nas.example.org", 22022));
+            Assert.Equal(ExchangeCodes.CertificateChanged, ExchangeEnrollment.PinMismatchCode(new[] { held }, null, "nas.example.org", 22022));
+            Assert.Equal(ExchangeCodes.CertificateChanged, ExchangeEnrollment.PinMismatchCode(Array.Empty<ExchangeAccountEntry>(), held, "nas.example.org", 22022));
+            Assert.Equal(ExchangeCodes.CertificateNotNamed, ExchangeEnrollment.PinMismatchCode(new[] { held }, null, "other.example.org", 22022));
         }
 
         // ---------------------------------------------------------------- helpers

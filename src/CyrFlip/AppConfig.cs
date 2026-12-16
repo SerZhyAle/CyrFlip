@@ -137,6 +137,8 @@ namespace CyrFlip
         public bool ClipboardHistoryNoticeShown { get; set; } = false;
         public bool PauseClipboardHistory { get; set; } = false;
         public bool ShowClipboardHistoryOnStartup { get; set; } = true;
+        /// <summary>When true, picking an entry in Clipboard history hides the window, returns focus, and pastes directly (CYRFLP-0200).</summary>
+        public bool ClipboardHistoryDirectPaste { get; set; } = false;
         public int ClipboardHistoryX { get; set; } = int.MinValue;
         public int ClipboardHistoryY { get; set; } = int.MinValue;
         public int ClipboardHistoryWidth { get; set; } = 260;
@@ -160,6 +162,8 @@ namespace CyrFlip
         /// other side is a <i>letter</i> ("," → "б", "[" → "х") is never ambiguous and ignores this.
         /// </summary>
         public bool ConvertSymbols { get; set; } = true;
+        /// <summary>When true, layout-conversion and case-fix hotkeys select and fix the last typed word before the cursor when nothing is selected (CYRFLP-0202).</summary>
+        public bool FixLastWordWhenNoSelection { get; set; } = false;
         /// <summary>
         /// The two keep-awake switches (see <see cref="KeepAwake"/>). Persisted since 2026-07-28, on the
         /// user's second call: a switch that silently forgets itself on every launch reads as broken.
@@ -294,8 +298,10 @@ namespace CyrFlip
         /// a table the user empties later is never refilled behind their back.
         /// </summary>
         public bool TranslateSeeded { get; set; } = false;
-        /// <summary>Every "translate into this language" row, each with its own chord and switch.</summary>
+        /// <summary>Every "translate into this language" or custom-prompt row, each with its own chord and switch.</summary>
         public List<TranslationProfile> TranslateProfiles { get; set; } = new List<TranslationProfile>();
+        /// <summary>Protocol mode: <see cref="TranslateServerModes.Ollama"/> (default) or <see cref="TranslateServerModes.OpenAi"/>.</summary>
+        public string TranslateServerMode { get; set; } = TranslateServerModes.Ollama;
         /// <summary>Empty means <see cref="OllamaClient.DefaultEndpoint"/> (localhost).</summary>
         public string TranslateEndpoint { get; set; } = "";
         /// <summary>Empty means "use whichever model is installed" (see TranslationService).</summary>
@@ -381,6 +387,9 @@ namespace CyrFlip
         public int ExternalControlY { get; set; } = int.MinValue;
         public int ExternalControlWidth { get; set; } = 0;
         public int ExternalControlHeight { get; set; } = 0;
+        /// <summary>Remembered view (<c>control</c> or <c>this</c>) and C1 target (<c>entryId|deviceId</c>) in External control (`WINDOW.md` 0.20).</summary>
+        public string ExternalControlView { get; set; } = "";
+        public string ExternalControlTarget { get; set; } = "";
         /// <summary>The local id of the account entry the notes sync with; empty = the only member entry (item FK: one entry only).</summary>
         public string QuickNotesSyncEntry { get; set; } = "";
         /// <summary>
@@ -633,6 +642,7 @@ namespace CyrFlip
                     cfg.ClipboardHistoryNoticeShown = cfg.ReadBool(key, "ClipboardHistoryNoticeShown", cfg.ClipboardHistoryNoticeShown);
                     cfg.PauseClipboardHistory = cfg.ReadBool(key, "PauseClipboardHistory", cfg.PauseClipboardHistory);
                     cfg.ShowClipboardHistoryOnStartup = cfg.ReadBool(key, "ShowClipboardHistoryOnStartup", cfg.ShowClipboardHistoryOnStartup);
+                    cfg.ClipboardHistoryDirectPaste = cfg.ReadBool(key, "ClipboardHistoryDirectPaste", cfg.ClipboardHistoryDirectPaste);
                     cfg.ClipboardHistoryX = cfg.ReadInt(key, "ClipboardHistoryX", cfg.ClipboardHistoryX);
                     cfg.ClipboardHistoryY = cfg.ReadInt(key, "ClipboardHistoryY", cfg.ClipboardHistoryY);
                     cfg.ClipboardHistoryWidth = cfg.ReadInt(key, "ClipboardHistoryWidth", cfg.ClipboardHistoryWidth);
@@ -647,6 +657,7 @@ namespace CyrFlip
                     cfg.CaretDotMode = cfg.ReadBool(key, "CaretDotMode", cfg.CaretDotMode);
                     cfg.EnableLanguageSwitch = cfg.ReadBool(key, "EnableLanguageSwitch", cfg.EnableLanguageSwitch);
                     cfg.ConvertSymbols = cfg.ReadBool(key, "ConvertSymbols", cfg.ConvertSymbols);
+                    cfg.FixLastWordWhenNoSelection = cfg.ReadBool(key, "FixLastWordWhenNoSelection", cfg.FixLastWordWhenNoSelection);
                     cfg.FlipCapsLockAfter = cfg.ReadBool(key, "FlipCapsLockAfter", cfg.FlipCapsLockAfter);
                     cfg.KeepSystemAwake = cfg.ReadBool(key, "KeepSystemAwake", cfg.KeepSystemAwake);
                     cfg.KeepScreenOn = cfg.ReadBool(key, "KeepScreenOn", cfg.KeepScreenOn);
@@ -679,6 +690,7 @@ namespace CyrFlip
                     cfg.EnableTranslate = cfg.ReadBool(key, "EnableTranslate", cfg.EnableTranslate);
                     cfg.TranslateSeeded = cfg.ReadBool(key, "TranslateSeeded", cfg.TranslateSeeded);
                     cfg.TranslateProfiles = cfg.ReadTable<TranslationProfile>(key, "TranslateProfiles", SanitizeTranslationProfiles, ref repaired);
+                    cfg.TranslateServerMode = TranslateServerModes.Normalize(cfg.ReadString(key, "TranslateServerMode", cfg.TranslateServerMode));
                     cfg.TranslateEndpoint = cfg.ReadString(key, "TranslateEndpoint", cfg.TranslateEndpoint);
                     cfg.TranslateModel = cfg.ReadString(key, "TranslateModel", cfg.TranslateModel);
                     // The ranges the translator tab's spin boxes offer.
@@ -721,6 +733,8 @@ namespace CyrFlip
                     cfg.ExternalControlY = cfg.ReadInt(key, "ExternalControlY", cfg.ExternalControlY);
                     cfg.ExternalControlWidth = cfg.ReadInt(key, "ExternalControlWidth", cfg.ExternalControlWidth);
                     cfg.ExternalControlHeight = cfg.ReadInt(key, "ExternalControlHeight", cfg.ExternalControlHeight);
+                    cfg.ExternalControlView = cfg.ReadString(key, "ExternalControlView", cfg.ExternalControlView);
+                    cfg.ExternalControlTarget = cfg.ReadString(key, "ExternalControlTarget", cfg.ExternalControlTarget);
                     cfg.ExchangeNotesWarningOff = cfg.ReadBool(key, "ExchangeNotesWarningOff", cfg.ExchangeNotesWarningOff);
                     cfg.SettingsBackupEnabled = cfg.ReadBool(key, "SettingsBackupEnabled", cfg.SettingsBackupEnabled);
                     cfg.BackupOfferOpen = cfg.ReadBool(key, "BackupOfferOpen", cfg.BackupOfferOpen);
@@ -838,6 +852,7 @@ namespace CyrFlip
                 key.SetValue("ClipboardHistoryNoticeShown", ClipboardHistoryNoticeShown ? 1 : 0, RegistryValueKind.DWord);
                 key.SetValue("PauseClipboardHistory", PauseClipboardHistory ? 1 : 0, RegistryValueKind.DWord);
                 key.SetValue("ShowClipboardHistoryOnStartup", ShowClipboardHistoryOnStartup ? 1 : 0, RegistryValueKind.DWord);
+                key.SetValue("ClipboardHistoryDirectPaste", ClipboardHistoryDirectPaste ? 1 : 0, RegistryValueKind.DWord);
                 key.SetValue("ClipboardHistoryX", ClipboardHistoryX, RegistryValueKind.DWord);
                 key.SetValue("ClipboardHistoryY", ClipboardHistoryY, RegistryValueKind.DWord);
                 key.SetValue("ClipboardHistoryWidth", ClipboardHistoryWidth, RegistryValueKind.DWord);
@@ -850,6 +865,7 @@ namespace CyrFlip
                 key.SetValue("CaretDotMode", CaretDotMode ? 1 : 0, RegistryValueKind.DWord);
                 key.SetValue("EnableLanguageSwitch", EnableLanguageSwitch ? 1 : 0, RegistryValueKind.DWord);
                 key.SetValue("ConvertSymbols", ConvertSymbols ? 1 : 0, RegistryValueKind.DWord);
+                key.SetValue("FixLastWordWhenNoSelection", FixLastWordWhenNoSelection ? 1 : 0, RegistryValueKind.DWord);
                 key.SetValue("FlipCapsLockAfter", FlipCapsLockAfter ? 1 : 0, RegistryValueKind.DWord);
                 key.SetValue("KeepSystemAwake", KeepSystemAwake ? 1 : 0, RegistryValueKind.DWord);
                 key.SetValue("KeepScreenOn", KeepScreenOn ? 1 : 0, RegistryValueKind.DWord);
@@ -875,6 +891,7 @@ namespace CyrFlip
                 key.SetValue("WelcomeShown", WelcomeShown ? 1 : 0, RegistryValueKind.DWord);
                 key.SetValue("EnableTranslate", EnableTranslate ? 1 : 0, RegistryValueKind.DWord);
                 key.SetValue("TranslateSeeded", TranslateSeeded ? 1 : 0, RegistryValueKind.DWord);
+                key.SetValue("TranslateServerMode", TranslateServerModes.Normalize(TranslateServerMode), RegistryValueKind.String);
                 key.SetValue("TranslateEndpoint", TranslateEndpoint, RegistryValueKind.String);
                 key.SetValue("TranslateModel", TranslateModel, RegistryValueKind.String);
                 key.SetValue("TranslateTimeoutSeconds", TranslateTimeoutSeconds, RegistryValueKind.DWord);
@@ -1254,6 +1271,8 @@ namespace CyrFlip
                 key.SetValue("ExternalControlY", ExternalControlY, RegistryValueKind.DWord);
                 key.SetValue("ExternalControlWidth", ExternalControlWidth, RegistryValueKind.DWord);
                 key.SetValue("ExternalControlHeight", ExternalControlHeight, RegistryValueKind.DWord);
+                key.SetValue("ExternalControlView", ExternalControlView ?? "", RegistryValueKind.String);
+                key.SetValue("ExternalControlTarget", ExternalControlTarget ?? "", RegistryValueKind.String);
             }
             catch (Exception ex) when (ex is System.Security.SecurityException || ex is UnauthorizedAccessException || ex is System.IO.IOException)
             {
@@ -1630,6 +1649,11 @@ namespace CyrFlip
             {
                 if (row.TargetLang == null) { row.TargetLang = ""; changed = true; }
                 if (row.Hotkey == null) { row.Hotkey = ""; changed = true; }
+                string normalizedAction = TranslateActionKinds.Normalize(row.ActionKind);
+                if (!string.Equals(row.ActionKind, normalizedAction, StringComparison.Ordinal)) { row.ActionKind = normalizedAction; changed = true; }
+                if (row.PresetKey == null) { row.PresetKey = ""; changed = true; }
+                if (row.Label == null) { row.Label = ""; changed = true; }
+                if (row.CustomPrompt == null) { row.CustomPrompt = ""; changed = true; }
                 if (CanonicalizeChord(row.Hotkey, out string translationChord)) { row.Hotkey = translationChord; changed = true; }
                 if (string.IsNullOrEmpty(row.Id) || !ids.Add(row.Id)) { row.Id = NewId(ids); changed = true; }
             }

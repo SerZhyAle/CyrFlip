@@ -143,6 +143,8 @@ namespace CyrFlip
         // On only while the finished translation popup is visible.
         private bool _watchFocusKey;
         private const int VK_F6 = 0x75;
+        // On only while `input *` is injecting into a window (CYRFLP-0227): physical Esc cancels, any other physical key yields.
+        private volatile InputGuard? _inputGuard;
 
 
         public KeyboardHook()
@@ -257,8 +259,19 @@ namespace CyrFlip
 #endif
                         // The caret overlay follows the caret only while somebody is typing (S0011
                         // LI-1) - one field write, well inside the callback's budget.
-                        if (down && (data.flags & LLKHF_INJECTED) == 0)
-                            CaretQueryGate.NoteKey();
+                        if ((data.flags & LLKHF_INJECTED) == 0)
+                        {
+                            if (down) CaretQueryGate.NoteKey();
+                            InputGuard? guard = _inputGuard;
+                            if (guard != null && guard.OnPhysicalKey(data.vkCode, down))
+                            {
+#if CYRFLIP_DEBUG_TRACE
+                                DebugTrace.RecordKeyboardHook(
+                                    System.Diagnostics.Stopwatch.GetTimestamp() - debugStart, 0, debugDown, debugInjected, true);
+#endif
+                                return (IntPtr)1;
+                            }
+                        }
                         if (Decide(data, down))
                         {
 #if CYRFLIP_DEBUG_TRACE
@@ -471,6 +484,9 @@ namespace CyrFlip
 
         /// <summary>Watch for a bare F6 (see <see cref="FocusKeyPressed"/>) - on only while the popup is up.</summary>
         public void UpdateFocusKeyWatch(bool watch) => _watchFocusKey = watch;
+
+        /// <summary>Attach or clear the active <c>input *</c> person-wins guard (ticket CYRFLP-0227).</summary>
+        public void SetInputGuard(InputGuard? guard) => _inputGuard = guard;
 
         /// <summary>Replace the custom conversion hotkeys without reinstalling the global hook.</summary>
         public void UpdateConversionProfiles(IEnumerable<LayoutConversionProfile> profiles)

@@ -114,5 +114,65 @@ namespace CyrFlip.Tests
             Assert.True(inside.R > inside.B, "the shape must land at the region's own top-left: " + inside);
             Assert.Equal(Color.White.ToArgb(), composed.GetPixel(50, 30).ToArgb());
         }
+
+        [Fact]
+        public void PixelateRedactionObscuresStripesIntoUniformBlocksWithoutMutatingFrame()
+        {
+            using var frame = new Bitmap(120, 80);
+            for (int y = 0; y < frame.Height; y++)
+                for (int x = 0; x < frame.Width; x++)
+                    frame.SetPixel(x, y, (x % 2 == 0) ? Color.Black : Color.White);
+
+            var redaction = AnnotationShape.CreateRedaction(RedactionMode.Pixelate, new Point(20, 20), new Point(60, 60), 10, index: 0);
+            using Bitmap composed = AnnotationComposer.Compose(frame, new Rectangle(0, 0, 120, 80), null, new[] { redaction }, 3);
+
+            // Alternating black/white averages to mid-grey inside the mosaic block.
+            Color inside = composed.GetPixel(25, 25);
+            Assert.InRange(inside.R, 110, 145);
+            Assert.Equal(inside.ToArgb(), composed.GetPixel(26, 25).ToArgb());
+            // Outside and source frame stay untouched.
+            Assert.Equal(Color.Black.ToArgb(), composed.GetPixel(10, 10).ToArgb());
+            Assert.Equal(Color.Black.ToArgb(), frame.GetPixel(24, 24).ToArgb());
+            Assert.Equal(Color.White.ToArgb(), frame.GetPixel(25, 24).ToArgb());
+        }
+
+        [Fact]
+        public void BlurRedactionSmoothsSharpEdgeWithoutTouchingOutsideOrFrame()
+        {
+            using var frame = new Bitmap(120, 80);
+            for (int y = 0; y < frame.Height; y++)
+                for (int x = 0; x < frame.Width; x++)
+                    frame.SetPixel(x, y, x < 50 ? Color.Black : Color.White);
+
+            var redaction = AnnotationShape.CreateRedaction(RedactionMode.Blur, new Point(20, 10), new Point(80, 60), 10, index: 0);
+            using Bitmap composed = AnnotationComposer.Compose(frame, new Rectangle(0, 0, 120, 80), null, new[] { redaction }, 3);
+
+            Color edgeLeft = composed.GetPixel(49, 35);
+            Assert.InRange(edgeLeft.R, 20, 235);
+            Assert.Equal(Color.Black.ToArgb(), composed.GetPixel(5, 35).ToArgb());
+            Assert.Equal(Color.Black.ToArgb(), frame.GetPixel(49, 35).ToArgb());
+        }
+
+        [Fact]
+        public void RedactionAndNewCalloutToolsRespectCommitOrderAndAreaTranslation()
+        {
+            using Bitmap frame = Frame();
+            var region = new Rectangle(100, 40, 100, 60);
+            // 1. Filled rectangle, 2. Redaction over part of it, 3. Step badge on top of redaction.
+            var box = new AnnotationShape(AnnotationKind.FilledRectangle, new Point(110, 45), new Point(150, 85), Color.Blue, index: 0);
+            var redact = AnnotationShape.CreateRedaction(RedactionMode.Pixelate, new Point(105, 42), new Point(160, 90), 8, index: 1);
+            var badge = AnnotationShape.CreateStepBadge(new Point(130, 65), 1, Ink, 3, index: 2);
+            var freehand = AnnotationShape.CreateFreehand(AnnotationKind.Freehand,
+                new[] { new Point(165, 50), new Point(190, 70) }, Ink, 3, index: 3);
+
+            using Bitmap composed = AnnotationComposer.Compose(frame, Virtual, region, new[] { box, redact, badge, freehand }, 3);
+            // Badge center at (130,65) translates to local (30,25) and draws on top of the redaction.
+            Color badgeCenter = composed.GetPixel(30, 25);
+            Assert.NotEqual(Color.White.ToArgb(), badgeCenter.ToArgb());
+            // Out-of-bounds redaction safety.
+            var offscreen = AnnotationShape.CreateRedaction(RedactionMode.Blur, new Point(-20, -20), new Point(-5, -5), 8, index: 4);
+            using Bitmap safe = AnnotationComposer.Compose(frame, Virtual, region, new[] { offscreen }, 3);
+            Assert.Equal(new Size(100, 60), safe.Size);
+        }
     }
 }

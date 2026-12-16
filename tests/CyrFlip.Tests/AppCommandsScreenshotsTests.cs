@@ -462,7 +462,7 @@ namespace CyrFlip.Tests
 
             AppCommandResponse r = await Region(host, Out(@"C:\x\a.png"));
 
-            Assert.Equal("refused", r.Status);
+            Assert.Equal("failed", r.Status);
             Assert.Equal(AppCommandReasons.Exists, r.Reason);
             Assert.Equal(11, r.ExitCode);
             Assert.Equal(new byte[] { 1, 2, 3 }, host.Fs.Read(@"C:\x\a.png"));
@@ -491,7 +491,7 @@ namespace CyrFlip.Tests
             AppCommandResponse r = await Region(host, Out(@"C:\x\a.png"));
 
             // The first look found the name free; the file appeared while the person chose, so the late check at write time decides.
-            Assert.Equal("refused", r.Status);
+            Assert.Equal("failed", r.Status);
             Assert.Equal(AppCommandReasons.Exists, r.Reason);
             Assert.Equal(11, r.ExitCode);
             Assert.Equal(new byte[] { 4, 4 }, host.Fs.Read(@"C:\x\a.png"));
@@ -680,15 +680,20 @@ namespace CyrFlip.Tests
         // ------------------------------------------------------------------ the manifest
 
         [Fact]
-        public void BothVerbsAreInTheManifestAsReadsUserDataAndRefuseWhenNothingRuns()
+        public void BothVerbsAreInTheManifestAsReadsUserData()
         {
             AppCommandSpec region = AppCommandManifest.Shipped.Find("screenshot region")!;
             AppCommandSpec full = AppCommandManifest.Shipped.Find("screenshot full")!;
 
+            // The region shows an overlay the running copy owns: it is forwarded and refused with nothing running. The
+            // full capture only looks and runs in the caller's own process (CYRFLP-0224, APP-COMMANDS 0.7 section 11).
+            Assert.Equal("refuse", region.ColdStart);
+            Assert.Equal("always", region.Forward);
+            Assert.Equal("oneshot", full.ColdStart);
+            Assert.Equal("never", full.Forward);
             foreach (AppCommandSpec spec in new[] { region, full })
             {
                 Assert.Equal("reads-user-data", spec.Risk);
-                Assert.Equal("refuse", spec.ColdStart);
                 Assert.Equal("done", spec.Wait);
                 Assert.False(spec.IsSafe);
                 Assert.True(spec.Arg("out")!.Required);

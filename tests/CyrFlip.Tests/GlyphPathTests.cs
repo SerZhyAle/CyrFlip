@@ -322,7 +322,7 @@ namespace CyrFlip.Tests
         [Fact]
         public void EveryIdInTheListIsInTheTableAndNothingElseIs()
         {
-            string[] listed = File.ReadAllLines(Path.Combine(Root, "tools", "IconGen", "glyph-ids.txt"))
+            string[] listed = File.ReadAllLines(Path.Combine(Root, "scripts", "IconGen", "glyph-ids.txt"))
                 .Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith("#", StringComparison.Ordinal)).ToArray();
             Assert.Equal(listed.OrderBy(i => i, StringComparer.Ordinal), Glyphs.All.Select(g => g.Id).OrderBy(i => i, StringComparer.Ordinal));
         }

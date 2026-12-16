@@ -83,6 +83,7 @@ namespace CyrFlip.Modern.Ui
                 ShowActivated = options.ShowActivated,
                 Topmost = options.TopMost || options.CompanionKind.HasValue,
             };
+            host.EnableModelessKeyboard(Window);
 
             _boundsTimer = new DispatcherTimer(DispatcherPriority.Background, Window.Dispatcher)
             {

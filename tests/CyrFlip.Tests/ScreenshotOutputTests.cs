@@ -112,7 +112,7 @@ namespace CyrFlip.Tests
         {
             var fs = new Fs();
             fs.Files.Add(@"C:\x\a.png");
-            Refused(@"C:\x\a.png", fs, OutputProblem.Exists, AppCommandReasons.Exists, 11, "refused");
+            Refused(@"C:\x\a.png", fs, OutputProblem.Exists, AppCommandReasons.Exists, 11, "failed");
         }
 
         [Fact]

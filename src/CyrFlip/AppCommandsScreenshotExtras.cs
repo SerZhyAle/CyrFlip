@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -19,8 +20,23 @@ namespace CyrFlip
         /// <summary>The draw-on-capture module's switch: <c>--annotate</c> is a module option and answers <c>module-off</c> while it is off.</summary>
         bool AnnotateEnabled { get; }
 
+        /// <summary>UI thread: true when a screen capture or annotation editor is active (<c>CaptureBusy</c>).</summary>
+        bool IsCaptureBusy { get; }
+
         /// <summary>UI thread: freeze the screens and hand over the named window's on-screen rectangle; <paramref name="done"/> runs before this returns, with the crop.</summary>
-        CaptureStart StartWindow(IntPtr window, Action<CaptureResult> done);
+        CaptureStart StartWindow(IntPtr window, Action<CaptureResult> done, bool clientOnly = false);
+
+        /// <summary>Pool thread: render the named window directly even when covered by another window; <paramref name="done"/> runs before this returns, with the crop.</summary>
+        CaptureStart StartWindowCovered(IntPtr window, Action<CaptureResult> done, bool clientOnly = false);
+
+        /// <summary>Pool thread: read UI Automation controls from the named window for <c>--control</c> matching (ticket CYRFLP-0204).</summary>
+        WindowReadResult ReadWindowControls(IntPtr window, CancellationToken token);
+
+        /// <summary>UI thread: freeze the screens and crop to the named control's on-screen bounds (ticket CYRFLP-0204).</summary>
+        CaptureStart StartWindowRegion(IntPtr window, Rectangle controlScreenRect, Action<CaptureResult> done, bool clientOnly = false);
+
+        /// <summary>Pool thread: render the window directly via <c>PrintWindow</c> and crop to the named control's bounds (ticket CYRFLP-0204).</summary>
+        CaptureStart StartWindowRegionCovered(IntPtr window, Rectangle controlScreenRect, Action<CaptureResult> done, bool clientOnly = false);
 
         /// <summary>
         /// UI thread: the region selection, then the draw-on-capture editor. <paramref name="editing"/> runs once when the selection
@@ -70,6 +86,17 @@ namespace CyrFlip
             {
                 string target = invocation.Option("out") ?? "";
                 bool overwrite = invocation.Flag("overwrite");
+                bool covered = invocation.Flag("covered");
+                bool clientOnly = invocation.Flag("client-only");
+                string? rawControl = invocation.Option("control");
+                string? controlQuery = null;
+                if (rawControl != null)
+                {
+                    controlQuery = rawControl.Trim();
+                    if (controlQuery.Length == 0)
+                        return AppCommandResponse.Refused(AppCommandReasons.BadArgument, AppCommandExit.Usage,
+                            T("Give the name of a control or group with --control."));
+                }
 
                 // The target first - a bad --out answers without freezing anything.
                 AppCommandsScreenshots.TargetCheck check =
@@ -81,13 +108,72 @@ namespace CyrFlip
                 IntPtr windowHandle = AppCommandsSelection.Named(host.TopLevelWindows(), invocation, T, out AppCommandResponse? naming);
                 if (naming != null) return naming;
 
-                // The busy check and the freeze are one turn of the UI thread: a chord and a command never run together.
-                CaptureStart start = await host.RunOnUi(() => host.StartWindow(windowHandle, result => captured = result));
+                WindowControlInfo? matchedControl = null;
+                if (controlQuery != null)
+                {
+                    WindowReadResult read = await Task.Run(() => host.ReadWindowControls(windowHandle, token), token);
+                    switch (read.Status)
+                    {
+                        case WindowReadStatus.WindowElevated:
+                            return AppCommandResponse.Refused(AppCommandReasons.Elevation, AppCommandExit.Permission,
+                                T("The named window runs as administrator, so CyrFlip cannot read its controls. Run CyrFlip as administrator, then try again."));
+                        case WindowReadStatus.WindowHidden:
+                            return AppCommandResponse.Failed(AppCommandReasons.TargetMissing, AppCommandExit.NotReady,
+                                T("The named window is minimized or outside the screens, so there is nothing on the screen to capture. Restore it, then run the command again."));
+                        case WindowReadStatus.TimedOut:
+                            return AppCommandResponse.Failed(AppCommandReasons.Timeout, AppCommandExit.NotProven,
+                                T("The capture was not finished in time. Nothing was saved."));
+                        case WindowReadStatus.ReadFailed:
+                            return AppCommandResponse.Failed(AppCommandReasons.CaptureFailed, AppCommandExit.Failed,
+                                T("The named window's controls could not be read. Nothing was saved."));
+                    }
+
+                    WindowControlMatch match = WindowControlMatcher.Match(read.Controls, controlQuery);
+                    switch (match.Kind)
+                    {
+                        case WindowControlMatchKind.None:
+                            return AppCommandResponse.Failed(AppCommandReasons.TargetMissing, AppCommandExit.NotReady,
+                                T("No control or group with that name was found in the window. Run \"window read\" to see the available names."));
+                        case WindowControlMatchKind.OffscreenOnly:
+                            return AppCommandResponse.Failed(AppCommandReasons.TargetMissing, AppCommandExit.NotReady,
+                                T("The named control is off-screen or has no visible area to capture. Scroll it into view, then run the command again."));
+                        case WindowControlMatchKind.Ambiguous:
+                            return AppCommandResponse.Refused(AppCommandReasons.BadArgument, AppCommandExit.Usage,
+                                T("More than one control in the window matches that name. Give a more exact name from \"window read\"."));
+                    }
+                    matchedControl = match.Control!;
+                }
+
+                CaptureStart start;
+                if (covered)
+                {
+                    if (await host.RunOnUi(() => host.IsCaptureBusy))
+                        return AppCommandResponse.BusyNow(T("A screen capture is already under way. Finish or cancel it, then try again."));
+                    start = matchedControl != null
+                        ? await Task.Run(() => host.StartWindowRegionCovered(windowHandle, matchedControl.Bounds, result => captured = result, clientOnly), token)
+                        : await Task.Run(() => host.StartWindowCovered(windowHandle, result => captured = result, clientOnly), token);
+                }
+                else
+                {
+                    // The busy check and the freeze are one turn of the UI thread: a chord and a command never run together.
+                    start = matchedControl != null
+                        ? await host.RunOnUi(() => host.StartWindowRegion(windowHandle, matchedControl.Bounds, result => captured = result, clientOnly))
+                        : await host.RunOnUi(() => host.StartWindow(windowHandle, result => captured = result, clientOnly));
+                }
                 if (start == CaptureStart.Busy)
                     return AppCommandResponse.BusyNow(T("A screen capture is already under way. Finish or cancel it, then try again."));
                 if (start == CaptureStart.WindowHidden)
                     return AppCommandResponse.Failed(AppCommandReasons.TargetMissing, AppCommandExit.NotReady,
                         T("The named window is minimized or outside the screens, so there is nothing on the screen to capture. Restore it, then run the command again."));
+                if (start == CaptureStart.ControlOffscreen)
+                    return AppCommandResponse.Failed(AppCommandReasons.TargetMissing, AppCommandExit.NotReady,
+                        T("The named control is off-screen or has no visible area to capture. Scroll it into view, then run the command again."));
+                if (start == CaptureStart.WindowElevated)
+                    return AppCommandResponse.Refused(AppCommandReasons.Elevation, AppCommandExit.Permission,
+                        T("The named window runs as administrator, so CyrFlip cannot capture it behind other windows. Run CyrFlip as administrator, or capture it uncovered without --covered."));
+                if (start == CaptureStart.CoveredRefused)
+                    return AppCommandResponse.Failed(AppCommandReasons.CaptureRefused, AppCommandExit.Failed,
+                        T("The named window does not allow direct capture behind other windows, so no image was saved. Bring it to the front and capture it without --covered."));
                 if (start != CaptureStart.Started)
                 {
                     ScreenshotLog.Log("window command start failed: " + start);
@@ -100,8 +186,19 @@ namespace CyrFlip
                 CaptureResult window = captured!;
 
                 // The delivery of the wave-1 verbs, with the clipboard never touched: the row lists no --clipboard.
-                return await AppCommandsScreenshots.Deliver(window.Picture!, window.Started, plan,
+                AppCommandResponse response = await AppCommandsScreenshots.Deliver(window.Picture!, window.Started, plan,
                     clipboard: false, target, workingDir, host, T);
+                if (matchedControl != null && response.ExitCode == 0 && response.Data != null)
+                {
+                    response.Data["control"] = AppCommandsWindowInspect.ClipText(matchedControl.Name, AppCommandsWindowInspect.MaxNameChars);
+                    response.Data["controlKind"] = matchedControl.Kind;
+                }
+                return response;
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                return AppCommandResponse.Failed(AppCommandReasons.Timeout, AppCommandExit.NotProven,
+                    T("The capture was not finished in time. Nothing was saved."));
             }
             catch (Exception ex)
             {

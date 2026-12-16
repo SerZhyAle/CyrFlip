@@ -49,7 +49,11 @@ namespace CyrFlip
         {
             if (_disposed) return;
             _remoteListening = _config.RemoteCommandsListen;
-            _remoteGrants = RemoteControlGrants.Parse(_config.RemoteCommandGrants);
+            List<RemoteControlGrant> parsedGrants = RemoteControlGrants.Parse(_config.RemoteCommandGrants, AppCommandManifest.Shipped, out bool migrated);
+            if (migrated)
+                SaveRemoteGrants(parsedGrants);
+            else
+                _remoteGrants = parsedGrants;
             List<ExchangeAccountEntry> candidates = RemoteCandidates(_config);
             if (candidates.Count == 0)
             {
@@ -112,7 +116,7 @@ namespace CyrFlip
         /// Opens the External control window, or brings the open one to the front (one instance, `WINDOW.md` section 3);
         /// <paramref name="atDevices"/> scrolls it to T3. The directory is read again, so the window starts current.
         /// </summary>
-        internal void ShowExternalControl(bool atDevices = false)
+        internal void ShowExternalControl(bool atDevices = false, bool relist = true)
         {
             if (_disposed) return;
             if (_externalControl == null || _externalControl.IsDisposed)
@@ -120,8 +124,7 @@ namespace CyrFlip
                 var window = new ExternalControlWindow(_config, _config.UiLanguage, RemoteCommandsViewNow);
                 window.ListenChanged += on => SetRemoteListening(on, fromSettings: false);
                 window.AnswerRefusalOffer = AnswerRefusalOffer;
-                window.SetDeviceAllowed = SetRemoteDeviceAllowed;
-                window.SetClassConsent = SetRemoteClassConsent;
+                window.ApplyGrants = ApplyRemoteGrantUpdates;
                 window.OpenExchangeSettings = () => ShowSettings(SettingsPageKey.ExchangeServer);
                 window.SignInAgain = SignInAgainForRemote;
                 window.PickTarget = PickRemoteTarget;
@@ -141,7 +144,7 @@ namespace CyrFlip
 #else
             ForegroundActivator.Activate(_externalControl.Handle);
 #endif
-            _remoteListener?.Relist();
+            if (relist) _remoteListener?.Relist();
         }
 
         /// <summary>
@@ -164,8 +167,9 @@ namespace CyrFlip
         private void OnRemoteDirectory(string entryId, IReadOnlyList<ExchangePeer> controllers)
         {
             _remoteControllers[entryId] = controllers;
-            List<RemoteControlGrant> grants = RemoteControlGrants.Parse(_config.RemoteCommandGrants);
-            bool grantsChanged = RemoteControlGrants.DropGone(grants, entryId, controllers.Select(c => c.DeviceId).ToList());
+            List<RemoteControlGrant> grants = RemoteControlGrants.Parse(_config.RemoteCommandGrants, AppCommandManifest.Shipped, out bool grantsChanged);
+            if (RemoteControlGrants.DropGone(grants, entryId, controllers.Select(c => c.DeviceId).ToList()))
+                grantsChanged = true;
             foreach (RemoteControlGrant g in grants.Where(g => g.Entry == entryId))
             {
                 ExchangePeer? peer = controllers.FirstOrDefault(c => c.DeviceId == g.DeviceId);
@@ -203,10 +207,10 @@ namespace CyrFlip
         private bool SaveRemoteGrants(List<RemoteControlGrant> grants)
         {
             string before = _config.RemoteCommandGrants;
-            _config.RemoteCommandGrants = RemoteControlGrants.Serialize(grants);
+            _config.RemoteCommandGrants = RemoteControlGrants.Serialize(grants, AppCommandManifest.Shipped);
             bool saved = _config.Save();
             if (!saved) _config.RemoteCommandGrants = before; // the choice shown before it comes back (section 4 T3)
-            _remoteGrants = RemoteControlGrants.Parse(_config.RemoteCommandGrants);
+            _remoteGrants = RemoteControlGrants.Parse(_config.RemoteCommandGrants, AppCommandManifest.Shipped, out _);
             return saved;
         }
 
@@ -238,12 +242,12 @@ namespace CyrFlip
                     {
                         ids.Add(peer.DeviceId);
                         RemoteControlGrant? g = RemoteControlGrants.Find(grants, entry.Id, peer.DeviceId);
-                        row.Devices.Add(DeviceView(peer.DeviceId, ExchangeRecipients.NameOf(peer), g, peer.Product, peer.Online, peer.LastSeenUtcTicks));
+                        row.Devices.Add(DeviceView(peer.DeviceId, ExchangeRecipients.NameOf(peer), g, peer.Product, peer.Online, peer.LastSeenUtcTicks, peer.CommandCapable));
                     }
                     // a grant whose device the directory has not been read for yet (after a start) is still shown
                     foreach (RemoteControlGrant g in grants.Where(x => x.Entry == entry.Id && !ids.Contains(x.DeviceId)))
                         row.Devices.Add(DeviceView(g.DeviceId, g.Name.Length > 0 ? g.Name : g.DeviceId.Substring(0, Math.Min(6, g.DeviceId.Length)),
-                            g, "", false, 0));
+                            g, "", false, 0, false));
                     view.Entries.Add(row);
                 }
             view.Pending.AddRange(_remotePending);
@@ -268,25 +272,29 @@ namespace CyrFlip
             return view;
         }
 
-        private static RemoteCommandsDeviceView DeviceView(string deviceId, string name, RemoteControlGrant? grant, string product, bool online, long lastSeen)
+        private static RemoteCommandsDeviceView DeviceView(string deviceId, string name, RemoteControlGrant? grant, string product, bool online, long lastSeen, bool commandCapable = false)
         {
             var device = new RemoteCommandsDeviceView
             {
-                DeviceId = deviceId, Name = name, Allowed = grant != null, Product = product, Online = online, LastSeenUtcTicks = lastSeen,
+                DeviceId = deviceId, Name = name, Allowed = grant != null && grant.HasAnyGrant, Product = product, Online = online, LastSeenUtcTicks = lastSeen, CommandCapable = commandCapable,
             };
-            if (grant != null) foreach (KeyValuePair<string, string> c in grant.Classes) device.Classes[c.Key] = c.Value;
+            if (grant != null)
+            {
+                foreach (KeyValuePair<string, string> c in grant.Classes) device.Classes[c.Key] = c.Value;
+                foreach (KeyValuePair<string, string> v in grant.Verbs) device.Verbs[v.Key] = v.Value;
+            }
             return device;
         }
 
-        /// <summary>T3's tick (rules 9 and 10): a ticked device gets <c>safe</c> <c>always</c> and every other class nothing.</summary>
+        /// <summary>New-device offer tick (rules 9 and 10): grants <c>safe</c> <c>always</c> and every other command nothing.</summary>
         internal bool SetRemoteDeviceAllowed(string entryId, string deviceId, string name, bool allowed)
         {
             DismissNewDeviceOffer(entryId, deviceId);
             MarkOnboardingDeviceHandled(entryId, deviceId);
-            List<RemoteControlGrant> grants = RemoteControlGrants.Parse(_config.RemoteCommandGrants);
+            List<RemoteControlGrant> grants = RemoteControlGrants.Parse(_config.RemoteCommandGrants, AppCommandManifest.Shipped, out _);
             RemoteControlGrant? g = RemoteControlGrants.Find(grants, entryId, deviceId);
             if (!allowed) { if (g != null) grants.Remove(g); }
-            else if (g == null) grants.Add(RemoteControlGrant.Ticked(entryId, deviceId, name));
+            else if (g == null) grants.Add(RemoteControlGrant.Ticked(entryId, deviceId, name, AppCommandManifest.Shipped));
             else return true;
             bool saved = SaveRemoteGrants(grants);
             RefreshRemoteSurfaces();
@@ -294,24 +302,47 @@ namespace CyrFlip
         }
 
         /// <summary>
-        /// T3's three-way choice of one class: <paramref name="consent"/> <c>ask</c> or <c>always</c>, or null for No access.
-        /// A grant left with no class is the device not allowed (the grant record keeps only grants with a class).
+        /// Applies per-command grant updates from section T3 (single cell, group row, bulk operation, or undo).
+        /// Rolls back on save failure (<c>WINDOW.md</c> section 4 T3).
         /// </summary>
-        internal bool SetRemoteClassConsent(string entryId, string deviceId, string name, string riskClass, string? consent)
+        internal bool ApplyRemoteGrantUpdates(IReadOnlyList<RemoteGrantDeviceUpdate> updates)
         {
-            if (!RemoteControl.Classes.Contains(riskClass)) return false;
-            DismissNewDeviceOffer(entryId, deviceId);
-            MarkOnboardingDeviceHandled(entryId, deviceId);
-            List<RemoteControlGrant> grants = RemoteControlGrants.Parse(_config.RemoteCommandGrants);
-            RemoteControlGrant? g = RemoteControlGrants.Find(grants, entryId, deviceId);
-            if (g == null)
+            if (updates == null || updates.Count == 0) return true;
+            List<RemoteControlGrant> grants = RemoteControlGrants.Parse(_config.RemoteCommandGrants, AppCommandManifest.Shipped, out _);
+            foreach (RemoteGrantDeviceUpdate update in updates)
             {
-                if (consent == null) return true;
-                g = new RemoteControlGrant { Entry = entryId, DeviceId = deviceId, Name = name };
-                grants.Add(g);
+                DismissNewDeviceOffer(update.EntryId, update.DeviceId);
+                MarkOnboardingDeviceHandled(update.EntryId, update.DeviceId);
+                RemoteControlGrant? grant = RemoteControlGrants.Find(grants, update.EntryId, update.DeviceId);
+                if (update.Verbs.Count == 0)
+                {
+                    if (grant != null) grants.Remove(grant);
+                    continue;
+                }
+                if (grant == null)
+                {
+                    grant = new RemoteControlGrant { Entry = update.EntryId, DeviceId = update.DeviceId, Name = update.Name };
+                    grants.Add(grant);
+                }
+                else
+                {
+                    grant.Name = update.Name;
+                }
+                grant.HasExplicitVerbs = true;
+                grant.Verbs.Clear();
+                foreach (AppCommandSpec spec in AppCommandManifest.Shipped.Commands)
+                {
+                    if (spec.RemoteConfirm == null) continue;
+                    grant.KnownVerbs.Add(spec.Name);
+                    if (update.Verbs.TryGetValue(spec.Name, out string? rawConsent))
+                    {
+                        string? clamped = RemoteControl.ClampConsent(rawConsent, spec.RemoteConfirm);
+                        if (clamped != null) grant.Verbs[spec.Name] = clamped;
+                    }
+                }
+                if (grant.Verbs.Count == 0) grants.Remove(grant);
+                else grant.SyncClassesFromVerbs(AppCommandManifest.Shipped);
             }
-            if (consent == null) g.Classes.Remove(riskClass); else g.Classes[riskClass] = consent;
-            if (g.Classes.Count == 0) grants.Remove(g);
             bool saved = SaveRemoteGrants(grants);
             RefreshRemoteSurfaces();
             return saved;
@@ -320,26 +351,59 @@ namespace CyrFlip
         // ---- the controller half (REMOTE-CONTROL rule 25, `WINDOW.md` C1 to C3)
 
         /// <summary>
-        /// C1's pick (rule 14): the person chose a target, so the controller asks its <c>status</c> - C1's state line -
-        /// and its <c>commands</c> - C2's verb cache - on a pool thread; the window redraws when each lands.
+        /// C1's pick (rule 14): remembers the picked target, queries <c>status</c>, <c>exchange status</c>,
+        /// <c>device status</c> for C1's state line, and <c>commands</c> (plus <c>--lang</c> when advertised)
+        /// for C2's control panel; the window redraws as each answer lands.
         /// </summary>
         private void PickRemoteTarget(string entryId, string deviceId)
         {
             RemoteController? controller = _remoteController;
             ExchangeAccountEntry? entry = RemoteEntry(entryId);
             if (controller == null || entry == null || _disposed) return;
+            string savedTarget = entryId + "|" + deviceId;
+            if (!string.Equals(_config.ExternalControlTarget, savedTarget, StringComparison.Ordinal))
+            {
+                _config.ExternalControlTarget = savedTarget;
+                _config.SaveExternalControlWindow();
+            }
             controller.Choose(entryId, deviceId);
             RefreshRemoteSurfaces();
             ExchangeAccountEntry captured = entry;
+            string langCode = Localization.CodeOf(_config.UiLanguage);
             _ = Task.Run(async () =>
             {
                 try
                 {
                     ExchangePeer? target = RemotePeer(entryId, deviceId);
-                    if (target != null) await controller.SendAsync(captured, target, "status", null).ConfigureAwait(false);
+                    if (target == null) return;
+                    await controller.SendAsync(captured, target, "status", null, recordInHistory: false, commandsLang: null).ConfigureAwait(false);
                     PostUi(RefreshRemoteSurfaces);
+
                     target = RemotePeer(entryId, deviceId) ?? target;
-                    if (target != null) await controller.SendAsync(captured, target, "commands", null).ConfigureAwait(false);
+                    if (controller.NeedsCommandsFetch(deviceId, langCode))
+                    {
+                        await FetchCommandsAsync(controller, captured, target, langCode).ConfigureAwait(false);
+                        PostUi(RefreshRemoteSurfaces);
+                    }
+
+                    target = RemotePeer(entryId, deviceId) ?? target;
+                    await controller.SendAsync(captured, target, "exchange status", null, recordInHistory: false, commandsLang: null).ConfigureAwait(false);
+                    PostUi(RefreshRemoteSurfaces);
+
+                    target = RemotePeer(entryId, deviceId) ?? target;
+                    await controller.SendAsync(captured, target, "device status", null, recordInHistory: false, commandsLang: null).ConfigureAwait(false);
+                    PostUi(RefreshRemoteSurfaces);
+
+                    RemoteController.ControllerSnapshot snap = controller.Snapshot();
+                    if (snap.Chosen != null && snap.Chosen.DeviceId == deviceId && snap.Chosen.VolumePercent == null)
+                    {
+                        RemoteTargetVerb? volGet = snap.Chosen.Verbs.FirstOrDefault(v => v.Name == "device volume-get");
+                        if (volGet != null && !string.Equals(volGet.RemoteAccess, RemoteControl.ConsentNone, StringComparison.Ordinal))
+                        {
+                            await controller.SendAsync(captured, target, "device volume-get", null, recordInHistory: false, commandsLang: null).ConfigureAwait(false);
+                            PostUi(RefreshRemoteSurfaces);
+                        }
+                    }
                 }
                 catch (Exception ex) when (!(ex is OutOfMemoryException))
                 {
@@ -349,24 +413,64 @@ namespace CyrFlip
             });
         }
 
+        private static async Task FetchCommandsAsync(RemoteController controller, ExchangeAccountEntry entry, ExchangePeer target, string langCode)
+        {
+            RemoteTargetAnswer baseAns = await controller.SendAsync(entry, target, "commands", null, recordInHistory: false, commandsLang: "").ConfigureAwait(false);
+            if (baseAns.Status != "done") return;
+            RemoteController.ControllerSnapshot snap = controller.Snapshot();
+            RemoteController.RemoteTargetDevice? chosen = snap.Chosen;
+            if (chosen != null && chosen.DeviceId == target.DeviceId && chosen.SupportsCommandsLang
+                && !string.Equals(langCode, "en", StringComparison.OrdinalIgnoreCase))
+            {
+                await controller.SendAsync(entry, target, "commands",
+                    new Dictionary<string, object>(StringComparer.Ordinal) { ["lang"] = langCode },
+                    recordInHistory: false, commandsLang: langCode).ConfigureAwait(false);
+            }
+        }
+
         /// <summary>
-        /// C2's <c>send</c>: one verb to the chosen target with the arguments the person filled. The window asked its
-        /// own person first for a class that needs it (rule 14); the target's own rules 8 to 10 still apply there.
+        /// C2's <c>send</c>: one verb to the chosen target with typed arguments. Refreshes <c>commands</c> on
+        /// <c>not-permitted</c> so <c>remote.access</c> stays current, and refreshes list rows after row actions.
         /// </summary>
         private bool SendRemoteCommand(string entryId, string deviceId, string verb, Dictionary<string, string> args)
         {
             RemoteController? controller = _remoteController;
             ExchangeAccountEntry? entry = RemoteEntry(entryId);
             if (controller == null || entry == null || _disposed) return false;
-            var plain = new Dictionary<string, object>(StringComparer.Ordinal);
-            foreach (KeyValuePair<string, string> pair in args) plain[pair.Key] = pair.Value;
+            RemoteTargetVerb? targetVerb = controller.Snapshot().Chosen?.Verbs.FirstOrDefault(v => string.Equals(v.Name, verb, StringComparison.Ordinal));
+            Dictionary<string, object> typedArgs = RemoteController.ConvertArgs(targetVerb, args);
             ExchangeAccountEntry captured = entry;
+            string langCode = Localization.CodeOf(_config.UiLanguage);
             _ = Task.Run(async () =>
             {
                 try
                 {
                     ExchangePeer? target = RemotePeer(entryId, deviceId);
-                    if (target != null) await controller.SendAsync(captured, target, verb, plain).ConfigureAwait(false);
+                    if (target == null) return;
+                    Task<RemoteTargetAnswer> sendTask = controller.SendAsync(captured, target, verb, typedArgs, recordInHistory: true, commandsLang: null);
+                    PostUi(RefreshRemoteSurfaces);
+                    RemoteTargetAnswer ans = await sendTask.ConfigureAwait(false);
+                    PostUi(RefreshRemoteSurfaces);
+
+                    if (ans.Status == "refused" && ans.Reason == RemoteControl.NotPermitted)
+                    {
+                        target = RemotePeer(entryId, deviceId) ?? target;
+                        await FetchCommandsAsync(controller, captured, target, langCode).ConfigureAwait(false);
+                        PostUi(RefreshRemoteSurfaces);
+                    }
+                    else if (ans.Status == "done")
+                    {
+                        string? refreshListVerb = verb == "broadcast stop" ? "broadcast list"
+                            : verb == "share remove" ? "share list"
+                            : (verb == "schedule run" || verb == "schedule remove") ? "schedule list"
+                            : null;
+                        if (refreshListVerb != null)
+                        {
+                            target = RemotePeer(entryId, deviceId) ?? target;
+                            await controller.SendAsync(captured, target, refreshListVerb, null, recordInHistory: false, commandsLang: null).ConfigureAwait(false);
+                            PostUi(RefreshRemoteSurfaces);
+                        }
+                    }
                 }
                 catch (Exception ex) when (!(ex is OutOfMemoryException))
                 {
@@ -551,8 +655,13 @@ namespace CyrFlip
             switch (spec.Name)
             {
                 case "commands":
-                    // Rule 7: answered remotely, the list holds only the entries that carry remote.
-                    return new RemoteCommandRun { Response = AppCommandResponse.Done("Done.", AppCommandManifest.Shipped.RemoteView()) };
+                    // Rule 7: answered remotely, the list holds only the entries that carry remote, with localized
+                    // remote.title / argument title and live remote.access for this controller.
+                    string? lang = request.Args.TryGetValue("lang", out object? rawLang) && rawLang is string s ? s : null;
+                    return new RemoteCommandRun
+                    {
+                        Response = AppCommandResponse.Done("Done.", AppCommandManifest.Shipped.RemoteView(lang, verdict.Grant)),
+                    };
                 case "version":
                     return new RemoteCommandRun
                     {
@@ -581,7 +690,7 @@ namespace CyrFlip
         {
             var words = new RemotePowerWords { RequesterName = RemoteControlWords.CleanName(controllerName) };
             Func<bool>? stillPermitted = guard == null ? null : () => _remoteListening
-                && RemoteControlGrants.Find(_remoteGrants, guard.EntryId, guard.DeviceId)?.ConsentFor(RemoteControl.DevicePowerClass) != null;
+                && RemoteControlGrants.Find(_remoteGrants, guard.EntryId, guard.DeviceId)?.ConsentForVerb(invocation.Spec) != null;
             return RemotePowerFlow.Run(invocation, words, guard?.Wait, stillPermitted, _ui, _config.UiLanguage, T);
         }
 
@@ -752,8 +861,11 @@ namespace CyrFlip
         public string Product { get; set; } = "";
         public bool Online { get; set; }
         public long LastSeenUtcTicks { get; set; }
-        /// <summary>The granted classes and their consent (<c>ask</c> / <c>always</c>); a class absent is No access.</summary>
+        /// <summary>The device declares <c>command-v1</c> (target-capable vs controller-only for T3 presence, <c>WINDOW.md</c> 0.22 case W19).</summary>
+        public bool CommandCapable { get; set; }
+        /// <summary>The granted classes (lowest level per class) and per-command levels (<c>ask</c>/<c>always</c>).</summary>
         public Dictionary<string, string> Classes { get; } = new Dictionary<string, string>(StringComparer.Ordinal);
+        public Dictionary<string, string> Verbs { get; } = new Dictionary<string, string>(StringComparer.Ordinal);
     }
 
     /// <summary>A newly joined <c>e2e-v1</c> device offered once in T3 (REMOTE-CONTROL 0.15 rule 8).</summary>

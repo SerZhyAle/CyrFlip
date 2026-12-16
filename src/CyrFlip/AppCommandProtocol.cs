@@ -63,6 +63,66 @@ namespace CyrFlip
         /// keystroke, but nothing in the window is selected.
         /// </summary>
         public const string NoSelection = "no-selection";
+        /// <summary>
+        /// This product's own token (ticket CYRFLP-0203, APP-COMMANDS rule 12, exit 1): the target window refused
+        /// direct covered capture (display affinity or blank/black frame).
+        /// </summary>
+        public const string CaptureRefused = "capture-refused";
+        /// <summary>
+        /// This product's own token (ticket CYRFLP-0225, rule 12's last sentence, exit 11): the named control exists but is
+        /// disabled, so the action cannot be done now.
+        /// </summary>
+        public const string ControlDisabled = "control-disabled";
+        /// <summary>
+        /// This product's own token (ticket CYRFLP-0225, exit 10): the named control has no way to do the verb's action (a
+        /// text with no press, a button with no text); the message lists what it can do.
+        /// </summary>
+        public const string ActionUnsupported = "action-unsupported";
+        /// <summary>
+        /// This product's own token (ticket CYRFLP-0225, exit 12): a password field is never filled and never read by a
+        /// command.
+        /// </summary>
+        public const string PasswordField = "password-field";
+        /// <summary>
+        /// This product's own token (ticket CYRFLP-0225, exit 12): the named window is CyrFlip's own; its controls are not
+        /// acted on by command, since one of them could turn on a switch only the person may turn on.
+        /// </summary>
+        public const string OwnWindow = "own-window";
+        /// <summary>
+        /// This product's own token (ticket CYRFLP-0225, exit 11): <c>control wait</c>'s condition did not hold within
+        /// <c>--timeout-ms</c>; the data says what was seen last.
+        /// </summary>
+        public const string NotReached = "not-reached";
+        /// <summary>
+        /// This product's own token (ticket CYRFLP-0226, exit 1): <c>window place</c> moved the window, but the window kept a
+        /// size other than the one asked (its smallest or largest size); the data carries the size reached.
+        /// </summary>
+        public const string SizeRefused = "size-refused";
+        /// <summary>
+        /// This product's own token (ticket CYRFLP-0226, exit 11): <c>window close</c> asked the window to close and its
+        /// program opened a dialog instead (save changes?); the answer names it, nothing is lost and nothing is answered for the person.
+        /// </summary>
+        public const string DialogOpen = "dialog-open";
+        /// <summary>
+        /// APP-COMMANDS 0.8 section 12.4 (ticket CYRFLP-0227, exit 16): the person moved the pointer or pressed a key while
+        /// CyrFlip was injecting input into a window, so input stopped at once.
+        /// </summary>
+        public const string InterruptedByPerson = "interrupted-by-person";
+        /// <summary>
+        /// APP-COMMANDS 0.8 section 12.5 (ticket CYRFLP-0227, exit 12): the lock screen, sign-in screen, UAC prompt, or another
+        /// non-accessible secure desktop is active, so real input is refused.
+        /// </summary>
+        public const string SecureDesktop = "secure-desktop";
+        /// <summary>
+        /// This product's own token (ticket CYRFLP-0229, exit 1): <c>record *</c> could not fit the GIF within
+        /// <c>--max-bytes</c> even after quality reduction, so nothing was written.
+        /// </summary>
+        public const string SizeLimit = "size-limit";
+        /// <summary>
+        /// This product's own token (ticket CYRFLP-0229, exit 1): the video or GIF encoder could not encode or
+        /// finalize the recording.
+        /// </summary>
+        public const string EncodeFailed = "encode-failed";
     }
 
     /// <summary>The exit codes of CLI-EVENT-STREAM rule 11 as APP-COMMANDS rule 11 places them.</summary>
@@ -119,7 +179,11 @@ namespace CyrFlip
     internal sealed class AppCommandResponse
     {
         public string RequestId { get; set; } = "";
+        /// <summary>Optional canonical verb name (APP-COMMANDS 0.6 rule 7); omitted when empty.</summary>
+        public string? Command { get; set; }
         public string Status { get; set; } = "done";
+        /// <summary>Optional CLI-EVENT-STREAM rule 10 verdict word (APP-COMMANDS 0.6 rule 7); derived from status/exitCode when empty.</summary>
+        public string? Verdict { get; set; }
         public int ExitCode { get; set; }
         public string? Reason { get; set; }
         public string Message { get; set; } = "";
@@ -214,15 +278,45 @@ namespace CyrFlip
             };
         }
 
+        /// <summary>
+        /// The CLI-EVENT-STREAM rule 10 verdict word for a response's <c>status</c> and <c>exitCode</c>
+        /// (APP-COMMANDS 0.6 rule 7).
+        /// </summary>
+        public static string VerdictFor(string status, int exitCode)
+        {
+            if (exitCode == AppCommandExit.Cancelled) return "Stopped";
+            if (string.Equals(status, "done", StringComparison.Ordinal) ||
+                string.Equals(status, "accepted", StringComparison.Ordinal))
+                return "Done";
+            if (string.Equals(status, "refused", StringComparison.Ordinal) ||
+                string.Equals(status, "busy", StringComparison.Ordinal))
+                return "Not proven";
+            if (string.Equals(status, "failed", StringComparison.Ordinal))
+            {
+                if (exitCode == AppCommandExit.Failed || exitCode == 20 || exitCode == 21)
+                    return "Failed";
+                if (exitCode == AppCommandExit.NotProven ||
+                    (exitCode >= AppCommandExit.Usage && exitCode <= AppCommandExit.Network) ||
+                    (exitCode >= 22 && exitCode <= 24))
+                    return "Not proven";
+                return "Failed";
+            }
+            return "Not proven";
+        }
+
         public static string Serialize(AppCommandResponse response)
         {
             var map = new Dictionary<string, object>
             {
                 ["schemaVersion"] = SchemaVersion,
                 ["requestId"] = response.RequestId,
-                ["status"] = response.Status,
-                ["exitCode"] = response.ExitCode,
             };
+            if (!string.IsNullOrEmpty(response.Command)) map["command"] = response.Command!;
+            map["status"] = response.Status;
+            map["verdict"] = !string.IsNullOrEmpty(response.Verdict)
+                ? response.Verdict!
+                : VerdictFor(response.Status, response.ExitCode);
+            map["exitCode"] = response.ExitCode;
             if (!string.IsNullOrEmpty(response.Reason)) map["reason"] = response.Reason!;
             map["message"] = response.Message;
             if (response.Data != null) map["data"] = response.Data;
@@ -240,7 +334,9 @@ namespace CyrFlip
             return new AppCommandResponse
             {
                 RequestId = map.TryGetValue("requestId", out object? id) && id is string s ? s : "",
+                Command = map.TryGetValue("command", out object? cmd) && cmd is string command && command.Length > 0 ? command : null,
                 Status = map.TryGetValue("status", out object? st) && st is string status ? status : "failed",
+                Verdict = map.TryGetValue("verdict", out object? vd) && vd is string verdict && verdict.Length > 0 ? verdict : null,
                 ExitCode = exit,
                 Reason = map.TryGetValue("reason", out object? r) && r is string reason ? reason : null,
                 Message = map.TryGetValue("message", out object? m) && m is string message ? message : "",

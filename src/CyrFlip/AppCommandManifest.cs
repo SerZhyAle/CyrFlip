@@ -50,6 +50,8 @@ namespace CyrFlip
         public bool Idempotent { get; }
         /// <summary>Rule 18: the verb opens or needs a person-facing interaction while it runs.</summary>
         public bool Interactive { get; }
+        /// <summary>The <c>cliVersion</c> the verb first appeared in; empty when the manifest does not say.</summary>
+        public string Since { get; internal set; } = "";
         public bool IsSafe => Risk == "safe";
         /// <summary>
         /// <c>remote.confirm</c> of REMOTE-CONTROL rule 7 - <c>grant</c> or <c>device</c> - when another device of the
@@ -130,6 +132,7 @@ namespace CyrFlip
                 var spec = new AppCommandSpec(name, Str(c, "risk"), coldStart, forward.Length == 0 ? "always" : forward,
                     Str(c, "wait").Length == 0 ? "done" : Str(c, "wait"), Math.Max(0, Math.Min(timeout, 600000)),
                     args, oneOf, legacy, Str(c, "summary"), Bool(c, "idempotent"), Bool(c, "interactive"));
+                spec.Since = Str(c, "since");
                 // REMOTE-CONTROL rule 7: a confirm this reader does not know makes the verb not remote rather than guessed.
                 if (c.TryGetValue("remote", out object? remote) && remote is Dictionary<string, object> r)
                 {
@@ -155,20 +158,61 @@ namespace CyrFlip
         /// carry <c>remote</c>, and in each only the options another device may send. Built from the shipped bytes, so the
         /// members a controller reads are the manifest's own.
         /// </summary>
-        public Dictionary<string, object> RemoteView()
+        public Dictionary<string, object> RemoteView() => RemoteView(null, null);
+
+        /// <summary>
+        /// Controller-facing manifest view for <c>commands [--lang &lt;tag&gt;]</c> (REMOTE-CONTROL 0.20 rule 7,
+        /// 0.17 rule 22 live <c>device restart</c> <c>entry.remote.returns</c>): omits local-only options, populates
+        /// localized <c>remote.title</c> and argument <c>title</c> captions, reports live <c>remote.access</c> for
+        /// <paramref name="grant"/> when present, and sets live <c>remote.returns</c> on <c>device restart</c> while
+        /// leaving top-level <c>entry.returns[]</c> intact.
+        /// </summary>
+        public Dictionary<string, object> RemoteView(string? lang, RemoteControlGrant? grant)
+            => RemoteView(lang, grant, DeviceInterop.DetectRestartReturns);
+
+        internal Dictionary<string, object> RemoteView(string? lang, RemoteControlGrant? grant, Func<string?>? restartReturnsProvider)
         {
+            string targetLanguage = Localization.ResolveLanguageTag(lang);
+            Func<string, string> tr = en => Localization.Translate(targetLanguage, en);
             string text = Encoding.UTF8.GetString(Raw);
             if (text.Length > 0 && text[0] == '﻿') text = text.Substring(1);
-            var root = (Dictionary<string, object>)new JavaScriptSerializer().DeserializeObject(text);
+            var root = new JavaScriptSerializer().DeserializeObject(text) as Dictionary<string, object>
+                ?? new Dictionary<string, object>(StringComparer.Ordinal);
             var kept = new List<object>();
             foreach (object item in Arr(root, "commands"))
             {
-                if (!(item is Dictionary<string, object> c) || !(c.TryGetValue("remote", out object? r) && r is Dictionary<string, object>)) continue;
+                if (!(item is Dictionary<string, object> c) || !(c.TryGetValue("remote", out object? r) && r is Dictionary<string, object> remoteMap)) continue;
                 AppCommandSpec? spec = Find(Str(c, "name"));
                 if (spec == null || spec.RemoteConfirm == null) continue;
-                c["args"] = Arr(c, "args").OfType<Dictionary<string, object>>()
-                    .Where(a => spec.Arg(Str(a, "name")) is AppCommandArg arg && RemoteControl.IsRemoteOption(arg))
-                    .Cast<object>().ToArray();
+                var keptArgs = new List<object>();
+                foreach (Dictionary<string, object> a in Arr(c, "args").OfType<Dictionary<string, object>>())
+                {
+                    string argName = Str(a, "name");
+                    if (!(spec.Arg(argName) is AppCommandArg arg && RemoteControl.IsRemoteOption(arg))) continue;
+                    string? argTitleKey = RemoteControlWords.RemoteArgTitleKey(spec.Name, argName);
+                    if (argTitleKey != null)
+                        a["title"] = RemoteControlWords.FirstSentenceOneLine(tr(argTitleKey), 40);
+                    if (spec.Name == "show" && argName == "page")
+                    {
+                        a["values"] = arg.Values.Where(value => value != AppCommandVerbs.ExternalControlPage).ToArray();
+                        a["description"] = "The settings page to open; without it, the page the window was last left on.";
+                    }
+                    keptArgs.Add(a);
+                }
+                c["args"] = keptArgs.ToArray();
+                string? remoteTitleKey = RemoteControlWords.RemoteTitleKey(spec.Name);
+                if (remoteTitleKey != null)
+                    remoteMap["title"] = RemoteControlWords.FirstSentenceOneLine(tr(remoteTitleKey), 40);
+                if (grant != null)
+                    remoteMap["access"] = RemoteControl.AccessLevel(spec, grant);
+                if (spec.Name == "device restart")
+                {
+                    string? returns = RemotePowerFlow.NormalizeRestartReturns(restartReturnsProvider?.Invoke());
+                    if (returns != null) remoteMap["returns"] = returns;
+                    else remoteMap.Remove("returns");
+                }
+                if (spec.Name == "show")
+                    c["summary"] = "Bring the Settings window forward - CyrFlip's main window - optionally on one page.";
                 c.Remove("examples");
                 c.Remove("synopsis");
                 kept.Add(c);

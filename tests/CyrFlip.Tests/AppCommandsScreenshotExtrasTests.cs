@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -70,14 +71,19 @@ namespace CyrFlip.Tests
             public readonly List<byte[]> ClipboardDibs = new List<byte[]>();
             public DateTime Clock = Start;
             public CaptureStart WindowStart = CaptureStart.Started;
+            public CaptureStart CoveredStart = CaptureStart.Started;
             public CaptureStart AnnotateStart = CaptureStart.Started;
+            public WindowReadStatus ControlReadStatus = WindowReadStatus.Ok;
+            public readonly List<WindowControlInfo> Controls = new List<WindowControlInfo>();
+            public Rectangle? LastControlRect;
+            public bool Busy;
             public AnnotateMode Annotate = AnnotateMode.SelectEditOk;
             public bool AnnotateOn = true;
             public bool ClipboardResult = true;
             public bool Remote = false;   // the knob a test turns; read through IsRemote
             /// <summary>Run once from inside the annotate start, after the callbacks are recorded - the test's door into the run.</summary>
             public Action? OnAnnotateStarted;
-            public int WindowStarts, AnnotateStarts, RegionCancels, AnnotateCancels, Counted, Compacts;
+            public int WindowStarts, CoveredStarts, AnnotateStarts, RegionCancels, AnnotateCancels, Counted, Compacts;
 
             public FakeExtrasHost(int budgetMs = 5000)
             {
@@ -90,10 +96,53 @@ namespace CyrFlip.Tests
 
             public bool AnnotateEnabled => AnnotateOn;
 
-            public CaptureStart StartWindow(IntPtr window, Action<CaptureResult> done)
+            public bool IsCaptureBusy => Busy;
+
+            public bool LastClientOnly;
+
+            public CaptureStart StartWindow(IntPtr window, Action<CaptureResult> done, bool clientOnly = false)
             {
                 WindowStarts++;
+                LastClientOnly = clientOnly;
                 if (WindowStart != CaptureStart.Started) return WindowStart;
+                done(new CaptureResult(Picture, Clock));
+                return CaptureStart.Started;
+            }
+
+            public CaptureStart StartWindowCovered(IntPtr window, Action<CaptureResult> done, bool clientOnly = false)
+            {
+                CoveredStarts++;
+                LastClientOnly = clientOnly;
+                if (Busy) return CaptureStart.Busy;
+                if (CoveredStart != CaptureStart.Started) return CoveredStart;
+                done(new CaptureResult(Picture, Clock));
+                return CaptureStart.Started;
+            }
+
+            public WindowReadResult ReadWindowControls(IntPtr window, CancellationToken token)
+            {
+                if (ControlReadStatus != WindowReadStatus.Ok)
+                    return WindowReadResult.Fail(ControlReadStatus);
+                return WindowReadResult.Ok(Controls);
+            }
+
+            public CaptureStart StartWindowRegion(IntPtr window, Rectangle controlScreenRect, Action<CaptureResult> done, bool clientOnly = false)
+            {
+                WindowStarts++;
+                LastControlRect = controlScreenRect;
+                LastClientOnly = clientOnly;
+                if (WindowStart != CaptureStart.Started) return WindowStart;
+                done(new CaptureResult(Picture, Clock));
+                return CaptureStart.Started;
+            }
+
+            public CaptureStart StartWindowRegionCovered(IntPtr window, Rectangle controlScreenRect, Action<CaptureResult> done, bool clientOnly = false)
+            {
+                CoveredStarts++;
+                LastControlRect = controlScreenRect;
+                LastClientOnly = clientOnly;
+                if (Busy) return CaptureStart.Busy;
+                if (CoveredStart != CaptureStart.Started) return CoveredStart;
                 done(new CaptureResult(Picture, Clock));
                 return CaptureStart.Started;
             }
@@ -195,7 +244,9 @@ namespace CyrFlip.Tests
             AppCommandSpec? window = AppCommandManifest.Shipped.Find("screenshot window");
             Assert.NotNull(window);
             Assert.Equal("reads-user-data", window!.Risk);
-            Assert.Equal("refuse", window.ColdStart);
+            // CYRFLP-0224, APP-COMMANDS 0.7 section 11: a looking verb runs in the caller's own process.
+            Assert.Equal("oneshot", window.ColdStart);
+            Assert.Equal("never", window.Forward);
             Assert.Equal("done", window.Wait);
             Assert.Equal(30000, window.TimeoutMs);
             Assert.True(window.Arg("out")!.Required);
@@ -515,6 +566,185 @@ namespace CyrFlip.Tests
             // S0110's own criterion: the plain verb is bounded by its own 120 seconds, and the annotate spelling rations
             // its selection phase with the same number - the dispatch derives the plain spelling's token from it.
             Assert.Equal(120000, AppCommandsScreenshotExtras.SelectionBoundMs);
+        }
+
+        // ------------------------------------------------------------------ screenshot window --covered (CYRFLP-0203)
+
+        [Fact]
+        public void TheManifestDeclaresCoveredOptionOnScreenshotWindow()
+        {
+            AppCommandSpec? window = AppCommandManifest.Shipped.Find("screenshot window");
+            Assert.NotNull(window);
+            AppCommandArg? covered = window!.Arg("covered");
+            Assert.NotNull(covered);
+            Assert.Equal("bool", covered!.Kind);
+            Assert.False(covered.Required);
+        }
+
+        [Fact]
+        public async Task CoveredWindowSavesPictureWithFreezeTimeAndRefusesElevatedOrProtectedTargets()
+        {
+            var host = new FakeExtrasHost();
+            host.Windows.Add(Win(11, 4012, "Covered Target"));
+
+            AppCommandResponse ok = await Window(host, Out(@"C:\x\cov.png", "--window-pid", "4012", "--covered"));
+            Assert.Equal("done", ok.Status);
+            Assert.Equal(0, ok.ExitCode);
+            Assert.Equal(1, host.CoveredStarts);
+            Assert.Equal(0, host.WindowStarts);
+            Assert.Equal(Start, ScreenshotSaverCommandTests.TimeChunk(host.Fs.Read(@"C:\x\cov.png")!));
+
+            host.CoveredStart = CaptureStart.WindowElevated;
+            AppCommandResponse elevated = await Window(host, Out(@"C:\x\e.png", "--window-pid", "4012", "--covered"));
+            Assert.Equal("refused", elevated.Status);
+            Assert.Equal(12, elevated.ExitCode);
+            Assert.Equal(AppCommandReasons.Elevation, elevated.Reason);
+            Assert.Null(host.Fs.Read(@"C:\x\e.png"));
+
+            host.CoveredStart = CaptureStart.CoveredRefused;
+            AppCommandResponse refused = await Window(host, Out(@"C:\x\r.png", "--window-pid", "4012", "--covered"));
+            Assert.Equal("failed", refused.Status);
+            Assert.Equal(1, refused.ExitCode);
+            Assert.Equal(AppCommandReasons.CaptureRefused, refused.Reason);
+            Assert.Null(host.Fs.Read(@"C:\x\r.png"));
+
+            host.CoveredStart = CaptureStart.WindowHidden;
+            AppCommandResponse hidden = await Window(host, Out(@"C:\x\h.png", "--window-pid", "4012", "--covered"));
+            Assert.Equal(11, hidden.ExitCode);
+            Assert.Equal(AppCommandReasons.TargetMissing, hidden.Reason);
+
+            host.Busy = true;
+            AppCommandResponse busy = await Window(host, Out(@"C:\x\b.png", "--window-pid", "4012", "--covered"));
+            Assert.Equal("busy", busy.Status);
+            Assert.Equal(11, busy.ExitCode);
+            Assert.Equal(AppCommandReasons.Busy, busy.Reason);
+        }
+
+        // ------------------------------------------------------------------ screenshot window --client-only (CYRFLP-0236)
+
+        [Fact]
+        public void TheManifestDeclaresClientOnlyOptionOnScreenshotWindow()
+        {
+            AppCommandSpec? window = AppCommandManifest.Shipped.Find("screenshot window");
+            Assert.NotNull(window);
+            AppCommandArg? clientOnly = window!.Arg("client-only");
+            Assert.NotNull(clientOnly);
+            Assert.Equal("bool", clientOnly!.Kind);
+            Assert.False(clientOnly.Required);
+        }
+
+        [Fact]
+        public async Task ClientOnlyOptionForwardsToUncoveredAndCoveredCaptures()
+        {
+            var host = new FakeExtrasHost();
+            host.Windows.Add(Win(11, 4012, "Client Target"));
+
+            AppCommandResponse plain = await Window(host, Out(@"C:\x\plain.png", "--window-pid", "4012"));
+            Assert.Equal(0, plain.ExitCode);
+            Assert.False(host.LastClientOnly);
+
+            AppCommandResponse client = await Window(host, Out(@"C:\x\client.png", "--window-pid", "4012", "--client-only"));
+            Assert.Equal(0, client.ExitCode);
+            Assert.True(host.LastClientOnly);
+            Assert.Equal(2, host.WindowStarts);
+            Assert.Equal(0, host.CoveredStarts);
+
+            AppCommandResponse coveredClient = await Window(host, Out(@"C:\x\cov-client.png", "--window-pid", "4012", "--covered", "--client-only"));
+            Assert.Equal(0, coveredClient.ExitCode);
+            Assert.True(host.LastClientOnly);
+            Assert.Equal(1, host.CoveredStarts);
+        }
+
+        [Fact]
+        public void ClientCropInWindowCropsToClientAreaInsideWindow()
+        {
+            var winRect = new Rectangle(100, 50, 800, 600);
+            var clientScreen = new Rectangle(108, 81, 784, 561);
+            Assert.Equal(new Rectangle(8, 31, 784, 561), WindowCaptureAnalysis.ClientCropInWindow(winRect, clientScreen));
+            Assert.Equal(Rectangle.Empty, WindowCaptureAnalysis.ClientCropInWindow(winRect, Rectangle.Empty));
+            Assert.Equal(Rectangle.Empty, WindowCaptureAnalysis.ClientCropInWindow(winRect, new Rectangle(2000, 2000, 100, 100)));
+        }
+
+        // ------------------------------------------------------------------ screenshot window --control (CYRFLP-0204)
+
+        [Fact]
+        public void TheManifestDeclaresControlOptionAndReturnFieldsOnScreenshotWindow()
+        {
+            AppCommandSpec? window = AppCommandManifest.Shipped.Find("screenshot window");
+            Assert.NotNull(window);
+            AppCommandArg? control = window!.Arg("control");
+            Assert.NotNull(control);
+            Assert.Equal("string", control!.Kind);
+            Assert.False(control.Required);
+        }
+
+        [Fact]
+        public async Task WindowWithControlCropsUncoveredAndCoveredWithoutTouchingClipboard()
+        {
+            var host = new FakeExtrasHost();
+            host.Windows.Add(Win(11, 4012, "Settings - CyrFlip"));
+            host.Controls.Add(new WindowControlInfo("group", "General", 1, true, false, null, null, "grpGeneral",
+                40, 80, 320, 180, false));
+
+            AppCommandResponse uncovered = await Window(host,
+                Out(@"C:\x\ctrl.png", "--window-pid", "4012", "--control", "General"));
+            Assert.Equal("done", uncovered.Status);
+            Assert.Equal(0, uncovered.ExitCode);
+            Assert.Equal(new Rectangle(40, 80, 320, 180), host.LastControlRect);
+            Assert.Equal("General", uncovered.Data!["control"]);
+            Assert.Equal("group", uncovered.Data["controlKind"]);
+            Assert.Empty(host.ClipboardPngs);
+
+            AppCommandResponse covered = await Window(host,
+                Out(@"C:\x\ctrl-cov.png", "--window-pid", "4012", "--control", "grpGeneral", "--covered"));
+            Assert.Equal(0, covered.ExitCode);
+            Assert.Equal(1, host.CoveredStarts);
+            Assert.Equal(new Rectangle(40, 80, 320, 180), host.LastControlRect);
+            Assert.Equal("General", covered.Data!["control"]);
+            Assert.Equal("group", covered.Data["controlKind"]);
+        }
+
+        [Fact]
+        public async Task WindowWithControlRefusesBlankMissingOffscreenAmbiguousAndElevated()
+        {
+            var host = new FakeExtrasHost();
+            host.Windows.Add(Win(11, 4012, "Settings - CyrFlip"));
+            host.Controls.Add(new WindowControlInfo("button", "Apply", 1, true, false, null, null, null, 10, 10, 80, 28, false));
+            host.Controls.Add(new WindowControlInfo("button", "Apply", 1, true, false, null, null, null, 100, 10, 80, 28, false));
+            host.Controls.Add(new WindowControlInfo("button", "HiddenBtn", 1, true, false, null, null, null, 10, 60, 80, 28, true));
+
+            AppCommandResponse blank = await Window(host, Out(@"C:\x\a.png", "--window-pid", "4012", "--control", "   "));
+            Assert.Equal(10, blank.ExitCode);
+            Assert.Equal(AppCommandReasons.BadArgument, blank.Reason);
+
+            AppCommandResponse ambiguous = await Window(host, Out(@"C:\x\a.png", "--window-pid", "4012", "--control", "Apply"));
+            Assert.Equal(10, ambiguous.ExitCode);
+            Assert.Equal(AppCommandReasons.BadArgument, ambiguous.Reason);
+
+            AppCommandResponse missing = await Window(host, Out(@"C:\x\a.png", "--window-pid", "4012", "--control", "Missing"));
+            Assert.Equal(11, missing.ExitCode);
+            Assert.Equal(AppCommandReasons.TargetMissing, missing.Reason);
+
+            AppCommandResponse offscreen = await Window(host, Out(@"C:\x\a.png", "--window-pid", "4012", "--control", "HiddenBtn"));
+            Assert.Equal(11, offscreen.ExitCode);
+            Assert.Equal(AppCommandReasons.TargetMissing, offscreen.Reason);
+
+            host.Controls.Add(new WindowControlInfo("button", "Save", 1, true, false, null, null, null, 10, 100, 80, 28, false));
+            host.WindowStart = CaptureStart.ControlOffscreen;
+            AppCommandResponse cropOffscreen = await Window(host, Out(@"C:\x\a.png", "--window-pid", "4012", "--control", "Save"));
+            Assert.Equal(11, cropOffscreen.ExitCode);
+            Assert.Equal(AppCommandReasons.TargetMissing, cropOffscreen.Reason);
+
+            host.ControlReadStatus = WindowReadStatus.WindowElevated;
+            AppCommandResponse elevated = await Window(host, Out(@"C:\x\a.png", "--window-pid", "4012", "--control", "Save"));
+            Assert.Equal(12, elevated.ExitCode);
+            Assert.Equal(AppCommandReasons.Elevation, elevated.Reason);
+
+            host.ControlReadStatus = WindowReadStatus.ReadFailed;
+            AppCommandResponse failed = await Window(host, Out(@"C:\x\a.png", "--window-pid", "4012", "--control", "Save"));
+            Assert.Equal(1, failed.ExitCode);
+            Assert.Equal(AppCommandReasons.CaptureFailed, failed.Reason);
+            AssertNothingWasWritten(host);
         }
     }
 }

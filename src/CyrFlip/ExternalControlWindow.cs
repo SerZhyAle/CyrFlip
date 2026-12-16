@@ -39,6 +39,12 @@ namespace CyrFlip
             Margin = new Padding(6, 0, 6, 6),
         };
         private readonly CollapsibleGroup _t1, _t2, _t3, _t4, _t5, _c1, _c2, _c3;
+        private readonly FlowLayoutPanel _viewBar = new FlowLayoutPanel
+        {
+            FlowDirection = FlowDirection.LeftToRight, WrapContents = false, AutoSize = true, Margin = new Padding(3, 2, 3, 6),
+        };
+        private readonly Button _viewControlBtn = new Button { AutoSize = true, FlatStyle = FlatStyle.Flat, Margin = new Padding(0, 0, 6, 0) };
+        private readonly Button _viewThisBtn = new Button { AutoSize = true, FlatStyle = FlatStyle.Flat, Margin = new Padding(0, 0, 0, 0) };
         private readonly CheckBox _listen = new BooleanOptionCheckBox { AutoSize = true, Margin = new Padding(3, 6, 3, 2) };
         private readonly Label _state = MutedLabel();
         private readonly Button _stateAction = new Button { AutoSize = true, Margin = new Padding(3, 3, 3, 6), Visible = false };
@@ -46,17 +52,27 @@ namespace CyrFlip
         private readonly Label _refusalOfferLabel = new Label { AutoSize = true, UseMnemonic = false, Margin = new Padding(3, 2, 3, 4) };
         private readonly Label _log = new Label { AutoSize = true, UseMnemonic = false, Margin = new Padding(3, 4, 3, 4) };
         private readonly Button _close = new Button { AutoSize = true, Margin = new Padding(6) };
+        private static readonly IReadOnlyList<RemoteAccessGroupSpec> T3Groups =
+            RemoteControlAccessTable.BuildGroups(AppCommandManifest.Shipped);
         private readonly System.Windows.Forms.Timer _countdown = new System.Windows.Forms.Timer { Interval = 1000 };
         private readonly List<KeyValuePair<Label, RemoteConsentPending>> _countdownLabels = new List<KeyValuePair<Label, RemoteConsentPending>>();
-        /// <summary>The rows of T3 whose last change could not be saved: "entry|device" keys.</summary>
-        private readonly HashSet<string> _saveFailed = new HashSet<string>(StringComparer.Ordinal);
+        private string? _t3SelectedDevice;
+        private RemoteAccessPlannedChange? _t3Undo;
+        private bool _t3SaveFailed;
+        private readonly HashSet<string> _t3ConfirmedAlways = new HashSet<string>(StringComparer.Ordinal);
         private bool _refreshing;
         // A handler of a control in a section is running: a refresh then waits one turn, since it replaces that control.
         private int _handling;
         private bool _placed;
         private string _t1Shown = "", _t2Shown = "", _t3Shown = "", _t5Shown = "", _c1Shown = "", _c2Shown = "", _c3Shown = "";
-        /// <summary>The verb selected in C2; reset when another device is chosen.</summary>
-        private string _chosenVerb = "";
+        private string _activeView;
+        private string _openFormVerb = "";
+        private string _formError = "";
+        private bool _showOptionalArgs;
+        private bool _notAllowedExpanded;
+        private bool _autoPicked;
+        /// <summary>Cached slider values between scroll drag and answer refresh.</summary>
+        private readonly Dictionary<string, int> _sliderDrafts = new Dictionary<string, int>(StringComparer.Ordinal);
         /// <summary>The person's own argument values, kept across redraws: <c>device|verb|arg</c> to the typed value.</summary>
         private readonly Dictionary<string, string> _argValues = new Dictionary<string, string>(StringComparer.Ordinal);
         private Action? _stateActionHandler;
@@ -66,6 +82,7 @@ namespace CyrFlip
             _config = config ?? throw new ArgumentNullException(nameof(config));
             _language = uiLanguage;
             _source = source ?? throw new ArgumentNullException(nameof(source));
+            _activeView = string.Equals(_config.ExternalControlView, "this", StringComparison.Ordinal) ? "this" : "control";
             HelpLanguage = uiLanguage;
 
             Text = T("External control");
@@ -79,23 +96,33 @@ namespace CyrFlip
             _titleFont = new Font(Font.FontFamily, Font.SizeInPoints * 1.4f, FontStyle.Bold);
             _boldFont = new Font(Font, FontStyle.Bold);
 
-            _t1 = new CollapsibleGroup("external-control/t1", T("This device"));
-            _t2 = new CollapsibleGroup("external-control/t2", T("Waiting for your answer"));
-            _t3 = new CollapsibleGroup("external-control/t3", T("Who can control this device"));
-            _t4 = new CollapsibleGroup("external-control/t4", T("Commands this program accepts"));
-            _t5 = new CollapsibleGroup("external-control/t5", T("Recent requests"));
-            // The controller half (REMOTE-CONTROL rule 25, `WINDOW.md` section 4): C1 to C3 after T1 to T5.
-            _c1 = new CollapsibleGroup("external-control/c1", T("Devices you can control"));
-            _c2 = new CollapsibleGroup("external-control/c2", T("Commands"));
-            _c3 = new CollapsibleGroup("external-control/c3", T("Sent commands"));
+            _t1 = new CollapsibleGroup("external-control/t1", T("This device"), "t1");
+            _t2 = new CollapsibleGroup("external-control/t2", T("Waiting for your answer"), "t2");
+            _t3 = new CollapsibleGroup("external-control/t3", T("Who can control this device"), "t3");
+            _t4 = new CollapsibleGroup("external-control/t4", T("Commands this program accepts"), "t4");
+            _t5 = new CollapsibleGroup("external-control/t5", T("Recent requests"), "t5");
+            // Controller half ("Control others") first, then target half ("Who controls this one").
+            _c1 = new CollapsibleGroup("external-control/c1", T("Devices you can control"), "c1");
+            _c2 = new CollapsibleGroup("external-control/c2", T("Commands"), "c2");
+            _c3 = new CollapsibleGroup("external-control/c3", T("Sent commands"), "c3");
             _t4.Expanded = false; // WINDOW.md section 4 T4: collapsed when the window opens
-            _c2.Expanded = false;
+            _c2.Expanded = true;
             _c3.Expanded = false;
 
+            _viewControlBtn.Text = T("Control others");
+            _viewControlBtn.Name = "view-control";
+            _viewControlBtn.Click += (_, _) => SwitchView("control");
+            _viewThisBtn.Text = T("Who controls this one");
+            _viewThisBtn.Name = "view-this";
+            _viewThisBtn.Click += (_, _) => SwitchView("this");
+            _viewBar.Controls.Add(_viewControlBtn);
+            _viewBar.Controls.Add(_viewThisBtn);
+
             _title.Text = T("External control");
+            _title.Name = "name";
             _title.Font = _titleFont;
             _listen.Text = T("Listen to commands from my other devices");
-            _listen.Name = "external-control.listen";
+            _listen.Name = "switch";
             _listen.Font = _boldFont;
             _listen.CheckedChanged += (_, _) =>
             {
@@ -106,7 +133,7 @@ namespace CyrFlip
             };
             _stateAction.Click += (_, _) => _stateActionHandler?.Invoke();
             _close.Text = T("Close");
-            _close.Name = "external-control.close";
+            _close.Name = "close";
             _close.Click += (_, _) => Close();
             CancelButton = _close;
             _countdown.Tick += (_, _) => TickCountdown();
@@ -125,11 +152,8 @@ namespace CyrFlip
         /// <summary>The person answered the single refusal re-offer in T1 (<c>Yes</c> or <c>Not now</c>).</summary>
         public Action<bool>? AnswerRefusalOffer { get; set; }
 
-        /// <summary>A device was ticked or unticked (entry id, device id, name, allowed); false when the change was not saved.</summary>
-        public Func<string, string, string, bool, bool>? SetDeviceAllowed { get; set; }
-
-        /// <summary>A class choice of a ticked device (entry id, device id, name, class, consent or null for No access); false when not saved.</summary>
-        public Func<string, string, string, string, string?, bool>? SetClassConsent { get; set; }
+        /// <summary>Applies per-command T3 grant updates; false when the change was not saved.</summary>
+        public Func<IReadOnlyList<RemoteGrantDeviceUpdate>, bool>? ApplyGrants { get; set; }
 
         /// <summary>T1's <c>open-exchange</c>: the Exchange server page of the settings.</summary>
         public Action? OpenExchangeSettings { get; set; }
@@ -146,11 +170,43 @@ namespace CyrFlip
         /// </summary>
         public Func<string, string, string, Dictionary<string, string>, bool>? SendToTarget { get; set; }
 
-        /// <summary>Scrolls to T3, the list rule 9 says turning the switch on opens (`WINDOW.md` section 2 item 5).</summary>
+        /// <summary>Switches to "Who controls this one" and opens T3 (<c>WINDOW.md</c> 0.20 section 2 item 5).</summary>
         public void ShowDevices()
         {
+            _activeView = "this";
+            _config.ExternalControlView = "this";
+            _config.SaveExternalControlWindow();
+            ApplyViewVisibility();
             _t3.Expanded = true;
             _scroll.ScrollControlIntoView(_t3);
+        }
+
+        private void SwitchView(string view)
+        {
+            if ((view != "control" && view != "this") || view == _activeView) return;
+            _activeView = view;
+            _config.ExternalControlView = view;
+            _config.SaveExternalControlWindow();
+            ApplyViewVisibility();
+            if (view == "control") RefreshFromSourceLater();
+        }
+
+        private void ApplyViewVisibility()
+        {
+            bool isControl = _activeView == "control";
+            foreach (CollapsibleGroup g in new[] { _c1, _c2, _c3 }) g.Visible = isControl;
+            foreach (CollapsibleGroup g in new[] { _t1, _t3, _t4, _t5 }) g.Visible = !isControl;
+
+            StyleViewButton(_viewControlBtn, isControl);
+            StyleViewButton(_viewThisBtn, !isControl);
+        }
+
+        private void StyleViewButton(Button btn, bool active)
+        {
+            btn.Font = active ? _boldFont : Font;
+            btn.BackColor = active ? ThemePalette.Light.Accent : ThemePalette.Light.Control;
+            btn.ForeColor = active ? ThemePalette.Light.AccentInk : ThemePalette.Light.TextPrimary;
+            btn.FlatAppearance.BorderColor = active ? ThemePalette.Light.Accent : ThemePalette.Light.Border;
         }
 
         // ---- building ----
@@ -188,11 +244,14 @@ namespace CyrFlip
             refusalButtons.Controls.Add(refusalYes);
             _refusalOffer.Controls.Add(refusalButtons);
             _t1.Body.Controls.Add(_refusalOffer);
-            var openLog = new Button { Text = T("Open the full log"), AutoSize = true, Name = "external-control.open-log", Margin = new Padding(3, 4, 3, 6) };
+            var openLog = new Button { Text = T("Open the full log"), AutoSize = true, Name = "open-log", Margin = new Padding(3, 4, 3, 6) };
             openLog.Click += (_, _) => OpenLog();
             _t5.Body.Controls.Add(_log);
             _t5.Body.Controls.Add(openLog);
-            foreach (CollapsibleGroup g in new[] { _t1, _t2, _t3, _t4, _t5, _c1, _c2, _c3 }) _sections.Controls.Add(g);
+            _sections.Controls.Add(_t2);
+            _sections.Controls.Add(_viewBar);
+            foreach (CollapsibleGroup g in new[] { _c1, _c2, _c3, _t1, _t3, _t4, _t5 }) _sections.Controls.Add(g);
+            ApplyViewVisibility();
             BuildT4();
         }
 
@@ -225,6 +284,8 @@ namespace CyrFlip
             SuspendLayout();
             try
             {
+                AutoPickIfNeeded(view);
+                ApplyViewVisibility();
                 _listen.Checked = view.Listening;
                 RefreshT1(view);
                 RefreshT2(view);
@@ -246,6 +307,7 @@ namespace CyrFlip
             string signature = state + "|" + view.OfferFirstSignInAfterRefusal;
             if (signature == _t1Shown) return;
             _t1Shown = signature;
+            _state.Name = RemoteControlWords.ThisDeviceStateId(state);
             switch (state)
             {
                 case RemoteThisDeviceState.Off: SetState("Off. Commands from other devices are not accepted.", null, null); break;
@@ -262,7 +324,7 @@ namespace CyrFlip
             _state.Text = T(line);
             _stateAction.Visible = action != null;
             _stateAction.Text = action != null ? T(action) : "";
-            _stateAction.Name = "external-control.state-action";
+            _stateAction.Name = action == "Sign in again" ? "sign-in" : "open-exchange";
             _stateActionHandler = handler;
         }
 
@@ -277,15 +339,15 @@ namespace CyrFlip
             foreach (RemoteConsentPending pending in view.Pending)
             {
                 var block = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Margin = new Padding(3, 4, 3, 8) };
-                block.Controls.Add(new Label { Text = PromptTitle(pending), AutoSize = true, UseMnemonic = false, Font = _boldFont, Margin = new Padding(3, 2, 3, 2) });
+                block.Controls.Add(new Label { Name = "prompt-title", Text = PromptTitle(pending), AutoSize = true, UseMnemonic = false, Font = _boldFont, Margin = new Padding(3, 2, 3, 2) });
                 block.Controls.Add(new Label { Text = PromptBody(pending), AutoSize = true, UseMnemonic = false, Margin = new Padding(3, 2, 3, 2) });
-                block.Controls.Add(MutedLabel(Localization.Format(T, "Kind: {0}", T(RemoteControlWords.ClassCaption(pending.Risk)))));
-                Label countdown = MutedLabel(Countdown(pending));
+                block.Controls.Add(MutedLabel(Localization.Format(T, "Kind: {0}", T(RemoteControlWords.ClassCaption(pending.Risk))), "prompt-kind"));
+                Label countdown = MutedLabel(Countdown(pending), "prompt-countdown");
                 block.Controls.Add(countdown);
                 _countdownLabels.Add(new KeyValuePair<Label, RemoteConsentPending>(countdown, pending));
                 var buttons = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true, Margin = new Padding(0, 2, 0, 0) };
-                var allow = new Button { Text = T("Allow"), AutoSize = true, AccessibleName = T("Allow") + ": " + PromptTitle(pending) };
-                var decline = new Button { Text = T("Decline"), AutoSize = true, AccessibleName = T("Decline") + ": " + PromptTitle(pending) };
+                var allow = new Button { Text = T("Allow"), Name = "allow", AutoSize = true, AccessibleName = T("Allow") + ": " + PromptTitle(pending) };
+                var decline = new Button { Text = T("Decline"), Name = "decline", AutoSize = true, AccessibleName = T("Decline") + ": " + PromptTitle(pending) };
                 allow.Click += (_, _) => BeginInvoke(new Action(() => pending.Answer?.Invoke(true)));
                 decline.Click += (_, _) => BeginInvoke(new Action(() => pending.Answer?.Invoke(false)));
                 buttons.Controls.Add(allow);
@@ -304,8 +366,10 @@ namespace CyrFlip
 
         private void RefreshT3(RemoteCommandsView view)
         {
-            List<string> classes = RemoteControlWords.ShownClasses(AppCommandManifest.Shipped);
+            List<RemoteAccessDeviceEntry> devices = RemoteControlAccessTable.FlattenDevices(view);
+            string selectedKey = view.Listening ? RemoteControlAccessTable.ResolveSelection(_t3SelectedDevice, devices) : "";
             var sb = new StringBuilder(view.Listening ? "on" : "off");
+            sb.Append("|sel:").Append(selectedKey).Append("|undo:").Append(_t3Undo?.ChangedCount ?? -1).Append("|fail:").Append(_t3SaveFailed);
             foreach (RemoteNewDevicePending offer in view.PendingNewDevices)
                 sb.Append("|offer:").Append(offer.EntryId).Append(',').Append(offer.DeviceId).Append(',').Append(offer.DeviceName);
             foreach (RemoteCommandsEntryView e in view.Entries)
@@ -314,9 +378,9 @@ namespace CyrFlip
                 foreach (RemoteCommandsDeviceView d in e.Devices)
                 {
                     sb.Append(';').Append(d.DeviceId).Append(',').Append(d.Name).Append(',').Append(d.Product).Append(',').Append(d.Online)
-                      .Append(',').Append(d.LastSeenUtcTicks).Append(',').Append(d.Allowed);
-                    foreach (KeyValuePair<string, string> c in d.Classes.OrderBy(c => c.Key, StringComparer.Ordinal)) sb.Append(',').Append(c.Key).Append('=').Append(c.Value);
-                    if (_saveFailed.Contains(e.EntryId + "|" + d.DeviceId)) sb.Append(",failed");
+                      .Append(',').Append(d.LastSeenUtcTicks).Append(',').Append(d.CommandCapable).Append(',').Append(d.Allowed);
+                    foreach (KeyValuePair<string, string> v in d.Verbs.OrderBy(v => v.Key, StringComparer.Ordinal))
+                        sb.Append(',').Append(v.Key).Append('=').Append(v.Value);
                 }
             }
             string signature = sb.ToString();
@@ -328,7 +392,7 @@ namespace CyrFlip
             ClearBody(_t3);
             if (!view.Listening)
             {
-                _t3.Body.Controls.Add(MutedLabel(T("Turn on listening to choose devices.")));
+                _t3.Body.Controls.Add(MutedLabel(T("Turn on listening to choose devices."), "t3-off"));
                 return;
             }
             foreach (RemoteNewDevicePending offer in view.PendingNewDevices)
@@ -337,8 +401,8 @@ namespace CyrFlip
                 var offerPanel = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Margin = new Padding(3, 4, 3, 8) };
                 offerPanel.Controls.Add(new Label { Text = RemoteControlOnboardingState.NewDeviceQuestionText(item.DeviceName, T), AutoSize = true, UseMnemonic = false, Font = _boldFont, Margin = new Padding(3, 2, 3, 4) });
                 var offerButtons = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true, Margin = new Padding(0, 2, 0, 0) };
-                var notNow = new Button { Text = T("Not now"), AutoSize = true, Name = "external-control.offer." + Safe(item.DeviceId) + ".not-now", Margin = new Padding(3, 2, 6, 2) };
-                var yes = new Button { Text = T("Yes"), AutoSize = true, Name = "external-control.offer." + Safe(item.DeviceId) + ".yes", Margin = new Padding(3, 2, 3, 2) };
+                var notNow = new Button { Text = T("Not now"), AutoSize = true, Name = "not-now", Margin = new Padding(3, 2, 6, 2) };
+                var yes = new Button { Text = T("Yes"), AutoSize = true, Name = "yes", Margin = new Padding(3, 2, 3, 2) };
                 notNow.Click += (_, _) => BeginInvoke(new Action(() => item.Answer?.Invoke(false)));
                 yes.Click += (_, _) => BeginInvoke(new Action(() => item.Answer?.Invoke(true)));
                 offerButtons.Controls.Add(notNow);
@@ -346,20 +410,113 @@ namespace CyrFlip
                 offerPanel.Controls.Add(offerButtons);
                 _t3.Body.Controls.Add(offerPanel);
             }
-            int devices = view.Entries.Sum(e => e.Devices.Count);
-            if (devices == 0 && view.PendingNewDevices.Count == 0)
+
+            if (devices.Count == 0)
             {
-                _t3.Body.Controls.Add(MutedLabel(T("No other device of your account can send commands yet. Sign in on it with the same account.")));
+                if (view.PendingNewDevices.Count == 0)
+                    _t3.Body.Controls.Add(MutedLabel(T("No other device of your account can send commands yet. Sign in on it with the same account."), "t3-empty"));
                 return;
             }
-            bool several = view.Entries.Count(e => e.Devices.Count > 0) > 1;
-            foreach (RemoteCommandsEntryView entry in view.Entries)
+
+            _t3SelectedDevice = selectedKey;
+            List<RemoteAccessDeviceEntry> targets = string.Equals(selectedKey, RemoteControlAccessTable.AllDevicesKey, StringComparison.Ordinal)
+                ? devices
+                : devices.Where(d => string.Equals(d.Key, selectedKey, StringComparison.Ordinal)).ToList();
+
+            var pickerBar = new FlowLayoutPanel
             {
-                if (entry.Devices.Count == 0) continue;
-                if (several) _t3.Body.Controls.Add(new Label { Text = entry.Label, AutoSize = true, UseMnemonic = false, Font = _boldFont, Margin = new Padding(3, 6, 3, 2) });
-                foreach (RemoteCommandsDeviceView device in entry.Devices)
-                    _t3.Body.Controls.Add(DeviceRow(entry.EntryId, device, classes));
+                FlowDirection = FlowDirection.LeftToRight, WrapContents = true, AutoSize = true,
+                Margin = new Padding(3, 2, 3, 4), Tag = "t3-wrap",
+            };
+            pickerBar.Controls.Add(new Label
+            {
+                Name = "t3-for-label", Text = T("Set up for"), AutoSize = true, UseMnemonic = false, Font = _boldFont,
+                Margin = new Padding(0, 6, 8, 2),
+            });
+            var choices = new List<(string Key, string Id, string Caption, bool Enabled)>
+            {
+                (RemoteControlAccessTable.AllDevicesKey, "all-devices",
+                    Localization.Format(T, "All devices ({0})", devices.Count.ToString(CultureInfo.InvariantCulture)), true),
+            };
+            for (int i = 0; i < devices.Count; i++)
+            {
+                RemoteAccessDeviceEntry entry = devices[i];
+                choices.Add((entry.Key, RemoteControlWords.DeviceIdAt(i),
+                    RemoteControlAccessTable.FormatDevicePickerLabel(entry, T3Groups, T), true));
             }
+            Button picker = DevicePicker("t3-for", T("Set up for"), choices, selectedKey, next =>
+            {
+                if (_refreshing || string.Equals(next, _t3SelectedDevice, StringComparison.Ordinal)) return;
+                _t3SelectedDevice = next;
+                _t3Undo = null;
+                _t3SaveFailed = false;
+                RefreshFromSourceLater(force: true);
+            });
+            pickerBar.Controls.Add(picker);
+            _t3.Body.Controls.Add(pickerBar);
+
+            var bulkBar = new FlowLayoutPanel
+            {
+                FlowDirection = FlowDirection.LeftToRight, WrapContents = true, AutoSize = true,
+                Margin = new Padding(3, 2, 3, 4), Tag = "t3-wrap",
+            };
+            AddBulkButton(bulkBar, "bulk-none", T("Deny everything"), RemoteBulkOp.None, devices, selectedKey);
+            AddBulkButton(bulkBar, "bulk-safe", T("Safe only"), RemoteBulkOp.Safe, devices, selectedKey);
+            AddBulkButton(bulkBar, "bulk-ask", T("Ask about everything"), RemoteBulkOp.Ask, devices, selectedKey);
+            AddBulkButton(bulkBar, "bulk-always", T("Allow everything"), RemoteBulkOp.Always, devices, selectedKey);
+            if (!string.Equals(selectedKey, RemoteControlAccessTable.AllDevicesKey, StringComparison.Ordinal) && devices.Count > 1)
+                AddBulkButton(bulkBar, "bulk-copy", T("Same for all devices"), RemoteBulkOp.CopyToAll, devices, selectedKey);
+            _t3.Body.Controls.Add(bulkBar);
+
+            if (_t3Undo != null)
+            {
+                var undoBar = new FlowLayoutPanel
+                {
+                    FlowDirection = FlowDirection.LeftToRight, WrapContents = true, AutoSize = true,
+                    Margin = new Padding(3, 2, 3, 4), Tag = "t3-wrap",
+                };
+                undoBar.Controls.Add(new Label
+                {
+                    Name = "bulk-done",
+                    Text = Localization.Format(T, "Changed: {0}", _t3Undo.ChangedCount.ToString(CultureInfo.InvariantCulture)),
+                    AutoSize = true, UseMnemonic = false, ForeColor = ThemePalette.Light.TextMuted,
+                    Margin = new Padding(0, 6, 8, 2),
+                });
+                var undoBtn = new Button
+                {
+                    Text = T("Put it back"), AutoSize = true, Name = "undo",
+                    Margin = new Padding(0, 2, 3, 2),
+                };
+                undoBtn.Click += (_, _) => UndoT3Change(devices);
+                undoBar.Controls.Add(undoBtn);
+                _t3.Body.Controls.Add(undoBar);
+            }
+
+            if (_t3SaveFailed)
+            {
+                _t3.Body.Controls.Add(new Label
+                {
+                    Name = "save-failed", Text = T("This change was not saved. Try again."), AutoSize = true, UseMnemonic = false,
+                    ForeColor = ThemePalette.Light.Danger, Margin = new Padding(3, 2, 3, 4),
+                });
+            }
+
+            int colWidth = MeasureT3LevelColumnWidth();
+            int tableWidth = Math.Max(420, _scroll.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 48);
+            var table = new FlowLayoutPanel
+            {
+                FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true,
+                Margin = new Padding(3, 4, 3, 4),
+            };
+            table.Controls.Add(BuildT3HeaderRow(tableWidth, colWidth));
+            foreach (RemoteAccessGroupSpec g in T3Groups)
+            {
+                table.Controls.Add(BuildT3GroupRow(g, targets, devices, selectedKey, tableWidth, colWidth));
+                foreach (RemoteAccessRowSpec r in g.Rows)
+                    table.Controls.Add(BuildT3CommandRow(r, targets, devices, selectedKey, tableWidth, colWidth));
+            }
+            _t3.Body.Controls.Add(table);
+
             if (focusName != null)
             {
                 Control? again = _t3.Body.Controls.Find(focusName, true).FirstOrDefault();
@@ -367,95 +524,274 @@ namespace CyrFlip
             }
         }
 
-        private Control DeviceRow(string entryId, RemoteCommandsDeviceView device, List<string> classes)
+        private void AddBulkButton(FlowLayoutPanel bar, string id, string caption, RemoteBulkOp op,
+            List<RemoteAccessDeviceEntry> devices, string selectedKey)
         {
-            string key = entryId + "|" + device.DeviceId;
-            string idName = "external-control.device." + Safe(device.DeviceId);
-            var row = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Margin = new Padding(3, 6, 3, 6) };
-            string program = RemoteControlWords.ProgramName(device.Product);
-            string presence = device.Online
-                ? T("Online")
-                : device.LastSeenUtcTicks > 0
-                    ? Localization.Format(T, "Offline since {0}", new DateTime(device.LastSeenUtcTicks, DateTimeKind.Utc).ToLocalTime().ToString("g", CultureInfo.CurrentCulture))
-                    : "";
-            string name = RemoteControlWords.CleanName(device.Name);
-            row.Controls.Add(new Label { Text = name, AutoSize = true, UseMnemonic = false, Font = _boldFont, Margin = new Padding(3, 2, 3, 0) });
-            string sub = string.Join(" - ", new[] { program, presence }.Where(s => s.Length > 0));
-            if (sub.Length > 0) row.Controls.Add(MutedLabel(sub));
-            var allow = new BooleanOptionCheckBox
+            RemoteAccessPlannedChange preview = RemoteControlAccessTable.PlanBulk(devices, selectedKey, T3Groups, op, AppCommandManifest.Shipped);
+            var btn = new Button
             {
-                Text = T("Allow this device"), AutoSize = true, Checked = device.Allowed, Name = idName + ".allow",
-                AccessibleName = T("Allow this device") + ": " + name, Margin = new Padding(3, 2, 3, 2),
+                Text = caption, AutoSize = true, Name = id,
+                Enabled = preview.ChangedCount > 0, Margin = new Padding(0, 2, 6, 2),
             };
-            allow.CheckedChanged += (_, _) =>
+            btn.Click += (_, _) =>
             {
-                if (_refreshing) return;
-                bool saved;
-                _handling++;
-                try { saved = SetDeviceAllowed?.Invoke(entryId, device.DeviceId, device.Name, allow.Checked) ?? false; }
-                finally { _handling--; }
-                if (saved) _saveFailed.Remove(key); else _saveFailed.Add(key);
-                RefreshFromSourceLater();
+                RemoteAccessPlannedChange plan = RemoteControlAccessTable.PlanBulk(devices, selectedKey, T3Groups, op, AppCommandManifest.Shipped);
+                ApplyT3Plan(plan, devices.Count, selectedKey, isSingleRowSingleDevice: false);
             };
-            row.Controls.Add(allow);
-            if (device.Allowed)
-                foreach (string riskClass in classes)
-                    row.Controls.Add(ClassRow(entryId, device, riskClass, idName, name, key));
-            if (_saveFailed.Contains(key))
+            bar.Controls.Add(btn);
+        }
+
+        private int MeasureT3LevelColumnWidth()
+        {
+            string[] heads = { T("Never"), T("Ask"), T("Always") };
+            int maxText = heads.Max(h => TextRenderer.MeasureText(h, _boldFont ?? Font).Width);
+            return Math.Max(56, Math.Min(92, maxText + 16));
+        }
+
+        private TableLayoutPanel CreateT3RowPanel(int tableWidth, int colWidth)
+        {
+            var row = new TableLayoutPanel
             {
-                var failed = new Label { Text = T("This change was not saved. Try again."), AutoSize = true, UseMnemonic = false, ForeColor = ThemePalette.Light.Danger, Margin = new Padding(3, 2, 3, 2) };
-                row.Controls.Add(failed);
+                ColumnCount = 4, RowCount = 1, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Width = tableWidth, Margin = new Padding(0), Padding = new Padding(0, 3, 0, 3),
+                Tag = "t3-row:" + colWidth.ToString(CultureInfo.InvariantCulture),
+            };
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, colWidth));
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, colWidth));
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, colWidth));
+            return row;
+        }
+
+        private Control BuildT3HeaderRow(int tableWidth, int colWidth)
+        {
+            TableLayoutPanel row = CreateT3RowPanel(tableWidth, colWidth);
+            row.Controls.Add(new Label
+            {
+                Name = "col-command", Text = T("Command"), AutoSize = true, UseMnemonic = false, Font = _boldFont,
+                Anchor = AnchorStyles.Left, Margin = new Padding(4, 4, 4, 4),
+            }, 0, 0);
+            string[] titles = { T("Never"), T("Ask"), T("Always") };
+            string[] ids = { "col-none", "col-ask", "col-always" };
+            for (int i = 0; i < 3; i++)
+            {
+                row.Controls.Add(new Label
+                {
+                    Name = ids[i], Text = titles[i], AutoSize = true, UseMnemonic = false, Font = _boldFont,
+                    Anchor = AnchorStyles.None, TextAlign = ContentAlignment.MiddleCenter, Margin = new Padding(2, 4, 2, 4),
+                }, i + 1, 0);
             }
             return row;
         }
 
-        private Control ClassRow(string entryId, RemoteCommandsDeviceView device, string riskClass, string idName, string name, string key)
+        private Control BuildT3GroupRow(RemoteAccessGroupSpec group, List<RemoteAccessDeviceEntry> targets,
+            List<RemoteAccessDeviceEntry> allDevices, string selectedKey, int tableWidth, int colWidth)
         {
-            var block = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Margin = new Padding(24, 2, 3, 2) };
-            string caption = T(RemoteControlWords.ClassCaption(riskClass));
-            block.Controls.Add(new Label { Text = caption, AutoSize = true, UseMnemonic = false, Margin = new Padding(3, 2, 3, 0) });
-            string verbs = string.Join(", ", RemoteControlWords.RemoteVerbs(AppCommandManifest.Shipped).Where(v => v.Risk == riskClass).Select(v => Summary(v.Name)));
-            block.Controls.Add(new Label { Text = verbs, AutoSize = false, AutoEllipsis = true, UseMnemonic = false, ForeColor = ThemePalette.Light.TextMuted,
-                Height = Font.Height + 4, Width = 480, Margin = new Padding(3, 0, 3, 2), Tag = "one-line" });
-            device.Classes.TryGetValue(riskClass, out string? current);
-            var choices = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true, Margin = new Padding(0, 0, 0, 2) };
-            foreach (string? consent in new[] { null, RemoteControl.ConsentAsk, RemoteControl.ConsentAlways })
+            TableLayoutPanel row = CreateT3RowPanel(tableWidth, colWidth);
+            row.BackColor = ThemePalette.Light.SurfaceAlternate;
+            string caption = T(RemoteControlWords.ClassCaption(group.RiskClass));
+            int capWidth = Math.Max(140, tableWidth - 3 * colWidth - 16);
+            row.Controls.Add(new Label
             {
-                string label = consent == null ? T("No access") : consent == RemoteControl.ConsentAsk ? T("Ask each time") : T("Always allow");
-                var radio = new RadioButton
+                Name = "class-" + group.RiskClass, Text = caption, AutoSize = true, UseMnemonic = false, Font = _boldFont,
+                MaximumSize = new Size(capWidth, 0), Anchor = AnchorStyles.Left,
+                Margin = new Padding(4, 4, 6, 4), Tag = "t3-cap",
+            }, 0, 0);
+
+            string? selectedCol = RemoteControlAccessTable.GroupSelectedColumn(targets, group);
+            AddT3RadioCells(row, "cell.class-" + group.RiskClass, caption, selectedCol,
+                offerAlways: !group.AllDeviceConfirm,
+                colId =>
                 {
-                    Text = label, AutoSize = true, Checked = consent == current, UseMnemonic = false,
-                    Name = idName + "." + riskClass + "." + (consent ?? "none"),
-                    AccessibleName = name + ", " + caption + ": " + label, Margin = new Padding(3, 2, 12, 2),
-                };
-                string? chosen = consent;
-                radio.CheckedChanged += (_, _) =>
-                {
-                    if (_refreshing || !radio.Checked) return;
-                    if (chosen == RemoteControl.ConsentAlways && riskClass != "safe" && !ConfirmAlways(name))
-                    {
-                        RefreshFromSourceLater(force: true);
-                        return;
-                    }
-                    bool saved;
-                    _handling++;
-                    try { saved = SetClassConsent?.Invoke(entryId, device.DeviceId, device.Name, riskClass, chosen) ?? false; }
-                    finally { _handling--; }
-                    if (saved) _saveFailed.Remove(key); else _saveFailed.Add(key);
-                    RefreshFromSourceLater(force: !saved);
-                };
-                choices.Controls.Add(radio);
-            }
-            block.Controls.Add(choices);
-            return block;
+                    RemoteAccessPlannedChange plan = RemoteControlAccessTable.PlanCell(
+                        allDevices, selectedKey, T3Groups, isGroup: true, group.RiskClass, null, colId, AppCommandManifest.Shipped);
+                    ApplyT3Plan(plan, allDevices.Count, selectedKey, isSingleRowSingleDevice: false);
+                });
+            return row;
         }
 
-        /// <summary>`always-title` / `always-body`; Cancel (No) holds the focus.</summary>
-        private bool ConfirmAlways(string deviceName)
+        private Control BuildT3CommandRow(RemoteAccessRowSpec cmdRow, List<RemoteAccessDeviceEntry> targets,
+            List<RemoteAccessDeviceEntry> allDevices, string selectedKey, int tableWidth, int colWidth)
         {
-            string message = T("Always allow this kind?") + "\n\n" + Localization.Format(T, "{0} will run commands of this kind on this device without asking you.", deviceName);
-            return ConfirmDialog.Show(this, _language, message, MessageBoxButtons.YesNo, MessageBoxIcon.Question, danger: true) == DialogResult.Yes;
+            TableLayoutPanel row = CreateT3RowPanel(tableWidth, colWidth);
+            row.Name = "row." + RemoteControlWords.VerbId(cmdRow.Id);
+            string caption = cmdRow.IsBasics ? T("See that this program is on and what it can do") : Summary(cmdRow.Id);
+            int capWidth = Math.Max(140, tableWidth - 3 * colWidth - 24);
+            var textCol = new FlowLayoutPanel
+            {
+                FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true,
+                Anchor = AnchorStyles.Left, Margin = new Padding(12, 2, 6, 2),
+            };
+            textCol.Controls.Add(new Label
+            {
+                Text = caption, AutoSize = true, UseMnemonic = false,
+                MaximumSize = new Size(capWidth, 0), Margin = new Padding(0), Tag = "t3-cap",
+            });
+            string? level = RemoteControlAccessTable.CommonRowLevel(targets, cmdRow, out bool mixed);
+            if (mixed)
+            {
+                textCol.Controls.Add(new Label
+                {
+                    Name = "mixed", Text = T("differs"), AutoSize = true, UseMnemonic = false,
+                    ForeColor = ThemePalette.Light.Warning, Margin = new Padding(0, 1, 0, 0),
+                });
+            }
+            if (cmdRow.IsDeviceConfirm)
+            {
+                textCol.Controls.Add(new Label
+                {
+                    Name = "asks-here", Text = T("Asks on this device every time"), AutoSize = true, UseMnemonic = false,
+                    ForeColor = ThemePalette.Light.TextMuted, MaximumSize = new Size(capWidth, 0),
+                    Margin = new Padding(0, 1, 0, 0), Tag = "t3-cap",
+                });
+            }
+            row.Controls.Add(textCol, 0, 0);
+
+            bool singleRowSingleDevice = !string.Equals(selectedKey, RemoteControlAccessTable.AllDevicesKey, StringComparison.Ordinal);
+            AddT3RadioCells(row, "cell." + RemoteControlWords.VerbId(cmdRow.Id), caption, level,
+                offerAlways: !cmdRow.IsDeviceConfirm,
+                colId =>
+                {
+                    RemoteAccessPlannedChange plan = RemoteControlAccessTable.PlanCell(
+                        allDevices, selectedKey, T3Groups, isGroup: false, cmdRow.RiskClass, cmdRow.Id, colId, AppCommandManifest.Shipped);
+                    ApplyT3Plan(plan, allDevices.Count, selectedKey, singleRowSingleDevice);
+                });
+            return row;
         }
+
+        private void AddT3RadioCells(TableLayoutPanel row, string baseName, string rowCaption, string? selectedCol,
+            bool offerAlways, Action<string> onActivate)
+        {
+            var cols = new List<(string Id, string FullWord, int ColIndex)>
+            {
+                (RemoteControlAccessTable.ColumnNone, T("No access"), 1),
+                (RemoteControlAccessTable.ColumnAsk, T("Ask each time"), 2),
+            };
+            if (offerAlways)
+                cols.Add((RemoteControlAccessTable.ColumnAlways, T("Always allow"), 3));
+
+            var cells = new List<RadioButton>(cols.Count);
+            int tabStopIndex = cols.FindIndex(c => string.Equals(c.Id, selectedCol, StringComparison.Ordinal));
+            if (tabStopIndex < 0) tabStopIndex = 0;
+
+            for (int i = 0; i < cols.Count; i++)
+            {
+                (string Id, string FullWord, int ColIndex) spec = cols[i];
+                var radio = new RadioButton
+                {
+                    Text = "", AutoCheck = false, AutoSize = false, Size = new Size(20, 20),
+                    CheckAlign = ContentAlignment.MiddleCenter, Anchor = AnchorStyles.None,
+                    Checked = string.Equals(spec.Id, selectedCol, StringComparison.Ordinal),
+                    TabStop = i == tabStopIndex,
+                    Name = baseName + "." + spec.Id,
+                    AccessibleName = rowCaption + ", " + spec.FullWord,
+                    AccessibleRole = AccessibleRole.RadioButton,
+                    Margin = new Padding(0),
+                };
+                int cellIdx = i;
+                string chosenId = spec.Id;
+                radio.Click += (_, _) => onActivate(chosenId);
+                radio.PreviewKeyDown += (_, e) =>
+                {
+                    if (e.KeyCode == Keys.Left || e.KeyCode == Keys.Right || e.KeyCode == Keys.Home || e.KeyCode == Keys.End)
+                        e.IsInputKey = true;
+                };
+                radio.KeyDown += (_, e) =>
+                {
+                    bool rtl = RightToLeft == RightToLeft.Yes;
+                    int next = -1;
+                    if (e.KeyCode == Keys.Left) next = rtl ? cellIdx + 1 : cellIdx - 1;
+                    else if (e.KeyCode == Keys.Right) next = rtl ? cellIdx - 1 : cellIdx + 1;
+                    else if (e.KeyCode == Keys.Home) next = 0;
+                    else if (e.KeyCode == Keys.End) next = cells.Count - 1;
+                    else if (e.KeyCode == Keys.Space || e.KeyCode == Keys.Enter)
+                    {
+                        e.Handled = true;
+                        e.SuppressKeyPress = true;
+                        onActivate(chosenId);
+                        return;
+                    }
+                    if (next >= 0 && next < cells.Count && next != cellIdx)
+                    {
+                        e.Handled = true;
+                        foreach (RadioButton rb in cells) rb.TabStop = false;
+                        cells[next].TabStop = true;
+                        cells[next].Focus();
+                    }
+                };
+                cells.Add(radio);
+                row.Controls.Add(radio, spec.ColIndex, 0);
+            }
+        }
+
+        private void ApplyT3Plan(RemoteAccessPlannedChange plan, int totalDeviceCount, string selectedKey, bool isSingleRowSingleDevice)
+        {
+            if (plan.ChangedCount == 0)
+            {
+                RefreshFromSourceLater(force: true);
+                return;
+            }
+            RemoteAlwaysConfirmation? confirm = RemoteControlAccessTable.BuildAlwaysConfirmation(
+                plan, selectedKey, totalDeviceCount, isSingleRowSingleDevice, _t3ConfirmedAlways, T);
+            if (confirm != null)
+            {
+                if (!ConfirmAlways(confirm))
+                {
+                    RefreshFromSourceLater(force: true);
+                    return;
+                }
+                foreach (string k in confirm.ConfirmKeys)
+                    _t3ConfirmedAlways.Add(k);
+            }
+            bool saved;
+            _handling++;
+            try { saved = ApplyGrants?.Invoke(plan.Updates) ?? false; }
+            finally { _handling--; }
+            if (saved)
+            {
+                _t3SaveFailed = false;
+                _t3Undo = plan.RecordsUndo ? plan : null;
+            }
+            else
+            {
+                _t3SaveFailed = true;
+            }
+            RefreshFromSourceLater(force: true);
+        }
+
+        private void UndoT3Change(List<RemoteAccessDeviceEntry> devices)
+        {
+            RemoteAccessPlannedChange? undo = _t3Undo;
+            if (undo == null) return;
+            var liveKeys = new HashSet<string>(devices.Select(d => d.Key), StringComparer.Ordinal);
+            List<RemoteGrantDeviceUpdate> restore = undo.UndoSnapshot
+                .Where(u => liveKeys.Contains(u.EntryId + "|" + u.DeviceId))
+                .ToList();
+            if (restore.Count == 0)
+            {
+                _t3Undo = null;
+                RefreshFromSourceLater(force: true);
+                return;
+            }
+            bool saved;
+            _handling++;
+            try { saved = ApplyGrants?.Invoke(restore) ?? false; }
+            finally { _handling--; }
+            if (saved)
+            {
+                _t3SaveFailed = false;
+                _t3Undo = null;
+            }
+            else
+            {
+                _t3SaveFailed = true;
+            }
+            RefreshFromSourceLater(force: true);
+        }
+
+        /// <summary><c>always-title</c> / <c>always-body</c> / <c>bulk-always-body</c>; Cancel holds the focus.</summary>
+        private bool ConfirmAlways(RemoteAlwaysConfirmation confirm)
+            => ConfirmDialog.ShowDangerousChoice(this, _language, confirm.Title + "\n\n" + confirm.Body, T("Always allow"), T("Cancel"));
 
         private void RefreshT5(RemoteCommandsView view)
         {
@@ -463,76 +799,117 @@ namespace CyrFlip
             string text = lines.Count == 0 ? T("No requests yet.") : string.Join("\n", lines);
             if (text == _t5Shown) return;
             _t5Shown = text;
+            _log.Name = lines.Count == 0 ? "t5-empty" : "recent-requests";
             _log.Text = text;
         }
 
         // ---- the controller half (REMOTE-CONTROL rule 25, `WINDOW.md` sections C1 to C3)
 
-        /// <summary>C1: one row per device of the account that declares <c>command-v1</c>, with presence, the transport that reaches it and, once asked, its status line (rule 14).</summary>
+        private void AutoPickIfNeeded(RemoteCommandsView view)
+        {
+            if (_autoPicked || _activeView != "control" || view.Controller?.Chosen != null || view.Targets.Count == 0)
+                return;
+            RemoteTargetRowView? pick = null;
+            if (!string.IsNullOrEmpty(_config.ExternalControlTarget))
+            {
+                pick = view.Targets.FirstOrDefault(r =>
+                    r.Device.Online && string.Equals(r.EntryId + "|" + r.Device.DeviceId, _config.ExternalControlTarget, StringComparison.Ordinal));
+            }
+            pick ??= view.Targets.FirstOrDefault(r => r.Device.Online);
+            if (pick == null) return;
+            _autoPicked = true;
+            _handling++;
+            try { PickTarget?.Invoke(pick.EntryId, pick.Device.DeviceId); }
+            finally { _handling--; }
+        }
+
+        /// <summary>C1: device dropdown with reachable first and unreachable last/unpickable, plus auto-filled state line.</summary>
         private void RefreshC1(RemoteCommandsView view)
         {
+            List<RemoteTargetRowView> sorted = RemoteControlPanel.SortTargets(view.Targets);
+            RemoteController.RemoteTargetDevice? chosen = view.Controller?.Chosen;
+            string chosenKey = chosen != null ? view.Controller!.ChosenEntry + "|" + view.Controller.ChosenDevice : "";
+            string stateLine = chosen != null ? RemoteControlPanel.FormatStateLine(chosen, T) : "";
+
             var sb = new StringBuilder();
-            foreach (RemoteTargetRowView row in view.Targets)
+            foreach (RemoteTargetRowView row in sorted)
                 sb.Append('|').Append(row.EntryId).Append(';').Append(row.Device.DeviceId).Append(',').Append(row.Device.Name)
-                  .Append(',').Append(row.Device.Product).Append(',').Append(row.Device.Online).Append(',').Append(row.Device.LastSeenUtcTicks)
-                  .Append(',').Append(row.Device.StatusData != null).Append(',').Append(StatusLineOf(row.Device));
-            if (sb.Length == 0) sb.Append("none");
+                  .Append(',').Append(row.Device.Product).Append(',').Append(row.Device.Online).Append(',').Append(row.Device.LastSeenUtcTicks);
+            sb.Append("/c:").Append(chosenKey).Append("/s:").Append(stateLine);
+            if (sorted.Count == 0) sb.Clear().Append("none");
             string signature = sb.ToString();
             if (signature == _c1Shown) return;
             _c1Shown = signature;
             ClearBody(_c1);
-            if (view.Targets.Count == 0)
+            if (sorted.Count == 0)
             {
-                _c1.Body.Controls.Add(MutedLabel(T("No device of your account accepts commands yet. On that device open External control and turn on listening.")));
+                _c1.Body.Controls.Add(MutedLabel(T("No device of your account accepts commands yet. On that device open External control and turn on listening."), "c1-empty"));
                 return;
             }
-            bool several = view.Targets.Select(t => t.EntryId).Distinct().Count() > 1;
-            foreach (RemoteTargetRowView row in view.Targets)
+
+            var choices = new List<(string Key, string Id, string Caption, bool Enabled)>();
+            for (int i = 0; i < sorted.Count; i++)
             {
-                var block = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Margin = new Padding(3, 6, 3, 6) };
+                RemoteTargetRowView row = sorted[i];
+                string key = row.EntryId + "|" + row.Device.DeviceId;
                 string name = RemoteControlWords.CleanName(row.Device.Name);
-                var pick = new LinkLabel
-                {
-                    Text = name, AutoSize = true, Font = _boldFont, Margin = new Padding(3, 2, 3, 0),
-                    Name = "external-control.target." + Safe(row.Device.DeviceId), AccessibleName = T("Devices you can control") + ": " + name,
-                };
-                string entryId = row.EntryId, deviceId = row.Device.DeviceId;
-                pick.Click += (_, _) =>
-                {
-                    if (_refreshing) return;
-                    _handling++;
-                    try { PickTarget?.Invoke(entryId, deviceId); }
-                    finally { _handling--; }
-                    _c2.Expanded = true;
-                    _scroll.ScrollControlIntoView(_c2);
-                };
-                block.Controls.Add(pick);
+                string program = RemoteControlWords.ProgramName(row.Device.Product);
+                string presence = Presence(row.Device.Online, row.Device.LastSeenUtcTicks);
+                string label = string.Join(" - ", new[] { name, program, presence }.Where(value => value.Length > 0));
+                choices.Add((key, RemoteControlWords.DeviceIdAt(i), label, row.Device.Online));
+            }
+
+            Button picker = DevicePicker("device", T("Devices you can control"), choices, chosenKey, selected =>
+            {
+                if (_refreshing || string.Equals(selected, chosenKey, StringComparison.Ordinal)) return;
+                RemoteTargetRowView match = sorted[choices.FindIndex(choice => choice.Key == selected)];
+                _openFormVerb = "";
+                _formError = "";
+                _showOptionalArgs = false;
+                _handling++;
+                try { PickTarget?.Invoke(match.EntryId, match.Device.DeviceId); }
+                finally { _handling--; }
+                _c2.Expanded = true;
+            });
+            _c1.Body.Controls.Add(picker);
+
+            if (chosen != null)
+            {
+                bool several = sorted.Select(t => t.EntryId).Distinct().Count() > 1;
+                RemoteTargetRowView? chosenRow = sorted.FirstOrDefault(r => string.Equals(r.Device.DeviceId, chosen.DeviceId, StringComparison.Ordinal));
+                var lines = new List<string>();
                 string sub = string.Join(" - ", new[]
                 {
-                    RemoteControlWords.ProgramName(row.Device.Product),
-                    T("Exchange server"), // every device is reached through the exchange server (rule 25; no Drive channel)
-                    Presence(row.Device.Online, row.Device.LastSeenUtcTicks),
+                    RemoteControlWords.ProgramName(chosen.Product),
+                    T("Exchange server"),
+                    Presence(chosen.Online, chosen.LastSeenUtcTicks),
                 }.Where(s => s.Length > 0));
-                if (sub.Length > 0) block.Controls.Add(MutedLabel(sub));
-                string status = StatusLineOf(row.Device);
-                if (status.Length > 0) block.Controls.Add(MutedLabel(status));
-                if (several) block.Controls.Add(MutedLabel(row.Label));
-                _c1.Body.Controls.Add(block);
+                if (sub.Length > 0) lines.Add(sub);
+                if (stateLine.Length > 0) lines.Add(stateLine);
+                if (several && chosenRow != null) lines.Add(chosenRow.Label);
+                if (lines.Count > 0) _c1.Body.Controls.Add(MutedLabel(string.Join("\n", lines), "device-state"));
             }
         }
 
-        /// <summary>C2: the chosen device's verbs with their arguments as fields, <c>send</c>, the waiting line and the answer under the verb.</summary>
+        /// <summary>C2: intent-grouped one-press command panel, sliders, inline forms, list rows, and disabled disallowed commands.</summary>
         private void RefreshC2(RemoteCommandsView view)
         {
             RemoteController.ControllerSnapshot? controller = view.Controller;
             RemoteController.RemoteTargetDevice? device = controller?.Chosen;
-            string answer = device?.LastAnswer == null ? "" : AnswerText(device.LastAnswer!);
             var sb = new StringBuilder(controller == null ? "none" : controller.ChosenDevice + "/" + controller.ChosenEntry);
             if (device != null)
             {
-                sb.Append('/').Append(device.CliVersion);
-                foreach (RemoteTargetVerb verb in device.Verbs) sb.Append(';').Append(verb.Name).Append(',').Append(verb.Risk);
-                sb.Append("/w:").Append(controller!.WaitingVerb).Append("/a:").Append(answer).Append("/s:").Append(_chosenVerb);
+                sb.Append('/').Append(device.CliVersion).Append('/').Append(device.CommandsLang)
+                  .Append('/').Append(controller!.PowerCountdownActive).Append('/').Append(controller.ActiveAskQuestionId);
+                foreach (RemoteTargetVerb verb in device.Verbs)
+                    sb.Append(';').Append(verb.Name).Append(',').Append(verb.RemoteAccess).Append(',').Append(verb.RemoteTitle);
+                sb.Append("/w:").Append(string.Join(",", controller.WaitingGroups.Keys.OrderBy(k => k, StringComparer.Ordinal)));
+                foreach (KeyValuePair<string, RemoteTargetAnswer> ga in device.GroupAnswers.OrderBy(p => p.Key, StringComparer.Ordinal))
+                    sb.Append("/ga:").Append(ga.Key).Append('=').Append(RemoteControlPanel.FormatAnswer(ga.Value, T));
+                foreach (KeyValuePair<string, RemoteTargetAnswer> la in device.ListAnswers.OrderBy(p => p.Key, StringComparer.Ordinal))
+                    sb.Append("/la:").Append(la.Key).Append('=').Append(la.Value.Data?.Count ?? 0).Append(',').Append(la.Value.Outcome);
+                sb.Append("/v:").Append(device.VolumePercent).Append(',').Append(device.VolumeMuted).Append(',').Append(device.BrightnessPercent);
+                sb.Append("/f:").Append(_openFormVerb).Append(',').Append(_showOptionalArgs).Append(',').Append(_notAllowedExpanded).Append(',').Append(_formError);
             }
             string signature = sb.ToString();
             if (signature == _c2Shown) return;
@@ -545,48 +922,294 @@ namespace CyrFlip
             }
             if (device.Verbs.Count == 0)
             {
-                _c2.Body.Controls.Add(MutedLabel(controller.WaitingVerb.Length > 0 || device.LastAnswer == null
-                    ? T("Waiting for the answer..")
-                    : AnswerText(device.LastAnswer!)));
+                bool waiting = controller.WaitingVerb.Length > 0 || device.LastAnswer == null;
+                _c2.Body.Controls.Add(MutedLabel(
+                    waiting
+                        ? T("Waiting for the answer..")
+                        : RemoteControlPanel.FormatAnswer(device.LastAnswer!, T),
+                    waiting
+                        ? "waiting"
+                        : "answer." + RemoteControlWords.VerbId(device.LastAnswer!.Verb)));
                 return;
             }
-            if (_chosenVerb.Length == 0 || device.Verbs.All(v => v.Name != _chosenVerb)) _chosenVerb = device.Verbs[0].Name;
-            RemoteTargetVerb chosen = device.Verbs.First(v => v.Name == _chosenVerb);
-            string deviceKey = controller.ChosenDevice + "|" + chosen.Name;
-            foreach (RemoteTargetVerb verb in device.Verbs)
+
+            PanelModel panel = RemoteControlPanel.BuildPanel(device, controller.PowerCountdownActive, controller.ActiveAskQuestionId, T);
+            var grid = new TableLayoutPanel
             {
-                var radio = new RadioButton
+                ColumnCount = 2,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Margin = new Padding(0, 2, 0, 4),
+            };
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+
+            for (int idx = 0; idx < panel.Groups.Count; idx++)
+            {
+                PanelGroup group = panel.Groups[idx];
+                bool groupWaiting = controller.WaitingGroups.ContainsKey(group.Id);
+                var box = new FlowLayoutPanel
                 {
-                    Text = VerbLine(verb), AutoSize = true, UseMnemonic = false, Checked = verb.Name == _chosenVerb,
-                    Name = "external-control.verb." + Safe(verb.Name), AccessibleName = T("Commands") + ": " + verb.Name,
-                    Tag = "verb", Margin = new Padding(3, 2, 3, 2),
+                    FlowDirection = FlowDirection.TopDown,
+                    WrapContents = false,
+                    AutoSize = true,
+                    AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                    BorderStyle = BorderStyle.FixedSingle,
+                    Padding = new Padding(8, 6, 8, 6),
+                    Margin = new Padding(3, 3, 6, 6),
                 };
-                string name = verb.Name;
-                radio.CheckedChanged += (_, _) =>
+                box.Controls.Add(new Label
                 {
-                    if (_refreshing || !radio.Checked) return;
-                    _chosenVerb = name;
-                    RefreshFromSourceLater(force: true);
-                };
-                _c2.Body.Controls.Add(radio);
+                    Name = RemoteControlWords.PanelGroupElementId(group.Id),
+                    Text = group.Heading,
+                    AutoSize = true,
+                    UseMnemonic = false,
+                    Font = _boldFont,
+                    Margin = new Padding(2, 0, 2, 4),
+                });
+
+                List<PanelItem> buttons = group.Items.Where(i => i.Kind == PanelItemKind.Button || i.Kind == PanelItemKind.FormTrigger).ToList();
+                if (buttons.Count > 0)
+                {
+                    var btnFlow = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, WrapContents = true, AutoSize = true, Margin = new Padding(0, 0, 0, 4) };
+                    foreach (PanelItem item in buttons)
+                    {
+                        PanelItem captured = item;
+                        bool canRunWhileWaiting = RemoteControlPanel.IsOutOfBandCancelVerb(captured.Verb.Name);
+                        var btn = new Button
+                        {
+                            Text = captured.Caption,
+                            AutoSize = true,
+                            Name = "do." + RemoteControlWords.VerbId(captured.ActionKey),
+                            Enabled = canRunWhileWaiting || !groupWaiting,
+                            Margin = new Padding(2, 2, 4, 2),
+                        };
+                        btn.Click += (_, _) =>
+                        {
+                            if (_refreshing) return;
+                            if (captured.Kind == PanelItemKind.FormTrigger)
+                            {
+                                _openFormVerb = _openFormVerb == captured.Verb.Name ? "" : captured.Verb.Name;
+                                _formError = "";
+                                _showOptionalArgs = false;
+                                RefreshFromSourceLater(force: true);
+                            }
+                            else
+                            {
+                                SendVerb(controller.ChosenEntry, controller.ChosenDevice, device, captured.Verb, captured.Caption, captured.FixedArgs);
+                            }
+                        };
+                        btnFlow.Controls.Add(btn);
+                    }
+                    box.Controls.Add(btnFlow);
+                }
+
+                foreach (PanelItem slider in group.Items.Where(i => i.Kind == PanelItemKind.VolumeSlider || i.Kind == PanelItemKind.BrightnessSlider))
+                {
+                    PanelItem captured = slider;
+                    string draftKey = controller.ChosenDevice + "|" + captured.ActionKey;
+                    int initial = _sliderDrafts.TryGetValue(draftKey, out int draft) ? draft : captured.SliderValue;
+                    string argName = captured.Verb.Args.FirstOrDefault(a => a.Kind == "int")?.Name
+                        ?? (captured.Kind == PanelItemKind.VolumeSlider ? "level" : "percent");
+                    var lbl = new Label
+                    {
+                        Text = captured.Caption + ": " + initial.ToString(CultureInfo.InvariantCulture) + "%",
+                        AutoSize = true,
+                        UseMnemonic = false,
+                        Margin = new Padding(2, 2, 2, 0),
+                    };
+                    var track = new TrackBar
+                    {
+                        Minimum = 0,
+                        Maximum = 100,
+                        TickFrequency = 10,
+                        SmallChange = 5,
+                        LargeChange = 10,
+                        Value = Math.Max(0, Math.Min(100, initial)),
+                        Width = 220,
+                        AutoSize = true,
+                        Name = "do." + RemoteControlWords.VerbId(captured.ActionKey),
+                        Enabled = !groupWaiting,
+                    };
+                    bool dirty = false;
+                    void CommitSlider()
+                    {
+                        if (_refreshing || !dirty) return;
+                        dirty = false;
+                        int val = track.Value;
+                        _sliderDrafts[draftKey] = val;
+                        var args = new Dictionary<string, string>(StringComparer.Ordinal)
+                        {
+                            [argName] = val.ToString(CultureInfo.InvariantCulture),
+                        };
+                        SendVerb(controller.ChosenEntry, controller.ChosenDevice, device, captured.Verb, captured.Caption, args);
+                    }
+                    track.Scroll += (_, _) =>
+                    {
+                        if (_refreshing) return;
+                        dirty = true;
+                        lbl.Text = captured.Caption + ": " + track.Value.ToString(CultureInfo.InvariantCulture) + "%";
+                    };
+                    track.MouseUp += (_, _) => CommitSlider();
+                    track.KeyUp += (_, _) => CommitSlider();
+                    box.Controls.Add(lbl);
+                    box.Controls.Add(track);
+                }
+
+                PanelItem? openTrigger = buttons.FirstOrDefault(b => b.Kind == PanelItemKind.FormTrigger && b.Verb.Name == _openFormVerb);
+                if (openTrigger != null)
+                {
+                    RemoteTargetVerb formVerb = openTrigger.Verb;
+                    string deviceKey = controller.ChosenDevice + "|" + formVerb.Name;
+                    var formPanel = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Margin = new Padding(0, 4, 0, 4) };
+                    List<RemoteTargetArg> visibleArgs = RemoteControlPanel.FormArgsOf(formVerb);
+                    List<RemoteTargetArg> reqArgs = visibleArgs.Where(a => a.Required).ToList();
+                    List<RemoteTargetArg> optArgs = visibleArgs.Where(a => !a.Required).ToList();
+                    foreach (RemoteTargetArg arg in reqArgs)
+                        formPanel.Controls.Add(ArgField(deviceKey, formVerb.Name, arg));
+                    if (optArgs.Count > 0)
+                    {
+                        var moreBtn = new Button
+                        {
+                            Text = T("More"),
+                            AutoSize = true,
+                            Name = "more",
+                            Margin = new Padding(3, 2, 3, 2),
+                        };
+                        moreBtn.Click += (_, _) =>
+                        {
+                            _showOptionalArgs = !_showOptionalArgs;
+                            RefreshFromSourceLater(force: true);
+                        };
+                        formPanel.Controls.Add(moreBtn);
+                        if (_showOptionalArgs)
+                        {
+                            foreach (RemoteTargetArg arg in optArgs)
+                                formPanel.Controls.Add(ArgField(deviceKey, formVerb.Name, arg));
+                        }
+                    }
+                    if (_formError.Length > 0)
+                    {
+                        formPanel.Controls.Add(new Label
+                        {
+                            Name = "form-error",
+                            Text = _formError,
+                            AutoSize = true,
+                            UseMnemonic = false,
+                            ForeColor = ThemePalette.Light.Danger,
+                            Margin = new Padding(12, 2, 3, 2),
+                        });
+                    }
+                    var formBtns = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true, Margin = new Padding(0, 4, 0, 0) };
+                    var sendBtn = new Button { Text = T("Send"), AutoSize = true, Name = "send", Enabled = !groupWaiting };
+                    sendBtn.Click += (_, _) =>
+                    {
+                        var raw = new Dictionary<string, string>(StringComparer.Ordinal);
+                        foreach (RemoteTargetArg arg in visibleArgs)
+                        {
+                            string key = deviceKey + "|" + arg.Name;
+                            if (_argValues.TryGetValue(key, out string? val) && val.Length > 0) raw[arg.Name] = val;
+                            else if (arg.Kind == "enum" && arg.Values.Count > 0) raw[arg.Name] = arg.Values[0];
+                        }
+                        if (!RemoteControlPanel.PrepareFormArgs(formVerb, raw, T, out Dictionary<string, string> prepared, out string? error))
+                        {
+                            _formError = error ?? "";
+                            RefreshFromSourceLater(force: true);
+                            return;
+                        }
+                        if (SendVerb(controller.ChosenEntry, controller.ChosenDevice, device, formVerb,
+                                RemoteControlWords.ControllerVerbLine(formVerb, T), prepared))
+                        {
+                            _openFormVerb = "";
+                            _formError = "";
+                            _showOptionalArgs = false;
+                            RefreshFromSourceLater(force: true);
+                        }
+                    };
+                    var cancelBtn = new Button { Text = T("Cancel"), AutoSize = true, Name = "cancel" };
+                    cancelBtn.Click += (_, _) =>
+                    {
+                        _openFormVerb = "";
+                        _formError = "";
+                        _showOptionalArgs = false;
+                        RefreshFromSourceLater(force: true);
+                    };
+                    formBtns.Controls.Add(sendBtn);
+                    formBtns.Controls.Add(cancelBtn);
+                    formPanel.Controls.Add(formBtns);
+                    box.Controls.Add(formPanel);
+                }
+
+                if (group.ActiveListVerb != null && device.ListAnswers.TryGetValue(group.ActiveListVerb, out RemoteTargetAnswer? listAns))
+                {
+                    List<PanelListRow> listRows = RemoteControlPanel.ParseListRows(group.ActiveListVerb, listAns.Data, device.Verbs, T);
+                    for (int i = 0; i < listRows.Count; i++)
+                    {
+                        PanelListRow listRow = listRows[i];
+                        string ordinal = (i + 1).ToString(CultureInfo.InvariantCulture);
+                        var rowFlow = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, WrapContents = true, AutoSize = true, Margin = new Padding(0, 2, 0, 2) };
+                        rowFlow.Controls.Add(new Label { Text = listRow.Label, AutoSize = true, UseMnemonic = false, Margin = new Padding(2, 5, 6, 2) });
+                        foreach (PanelRowAction act in listRow.Actions)
+                        {
+                            PanelRowAction capturedAct = act;
+                            var actBtn = new Button
+                            {
+                                Name = "do." + RemoteControlWords.VerbId(capturedAct.Verb.Name) + "." + ordinal,
+                                Text = capturedAct.Caption,
+                                AutoSize = true,
+                                Enabled = !groupWaiting,
+                                Margin = new Padding(2, 1, 2, 1),
+                            };
+                            actBtn.Click += (_, _) => SendVerb(controller.ChosenEntry, controller.ChosenDevice, device,
+                                capturedAct.Verb, capturedAct.Caption, capturedAct.Args);
+                            rowFlow.Controls.Add(actBtn);
+                        }
+                        box.Controls.Add(rowFlow);
+                    }
+                }
+
+                if (groupWaiting) box.Controls.Add(MutedLabel(T("Waiting for the answer.."), "waiting"));
+                if (device.GroupAnswers.TryGetValue(group.Id, out RemoteTargetAnswer? grpAns))
+                    box.Controls.Add(MutedLabel(RemoteControlPanel.FormatAnswer(grpAns, T), "answer." + RemoteControlWords.VerbId(grpAns.Verb)));
+
+                int col = idx % 2;
+                int row = idx / 2;
+                if (col == 0) grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                grid.Controls.Add(box, col, row);
             }
-            foreach (RemoteTargetArg arg in chosen.Args)
-                _c2.Body.Controls.Add(ArgField(deviceKey, arg));
-            var actions = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true, Margin = new Padding(3, 4, 3, 2) };
-            var send = new Button { Text = T("Send"), AutoSize = true, Name = "external-control.send", Enabled = controller.WaitingVerb.Length == 0 };
-            send.Click += (_, _) => SendChosen(controller.ChosenEntry, controller.ChosenDevice, device, chosen);
-            actions.Controls.Add(send);
-            _c2.Body.Controls.Add(actions);
-            if (controller.WaitingVerb.Length > 0) _c2.Body.Controls.Add(MutedLabel(T("Waiting for the answer..")));
-            if (answer.Length > 0) _c2.Body.Controls.Add(MutedLabel(answer));
+            _c2.Body.Controls.Add(grid);
+
+            if (panel.Disallowed.Count > 0)
+            {
+                var notAllowedGroup = new CollapsibleGroup(
+                    "not-allowed-there",
+                    Localization.Format(T, "Not allowed on that device: {0}", panel.Disallowed.Count.ToString(CultureInfo.InvariantCulture)),
+                    "not-allowed-there");
+                notAllowedGroup.Expanded = _notAllowedExpanded;
+                var disallowedFlow = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, WrapContents = true, AutoSize = true, Margin = new Padding(3, 2, 3, 2) };
+                foreach (PanelItem item in panel.Disallowed)
+                {
+                    disallowedFlow.Controls.Add(new Button
+                    {
+                        Name = "do." + RemoteControlWords.VerbId(item.Verb.Name),
+                        Text = item.Caption,
+                        AutoSize = true,
+                        Enabled = false,
+                        Margin = new Padding(2, 2, 4, 2),
+                    });
+                }
+                notAllowedGroup.Body.Controls.Add(disallowedFlow);
+                notAllowedGroup.Body.VisibleChanged += (_, _) => _notAllowedExpanded = notAllowedGroup.Expanded;
+                _c2.Body.Controls.Add(notAllowedGroup);
+            }
         }
 
-        /// <summary>C3: the controller's own record of what it sent, newest first, in the line shape of T5 (rule 14).</summary>
+        /// <summary>C3: the controller's own record of what it sent, newest first, without CyrFlip-specific captions.</summary>
         private void RefreshC3(RemoteCommandsView view)
         {
             List<string> lines = view.Controller == null
                 ? new List<string>()
-                : view.Controller.Sent.Select(l => RemoteControlWords.Display(l, T)).ToList();
+                : view.Controller.Sent.Select(l => RemoteControlWords.DisplaySent(l, T)).ToList();
             string text = lines.Count == 0 ? T("No commands sent yet.") : string.Join("\n", lines);
             if (text == _c3Shown) return;
             _c3Shown = text;
@@ -596,6 +1219,7 @@ namespace CyrFlip
                 label = new Label { AutoSize = true, UseMnemonic = false, Margin = new Padding(3, 4, 3, 4) };
                 _c3.Body.Controls.Add(label);
             }
+            label.Name = lines.Count == 0 ? "c3-empty" : "sent-commands";
             label.Text = text;
         }
 
@@ -606,43 +1230,40 @@ namespace CyrFlip
             RefreshC3(view);
         }
 
-        /// <summary>C2's <c>send</c>: the rule 14 confirmation of a class that needs it, then the context's send.</summary>
-        private void SendChosen(string entryId, string deviceId, RemoteController.RemoteTargetDevice device, RemoteTargetVerb verb)
+        /// <summary>C2's send: controller confirmation wording without "this device", then delegates send.</summary>
+        private bool SendVerb(string entryId, string deviceId, RemoteController.RemoteTargetDevice device,
+            RemoteTargetVerb verb, string actionCaption, Dictionary<string, string>? args)
         {
             if (RemoteControlWords.RequiresControllerConfirmation(verb))
             {
-                // Rule 14 / 25: writes-user-data, leaves-machine, device-power, runs-code or confirm: device asks first.
-                string message = T("Send this command?") + "\n\n" + T(RemoteControlWords.ClassCaption(verb.Risk));
+                PanelConfirmation confirm = RemoteControlPanel.BuildConfirmation(verb, actionCaption, device.Name, T);
+                string message = confirm.Title + "\n\n" + confirm.Body;
                 if (ConfirmDialog.Show(this, _language, message, MessageBoxButtons.YesNo, MessageBoxIcon.Question,
-                        danger: RemoteControlWords.IsDangerousControllerConfirmation(verb)) != DialogResult.Yes)
-                    return;
+                        danger: confirm.IsDangerous) != DialogResult.Yes)
+                    return false;
             }
-            var args = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (RemoteTargetArg arg in verb.Args)
-                if (_argValues.TryGetValue(deviceId + "|" + verb.Name + "|" + arg.Name, out string? value) && value.Length > 0)
-                    args[arg.Name] = value;
             _handling++;
-            try { SendToTarget?.Invoke(entryId, deviceId, verb.Name, args); }
+            try { return SendToTarget?.Invoke(entryId, deviceId, verb.Name, args ?? new Dictionary<string, string>(StringComparer.Ordinal)) ?? false; }
             finally { _handling--; }
         }
 
         /// <summary>One argument as a field: a check box for a flag, a list for an enum, a text box for the rest.</summary>
-        private Control ArgField(string deviceKey, RemoteTargetArg arg)
+        private Control ArgField(string deviceKey, string verbName, RemoteTargetArg arg)
         {
-            var row = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, WrapContents = false, AutoSize = true, Margin = new Padding(24, 2, 3, 2) };
+            var row = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, WrapContents = false, AutoSize = true, Margin = new Padding(12, 2, 3, 2) };
             string key = deviceKey + "|" + arg.Name;
-            string caption = RemoteControlWords.ArgCaption(arg.Name, T);
+            string caption = RemoteControlWords.ArgCaption(arg.Name, T, arg.Title);
             Control field;
             if (arg.Kind == "bool")
             {
-                var check = new BooleanOptionCheckBox { Text = caption, AutoSize = true, Name = "external-control.arg." + Safe(arg.Name) };
+                var check = new BooleanOptionCheckBox { Text = caption, AutoSize = true, Name = RemoteControlWords.ArgumentElementId(verbName, arg.Name) };
                 if (_argValues.TryGetValue(key, out string? was) && bool.TryParse(was, out bool on)) check.Checked = on;
                 check.CheckedChanged += (_, _) => { if (!_refreshing) _argValues[key] = check.Checked ? "true" : "false"; };
                 field = check;
             }
             else if (arg.Kind == "enum" && arg.Values.Count > 0)
             {
-                var list = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 160, Name = "external-control.arg." + Safe(arg.Name) };
+                var list = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 160, Name = RemoteControlWords.ArgumentElementId(verbName, arg.Name) };
                 foreach (string value in arg.Values) list.Items.Add(value);
                 string? was = _argValues.TryGetValue(key, out string? stored) ? stored : null;
                 int index = was != null ? list.Items.IndexOf(was) : -1;
@@ -650,9 +1271,27 @@ namespace CyrFlip
                 list.SelectedIndexChanged += (_, _) => { if (!_refreshing) _argValues[key] = (string)list.SelectedItem!; };
                 field = list;
             }
+            else if (arg.Kind == "array")
+            {
+                var wrapper = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Margin = new Padding(0) };
+                var multi = new TextBox
+                {
+                    Width = 220,
+                    Height = 76,
+                    Multiline = true,
+                    AcceptsReturn = true,
+                    ScrollBars = ScrollBars.Vertical,
+                    Name = RemoteControlWords.ArgumentElementId(verbName, arg.Name),
+                };
+                if (_argValues.TryGetValue(key, out string? wasArray)) multi.Text = wasArray;
+                multi.TextChanged += (_, _) => { if (!_refreshing) _argValues[key] = multi.Text; };
+                wrapper.Controls.Add(multi);
+                wrapper.Controls.Add(MutedLabel(T("2 to 4 choices, one per line or separated by commas.")));
+                field = wrapper;
+            }
             else
             {
-                var text = new TextBox { Width = 220, Name = "external-control.arg." + Safe(arg.Name) };
+                var text = new TextBox { Width = 200, Name = RemoteControlWords.ArgumentElementId(verbName, arg.Name) };
                 if (_argValues.TryGetValue(key, out string? was2)) text.Text = was2;
                 text.TextChanged += (_, _) => { if (!_refreshing) _argValues[key] = text.Text; };
                 field = text;
@@ -662,41 +1301,8 @@ namespace CyrFlip
             return row;
         }
 
-        /// <summary>A verb's line in C2: its plain-word summary in the person's language (REMOTE-CONTROL 0.15 rule 25).</summary>
-        private string VerbLine(RemoteTargetVerb verb)
-            => RemoteControlWords.ControllerVerbLine(verb, T);
-
-        /// <summary>C1's state line, once the target answered <c>status</c> (rule 14): running, and whether it listens.</summary>
-        private string StatusLineOf(RemoteController.RemoteTargetDevice device)
-        {
-            if (device.StatusData == null) return "";
-            bool listens = device.StatusData.TryGetValue("remoteCommands", out object? on) && on is bool b && b;
-            return listens ? T("Running; commands on") : T("Running; commands off");
-        }
-
-        /// <summary>The answer under the verb (C2): its <c>data</c>, or the refusal in the words of the outcome table with its next step - never the answer's message.</summary>
-        private string AnswerText(RemoteTargetAnswer answer)
-        {
-            if (answer.TimedOut || answer.Reason == "timeout") return T("no answer in time");
-            string outcome = RemoteControlWords.OutcomeKey(answer.Outcome, out bool known);
-            string word = known ? T(outcome) : outcome;
-            if (answer.Status == "refused")
-            {
-                if (answer.Reason == RemoteControl.NotPermitted) return word + " - " + T("Turn on listening on that device");
-                if (answer.Reason == RemoteControl.Declined) return word + " - " + T("Confirm on that device");
-                return word;
-            }
-            if (answer.Data != null && answer.Data.Count > 0 && (answer.Status == "done" || answer.Status == "accepted"))
-                return word + " - " + string.Join(", ", answer.Data.Take(6).Select(p => p.Key + ": " + Convert.ToString(p.Value, CultureInfo.InvariantCulture)));
-            return word;
-        }
-
         private string Presence(bool online, long lastSeenUtcTicks)
-            => online
-                ? T("Online")
-                : lastSeenUtcTicks > 0
-                    ? Localization.Format(T, "Offline since {0}", new DateTime(lastSeenUtcTicks, DateTimeKind.Utc).ToLocalTime().ToString("g", CultureInfo.CurrentCulture))
-                    : "";
+            => RemoteControlWords.Presence(online, lastSeenUtcTicks, commandCapable: true, T);
 
         /// <summary>A change made from a handler of a control that the refresh is about to replace: redrawn one turn later.</summary>
         private void RefreshFromSourceLater(bool force = false)
@@ -729,35 +1335,99 @@ namespace CyrFlip
             }
         }
 
-        private static Label MutedLabel(string text = "") => new Label
+        // A native WinForms ComboBox exposes no Control.Name for an individual item. Host real named
+        // controls in a dropdown so clients can read each option's identity, selection, and enabled state.
+        private Button DevicePicker(string id, string caption,
+            List<(string Key, string Id, string Caption, bool Enabled)> choices, string selected, Action<string> choose)
         {
-            Text = text, AutoSize = true, UseMnemonic = false, ForeColor = ThemePalette.Light.TextMuted, Margin = new Padding(3, 2, 3, 4),
-        };
-
-        private static string Safe(string id)
-        {
-            var sb = new StringBuilder();
-            foreach (char c in id) if (char.IsLetterOrDigit(c) || c == '-') sb.Append(c);
-            return sb.ToString();
+            string value = choices.FirstOrDefault(choice => choice.Key == selected).Caption ?? caption;
+            var button = new Button
+            {
+                Name = id, Text = value + "  ▾", AccessibleName = caption,
+                AccessibleRole = AccessibleRole.ButtonDropDown, AutoSize = true, UseMnemonic = false,
+                Margin = new Padding(3, 2, 3, 4),
+            };
+            var list = new FlowLayoutPanel
+            {
+                FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true,
+                Padding = new Padding(4), Margin = new Padding(0), RightToLeft = RightToLeft,
+                BackColor = ThemeManager.Palette.SurfaceWindow,
+            };
+            var dropdown = new ToolStripDropDown { Padding = new Padding(0), RightToLeft = RightToLeft };
+            var host = new ToolStripControlHost(list) { AutoSize = false, Margin = new Padding(0) };
+            dropdown.Items.Add(host);
+            RadioButton? focusItem = null;
+            foreach (var choice in choices)
+            {
+                var item = new RadioButton
+                {
+                    Name = choice.Id, Text = choice.Caption, AutoSize = true, UseMnemonic = false,
+                    Enabled = choice.Enabled, Checked = choice.Key == selected, AutoCheck = false,
+                    AccessibleRole = AccessibleRole.RadioButton, Margin = new Padding(2),
+                    ForeColor = ThemeManager.Palette.TextPrimary,
+                };
+                if (choice.Enabled && (focusItem == null || item.Checked)) focusItem = item;
+                item.Click += (_, _) =>
+                {
+                    dropdown.Close();
+                    choose(choice.Key);
+                };
+                list.Controls.Add(item);
+            }
+            button.Click += (_, _) =>
+            {
+                Size preferred = list.GetPreferredSize(Size.Empty);
+                int maxHeight = Screen.FromControl(button).WorkingArea.Height / 2;
+                host.Size = new Size(Math.Max(button.Width, preferred.Width + SystemInformation.VerticalScrollBarWidth),
+                    Math.Min(preferred.Height, maxHeight));
+                dropdown.Show(button, new Point(0, button.Height));
+                focusItem?.Focus();
+            };
+            dropdown.Closed += (_, _) => { if (!button.IsDisposed) button.Focus(); };
+            button.Disposed += (_, _) => dropdown.Dispose();
+            return button;
         }
+
+        private static Label MutedLabel(string text = "", string name = "") => new Label
+        {
+            Name = name, Text = text, AutoSize = true, UseMnemonic = false, ForeColor = ThemePalette.Light.TextMuted, Margin = new Padding(3, 2, 3, 4),
+        };
 
         /// <summary>Wrapped labels follow the window's width; a one-line summary is cut with an ellipsis instead.</summary>
         private void FitWidths()
         {
             int width = Math.Max(200, _scroll.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 48);
-            foreach (Label label in Labels(_sections))
+            foreach (Control c in WalkControls(_sections))
             {
-                if ("one-line".Equals(label.Tag)) { label.Width = Math.Max(100, width - 40); continue; }
-                if (label.MaximumSize.Width != width) label.MaximumSize = new Size(width, 0);
+                if (c is FlowLayoutPanel flp && "t3-wrap".Equals(flp.Tag))
+                {
+                    flp.MaximumSize = new Size(width, 0);
+                }
+                else if (c is TableLayoutPanel tbl && tbl.Tag is string tag && tag.StartsWith("t3-row:", StringComparison.Ordinal))
+                {
+                    tbl.Width = width;
+                    if (int.TryParse(tag.Substring(7), NumberStyles.Integer, CultureInfo.InvariantCulture, out int colW))
+                    {
+                        int capW = Math.Max(140, width - 3 * colW - 24);
+                        foreach (Label lbl in WalkControls(tbl).OfType<Label>())
+                            if ("t3-cap".Equals(lbl.Tag)) lbl.MaximumSize = new Size(capW, 0);
+                    }
+                }
+                else if (c is Label label)
+                {
+                    if ("t3-cap".Equals(label.Tag)) continue;
+                    if ("one-line".Equals(label.Tag)) { label.Width = Math.Max(100, width - 40); continue; }
+                    if (label.MaximumSize.Width != width) label.MaximumSize = new Size(width, 0);
+                }
             }
         }
 
-        private static IEnumerable<Label> Labels(Control parent)
+        private static IEnumerable<Control> WalkControls(Control parent)
         {
             foreach (Control c in parent.Controls)
             {
-                if (c is Label l) yield return l;
-                foreach (Label inner in Labels(c)) yield return inner;
+                yield return c;
+                foreach (Control inner in WalkControls(c)) yield return inner;
             }
         }
 
@@ -854,16 +1524,10 @@ namespace CyrFlip
             set => _view.AnswerRefusalOffer = value;
         }
 
-        public Func<string, string, string, bool, bool>? SetDeviceAllowed
+        public Func<IReadOnlyList<RemoteGrantDeviceUpdate>, bool>? ApplyGrants
         {
-            get => _view.SetDeviceAllowed;
-            set => _view.SetDeviceAllowed = value;
-        }
-
-        public Func<string, string, string, string, string?, bool>? SetClassConsent
-        {
-            get => _view.SetClassConsent;
-            set => _view.SetClassConsent = value;
+            get => _view.ApplyGrants;
+            set => _view.ApplyGrants = value;
         }
 
         public Action? OpenExchangeSettings

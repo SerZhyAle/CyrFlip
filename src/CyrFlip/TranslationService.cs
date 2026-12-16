@@ -96,6 +96,10 @@ namespace CyrFlip
             "using that language's native script. Never switch to another language and never use Chinese " +
             "characters unless Chinese is explicitly the requested target.";
 
+        internal const string PromptSystemPrompt =
+            "You are a helpful text assistant. Follow the user's instruction accurately and apply it to the provided text. " +
+            "Output only the resulting text without unnecessary preamble.";
+
         private static readonly string[] PreferredModels = { "aya", "qwen", "gemma", "mistral", "llama", "phi" };
 
         /// <summary>
@@ -113,28 +117,44 @@ namespace CyrFlip
         public static readonly string[] RecommendedModels = { "aya-expanse:8b", "gemma2:9b", "gemma2:2b" };
 
         private readonly AppConfig _config;
-        private readonly Func<string, OllamaClient> _clientFactory;
+        private readonly Func<string, string, string, OllamaClient> _clientFactory;
+        private readonly Func<string> _readAccessKey;
         private readonly Func<bool> _isInstalled;
         private readonly Func<bool> _startServer;
 
         public TranslationService(AppConfig config)
-            : this(config, endpoint => new OllamaClient(endpoint), OllamaManager.IsInstalled, OllamaManager.StartServer)
+            : this(config,
+                (endpoint, mode, key) => new OllamaClient(endpoint, mode, key),
+                OllamaManager.IsInstalled,
+                OllamaManager.StartServer,
+                () => TranslateSecrets.Current.Load())
         {
         }
 
         internal TranslationService(AppConfig config, Func<string, OllamaClient> clientFactory,
             Func<bool> isInstalled, Func<bool> startServer)
+            : this(config, (endpoint, _, _) => clientFactory(endpoint), isInstalled, startServer, () => "")
+        {
+        }
+
+        internal TranslationService(AppConfig config, Func<string, string, string, OllamaClient> clientFactory,
+            Func<bool> isInstalled, Func<bool> startServer, Func<string>? readAccessKey = null)
         {
             _config = config;
             _clientFactory = clientFactory;
             _isInstalled = isInstalled;
             _startServer = startServer;
+            _readAccessKey = readAccessKey ?? (() => "");
         }
 
         /// <summary>The model actually used last, which may differ from the configured one.</summary>
         public string LastModel { get; private set; } = "";
 
-        public OllamaClient CreateClient() => _clientFactory(_config.TranslateEndpoint);
+        public OllamaClient CreateClient()
+        {
+            string key = TranslateServerModes.IsOpenAi(_config.TranslateServerMode) ? _readAccessKey() : "";
+            return _clientFactory(_config.TranslateEndpoint, _config.TranslateServerMode, key);
+        }
 
         /// <summary>
         /// Translate one selection into <paramref name="targetCode"/>, streaming into
@@ -266,12 +286,125 @@ namespace CyrFlip
         }
 
         /// <summary>
+        /// Run a user-selected text-action prompt (starter preset or custom instruction) against the
+        /// configured server, streaming into <paramref name="sink"/>.
+        /// </summary>
+        public async Task<TranslationResult> RunPromptAsync(string text, string instruction,
+            TranslationSink? sink, CancellationToken ct)
+        {
+            var result = new TranslationResult { SourceLength = (text ?? "").Length };
+            try
+            {
+                return await RunPromptCoreAsync(text ?? "", instruction ?? "", sink, result, ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                result.Status = ct.IsCancellationRequested ? TranslationStatus.Cancelled : TranslationStatus.Timeout;
+                result.Text = "";
+                return result;
+            }
+        }
+
+        private async Task<TranslationResult> RunPromptCoreAsync(string text, string instruction,
+            TranslationSink? sink, TranslationResult result, CancellationToken ct)
+        {
+            string source = Truncate(text, MaxChars, out bool truncated).Trim();
+            result.Truncated = truncated;
+            if (source.Length == 0)
+            {
+                result.Status = TranslationStatus.NoText;
+                return result;
+            }
+
+            string cleanInstruction = instruction.Trim();
+            if (cleanInstruction.Length == 0)
+            {
+                result.Status = TranslationStatus.Failed;
+                return result;
+            }
+
+            OllamaClient client = CreateClient();
+            TranslationStatus ready = await EnsureServerAsync(client, ct).ConfigureAwait(false);
+            if (ready != TranslationStatus.Ok)
+            {
+                result.Status = ready;
+                if (ready == TranslationStatus.Unreachable) result.Server = OllamaClient.HostOf(client.BaseUrl);
+                return result;
+            }
+
+            string model = await ResolveModelAsync(client, ct).ConfigureAwait(false);
+            if (model.Length == 0)
+            {
+                result.Status = TranslationStatus.NoModel;
+                return result;
+            }
+            LastModel = model;
+            result.Model = model;
+
+            string? answer;
+            try
+            {
+                answer = await client.GenerateAsync(model, PromptSystemPrompt, BuildCustomPrompt(cleanInstruction, source),
+                    _config.TranslateKeepAliveMinutes, chunk => sink?.Chunk(chunk),
+                    TimeoutMs, IdleTimeoutMs, MaxAnswerMs, ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                result.Status = ct.IsCancellationRequested ? TranslationStatus.Cancelled : TranslationStatus.Timeout;
+                return result;
+            }
+
+            if (answer == null)
+            {
+                result.Status = TranslationStatus.ServerError;
+                result.Error = client.LastError;
+                return result;
+            }
+
+            answer = answer.Trim();
+            bool partial = client.LastStoppedEarly;
+            // For custom actions (e.g. grammar fix on already-correct text), an unchanged answer is valid;
+            // only a completely empty non-partial answer gets a single retry.
+            if (!partial && answer.Length == 0)
+            {
+                sink?.Reset();
+                string? second;
+                try
+                {
+                    second = await client.GenerateAsync(model, PromptSystemPrompt, BuildCustomRetryPrompt(cleanInstruction, source),
+                        _config.TranslateKeepAliveMinutes, chunk => sink?.Chunk(chunk),
+                        TimeoutMs, IdleTimeoutMs, MaxAnswerMs, ct).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    result.Status = ct.IsCancellationRequested ? TranslationStatus.Cancelled : TranslationStatus.Timeout;
+                    return result;
+                }
+                answer = (second ?? "").Trim();
+                partial = client.LastStoppedEarly;
+            }
+
+            if (answer.Length == 0)
+            {
+                result.Status = TranslationStatus.Failed;
+                return result;
+            }
+
+            result.Text = answer;
+            result.Partial = partial;
+            result.Status = TranslationStatus.Ok;
+            return result;
+        }
+
+        /// <summary>
         /// Probe the server, and start it once if it is installed and the user allowed it. Also the
         /// settings tab's "check the connection" path.
         /// </summary>
         public async Task<TranslationStatus> EnsureServerAsync(OllamaClient client, CancellationToken ct)
         {
             if (await client.ProbeAsync(ct).ConfigureAwait(false)) return TranslationStatus.Ok;
+            // OpenAI-compatible servers are started externally by the user, never auto-started as Ollama.
+            if (client.IsOpenAi) return TranslationStatus.Unreachable;
             // Only this machine's server is ours to start (S0010 TD-6). Starting the local Ollama for
             // a remote address that does not answer cost eight seconds and then blamed a local install.
             if (!OllamaClient.IsLoopback(client.BaseUrl)) return TranslationStatus.Unreachable;
@@ -356,6 +489,12 @@ namespace CyrFlip
                languageName + "'s native alphabet. Produce a genuine translation, not a copy. " +
                "Output only the translation." + "\n" +
                "Text: " + text;
+
+        internal static string BuildCustomPrompt(string instruction, string text)
+            => (instruction ?? "").Trim() + "\n\nText:\n" + text;
+
+        internal static string BuildCustomRetryPrompt(string instruction, string text)
+            => (instruction ?? "").Trim() + "\nProduce a non-empty answer for the following text.\n\nText:\n" + text;
 
         /// <summary>An empty answer, or the source handed straight back, is worth one more try.</summary>
         internal static bool NeedsRetry(string source, string candidate)

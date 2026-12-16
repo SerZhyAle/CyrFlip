@@ -86,6 +86,71 @@ namespace CyrFlip
         public static void Append(string path, string line) => Shared.Append(path, line);
 
         /// <summary>
+        /// Write one line to <paramref name="path"/> now, on the calling thread, beside a running copy that writes the same
+        /// file (ticket CYRFLP-0224, APP-COMMANDS 0.7 section 11 item 3): the line of a command that ran in the caller's
+        /// own process goes straight to the file - no pipe, no window message, no mutex of the running copy. The file is
+        /// rotated first when it is over the cap, and both writers append as the file's only writer with a short retry
+        /// (<see cref="AppendText"/>), so their lines never interleave. False when the line could not be written.
+        /// </summary>
+        public static bool AppendNow(string path, string line)
+        {
+            try
+            {
+                Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+                Rotate(path, MaxBytes, KeepBytes);
+                return AppendText(path, line + Environment.NewLine);
+            }
+            catch { return false; /* diagnostics must never affect the app */ }
+        }
+
+        /// <summary>How long a writer waits, in total, for another process's append to the same file to end.</summary>
+        internal const int ShareRetryMs = 200;
+
+        private const int ShareRetryStepMs = 10;
+
+        /// <summary>
+        /// Append <paramref name="text"/> as the file's only writer (other readers welcome, <c>FileShare.Read</c>) - what
+        /// <c>File.AppendAllText</c> did, UTF-8 with a BOM on a new file - but waiting out a sharing violation for up to
+        /// <see cref="ShareRetryMs"/>: the running copy's drain and a command run in the caller's own process write
+        /// <c>app-commands.log</c> both, and a line that met the other writer used to be dropped. False when the file stayed
+        /// held or could not be written.
+        /// </summary>
+        internal static bool AppendText(string path, string text)
+        {
+            byte[] body = new UTF8Encoding(false).GetBytes(text);
+            int waited = 0;
+            while (true)
+            {
+                try
+                {
+                    using (var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read))
+                    {
+                        if (stream.Position == 0)
+                        {
+                            byte[] bom = Encoding.UTF8.GetPreamble();
+                            stream.Write(bom, 0, bom.Length);
+                        }
+                        stream.Write(body, 0, body.Length);
+                    }
+                    return true;
+                }
+                catch (IOException ex) when (IsSharingViolation(ex) && waited < ShareRetryMs)
+                {
+                    Thread.Sleep(ShareRetryStepMs);
+                    waited += ShareRetryStepMs;
+                }
+                catch (Exception) { return false; }
+            }
+        }
+
+        /// <summary><c>ERROR_SHARING_VIOLATION</c> or <c>ERROR_LOCK_VIOLATION</c>: another writer has the file right now.</summary>
+        private static bool IsSharingViolation(IOException ex)
+        {
+            int code = ex.HResult & 0xFFFF;
+            return code == 32 || code == 33;
+        }
+
+        /// <summary>
         /// Wait until every line queued so far is written, or <paramref name="timeout"/> passes;
         /// false on timeout. For the session end, the process exit and the support bundle.
         /// </summary>
@@ -295,7 +360,9 @@ namespace CyrFlip
                 var text = new StringBuilder();
                 foreach (string line in lines)
                     text.Append(line).Append(Environment.NewLine);
-                File.AppendAllText(path, text.ToString(), Encoding.UTF8);
+                // The only writer at a time, waiting out another process's append (CYRFLP-0224): a command run in the
+                // caller's own process writes app-commands.log beside this drain.
+                AppendText(path, text.ToString());
             }
 
             /// <summary>True on a file's first write of the session and then every <c>checkEvery</c> lines.</summary>

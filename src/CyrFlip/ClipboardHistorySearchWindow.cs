@@ -308,7 +308,9 @@ namespace CyrFlip
         public ClipboardHistorySearchWindow(
             ClipboardHistoryService service,
             string language,
-            Action<IWin32Window, bool>? exchange = null)
+            Action<IWin32Window, bool>? exchange = null,
+            Func<bool>? directPasteEnabled = null,
+            Action? pasteCopiedToPreviousWindow = null)
         {
             Action<IntPtr, bool>? bridgeExchange = exchange == null
                 ? null
@@ -317,7 +319,8 @@ namespace CyrFlip
                     IWin32Window? owner = ToolWindowHostBridge.CreateOwnerWindow(ownerHwnd);
                     if (owner != null) exchange(owner, isImport);
                 };
-            _view = new Modern.Ui.ClipboardHistorySearchWindowView(service, language, bridgeExchange);
+            _view = new Modern.Ui.ClipboardHistorySearchWindowView(
+                service, language, bridgeExchange, directPasteEnabled, pasteCopiedToPreviousWindow);
             _view.Closed += (_, _) => FormClosed?.Invoke(this, new FormClosedEventArgs(CloseReason.UserClosing));
         }
 
@@ -338,6 +341,8 @@ namespace CyrFlip
         public void Close() => _view.Close();
 
         internal void ApplyLanguage(string language) => _view.ApplyLanguage(language);
+
+        internal void RefreshDirectPasteMode() => _view.RefreshDirectPasteMode();
 
         internal void Activate() => _view.Activate();
 

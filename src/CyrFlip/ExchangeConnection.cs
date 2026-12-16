@@ -182,7 +182,9 @@ namespace CyrFlip
                     if (connectTimeout.IsCancellationRequested) throw new ExchangeFailure(ExchangeCodes.Unreachable);
                     if (trust != null && !trust.Accepts && !decideTrustOnly)
                         throw new ExchangeFailure(trust.Kind == ExchangeTrustKind.Changed ? ExchangeCodes.CertificateChanged : ExchangeCodes.CertificateUntrusted) { Trust = trust };
-                    if (ex is AuthenticationException || (ex is IOException && ssl != null))
+                    if (ssl != null && (ex is AuthenticationException || ex is IOException || ex is SocketException))
+                        throw new ExchangeFailure(ClassifyHandshakeFailure(ex));
+                    if (ex is AuthenticationException)
                         throw new ExchangeFailure(ExchangeCodes.TlsFailed);
                     if (ex is SocketException || ex is IOException || ex is ObjectDisposedException)
                         throw new ExchangeFailure(ExchangeCodes.Unreachable);
@@ -204,6 +206,23 @@ namespace CyrFlip
             {
                 try { final.Dispose(); } finally { tcp.Close(); }
             }, trust, ct);
+        }
+
+        /// <summary>
+        /// Distinguishes a TLS alert or platform certificate rejection (<c>tls-failed</c>) from an accepted connection
+        /// closed or reset before the handshake ended with no alert (<c>unanswered</c>, <c>DEVICE-EXCHANGE</c> 1.34 item HQ).
+        /// </summary>
+        internal static string ClassifyHandshakeFailure(Exception ex)
+        {
+            if (ex is AuthenticationException) return ExchangeCodes.TlsFailed;
+            if (ex is IOException)
+            {
+                if (ex.InnerException is System.ComponentModel.Win32Exception && !(ex.InnerException is SocketException))
+                    return ExchangeCodes.TlsFailed;
+                return ExchangeCodes.Unanswered;
+            }
+            if (ex is SocketException) return ExchangeCodes.Unanswered;
+            return ExchangeCodes.TlsFailed;
         }
     }
 

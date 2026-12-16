@@ -132,6 +132,19 @@ namespace CyrFlip
         /// <summary>Where <see cref="Open(string, string, string?)"/> extracts to; null = the per-user default. A test seam.</summary>
         internal static string? CacheRoot { get; set; }
 
+        /// <summary>
+        /// The per-user help cache root (<c>Help\</c> under <see cref="DataFolder.Current"/>):
+        /// <c>%LOCALAPPDATA%\CyrFlip\Help</c> unpackaged, or
+        /// <c>%LOCALAPPDATA%\Packages\&lt;family&gt;\LocalCache\Local\CyrFlip\Help</c> in an MSIX build
+        /// so extracted files live at the real unvirtualized path that the external browser opens (CYRFLP-0086).
+        /// </summary>
+        internal static string DefaultCacheRoot => DefaultCacheRootFor(DataFolder.Current);
+
+        internal static string DefaultCacheRootFor(string dataFolder) => Path.Combine(dataFolder, "Help");
+
+        internal static string DefaultCacheRootFor(bool packaged, string localAppData, string? familyName)
+            => DefaultCacheRootFor(DataFolder.For(packaged, localAppData, familyName));
+
         internal static async void Open(string id, string language, string? element = null)
         {
 #if !NETFRAMEWORK
@@ -165,7 +178,7 @@ namespace CyrFlip
         private static string ExtractCore(string target, string? cacheRoot)
         {
             Assembly assembly = typeof(ContextHelp).Assembly;
-            string root = Path.Combine(cacheRoot ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CyrFlip", "Help"), assembly.ManifestModule.ModuleVersionId.ToString("N"));
+            string root = Path.Combine(cacheRoot ?? DefaultCacheRoot, assembly.ManifestModule.ModuleVersionId.ToString("N"));
             // A versioned folder avoids stale images and permits two installed versions to coexist.
             // Verify each file on every open: interrupted extraction and modified cache files repair themselves.
             foreach (string name in assembly.GetManifestResourceNames().Where(n => n.StartsWith("CyrFlip.help/", StringComparison.Ordinal)))

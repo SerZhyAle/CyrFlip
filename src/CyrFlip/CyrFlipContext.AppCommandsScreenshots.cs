@@ -114,30 +114,74 @@ namespace CyrFlip
             });
 
         /// <summary>The named window's crop, frozen and cut in one turn of the UI thread; nothing is activated.</summary>
-        private CaptureStart StartWindowForCommand(IntPtr window, Action<CaptureResult> done)
+        private CaptureStart StartWindowForCommand(IntPtr window, Action<CaptureResult> done, bool clientOnly = false)
         {
-            CaptureStart start = BeginWindowCapture(window, out Bitmap? cropped, out DateTime started);
+            CaptureStart start = BeginWindowCapture(window, out Bitmap? cropped, out DateTime started, clientOnly: clientOnly);
+            if (start == CaptureStart.Started) done(new CaptureResult(new BitmapPicture(cropped!), started));
+            else cropped?.Dispose();
+            return start;
+        }
+
+        /// <summary>The named window's crop rendered directly via PrintWindow off the UI thread; nothing is activated.</summary>
+        private CaptureStart StartWindowCoveredForCommand(IntPtr window, Action<CaptureResult> done, bool clientOnly = false)
+        {
+            CaptureStart start = BeginCoveredWindowCapture(window, out Bitmap? cropped, out DateTime started, clientOnly: clientOnly);
+            if (start == CaptureStart.Started) done(new CaptureResult(new BitmapPicture(cropped!), started));
+            else cropped?.Dispose();
+            return start;
+        }
+
+        /// <summary>The named control's crop on screen, frozen and cut in one turn of the UI thread (ticket CYRFLP-0204).</summary>
+        private CaptureStart StartWindowRegionForCommand(IntPtr window, Rectangle controlScreenRect, Action<CaptureResult> done, bool clientOnly = false)
+        {
+            CaptureStart start = BeginWindowCapture(window, out Bitmap? cropped, out DateTime started, controlScreenRect, clientOnly);
+            if (start == CaptureStart.Started) done(new CaptureResult(new BitmapPicture(cropped!), started));
+            else cropped?.Dispose();
+            return start;
+        }
+
+        /// <summary>The named control's crop rendered directly via PrintWindow off the UI thread (ticket CYRFLP-0204).</summary>
+        private CaptureStart StartWindowRegionCoveredForCommand(IntPtr window, Rectangle controlScreenRect, Action<CaptureResult> done, bool clientOnly = false)
+        {
+            CaptureStart start = BeginCoveredWindowCapture(window, out Bitmap? cropped, out DateTime started, controlScreenRect, clientOnly);
             if (start == CaptureStart.Started) done(new CaptureResult(new BitmapPicture(cropped!), started));
             else cropped?.Dispose();
             return start;
         }
 
         /// <summary>
-        /// The window capture core (S0130): the busy check, the window's on-screen rectangle and the one freeze of the
-        /// virtual screen, in one turn of the UI thread. The rectangle out of the frozen frame is the product's own
-        /// single-BitBlt discipline - no second capture technology - so a covered window shows what the screen shows,
-        /// and a window with no on-screen rectangle (minimized, entirely outside) <see cref="CaptureStart.WindowHidden"/>.
-        /// On <see cref="CaptureStart.Started"/> the caller owns the crop.
+        /// The window capture core (S0130, CYRFLP-0204, CYRFLP-0236): the busy check, the window's on-screen rectangle
+        /// (or client area / named control intersection) and the one freeze of the virtual screen, in one turn of the UI thread.
         /// </summary>
-        private CaptureStart BeginWindowCapture(IntPtr window, out Bitmap? cropped, out DateTime started)
+        private CaptureStart BeginWindowCapture(IntPtr window, out Bitmap? cropped, out DateTime started,
+            Rectangle? controlScreenRect = null, bool clientOnly = false)
         {
             cropped = null;
             started = DateTime.Now;
             if (_disposed || CaptureBusy) return CaptureStart.Busy;
+            return CaptureWindowOnScreen(window, out cropped, out started, controlScreenRect, clientOnly);
+        }
 
+        /// <summary>
+        /// The window capture without the running copy's busy state (ticket CYRFLP-0224, CYRFLP-0236): the window's on-screen
+        /// rectangle (or client area when <paramref name="clientOnly"/> is set, or the named control's part of it) cut out of
+        /// one freeze of the virtual screen. The running copy calls it after its busy check on the UI thread; the caller's own
+        /// process (<c>forward: never</c>, APP-COMMANDS 0.7 section 11) calls it directly. On <see cref="CaptureStart.Started"/>
+        /// the caller owns <paramref name="cropped"/>.
+        /// </summary>
+        internal static CaptureStart CaptureWindowOnScreen(IntPtr window, out Bitmap? cropped, out DateTime started,
+            Rectangle? controlScreenRect = null, bool clientOnly = false)
+        {
+            cropped = null;
+            started = DateTime.Now;
             Rectangle screen = ScreenCapture.VirtualScreen;
-            Rectangle bounds = WindowOnScreen(window, screen);
-            if (bounds.Width <= 0 || bounds.Height <= 0) return CaptureStart.WindowHidden;
+            Rectangle windowOnScreen = clientOnly ? WindowClientOnScreen(window, screen) : WindowOnScreen(window, screen);
+            if (windowOnScreen.Width <= 0 || windowOnScreen.Height <= 0) return CaptureStart.WindowHidden;
+
+            Rectangle bounds = controlScreenRect.HasValue
+                ? WindowCaptureAnalysis.ControlCropOnScreen(windowOnScreen, controlScreenRect.Value)
+                : windowOnScreen;
+            if (bounds.Width <= 0 || bounds.Height <= 0) return CaptureStart.ControlOffscreen;
 
             // CAPTURE-OUTPUT rule 3: the name carries the moment the capture started - the freeze.
             started = DateTime.Now;
@@ -162,6 +206,24 @@ namespace CyrFlip
                 return Rectangle.Empty;
             return ScreenCapture.ClampToVirtualScreen(
                 new Rectangle(raw.Left, raw.Top, raw.Right - raw.Left, raw.Bottom - raw.Top), screen);
+        }
+
+        /// <summary>The window's inner client area in screen coordinates (ticket CYRFLP-0236); empty when unavailable.</summary>
+        internal static Rectangle WindowClientScreenRect(IntPtr window)
+        {
+            if (!WindowInterop.GetClientRect(window, out WindowInterop.RECT cr))
+                return Rectangle.Empty;
+            var topLeft = new WindowInterop.POINT { X = cr.Left, Y = cr.Top };
+            if (!WindowInterop.ClientToScreen(window, ref topLeft))
+                return Rectangle.Empty;
+            return new Rectangle(topLeft.X, topLeft.Y, cr.Right - cr.Left, cr.Bottom - cr.Top);
+        }
+
+        private static Rectangle WindowClientOnScreen(IntPtr window, Rectangle screen)
+        {
+            Rectangle client = WindowClientScreenRect(window);
+            if (client.Width <= 0 || client.Height <= 0) return Rectangle.Empty;
+            return ScreenCapture.ClampToVirtualScreen(client, screen);
         }
 
         private sealed class ScreenshotCommandHost : IScreenshotExtrasCommandHost
@@ -212,8 +274,22 @@ namespace CyrFlip
 
             public bool AnnotateEnabled => _context._config.EnableScreenshotAnnotate;
 
-            public CaptureStart StartWindow(IntPtr window, Action<CaptureResult> done)
-                => _context.StartWindowForCommand(window, done);
+            public bool IsCaptureBusy => _context._disposed || _context.CaptureBusy;
+
+            public CaptureStart StartWindow(IntPtr window, Action<CaptureResult> done, bool clientOnly = false)
+                => _context.StartWindowForCommand(window, done, clientOnly);
+
+            public CaptureStart StartWindowCovered(IntPtr window, Action<CaptureResult> done, bool clientOnly = false)
+                => _context.StartWindowCoveredForCommand(window, done, clientOnly);
+
+            public WindowReadResult ReadWindowControls(IntPtr window, CancellationToken token)
+                => WindowUiaReader.ReadWindow(window, token);
+
+            public CaptureStart StartWindowRegion(IntPtr window, Rectangle controlScreenRect, Action<CaptureResult> done, bool clientOnly = false)
+                => _context.StartWindowRegionForCommand(window, controlScreenRect, done, clientOnly);
+
+            public CaptureStart StartWindowRegionCovered(IntPtr window, Rectangle controlScreenRect, Action<CaptureResult> done, bool clientOnly = false)
+                => _context.StartWindowRegionCoveredForCommand(window, controlScreenRect, done, clientOnly);
 
             public CaptureStart StartRegionAnnotate(Action<CaptureResult> done, Action<bool> editing)
                 => _context.StartRegionAnnotateForCommand(done, editing);

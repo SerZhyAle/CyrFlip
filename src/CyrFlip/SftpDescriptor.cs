@@ -22,11 +22,12 @@ namespace CyrFlip
     }
 
     /// <summary>
-    /// The reading half of the share descriptor (<c>ANYWHERE-ACCESS</c> section 4.1; ticket S0069 D21). CyrFlip
+    /// The reading half of the share descriptor (<c>ANYWHERE-ACCESS</c> 1.1 section 4.1 and amendment M; ticket S0069 D21). CyrFlip
     /// reads <c>h</c>, <c>p</c> and, in a v2 code, <c>x</c>; the login <c>u</c>, the password <c>pw</c>, the
     /// share's host-key pin <c>fp</c> and the share id <c>sid</c> are validated - a code that breaks a rule is
     /// refused whole - and dropped on the spot. A <c>FMSSFTP1</c> code is read by the v1 rules only: v2 keys
-    /// inside it are ignored (conformance vectors <c>descriptor-v2.json</c>).
+    /// inside it are ignored (conformance vectors <c>descriptor-v2.json</c>). Since 1.1 amendment M, <c>h</c> may be
+    /// empty (<c>h=</c>) in an <c>FMSSFTP2</c> code that carries <c>x</c> with <c>sid</c>, or <c>drv=1</c>.
     /// </summary>
     internal static class SftpDescriptor
     {
@@ -74,18 +75,21 @@ namespace CyrFlip
             }
 
             // The v1 field set: h, p, u and fp are required; pw is absent in key-login mode.
-            if (h == null || h.Length == 0) return Refuse(result, "missing-h");
+            if (h == null) return Refuse(result, "missing-h");
             if (p == null) return Refuse(result, "missing-p");
             if (u == null) return Refuse(result, "missing-u");
             if (fp == null) return Refuse(result, "missing-fp");
 
-            foreach (string rawHost in h.Split(','))
+            if (h.Length > 0)
             {
-                if (!FormUrlText.TryDecode(rawHost, out string? host, out _) || host == null
-                    || !TrafficLightAddress.IsValidHost(host))
-                    return Refuse(result, "bad-h");
-                result.Hosts.Add(host.ToLowerInvariant());
-                if (result.Hosts.Count > MaxHosts) return Refuse(result, "bad-h");
+                foreach (string rawHost in h.Split(','))
+                {
+                    if (!FormUrlText.TryDecode(rawHost, out string? host, out _) || host == null
+                        || !TrafficLightAddress.IsValidHost(host))
+                        return Refuse(result, "bad-h");
+                    result.Hosts.Add(host.ToLowerInvariant());
+                    if (result.Hosts.Count > MaxHosts) return Refuse(result, "bad-h");
+                }
             }
 
             if (!int.TryParse(p, NumberStyles.None, CultureInfo.InvariantCulture, out int port) || p.Length > 5
@@ -112,6 +116,9 @@ namespace CyrFlip
                 }
                 if (drv != null && drv != "1") return Refuse(result, "bad-drv");
             }
+
+            if (h.Length == 0 && !(version == 2 && (x != null || drv == "1")))
+                return Refuse(result, "missing-h");
 
             result.Ok = true;
             result.SecretsDropped = true; // a login is always there: u is required

@@ -236,6 +236,240 @@ namespace CyrFlip.Tests
             Assert.Equal(2, pc.Notes.Count);
         }
 
+        [Fact]
+        public async Task APagedFullListingAfterPurgeSendsFullTrueAndDeletesOnlyAfterTheLastPage()
+        {
+            // Item FW / Item GB notes-paging-full-after-purge:
+            // three ~150 KiB live notes at revisions 3, 4, 5 (one per 262144-byte frame), tombstones purged up to
+            // notesHorizon 9 (above every live revision), client starts with since = 4 and holds a 4th purged note.
+            Device pc = await Join("PC"), phone = await Join("Phone");
+            string bigBody = new string('L', 110000); // ~150 KiB sealed box -> 1 record per 262144-byte frame
+            QuickNote purged1 = pc.Create("gone-1");
+            QuickNote purged2 = pc.Create("gone-2");
+            QuickNote live3 = pc.Create(bigBody + "-3");
+            QuickNote live4 = pc.Create(bigBody + "-4");
+            QuickNote live5 = pc.Create(bigBody + "-5");
+            await pc.Sync();
+            await phone.Sync();
+
+            // Phone deletes purged1 (rev 6) and purged2 (rev 7) and creates+deletes a temp note (revs 8, 9) so horizon becomes 9.
+            phone.Delete(purged1.Id);
+            phone.Delete(purged2.Id);
+            await phone.Sync();
+            QuickNote temp = phone.Create("temp");
+            await phone.Sync();
+            phone.Delete(temp.Id);
+            await phone.Sync();
+            _alice.PurgeTombstones();
+            Assert.Equal(9, _alice.NotesHorizon);
+            Assert.Equal(3, _alice.Notes.Count);
+            Assert.All(_alice.Notes, r => Assert.True(r.Revision < _alice.NotesHorizon));
+
+            // Simulate PC having synced through revision 4 (still holding purged1, purged2, live3, live4; missing live5).
+            pc.State.NotesRevision = 4;
+            pc.Notes.RemoveAll(n => n.Id == live5.Id);
+            pc.State.Notes.Remove(live5.Id);
+            _server.NotesListRequests.Clear();
+
+            ExchangeNotesSyncReport pass = await pc.Sync();
+            Assert.True(pass.Ok, pass.Code);
+            Assert.Equal(9, pc.State.NotesRevision);
+            Assert.Equal(3, pc.Notes.Count);
+            Assert.DoesNotContain(pc.Notes, n => n.Id == purged1.Id || n.Id == purged2.Id);
+            Assert.Contains(pc.Notes, n => n.Id == live3.Id);
+            Assert.Contains(pc.Notes, n => n.Id == live4.Id);
+            Assert.Contains(pc.Notes, n => n.Id == live5.Id);
+
+            // First request omits full (since = 4); continuations send full: true with since = 3, then since = 4.
+            Assert.Equal(3, _server.NotesListRequests.Count);
+            Assert.Equal(4, _server.NotesListRequests[0].Long("since"));
+            Assert.False(_server.NotesListRequests[0].Has("full"));
+            Assert.Equal(3, _server.NotesListRequests[1].Long("since"));
+            Assert.True(_server.NotesListRequests[1].Bool("full"));
+            Assert.Equal(4, _server.NotesListRequests[2].Long("since"));
+            Assert.True(_server.NotesListRequests[2].Bool("full"));
+        }
+
+        [Fact]
+        public async Task ADisconnectMidFullListingDeletesNothingAndRestartsWithFullAbsent()
+        {
+            // Item FW: a full listing cut off by a disconnect applies no deletions and restarts with full absent.
+            _alice.NotesPageSize = 1;
+            Device pc = await Join("PC"), phone = await Join("Phone");
+            QuickNote gone = pc.Create("gone");
+            QuickNote live1 = pc.Create("live-1");
+            QuickNote live2 = pc.Create("live-2");
+            await pc.Sync();
+            await phone.Sync();
+            phone.Delete(gone.Id);
+            await phone.Sync();
+            _alice.PurgeTombstones();
+
+            _server.NotesListRequests.Clear();
+            _server.DropNotesListOnCall = 2; // page 1 succeeds (more: true), page 2 drops
+            long beforeRev = pc.State.NotesRevision;
+
+            ExchangeNotesSyncReport cut = await pc.Sync();
+            Assert.False(cut.Ok);
+            Assert.Equal(beforeRev, pc.State.NotesRevision);
+            Assert.Equal(3, pc.Notes.Count); // nothing deleted before more: false
+            Assert.Contains(pc.Notes, n => n.Id == gone.Id);
+            Assert.Contains(pc.Notes, n => n.Id == live2.Id);
+
+            // Next pass starts again with full absent and finishes cleanly.
+            _server.NotesListRequests.Clear();
+            ExchangeNotesSyncReport retry = await pc.Sync();
+            Assert.True(retry.Ok, retry.Code);
+            Assert.False(_server.NotesListRequests[0].Has("full"));
+            Assert.True(_server.NotesListRequests[1].Bool("full"));
+            Assert.Equal(2, pc.Notes.Count);
+            Assert.DoesNotContain(pc.Notes, n => n.Id == gone.Id);
+            Assert.Contains(pc.Notes, n => n.Id == live1.Id);
+            Assert.Contains(pc.Notes, n => n.Id == live2.Id);
+        }
+
+        [Fact]
+        public async Task AStalledMoreTruePageNeverRunsTheDeletionRuleOrAdvancesRevision()
+        {
+            // Item FW: a misbehaving server returning more: true without advancing must not trigger deletions.
+            Device pc = await Join("PC"), phone = await Join("Phone");
+            QuickNote n1 = pc.Create("one");
+            QuickNote n2 = pc.Create("two");
+            await pc.Sync();
+            await phone.Sync();
+            long beforeRev = pc.State.NotesRevision;
+
+            _server.OverrideNotesList = _ => new ExchangeMembers("notes_changes")
+                .Add("notesRevision", 99L).Add("notesHorizon", 99L)
+                .Add("records", new object[0]).Add("more", true).Add("full", true);
+
+            ExchangeNotesSyncReport stalled = await pc.Sync();
+            Assert.Equal(ExchangeCodes.Unanswered, stalled.Code);
+            Assert.Equal(beforeRev, pc.State.NotesRevision);
+            Assert.Equal(2, pc.Notes.Count);
+            Assert.Contains(pc.Notes, n => n.Id == n1.Id);
+            Assert.Contains(pc.Notes, n => n.Id == n2.Id);
+        }
+
+        [Fact]
+        public async Task ANoteConflictWithoutCurrentAppliesTombstoneRulesForEditResealAndDelete()
+        {
+            // Item FX: note-conflict without current (purged on server) -> edit survives as new, reseal deletes locally, delete finishes.
+            Device pc = await Join("PC"), phone = await Join("Phone");
+            QuickNote editedNote = pc.Create("edited-original");
+            QuickNote resealNote = pc.Create("reseal-original");
+            QuickNote deletedNote = pc.Create("delete-original");
+            await pc.Sync();
+            await phone.Sync();
+
+            // Simulate server purging all three records while PC still holds their old revisions,
+            // and keep PC's NotesRevision at the server's so PullAsync returns empty and PushAsync meets note-conflict without current.
+            _alice.Notes.Clear();
+            pc.State.NotesRevision = _alice.NotesRevision;
+
+            // 1. Edited local note survives under a new noteId.
+            pc.Edit(editedNote.Id, "edited-offline");
+            // 2. Unedited local note triggers a reseal (force missing recipient).
+            pc.State.Notes[resealNote.Id].Recipients.Clear();
+            // 3. Local delete finishes cleanly.
+            pc.Delete(deletedNote.Id);
+
+            ExchangeNotesSyncReport pass = await pc.Sync();
+            Assert.True(pass.Ok, pass.Code);
+            Assert.Equal(1, pass.Conflicts);
+            Assert.Equal(1, pass.Deleted);
+            Assert.DoesNotContain(pc.Notes, n => n.Id == editedNote.Id);
+            Assert.DoesNotContain(pc.Notes, n => n.Id == resealNote.Id);
+            Assert.DoesNotContain(pc.Notes, n => n.Id == deletedNote.Id);
+            Assert.False(pc.State.Notes.ContainsKey(deletedNote.Id));
+            QuickNote survivor = Assert.Single(pc.Notes);
+            Assert.NotEqual(editedNote.Id, survivor.Id);
+            Assert.Equal("edited-offline", survivor.RawText);
+            Assert.Contains(_alice.Notes, r => r.NoteId == ExchangeNotes.NoteIdOf(survivor.Id) && !r.Deleted);
+        }
+
+        [Fact]
+        public async Task CapacityOnPutMarksNoteTooLargeAndNeverResendsUntilEdited()
+        {
+            // Item FX: capacity refusal leaves note local, reports TooLarge, continues pass, and never resends same box until edited.
+            Device pc = await Join("PC");
+            QuickNote small = pc.Create("ok");
+            QuickNote big = pc.Create(new string('B', 4000));
+            _alice.MaxNotesChangesFrameBytes = 3000; // small fits, big triggers capacity
+
+            ExchangeNotesSyncReport first = await pc.Sync();
+            Assert.True(first.Ok, first.Code);
+            Assert.Equal(1, first.Sent);
+            Assert.Equal(1, first.TooLarge);
+            Assert.True(pc.State.Notes[big.Id].TooLarge);
+            Assert.Single(_alice.Notes, r => r.NoteId == ExchangeNotes.NoteIdOf(small.Id));
+
+            // Second sync without editing big: zero notes_put sent, still reported as TooLarge.
+            int putsBefore = _server.Seen.Count(t => t == "notes_put");
+            ExchangeNotesSyncReport second = await pc.Sync();
+            Assert.True(second.Ok, second.Code);
+            Assert.Equal(putsBefore, _server.Seen.Count(t => t == "notes_put"));
+            Assert.Equal(1, second.TooLarge);
+
+            // Editing big to a short body clears TooLarge and syncs cleanly.
+            pc.Edit(big.Id, "now short");
+            ExchangeNotesSyncReport third = await pc.Sync();
+            Assert.True(third.Ok, third.Code);
+            Assert.Equal(1, third.Sent);
+            Assert.Equal(0, third.TooLarge);
+            Assert.False(pc.State.Notes[big.Id].TooLarge);
+            Assert.Equal(2, _alice.Notes.Count);
+        }
+
+        [Fact]
+        public async Task ByteLimitSetsLimitReachedOnGrowingEditWhileDeletesAndShrinkingEditsSucceed()
+        {
+            // Item FZ: raising edit sets LimitReached; non-raising edit and delete succeed; delete frees bytes for create in same pass.
+            Device pc = await Join("PC");
+            QuickNote a = pc.Create(new string('a', 1500));
+            QuickNote b = pc.Create(new string('b', 1500));
+            Assert.True((await pc.Sync()).Ok);
+
+            // Cap bytes at current stored total: growing edit on 'a' must be refused limit-reached, while shrinking 'b' succeeds.
+            _alice.NotesBytes = _alice.LiveNotesBytes();
+            pc.Edit(a.Id, new string('A', 4000));
+            ExchangeNotesSyncReport grow = await pc.Sync();
+            Assert.True(grow.Ok, grow.Code);
+            Assert.True(grow.LimitReached);
+            Assert.Equal(0, grow.Sent);
+            Assert.True(pc.State.Notes[a.Id].Changed);
+
+            // Shrinking edit on 'b' is exempt from FZ and succeeds even while 'a' still exceeds the byte limit.
+            pc.Edit(b.Id, new string('b', 300));
+            ExchangeNotesSyncReport shrink = await pc.Sync();
+            Assert.True(shrink.Ok, shrink.Code);
+            Assert.True(shrink.LimitReached); // 'a' still refused
+            Assert.Equal(1, shrink.Sent);     // 'b' succeeded
+
+            // Deleting 'b' runs before creates, freeing bytes so a fitting new note succeeds in the same pass.
+            pc.Edit(a.Id, new string('a', 1500)); // restore 'a' to fit
+            Assert.True((await pc.Sync()).Ok);
+            _alice.NotesBytes = _alice.LiveNotesBytes();
+            pc.Delete(b.Id);
+            QuickNote c = pc.Create("fits");
+            ExchangeNotesSyncReport freed = await pc.Sync();
+            Assert.True(freed.Ok, freed.Code);
+            Assert.False(freed.LimitReached);
+            Assert.Equal(2, freed.Sent);
+            Assert.Contains(_alice.Notes, r => r.NoteId == ExchangeNotes.NoteIdOf(c.Id) && !r.Deleted);
+
+            // Under FZ, a smaller new note still succeeds after a larger new note hits limit-reached.
+            _alice.NotesBytes = _alice.LiveNotesBytes() + 600;
+            QuickNote huge = pc.Create(new string('H', 1500));
+            QuickNote tiny = pc.Create("ok");
+            ExchangeNotesSyncReport mixed = await pc.Sync();
+            Assert.True(mixed.Ok, mixed.Code);
+            Assert.True(mixed.LimitReached);
+            Assert.Equal(1, mixed.Sent);
+            Assert.DoesNotContain(_alice.Notes, r => r.NoteId == ExchangeNotes.NoteIdOf(huge.Id));
+            Assert.Contains(_alice.Notes, r => r.NoteId == ExchangeNotes.NoteIdOf(tiny.Id) && !r.Deleted);
+        }
+
         // ---------------------------------------------------------------- limits and refusals
 
         [Fact]

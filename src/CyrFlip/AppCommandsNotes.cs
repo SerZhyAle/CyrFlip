@@ -387,7 +387,7 @@ namespace CyrFlip
                         };
                         return AppCommandResponse.Done(Localization.Format(T, "Exported {0} notes.", notes.Count), data);
                     case ExportWriteOutcome.Exists:
-                        return AppCommandResponse.Refused(AppCommandReasons.Exists, AppCommandExit.NotReady,
+                        return AppCommandResponse.Failed(AppCommandReasons.Exists, AppCommandExit.NotReady,
                             T("A file with this name already exists. Choose another name, or add --overwrite to replace it."));
                     case ExportWriteOutcome.DiskFull:
                         return AppCommandResponse.Failed(AppCommandReasons.DiskFull, AppCommandExit.NoSpace,
@@ -480,7 +480,7 @@ namespace CyrFlip
                 case OutputProblem.Exists:
                     return new OutCheck
                     {
-                        Refusal = AppCommandResponse.Refused(AppCommandReasons.Exists, AppCommandExit.NotReady,
+                        Refusal = AppCommandResponse.Failed(AppCommandReasons.Exists, AppCommandExit.NotReady,
                             T("A file with this name already exists. Choose another name, or add --overwrite to replace it.")),
                     };
                 case OutputProblem.NotAFile:

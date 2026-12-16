@@ -36,7 +36,7 @@ namespace CyrFlip.Modern.Tests
         public static void Generate(string repository, string onlyLocale, string onlySurface)
         {
             ContextHelp.Map map = ContextHelp.ReadMap(File.ReadAllText(Path.Combine(repository, "help-map.json")));
-            string output = Path.Combine(repository, "docs", "help");
+            string output = Path.Combine(repository, "site", "help");
             Directory.CreateDirectory(output);
 
             var titles = new Dictionary<string, Dictionary<string, string>>();

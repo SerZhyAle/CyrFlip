@@ -95,7 +95,7 @@ namespace CyrFlip.Tests
         [Fact]
         public void EveryVendoredFileIsTheCatalogsByteForByteAndNothingElseLivesInTheFolders()
         {
-            foreach (string folder in new[] { "assets/exchange-mark", "docs/assets/exchange-mark", "docs/help/exchange-mark" })
+            foreach (string folder in new[] { "assets/exchange-mark", "site/assets/exchange-mark", "site/help/exchange-mark" })
             {
                 string[] files = Directory.GetFiles(Path.Combine(Root, folder.Replace('/', Path.DirectorySeparatorChar)));
                 Assert.NotEmpty(files);
@@ -107,7 +107,7 @@ namespace CyrFlip.Tests
                 }
             }
             // the site and the help set carry the four SVG masters; the app carries the PNG steps and the glyph's master
-            foreach (string folder in new[] { "docs/assets/exchange-mark", "docs/help/exchange-mark" })
+            foreach (string folder in new[] { "site/assets/exchange-mark", "site/help/exchange-mark" })
                 Assert.Equal(Svgs.OrderBy(n => n), Directory.GetFiles(Path.Combine(Root, folder.Replace('/', Path.DirectorySeparatorChar))).Select(Path.GetFileName).OrderBy(n => n));
             foreach (int size in ExchangeMark.HeldSizes)
                 Assert.True(File.Exists(Path.Combine(Root, "assets", "exchange-mark", "mark-" + size + ".png")), "mark-" + size + ".png");
@@ -117,7 +117,7 @@ namespace CyrFlip.Tests
         public void TheGitAttributesKeepTheVendoredBytesFromAnyLineEndingConversion()
         {
             string attributes = File.ReadAllText(Path.Combine(Root, ".gitattributes"));
-            foreach (string folder in new[] { "assets/exchange-mark", "docs/assets/exchange-mark", "docs/help/exchange-mark" })
+            foreach (string folder in new[] { "assets/exchange-mark", "site/assets/exchange-mark", "site/help/exchange-mark" })
                 Assert.Matches(new Regex("^" + Regex.Escape(folder) + @"/\*\* -text\s*$", RegexOptions.Multiline), attributes);
         }
 
@@ -426,7 +426,7 @@ namespace CyrFlip.Tests
         [Fact]
         public void TheServersHelpPagesOpenWithTheFullFormOnceInEveryLanguageAndAboutCarriesTheInlineMark()
         {
-            string help = Path.Combine(Root, "docs", "help");
+            string help = Path.Combine(Root, "site", "help");
             var withMark = new Dictionary<string, string>
             {
                 ["settings.ExchangeServer"] = "settings-exchangeserver",
@@ -481,14 +481,14 @@ namespace CyrFlip.Tests
             string monoPath = Regex.Match(File.ReadAllText(Path.Combine(Root, "assets", "exchange-mark", "exchange-mark-mono.svg")), @" d=""([^""]+)""").Groups[1].Value;
             foreach ((string file, string code, string prefix) in new[]
             {
-                ("docs/guide.html", "en", ""), ("docs/ru/guide.html", "ru", "../"), ("docs/uk/guide.html", "uk", "../"),
+                ("site/guide.html", "en", ""), ("site/ru/guide.html", "ru", "../"), ("site/uk/guide.html", "uk", "../"),
             })
             {
                 string guide = File.ReadAllText(Path.Combine(Root, file.Replace('/', Path.DirectorySeparatorChar)));
                 string term = TermIn(Localization.Names[Localization.IndexOf(code)]);
                 string image = "<img class=\"mark-inline\" src=\"" + prefix + "assets/exchange-mark/exchange-mark-small.svg\" width=\"32\" height=\"32\" alt=\"" + term + "\">";
                 Assert.Matches(new Regex("<h2[^>]*>" + Regex.Escape(image)), guide);
-                Assert.True(File.Exists(Path.Combine(Root, "docs", "assets", "exchange-mark", "exchange-mark-small.svg")));
+                Assert.True(File.Exists(Path.Combine(Root, "site", "assets", "exchange-mark", "exchange-mark-small.svg")));
                 // the page-strip table: the star replaced the two server bays, with the glyph's path data unchanged (C6)
                 Assert.Contains("<path d=\"" + monoPath + "\"/></svg>" + term + "</td>", guide);
                 Assert.DoesNotContain("M20 13H4c-.55", guide);
@@ -498,7 +498,7 @@ namespace CyrFlip.Tests
             {
                 string readme = File.ReadAllText(Path.Combine(Root, file));
                 string term = TermIn(Localization.Names[Localization.IndexOf(code)]);
-                string image = "<img src=\"docs/assets/exchange-mark/exchange-mark-small.svg\" width=\"32\" height=\"32\" alt=\"" + term + "\">";
+                string image = "<img src=\"site/assets/exchange-mark/exchange-mark-small.svg\" width=\"32\" height=\"32\" alt=\"" + term + "\">";
                 Assert.Matches(new Regex("(?m)^## " + Regex.Escape(image) + @" \S"), readme);
             }
         }

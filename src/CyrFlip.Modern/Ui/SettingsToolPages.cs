@@ -1311,43 +1311,66 @@ namespace CyrFlip.Modern.Ui
 
             foreach (ExchangeAccountEntry account in accounts.ToArray())
             {
-                ExchangeAccountEntry entry = account;
+                string entryId = account.Id;
+                bool offersSignIn = account.OffersSignIn;
+                bool offersStandard = ExchangeSettingsStandardService.Offered(account);
                 var commands = new List<KitCommand>();
-                if (entry.OffersSignIn)
+                if (offersSignIn)
                 {
-                    commands.Add(new KitCommand("reauth", T("Sign in again.."), ctx => ReauthAccountAsync(ctx, entry))
-                    { Glyph = AppGlyphs.Edit, CanRun = _ => _s.Config.EnableExchangeClipboard });
+                    commands.Add(new KitCommand("reauth", T("Sign in again.."), ctx =>
+                    {
+                        ExchangeAccountEntry? live = FindAccount(entryId);
+                        return live != null ? ReauthAccountAsync(ctx, live) : Task.CompletedTask;
+                    })
+                    { Glyph = AppGlyphs.Edit, CanRun = _ => _s.Config.EnableExchangeClipboard && FindAccount(entryId) != null });
                 }
-                commands.Add(new KitCommand("remove", T("Remove account"), ctx => RemoveAccountAsync(ctx, entry))
-                { Glyph = AppGlyphs.Remove, CanRun = _ => _s.Config.EnableExchangeClipboard });
-                if (ExchangeSettingsStandardService.Offered(entry))
+                commands.Add(new KitCommand("remove", T("Remove account"), ctx =>
+                {
+                    ExchangeAccountEntry? live = FindAccount(entryId);
+                    return live != null ? RemoveAccountAsync(ctx, live) : Task.CompletedTask;
+                })
+                { Glyph = AppGlyphs.Remove, CanRun = _ => _s.Config.EnableExchangeClipboard && FindAccount(entryId) != null });
+                if (offersStandard)
                 {
                     commands.Add(new KitCommand("save-standard", T("Save as STANDARD"), _ =>
                     {
-                        _s.Request(SettingsAreas.SettingsStandard, (entry, true, ChosenStandardGroups()));
+                        ExchangeAccountEntry? live = FindAccount(entryId);
+                        if (live != null) _s.Request(SettingsAreas.SettingsStandard, (live, true, ChosenStandardGroups()));
                         return Task.CompletedTask;
-                    }) { Glyph = AppGlyphs.Export, CanRun = _ => !entry.NeedsSignIn && _s.Config.EnableExchangeClipboard });
+                    }) { Glyph = AppGlyphs.Export, CanRun = _ => FindAccount(entryId) is { NeedsSignIn: false } && _s.Config.EnableExchangeClipboard });
                     commands.Add(new KitCommand("read-standard", T("Read STANDARD"), _ =>
                     {
-                        _s.Request(SettingsAreas.SettingsStandard, (entry, false, ChosenStandardGroups()));
+                        ExchangeAccountEntry? live = FindAccount(entryId);
+                        if (live != null) _s.Request(SettingsAreas.SettingsStandard, (live, false, ChosenStandardGroups()));
                         return Task.CompletedTask;
-                    }) { Glyph = AppGlyphs.Import, CanRun = _ => !entry.NeedsSignIn && _s.Config.EnableExchangeClipboard });
+                    }) { Glyph = AppGlyphs.Import, CanRun = _ => FindAccount(entryId) is { NeedsSignIn: false } && _s.Config.EnableExchangeClipboard });
                 }
 
-                rows.Add(Gate(new ActionSetting("exchange.account." + entry.Id, ExchangeClipboardService.LabelOf(entry))
+                // Encode the offered command set in the id so ActionRowModel recreates its buttons after sign-in/re-enroll.
+                string rowId = "exchange.account." + entryId
+                    + (offersSignIn ? ".reauth" : "")
+                    + (offersStandard ? ".std" : "");
+                rows.Add(Gate(new ActionSetting(rowId, ExchangeClipboardService.LabelOf(account))
                 {
                     Glyph = AppGlyphs.ExchangeServer,
                     Commands = commands.ToArray(),
                 }));
 
-                (string state, Tone tone) = DescribeAccountState(entry);
-                rows.Add(new InfoSetting("exchange.account-state." + entry.Id, "")
+                (string state, Tone tone) = DescribeAccountState(account);
+                rows.Add(new InfoSetting("exchange.account-state." + entryId, "")
                 {
                     Value = () => state,
                     Tone = () => tone,
                 });
             }
             return rows.ToArray();
+        }
+
+        private ExchangeAccountEntry? FindAccount(string entryId)
+        {
+            foreach (ExchangeAccountEntry entry in _s.Config.ExchangeClipboardAccounts)
+                if (string.Equals(entry.Id, entryId, StringComparison.Ordinal)) return entry;
+            return null;
         }
 
         private (string Text, Tone Tone) DescribeAccountState(ExchangeAccountEntry entry)

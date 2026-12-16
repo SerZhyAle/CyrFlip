@@ -285,6 +285,40 @@ namespace CyrFlip
                 bn: "রূপান্তর সারি \"{0}\" মুছবেন? এটি আর ফেরানো যাবে না।",
                 ur: "تبدیلی کی قطار «{0}» حذف کریں؟ اسے واپس نہیں کیا جا سکتا۔",
                 zh: "删除转换行“{0}”？此操作无法撤销。");
+
+            Add("Last typed word",
+                ru: "Последнее набранное слово", uk: "Останнє набране слово", de: "Zuletzt getipptes Wort",
+                it: "Ultima parola digitata", es: "Última palabra escrita", fr: "Dernier mot tapé",
+                pt: "Última palavra digitada", ar: "آخر كلمة مكتوبة", hi: "अंतिम टाइप किया गया शब्द",
+                bn: "সর্বশেষ টাইপ করা শব্দ", ur: "آخری ٹائپ کیا گیا لفظ", zh: "最后输入的词");
+
+            Add("When nothing is selected, fix the last typed word before the cursor",
+                ru: "Если ничего не выделено, исправлять последнее слово перед курсором",
+                uk: "Якщо нічого не виділено, виправляти останнє слово перед курсором",
+                de: "Wenn nichts markiert ist, das letzte getippte Wort vor dem Cursor korrigieren",
+                it: "Quando non c'è nulla selezionato, correggi l'ultima parola digitata prima del cursore",
+                es: "Cuando no haya nada seleccionado, corregir la última palabra escrita antes del cursor",
+                fr: "Si rien n'est sélectionné, corriger le dernier mot tapé avant le curseur",
+                pt: "Quando nada estiver selecionado, corrigir a última palavra digitada antes do cursor",
+                ar: "عند عدم تحديد أي نص، تصحيح آخر كلمة مكتوبة قبل المؤشر",
+                hi: "जब कुछ भी चयनित न हो, कर्सर से पहले का अंतिम टाइप किया शब्द ठीक करें",
+                bn: "কিছু নির্বাচন করা না থাকলে কার্সারের আগের শেষ টাইপ করা শব্দটি ঠিক করুন",
+                ur: "جب کچھ منتخب نہ ہو، کرسر سے پہلے آخری ٹائپ کیا گیا لفظ درست کریں",
+                zh: "未选中任何内容时，修正光标前最后输入的词");
+
+            Add("Off by default. When you press a layout-conversion or case-fix shortcut with no selection, CyrFlip selects the single word immediately before the cursor, converts it in place, and restores your clipboard. Manual selections still take priority; terminals, read-only fields, empty fields, and positions right after spaces or punctuation are skipped.",
+                ru: "Выключено по умолчанию. Если нажать комбинацию конвертации раскладки или исправления регистра без выделения, CyrFlip выделит одно слово непосредственно перед курсором, исправит его на месте и вернёт буфер обмена. Ручное выделение всегда в приоритете; терминалы, поля только для чтения, пустые поля и позиции сразу после пробелов или знаков препинания пропускаются.",
+                uk: "Вимкнено типово. Якщо натиснути сполучення перетворення розкладки або виправлення регістру без виділення, CyrFlip виділить одне слово безпосередньо перед курсором, виправить його на місці та поверне буфер обміну. Ручне виділення завжди має пріоритет; термінали, поля лише для читання, порожні поля та позиції одразу після пробілів або розділових знаків пропускаються.",
+                de: "Standardmäßig aus. Wenn Sie ohne Markierung ein Kürzel für Layout-Umwandlung oder Groß-/Kleinschreibung drücken, markiert CyrFlip nur das Wort unmittelbar vor dem Cursor, wandelt es an Ort und Stelle um und stellt die Zwischenablage wieder her. Manuelle Markierungen haben immer Vorrang; Terminals, schreibgeschützte Felder, leere Felder und Stellen direkt nach Leer- oder Satzzeichen werden übersprungen.",
+                it: "Disattivato per impostazione predefinita. Quando premi una scorciatoia di conversione layout o correzione maiuscole/minuscole senza selezione, CyrFlip seleziona la sola parola subito prima del cursore, la converte sul posto e ripristina gli appunti. Le selezioni manuali hanno sempre priorità; terminali, campi di sola lettura, campi vuoti e posizioni subito dopo spazi o punteggiatura vengono ignorati.",
+                es: "Desactivado de forma predeterminada. Al pulsar un atajo de conversión de distribución o corrección de mayúsculas sin nada seleccionado, CyrFlip selecciona solo la palabra inmediatamente anterior al cursor, la convierte en su sitio y restaura el portapapeles. Las selecciones manuales siguen teniendo prioridad; se omiten terminales, campos de solo lectura, campos vacíos y posiciones justo después de espacios o puntuación.",
+                fr: "Désactivé par défaut. Lorsque vous appuyez sur un raccourci de conversion de disposition ou de casse sans sélection, CyrFlip sélectionne uniquement le mot juste avant le curseur, le convertit sur place et rétablit le presse-papiers. Les sélections manuelles gardent la priorité ; les terminaux, champs en lecture seule, champs vides et positions juste après un espace ou une ponctuation sont ignorés.",
+                pt: "Desativado por padrão. Ao pressionar um atalho de conversão de layout ou correção de maiúsculas/minúsculas sem seleção, o CyrFlip seleciona apenas a palavra imediatamente antes do cursor, converte no lugar e restaura a área de transferência. Seleções manuais continuam tendo prioridade; terminais, campos somente leitura, campos vazios e posições logo após espaços ou pontuação são ignorados.",
+                ar: "معطّل افتراضيًا. عند الضغط على اختصار تحويل التخطيط أو تصحيح حالة الأحرف دون تحديد، يحدد CyrFlip الكلمة الواحدة التي تسبق المؤشر مباشرة ويحوّلها في مكانها ثم يستعيد الحافظة. تبقى الأولوية للتحديد اليدوي؛ وتُتخطى الطرفيات والحقول للقراءة فقط والحقول الفارغة والمواضع بعد المسافات أو علامات الترقيم مباشرة.",
+                hi: "डिफ़ॉल्ट रूप से बंद। बिना चयन के लेआउट रूपांतरण या केस सुधार शॉर्टकट दबाने पर CyrFlip कर्सर से ठीक पहले वाले एक शब्द को चुनकर वहीं बदल देता है और क्लिपबोर्ड वापस बहाल कर देता है। मैनुअल चयन को हमेशा प्राथमिकता मिलती है; टर्मिनल, केवल-पठन फ़ील्ड, खाली फ़ील्ड और रिक्त स्थान या विराम चिह्न के ठीक बाद की स्थितियाँ छोड़ दी जाती हैं।",
+                bn: "ডিফল্টভাবে বন্ধ। কোনো নির্বাচন ছাড়া লেআউট রূপান্তর বা কেস সংশোধন শর্টকাট চাপলে CyrFlip কার্সারের ঠিক আগের একটি শব্দ নির্বাচন করে সেখানেই রূপান্তর করে এবং ক্লিপবোর্ড ফিরিয়ে আনে। হাতে করা নির্বাচন সবসময় অগ্রাধিকার পায়; টার্মিনাল, শুধু-পঠনযোগ্য ক্ষেত্র, খালি ক্ষেত্র এবং স্পেস বা যতিচিহ্নের ঠিক পরের অবস্থান এড়িয়ে যাওয়া হয়।",
+                ur: "پہلے سے بند ہے۔ جب کچھ منتخب کیے بغیر لے آؤٹ تبدیلی یا حروف کی حالت درست کرنے کا شارٹ کٹ دبایا جائے تو CyrFlip کرسر سے فوراً پہلے والا ایک لفظ منتخب کر کے وہیں تبدیل کرتا ہے اور کلپ بورڈ بحال کر دیتا ہے۔ دستی انتخاب کو ہمیشہ ترجیح رہتی ہے؛ ٹرمینلز، صرف پڑھنے کے قابل خانے، خالی خانے اور وقفوں یا اوقاف کے فوراً بعد کے مقامات چھوڑ دیے جاتے ہیں۔",
+                zh: "默认关闭。在未选中任何内容时按下布局转换或大小写修正快捷键，CyrFlip 会仅选中光标前紧邻的单个词，就地转换并恢复剪贴板。手动选区仍优先处理；终端、只读输入框、空输入框以及紧跟空格或标点后的位置会被跳过。");
         }
     }
 }

@@ -100,6 +100,58 @@ namespace CyrFlip.Modern.Ui
             return outcome.AnswerId == "yes";
         }
 
+        public static bool ShowRemoteSend(IntPtr ownerHandle, string language, string title, string body, bool danger)
+        {
+            string T(string en) => Localization.Translate(language, en);
+            var dialog = new QuestionDialog("remote-send-dialog", title, body)
+            {
+                Severity = danger ? Tone.Warning : Tone.Info,
+                Answers = new[]
+                {
+                    new DialogAnswer("cancel", T("Cancel"), AnswerRole.Cancel)
+                    {
+                        Glyph = AppGlyphs.Cancel,
+                        IsDefault = danger,
+                    },
+                    new DialogAnswer("send", T("Send"), danger ? AnswerRole.Destructive : AnswerRole.Affirmative)
+                    {
+                        Glyph = AppGlyphs.Run,
+                        IsDefault = !danger,
+                    },
+                },
+            };
+
+            KitBootstrap.Ensure(language: language);
+            DialogOutcome outcome = KitDialogs.Show(ownerHandle, dialog);
+            return outcome.AnswerId == "send";
+        }
+
+        public static bool ShowAlwaysAllow(IntPtr ownerHandle, string language, string title, string body)
+        {
+            string T(string en) => Localization.Translate(language, en);
+            var dialog = new QuestionDialog("remote-always-dialog", title, body)
+            {
+                Severity = Tone.Warning,
+                Answers = new[]
+                {
+                    new DialogAnswer("cancel", T("Cancel"), AnswerRole.Cancel)
+                    {
+                        Glyph = AppGlyphs.Cancel,
+                        IsDefault = true,
+                    },
+                    new DialogAnswer("always", T("Always allow"), AnswerRole.Destructive)
+                    {
+                        Glyph = AppGlyphs.Confirm,
+                        IsDefault = false,
+                    },
+                },
+            };
+
+            KitBootstrap.Ensure(language: language);
+            DialogOutcome outcome = KitDialogs.Show(ownerHandle, dialog);
+            return outcome.AnswerId == "always";
+        }
+
         public static string ShowFailure(IntPtr ownerHandle, string language, string message, bool canRetry, Action openLogFolder)
         {
             string T(string en) => Localization.Translate(language, en);
@@ -545,6 +597,86 @@ namespace CyrFlip.Modern.Ui
                 return true;
             }
             link = null;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Custom timed Keep-Awake dialog opened from the tray menu's "Keep awake for..." submenu.
+    /// </summary>
+    internal static class KeepAwakeTimerDialogSpec
+    {
+        internal const string DialogId = "keep-awake-timer-dialog";
+
+        public static bool Show(IntPtr ownerHandle, string language, out int minutes, out bool keepScreen)
+        {
+            string T(string en) => Localization.Translate(language, en);
+            int capturedMinutes = 60;
+            bool capturedScreen = true;
+            var draft = new DraftValues();
+
+            var minutesRow = new TextSetting("minutes", T("Duration (minutes):"))
+            {
+                Description = T("Session-only (1-480 minutes). Restores your saved switches when the timer ends."),
+                Read = () => "60",
+                Write = v => { if (KeepAwake.TryParseTimerMinutes(v, out int parsed)) capturedMinutes = parsed; },
+                LtrValue = true,
+            };
+
+            var scopeRow = new ChoiceSetting("scope", T("Keep awake:"))
+            {
+                Style = ChoiceStyle.DropDown,
+                Choices = () => new[]
+                {
+                    new ChoiceItem("both", T("PC and screen")),
+                    new ChoiceItem("system", T("PC only")),
+                },
+                Read = () => "both",
+                Write = v => capturedScreen = !string.Equals(v, "system", StringComparison.Ordinal),
+            };
+
+            var group = new SettingGroup("keep-awake-timer", "")
+            {
+                Collapsible = false,
+                Flow = GroupFlow.OneColumn,
+                Rows = new SettingBase[] { minutesRow, scopeRow },
+            };
+
+            var dialog = new EditorDialog(DialogId, T("Timed keep-awake"), new[] { group }, (values, _) =>
+            {
+                string raw = values.IsChanged("minutes") ? (values.Get<string>("minutes") ?? "") : "60";
+                if (!KeepAwake.TryParseTimerMinutes(raw, out int parsed))
+                    return Task.FromResult(DraftResult.Refused(T("Enter a duration from 1 to 480 minutes."), "minutes"));
+                string scope = values.IsChanged("scope") ? (values.Get<string>("scope") ?? "both") : "both";
+                capturedMinutes = parsed;
+                capturedScreen = !string.Equals(scope, "system", StringComparison.Ordinal);
+                return Task.FromResult(DraftResult.Applied);
+            })
+            {
+                HelpSurface = DialogId,
+                Flow = GroupFlow.OneColumn,
+                SaveCaption = T("Start timer"),
+                InitialFocus = "minutes",
+                Draft = draft,
+                Validate = values =>
+                {
+                    string raw = values.IsChanged("minutes") ? (values.Get<string>("minutes") ?? "") : "60";
+                    return KeepAwake.TryParseTimerMinutes(raw, out _)
+                        ? DraftResult.Applied
+                        : DraftResult.Refused(T("Enter a duration from 1 to 480 minutes."), "minutes");
+                },
+            };
+
+            KitBootstrap.Ensure(language: language);
+            DialogOutcome outcome = KitDialogs.Show(ownerHandle, dialog);
+            if (outcome.IsAffirmative)
+            {
+                minutes = capturedMinutes;
+                keepScreen = capturedScreen;
+                return true;
+            }
+            minutes = 0;
+            keepScreen = true;
             return false;
         }
     }

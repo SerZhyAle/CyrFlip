@@ -42,7 +42,7 @@ namespace CyrFlip.Tests
         // SCENARIO-FILE vectors are): a re-issue of a vector file updates its literal in the same change.
         [Theory]
         [InlineData("DeviceExchange", "connection-string-v1.json", "4e75c0da11515f4b4e77a46e24751b55f874d699a0362de26cd591df79a8d26d")]
-        [InlineData("AnywhereAccess", "descriptor-v2.json", "04354e86fa5700c1fafd9fac7842949ea9a8824cb4b09587d9c849c29e9d89b6")]
+        [InlineData("AnywhereAccess", "descriptor-v2.json", "c4d84357c5dab665fccb26947294f612d4a5ee5705a6246d4673178c0e243ce8")]
         public void TheVectorFilesAreByteIdenticalToTheCatalogsCopies(string folder, string name, string sha256)
         {
             byte[] bytes = File.ReadAllBytes(Path.Combine(Fixtures, folder, name));
@@ -155,6 +155,49 @@ namespace CyrFlip.Tests
                 Assert.DoesNotContain("SHA256", everything);   // the share's host key is not the exchange server's pin
                 Assert.DoesNotContain("q3Vb7", everything);
             }
+        }
+
+        [Fact]
+        public void EmptyHostListFollowsAnywhereAccess11AmendmentM()
+        {
+            const string fp = "SHA256%3A8f6TQvCbXjDMOyu4A9JzKcWlEHmR5pNsGgVaU2wYqhk";
+            const string sid = "q3Vb7YtK0xP2mN9sLfR4wA";
+
+            // FMSSFTP2 with h= and x+sid: valid, zero SFTP hosts, one exchange target, secrets dropped.
+            string withTunnel = $"FMSSFTP2:h=&p=2022&u=canaryuser&fp={fp}&x=relay.example.net%3A44022&sid={sid}";
+            SftpDescriptorParse tunnelParsed = SftpDescriptor.Parse(withTunnel);
+            Assert.True(tunnelParsed.Ok, tunnelParsed.Reason);
+            Assert.Empty(tunnelParsed.Hosts);
+            Assert.Equal("relay.example.net", tunnelParsed.ExchangeHost);
+            Assert.Equal(44022, tunnelParsed.ExchangePort);
+            RecognizedLine recognized = TargetRecognizer.RecognizeLine(withTunnel);
+            Assert.True(recognized.IsRecognized);
+            Assert.True(recognized.SecretDropped);
+            TargetCandidate exchange = Assert.Single(recognized.Candidates);
+            Assert.Equal(TrafficLightKinds.Exchange, exchange.Kind);
+            Assert.Equal("relay.example.net:44022", exchange.Address);
+
+            // FMSSFTP2 with h= and drv=1: valid, zero SFTP hosts.
+            string withDrive = $"FMSSFTP2:h=&p=2022&u=canaryuser&fp={fp}&drv=1";
+            SftpDescriptorParse driveParsed = SftpDescriptor.Parse(withDrive);
+            Assert.True(driveParsed.Ok, driveParsed.Reason);
+            Assert.Empty(driveParsed.Hosts);
+            Assert.Equal(0, driveParsed.ExchangePort);
+
+            // FMSSFTP1 with h= has no other way in and stays refused.
+            SftpDescriptorParse v1Empty = SftpDescriptor.Parse($"FMSSFTP1:h=&p=2022&u=canaryuser&fp={fp}");
+            Assert.False(v1Empty.Ok);
+            Assert.Equal("missing-h", v1Empty.Reason);
+
+            // FMSSFTP2 with h= and neither x+sid nor drv=1 stays refused.
+            SftpDescriptorParse v2NoWay = SftpDescriptor.Parse($"FMSSFTP2:h=&p=2022&u=canaryuser&fp={fp}");
+            Assert.False(v2NoWay.Ok);
+            Assert.Equal("missing-h", v2NoWay.Reason);
+
+            // FMSSFTP2 list with an empty element stays refused.
+            SftpDescriptorParse listWithEmpty = SftpDescriptor.Parse($"FMSSFTP2:h=%2C192.168.1.5&p=2022&u=canaryuser&fp={fp}&drv=1");
+            Assert.False(listWithEmpty.Ok);
+            Assert.Equal("bad-h", listWithEmpty.Reason);
         }
     }
 }

@@ -243,6 +243,7 @@ namespace CyrFlip.Modern.Ui
             CyrFlipKitHost host = KitBootstrap.Ensure(config);
             var session = new SettingsShellSession(config, changed, request, scenarios, query, launcherStore);
             var window = new KitWindow(Spec(session), host);
+            host.EnableModelessKeyboard(window);
             window.Closed += (_, _) => Remember(config, window.CurrentPageId);
             window.Show();
             if (page != null && IsRegistered(page.Value)) window.Navigate(page.Value.ToString(), null!);

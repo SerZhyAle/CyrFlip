@@ -78,6 +78,7 @@ namespace CyrFlip
         /// <summary>The translator's starter row: the one that translates into the language of the UI.</summary>
         public static bool IsSeededTranslation(TranslationProfile profile)
             => profile != null
+               && !profile.IsPrompt
                && string.Equals(profile.TargetLang, TranslationLanguages.UiToken, StringComparison.Ordinal);
 
         /// <summary>The chord a seeded conversion row ships with.</summary>

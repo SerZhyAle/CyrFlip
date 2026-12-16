@@ -36,9 +36,11 @@ namespace CyrFlip.Tests
             new object[] { ExchangeCodes.Unanswered, "The server did not answer.", "Сервер не ответил.", "Сервер не відповів." },
             new object[] { ExchangeCodes.TlsFailed, "A protected connection could not be set up.", "Не удалось установить защищённое соединение.", "Не вдалося встановити захищене з'єднання." },
             new object[] { ExchangeCodes.CertificateChanged, "This server does not look like the one you connected to before.", "Этот сервер не похож на тот, к которому вы подключались раньше.", "Цей сервер не схожий на той, до якого ви підключалися раніше." },
+            new object[] { ExchangeCodes.CertificateNotNamed, "This is not the server the connection was made for.", "Это не тот сервер, для которого сделано это подключение.", "Це не той сервер, для якого створено це підключення." },
             new object[] { ExchangeCodes.EmptyCredential, "Enter the login and the password first.", "Сначала введите логин и пароль.", "Спочатку введіть логін і пароль." },
             new object[] { ExchangeCodes.ClipboardEmpty, "There is nothing in the clipboard on the server.", "Буфер на сервере пуст.", "Буфер на сервері порожній." },
             new object[] { ExchangeCodes.E2eMissing, "This device cannot receive protected content yet, so nothing is sent to it through the server.", "Это устройство пока не умеет принимать защищённое содержимое, поэтому через сервер ему ничего не отправляется.", "Цей пристрій поки не вміє приймати захищений вміст, тому через сервер йому нічого не надсилається." },
+            new object[] { ExchangeCodes.NoOtherDevice, "You have no other device in this account yet. Sign in to it on another device first.", "В этом аккаунте пока нет других ваших устройств. Сначала войдите в него на другом устройстве.", "У цьому акаунті ще немає інших ваших пристроїв. Спочатку увійдіть у нього на іншому пристрої." },
             new object[] { ExchangeCodes.KeyChanged, "The protection key of this device has changed, so nothing is sent to it. Remove the device from the account and add it again.", "Ключ защиты этого устройства изменился, поэтому ему ничего не отправляется. Удалите устройство из аккаунта и добавьте его снова.", "Ключ захисту цього пристрою змінився, тому йому нічого не надсилається. Видаліть пристрій з акаунта й додайте його знову." },
             new object[] { ExchangeCodes.ServerNoE2e, "This server cannot carry protected content, so folders, broadcasts and the clipboard do not go through it.", "Этот сервер не умеет передавать защищённое содержимое, поэтому папки, трансляции и буфер через него не идут.", "Цей сервер не вміє передавати захищений вміст, тому папки, трансляції й буфер через нього не йдуть." },
             // DEVICE-EXCHANGE 1.12, item EP (the settings standard)
@@ -126,9 +128,12 @@ namespace CyrFlip.Tests
                 ["operator"] = "Обратитесь к тому, кто управляет сервером: исправить это можно только на стороне сервера.",
                 ["credentials"] = "Проверьте логин и введите пароль ещё раз. Если вы вводили одноразовый код, попросите новый.",
                 ["device-clock"] = "Установите на этом устройстве правильные дату и время или включите автоматическую настройку времени и попробуйте ещё раз.",
+                ["invitation"] = "Проверьте приглашение или попросите новое: это может быть неверным, уже использованным или отозванным.",
             };
             foreach (KeyValuePair<string, string> pair in expectedRu)
                 Assert.Equal(pair.Value, Ru(ExchangeMessages.StepText(pair.Key)));
+            Assert.Equal("Check the invitation or ask for a new one: this one may be wrong, already used or withdrawn.", ExchangeMessages.StepText("invitation"));
+            Assert.Equal("Перевірте запрошення або попросіть нове: це може бути неправильним, уже використаним або відкликаним.", Uk(ExchangeMessages.StepText("invitation")));
             Assert.Equal("Зверніться до того, хто керує сервером: виправити це можна лише на боці сервера.", Uk(ExchangeMessages.StepText("operator")));
             Assert.Equal(15, new[] { "pc-asleep", "address-lan", "guest-network", "vpn", "windows-public-network", "ip-family", "server-internet",
                 "port-forward", "device-clock", "certificate", "credentials", "sign-in-rate", "invitation", "device-removed", "operator" }
@@ -144,6 +149,14 @@ namespace CyrFlip.Tests
             Assert.Equal(new[] { "pc-asleep", "vpn", "ip-family", "server-internet", "port-forward", "device-clock", "certificate", "credentials", "sign-in-rate", "operator" }, outside);
             Assert.Equal(new[] { "certificate", "credentials", "sign-in-rate", "operator" }, ExchangeMessages.Ladder("certificate", true));
             Assert.Equal(new[] { "operator" }, ExchangeMessages.Ladder("operator", false));
+        }
+
+        [Fact]
+        public void CertificateNotNamedPointsAtTheInvitationStep()
+        {
+            ExchangeMessage m = ExchangeMessages.Describe(ExchangeCodes.CertificateNotNamed, ExchangeContext.Enroll, s => s);
+            Assert.Equal("invitation", m.StepId);
+            Assert.Equal(new[] { "invitation", "operator" }, ExchangeMessages.Ladder("invitation", onOwnNetwork: true));
         }
 
         [Fact]

@@ -152,7 +152,8 @@ namespace CyrFlip
                     if (kem != null) recipients.Add(new ExchangeE2eRecipient(p.DeviceId, kem));
                 }
                 result.Recipients = recipients.Count;
-                if (recipients.Count == 0) return ExchangeCodes.NoRecipient;
+                if (recipients.Count == 0)
+                    return HasOtherDevice(entry.DeviceId, peers) ? ExchangeCodes.NoRecipient : ExchangeCodes.NoOtherDevice;
 
                 // The box: the members of item BW for the clear value, with the clear size and SHA-256 (item DN).
                 if (payload.FilePath.Length > 0) EnsureUnchanged(payload); // before the hash, and again before the bytes go out
@@ -478,6 +479,10 @@ namespace CyrFlip
             }
             finally { Array.Clear(scalar, 0, scalar.Length); }
         }
+
+        /// <summary>Whether the account directory lists at least one other device besides <paramref name="selfDeviceId"/>.</summary>
+        internal static bool HasOtherDevice(string selfDeviceId, IEnumerable<ExchangePeer> peers)
+            => peers.Any(p => p.DeviceId.Length > 0 && p.DeviceId != selfDeviceId);
 
         /// <summary>A device key as the directory writes it: base64url of a 65-byte uncompressed SEC1 point, else null.</summary>
         internal static byte[]? DecodeKem(string kem)

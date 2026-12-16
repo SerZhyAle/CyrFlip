@@ -998,6 +998,20 @@ namespace CyrFlip
                 ur: "یہ سرور اس سرور جیسا نہیں لگتا جس سے آپ پہلے منسلک ہوئے تھے۔",
                 zh: "此服务器看起来不是您之前连接过的那一个。");
 
+            Add("This is not the server the connection was made for.",
+                ru: "Это не тот сервер, для которого сделано это подключение.",
+                uk: "Це не той сервер, для якого створено це підключення.",
+                de: "Dies ist nicht der Server, für den diese Verbindung erstellt wurde.",
+                it: "Questo non è il server per cui è stata creata questa connessione.",
+                es: "Este no es el servidor para el que se creó esta conexión.",
+                fr: "Ce n'est pas le serveur pour lequel cette connexion a été créée.",
+                pt: "Este não é o servidor para o qual esta conexão foi feita.",
+                ar: "هذا ليس الخادم الذي أُنشئ من أجله هذا الاتصال.",
+                hi: "यह वह सर्वर नहीं है जिसके लिए यह कनेक्शन बनाया गया था।",
+                bn: "এই সংযোগটি যে সার্ভারের জন্য তৈরি করা হয়েছিল এটি সেই সার্ভার নয়।",
+                ur: "یہ وہ سرور نہیں ہے جس کے لیے یہ کنکشن بنایا گیا تھا۔",
+                zh: "这不是建立此连接的服务器。");
+
             Add("Enter the login and the password first.",
                 ru: "Сначала введите логин и пароль.",
                 uk: "Спочатку введіть логін і пароль.",
@@ -1039,6 +1053,20 @@ namespace CyrFlip
                 bn: "এই ডিভাইস এখনও সুরক্ষিত সামগ্রী গ্রহণ করতে পারে না, তাই সার্ভারের মাধ্যমে এতে কিছু পাঠানো হয় না।",
                 ur: "یہ آلہ ابھی محفوظ مواد وصول نہیں کر سکتا، اس لیے سرور کے ذریعے اسے کچھ نہیں بھیجا جاتا۔",
                 zh: "这台设备暂时还不能接收受保护的内容，因此不会通过服务器向它发送任何内容。");
+
+            Add("You have no other device in this account yet. Sign in to it on another device first.",
+                ru: "В этом аккаунте пока нет других ваших устройств. Сначала войдите в него на другом устройстве.",
+                uk: "У цьому акаунті ще немає інших ваших пристроїв. Спочатку увійдіть у нього на іншому пристрої.",
+                de: "In diesem Konto gibt es noch kein anderes Ihrer Geräte. Melden Sie sich zuerst auf einem anderen Gerät an.",
+                it: "Non hai ancora nessun altro dispositivo in questo account. Accedi prima su un altro dispositivo.",
+                es: "Todavía no tienes otro dispositivo en esta cuenta. Inicia sesión primero en otro dispositivo.",
+                fr: "Vous n'avez pas encore d'autre appareil dans ce compte. Connectez-vous d'abord sur un autre appareil.",
+                pt: "Você ainda não tem outro dispositivo nesta conta. Entre nela primeiro em outro dispositivo.",
+                ar: "لا يوجد لديك جهاز آخر في هذا الحساب بعد. سجّل الدخول إليه على جهاز آخر أولًا.",
+                hi: "इस खाते में अभी आपका कोई दूसरा डिवाइस नहीं है। पहले किसी दूसरे डिवाइस पर इसमें साइन इन करें।",
+                bn: "এই অ্যাকাউন্টে আপনার এখনও কোনো অন্য ডিভাইস নেই। প্রথমে অন্য একটি ডিভাইসে এতে সাইন ইন করুন।",
+                ur: "اس اکاؤنٹ میں ابھی آپ کا کوئی دوسرا آلہ نہیں ہے۔ پہلے کسی دوسرے آلے پر اس میں سائن ان کریں۔",
+                zh: "此账户中还没有您的其他设备。请先在另一台设备上登录。");
 
             Add("The protection key of this device has changed, so nothing is sent to it. Remove the device from the account and add it again.",
                 ru: "Ключ защиты этого устройства изменился, поэтому ему ничего не отправляется. Удалите устройство из аккаунта и добавьте его снова.",
@@ -1474,19 +1502,19 @@ namespace CyrFlip
                 ur: "چند سیکنڈ انتظار کریں اور دوبارہ کوشش کریں: سرور ایک سیکنڈ میں زیادہ سے زیادہ ایک کوشش قبول کرتا ہے۔",
                 zh: "等待几秒钟后重试：服务器大约每秒只接受一次尝试。");
 
-            Add("Check the invitation or ask for a new one: each works once, and this one may be wrong, used or withdrawn.",
-                ru: "Проверьте приглашение или попросите новое: каждое работает один раз, а это может быть неверным, уже использованным или отозванным.",
-                uk: "Перевірте запрошення або попросіть нове: кожне працює один раз, а це може бути неправильним, уже використаним або відкликаним.",
-                de: "Prüfen Sie die Einladung oder fordern Sie eine neue an: Jede gilt nur einmal, und diese könnte falsch, bereits verwendet oder zurückgezogen sein.",
-                it: "Controlla l'invito o chiedine uno nuovo: ognuno vale una sola volta e questo potrebbe essere sbagliato, già usato o revocato.",
-                es: "Comprueba la invitación o pide una nueva: cada una sirve una sola vez, y esta puede ser incorrecta, estar ya usada o haber sido retirada.",
-                fr: "Vérifiez l'invitation ou demandez-en une nouvelle : chacune ne fonctionne qu'une fois, et celle-ci peut être erronée, déjà utilisée ou annulée.",
-                pt: "Verifique o convite ou peça um novo: cada um vale uma única vez, e este pode estar errado, já usado ou cancelado.",
-                ar: "تحقق من الدعوة أو اطلب دعوة جديدة: فكل دعوة تعمل مرة واحدة فقط، وقد تكون هذه الدعوة خاطئة أو سبق استخدامها أو أُلغيت.",
-                hi: "आमंत्रण जाँचें या नया माँगें: हर आमंत्रण केवल एक बार चलता है, और यह गलत, इस्तेमाल हो चुका या वापस लिया हुआ हो सकता है।",
-                bn: "আমন্ত্রণটি যাচাই করুন বা নতুন একটি চান: প্রতিটি আমন্ত্রণ মাত্র একবার কাজ করে, আর এটি ভুল, ব্যবহৃত বা প্রত্যাহার করা হয়ে থাকতে পারে।",
-                ur: "دعوت نامہ جانچیں یا نیا مانگیں: ہر دعوت نامہ ایک ہی بار کام کرتا ہے، اور یہ غلط، پہلے استعمال شدہ یا منسوخ ہو سکتا ہے۔",
-                zh: "检查邀请或申请新的：每个邀请只能使用一次，这个邀请可能有误、已被使用或已被撤销。");
+            Add("Check the invitation or ask for a new one: this one may be wrong, already used or withdrawn.",
+                ru: "Проверьте приглашение или попросите новое: это может быть неверным, уже использованным или отозванным.",
+                uk: "Перевірте запрошення або попросіть нове: це може бути неправильним, уже використаним або відкликаним.",
+                de: "Prüfen Sie die Einladung oder fordern Sie eine neue an: Diese könnte falsch, bereits verwendet oder zurückgezogen sein.",
+                it: "Controlla l'invito o chiedine uno nuovo: questo potrebbe essere sbagliato, già usato o revocato.",
+                es: "Comprueba la invitación o pide una nueva: esta puede ser incorrecta, estar ya usada o haber sido retirada.",
+                fr: "Vérifiez l'invitation ou demandez-en une nouvelle : celle-ci peut être erronée, déjà utilisée ou annulée.",
+                pt: "Verifique o convite ou peça um novo: este pode estar errado, já usado ou cancelado.",
+                ar: "تحقق من الدعوة أو اطلب دعوة جديدة: قد تكون هذه الدعوة خاطئة أو سبق استخدامها أو أُلغيت.",
+                hi: "आमंत्रण जाँचें या नया माँगें: यह गलत, पहले इस्तेमाल हो चुका या वापस लिया हुआ हो सकता है।",
+                bn: "আমন্ত্রণটি যাচাই করুন বা নতুন একটি চান: এটি ভুল, ইতিমধ্যে ব্যবহৃত বা প্রত্যাহার করা হয়ে থাকতে পারে।",
+                ur: "دعوت نامہ جانچیں یا نیا مانگیں: یہ غلط، پہلے سے استعمال شدہ یا منسوخ ہو سکتا ہے۔",
+                zh: "检查邀请或申请新的：这个邀请可能有误、已被使用或已被撤销。");
 
             Add("Sign in to the account again to add this device back.",
                 ru: "Войдите в аккаунт заново, чтобы снова добавить это устройство.",
