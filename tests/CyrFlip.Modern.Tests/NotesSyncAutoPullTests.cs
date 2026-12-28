@@ -400,6 +400,11 @@ namespace CyrFlip.Tests
             public void CloseBoth() { _out.CloseWriting(); _in.CloseWriting(); }
             public override int Read(byte[] buffer, int offset, int count) => _in.Read(buffer, offset, count);
             public override void Write(byte[] buffer, int offset, int count) => _out.Write(buffer, offset, count);
+            // The base Stream runs one asynchronous call at a time, so a waiting read would block every write for good.
+            public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+                => Task.Run(() => _in.Read(buffer, offset, count), cancellationToken);
+            public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+                => Task.Run(() => _out.Write(buffer, offset, count), cancellationToken);
             public override bool CanRead => true;
             public override bool CanSeek => false;
             public override bool CanWrite => true;

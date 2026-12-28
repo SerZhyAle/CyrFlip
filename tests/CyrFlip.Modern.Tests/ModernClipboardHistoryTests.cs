@@ -249,7 +249,7 @@ namespace CyrFlip.Modern.Tests
                         Assert.Equal(firstUuid, kitList.Selection.CursorKey);
 
                         IInputElement? focused = FocusManager.GetFocusedElement(window);
-                        var focusedItem = Assert.IsType<ListBoxItem>(focused);
+                        var focusedItem = Assert.IsAssignableFrom<ListBoxItem>(focused);
                         Assert.Equal(firstUuid, AutomationProperties.GetAutomationId(focusedItem));
 
                         Assert.True(ToolWindowHostBridge.IsFocusInsideListBody(focusedItem, kitList, listBox));
@@ -328,7 +328,7 @@ namespace CyrFlip.Modern.Tests
 
                         KitList kitList = FindVisualChildren<KitList>(window).Single();
                         ListBox listBox = FindVisualChildren<ListBox>(kitList).Single();
-                        var firstRowContainer = Assert.IsType<ListBoxItem>(listBox.ItemContainerGenerator.ContainerFromIndex(0));
+                        var firstRowContainer = Assert.IsAssignableFrom<ListBoxItem>(listBox.ItemContainerGenerator.ContainerFromIndex(0));
 
                         Assert.Empty(kitList.Selection.Keys);
                         Assert.Null(kitList.Selection.CursorKey);

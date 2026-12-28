@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using CyrFlip;
 
 namespace CyrFlip.Tests
@@ -28,6 +29,11 @@ namespace CyrFlip.Tests
         [ModuleInitializer]
         internal static void Initialize()
         {
+            // The in-memory exchange streams hold one pool thread per waiting read, and the .NET Framework pool adds only
+            // about one thread a second above its minimum, so tests with a 2-5 s limit timed out in the queue.
+            ThreadPool.GetMinThreads(out int workers, out int completion);
+            ThreadPool.SetMinThreads(Math.Max(workers, 256), Math.Max(completion, 64));
+
             var snapshot = new Dictionary<string, (long, DateTime)>(StringComparer.OrdinalIgnoreCase);
             foreach (string name in SupportBundle.LogFiles)
             {
