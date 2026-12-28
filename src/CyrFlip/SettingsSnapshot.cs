@@ -47,30 +47,30 @@ namespace CyrFlip
             Directory.CreateDirectory(path);
             if (Directory.Exists(store.Folder))
                 foreach (string source in Directory.GetFiles(store.Folder, "*.xml"))
-                    File.Copy(source, Path.Combine(path, Path.GetFileName(source)));
+                    CarriedFileOps.CopyFile(source, Path.Combine(path, Path.GetFileName(source)), overwrite: false);
             string storeFolder = store.Folder;
             return () =>
             {
                 Directory.CreateDirectory(storeFolder);
                 foreach (string file in Directory.GetFiles(storeFolder, "*.xml"))
-                    File.Delete(file);
+                    CarriedFileOps.DeleteFile(file);
                 foreach (string file in Directory.GetFiles(path, "*.xml"))
-                    File.Copy(file, Path.Combine(storeFolder, Path.GetFileName(file)));
+                    CarriedFileOps.CopyFile(file, Path.Combine(storeFolder, Path.GetFileName(file)), overwrite: false);
                 store.Reload(); // the store's in-memory list follows the restored files
             };
         }
         internal static void Prune(string folder)
         {
             foreach (string path in Files(folder).Skip(3))
-                File.Delete(path);
+                CarriedFileOps.DeleteFile(path);
             foreach (string scenarios in ScenarioFolders(folder).Skip(3))
-                Directory.Delete(scenarios, true);
+                CarriedFileOps.DeleteDirectory(scenarios, recursive: true);
         }
         internal static void Commit(AppConfig live, SettingsImportPlan plan, IConfigKey registry, Action refresh,
             Action<AppConfig> snapshot, Func<Action>? snapshotScenarios = null, Action? applyScenarios = null)
         {
             var current = MemoryConfigKey.Capture(live);
-            if (SettingsFileInventory.Exported.Any(e => !Equals(current.Values[e.Key], plan.Baseline.Values[e.Key])))
+            if (SettingsFileInventory.Exported.Any(e => !e.SameValue(current.Values[e.Key], plan.Baseline.Values[e.Key])))
                 throw new SettingsFileException("stale");
             AppConfig before = MemoryConfigKey.Capture(live).Load();
             snapshot(before); // A failure here must precede even the first registry write.
@@ -80,6 +80,10 @@ namespace CyrFlip
             // has no scenarios section. Protect the folder before every production import.
             Action? restoreScenarios = snapshotScenarios?.Invoke();
             if (restoreScenarios != null) undo.Add(restoreScenarios);
+            // An imported strip size carries no DPI (CYRFLP-0527): the local tag must not rescale it.
+            int historyDpi = live.ClipboardHistoryDpi;
+            bool historyResized = historyDpi != 0 && (plan.Candidate.ClipboardHistoryWidth != before.ClipboardHistoryWidth
+                || plan.Candidate.ClipboardHistoryHeight != before.ClipboardHistoryHeight);
             void Write(AppConfig config)
             {
                 var key = MemoryConfigKey.Capture(config);
@@ -87,16 +91,20 @@ namespace CyrFlip
                     registry.SetValue(entry.Key, key.Values[entry.Key], entry.Property!.PropertyType == typeof(bool)
                         || entry.Property.PropertyType == typeof(int) ? RegistryValueKind.DWord : RegistryValueKind.String);
                 registry.SetValue("TranslateSeeded", config.TranslateSeeded ? 1 : 0, RegistryValueKind.DWord);
+                if (historyResized) registry.SetValue("ClipboardHistoryDpi", ReferenceEquals(config, before) ? historyDpi : 0, RegistryValueKind.DWord);
             }
             try
             {
                 Write(plan.Candidate);
                 if (plan.Scenarios != null) applyScenarios?.Invoke();
-                SettingsFileInventory.Copy(plan.Candidate, live); refresh();
+                SettingsFileInventory.Copy(plan.Candidate, live);
+                if (historyResized) live.ClipboardHistoryDpi = 0;
+                refresh();
             }
             catch (Exception commitFailure)
             {
                 SettingsFileInventory.Copy(before, live);
+                live.ClipboardHistoryDpi = historyDpi;
                 try
                 {
                     Write(before);

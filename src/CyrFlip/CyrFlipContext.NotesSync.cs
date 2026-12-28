@@ -10,8 +10,10 @@ namespace CyrFlip
     /// The notes sync's place in the tray app (ticket S0105, <c>DEVICE-EXCHANGE</c> 1.13 item FM, assumption A3). The
     /// ledger is bound to the quick notes service whenever the service exists - option on or off - so an edit made
     /// while the sync is off is still marked. A pass runs only while <see cref="NotesSyncGate.Live"/> holds: on start
-    /// and on switching it on, 3 s after the last local save or delete, when the notes window is shown, and on
-    /// "Sync now". Nothing here holds the clipboard guard or touches a file on the UI thread.
+    /// and on switching it on, 3 s after the last local save or delete, when the notes window is shown, on unsolicited
+    /// <c>notes_changed</c> frames and post-disconnect reconnects on the existing resident control stream
+    /// (<see cref="ExchangeCommandListener"/>, CYRFLP-0572), and on "Sync now". No idle polling timer is used. Nothing
+    /// here holds the clipboard guard or touches a file on the UI thread.
     /// </summary>
     internal sealed partial class CyrFlipContext
     {
@@ -31,6 +33,7 @@ namespace CyrFlip
         private bool _notesSyncWasLive;
         private ExchangeNotesSyncReport? _notesLastReport;
         private DateTime _notesLastAtUtc;
+        private ExchangeCommandListener? _notesListener;
 
         private bool NotesSyncLive => NotesSyncGate.Live(_config);
 
@@ -148,7 +151,8 @@ namespace CyrFlip
             _notesSyncCancel = cancel;
             var local = new QuickNotesSyncLocal(service, ledger, _ui,
                 () => !_disposed && ReferenceEquals(service, _quickNotes) && NotesSyncLive);
-            var sync = new ExchangeNotesSync(new ExchangeClient(), () => _config.SaveExchangeAccounts());
+            var sync = new ExchangeNotesSync(new ExchangeClient(), () => _config.SaveExchangeAccounts(),
+                isPersonalMode: () => _config.IsPersonalMode, circleStore: ExchangeCircleSecrets.Current);
             RefreshSettingsQuickNotesSyncStatus();
 
             Task.Run(() => ledger.RunPassAsync(sync, entry, local, cancel.Token))
@@ -188,6 +192,42 @@ namespace CyrFlip
             }
         }
 
+        /// <summary>Subscribes or unsubscribes notes auto-pull callbacks on the resident control stream (CYRFLP-0572).</summary>
+        private void UpdateNotesSyncListener(ExchangeCommandListener? listener)
+        {
+            if (ReferenceEquals(_notesListener, listener)) return;
+            if (_notesListener != null)
+            {
+                _notesListener.NotesChangedArrived -= OnRemoteNotesChanged;
+                _notesListener.NotesStreamReconnected -= OnRemoteNotesStreamReconnected;
+            }
+            _notesListener = listener;
+            if (listener != null)
+            {
+                listener.NotesChangedArrived += OnRemoteNotesChanged;
+                listener.NotesStreamReconnected += OnRemoteNotesStreamReconnected;
+            }
+        }
+
+        private void OnRemoteNotesChanged(string entryId, long notesRevision)
+        {
+            PostUi(() =>
+            {
+                long known = _notesLedger != null ? _notesLedger.KnownRevision(entryId) : -1;
+                if (!NotesSyncGate.ShouldSyncOnNotification(_config, entryId, notesRevision, known, _notesSyncRunning)) return;
+                StartNotesSync();
+            });
+        }
+
+        private void OnRemoteNotesStreamReconnected(string entryId)
+        {
+            PostUi(() =>
+            {
+                if (!NotesSyncGate.ShouldSyncOnReconnect(_config, entryId)) return;
+                StartNotesSync();
+            });
+        }
+
         /// <summary>The status line of the settings group, in the interface language; null while the option is off.</summary>
         private string? NotesSyncStatusText()
             => NotesSyncGate.StatusText(_config, _notesSyncRunning, _notesLastReport, _notesLastAtUtc, T);
@@ -199,9 +239,42 @@ namespace CyrFlip
     /// </summary>
     internal static class NotesSyncGate
     {
-        /// <summary>The quick notes on, the exchange server module on, the option on, and one entry to sync with (item FK).</summary>
+        /// <summary>
+        /// The quick notes on, the exchange server module on, and either the strict-mode option on with one entry (item FK)
+        /// or <c>personal</c> mode with a linked <c>circle-v1</c> entry on a <c>notes</c>-capable server (P12).
+        /// Strictly returns false when <c>EnableQuickNotes</c> is off so <c>quick-notes.log</c> stays untouched.
+        /// </summary>
         public static bool Live(AppConfig config)
-            => config.EnableQuickNotes && config.EnableExchangeClipboard && config.QuickNotesSync && Entry(config) != null;
+        {
+            if (!config.EnableQuickNotes || !config.EnableExchangeClipboard) return false;
+            if (config.IsPersonalMode)
+                return config.QuickNotesSync ? Entry(config) != null : PersonalEntry(config) != null;
+            return config.QuickNotesSync && Entry(config) != null;
+        }
+
+        /// <summary>
+        /// Whether an unsolicited <c>notes_changed</c> on <paramref name="entryId"/> carrying <paramref name="notesRevision"/>
+        /// should start a sync pass (<c>DEVICE-EXCHANGE</c> 1.13 items FI and FM, CYRFLP-0572).
+        /// </summary>
+        public static bool ShouldSyncOnNotification(AppConfig config, string entryId, long notesRevision, long knownRevision, bool running)
+        {
+            if (!Live(config) || notesRevision <= 0) return false;
+            ExchangeAccountEntry? entry = Entry(config);
+            if (entry == null || !string.Equals(entry.Id, entryId, StringComparison.Ordinal)) return false;
+            if (!running && knownRevision >= 0 && notesRevision <= knownRevision) return false;
+            return true;
+        }
+
+        /// <summary>
+        /// Whether a resident stream reconnecting after a disconnect on <paramref name="entryId"/> should start a sync pass
+        /// (<c>DEVICE-EXCHANGE</c> 1.13 item FM).
+        /// </summary>
+        public static bool ShouldSyncOnReconnect(AppConfig config, string entryId)
+        {
+            if (!Live(config)) return false;
+            ExchangeAccountEntry? entry = Entry(config);
+            return entry != null && string.Equals(entry.Id, entryId, StringComparison.Ordinal);
+        }
 
         /// <summary>The entries the notes may sync with: every member entry (a guest cannot, item AO).</summary>
         public static List<ExchangeAccountEntry> Candidates(AppConfig config)
@@ -212,19 +285,40 @@ namespace CyrFlip
             return result;
         }
 
-        /// <summary>The picked entry while it still exists, else the only member entry, else none (item FK: one entry only).</summary>
+        /// <summary>
+        /// The linked personal entry on a <c>notes</c>-capable server (P12), preferring <c>QuickNotesSyncEntry</c> when set.
+        /// </summary>
+        public static ExchangeAccountEntry? PersonalEntry(AppConfig config)
+        {
+            List<ExchangeAccountEntry> personal = new List<ExchangeAccountEntry>();
+            foreach (ExchangeAccountEntry e in Candidates(config))
+                if (!e.NeedsSignIn && e.CircleCapable && e.ServerHas(ExchangeWire.FeatureNotes))
+                    personal.Add(e);
+            foreach (ExchangeAccountEntry e in personal)
+                if (e.Id == config.QuickNotesSyncEntry) return e;
+            return personal.Count > 0 ? personal[0] : null;
+        }
+
+        /// <summary>The picked entry while it still exists, else in <c>personal</c> mode a linked <c>notes</c>-capable entry, else the only member entry (item FK: one entry only).</summary>
         public static ExchangeAccountEntry? Entry(AppConfig config)
         {
             List<ExchangeAccountEntry> candidates = Candidates(config);
             foreach (ExchangeAccountEntry e in candidates)
                 if (e.Id == config.QuickNotesSyncEntry) return e;
+            if (config.IsPersonalMode)
+            {
+                ExchangeAccountEntry? personal = PersonalEntry(config);
+                if (personal != null) return personal;
+                if (!config.QuickNotesSync) return null;
+            }
             return candidates.Count == 1 ? candidates[0] : null;
         }
 
         public static string? StatusText(AppConfig config, bool running, ExchangeNotesSyncReport? last, DateTime lastAtUtc,
             Func<string, string> t)
         {
-            if (!config.QuickNotesSync || !config.EnableQuickNotes) return null;
+            bool autoPersonal = config.IsPersonalMode && PersonalEntry(config) != null;
+            if ((!config.QuickNotesSync && !autoPersonal) || !config.EnableQuickNotes) return null;
             if (!config.EnableExchangeClipboard)
                 return t("The exchange server is turned off. Turn it on on the \"Exchange server\" page.");
             if (Candidates(config).Count == 0)
@@ -242,7 +336,7 @@ namespace CyrFlip
             if (last.LimitReached) lines.Add(ExchangeMessages.Describe(ExchangeCodes.LimitReached, ExchangeContext.Notes, t).What);
             if (last.TooLarge > 0) lines.Add(Localization.Format(t, "Notes too large to sync: {0}. They stay on this computer.", last.TooLarge));
             if (last.Unsupported > 0) lines.Add(Localization.Format(t, "Notes from a newer program, left as they are: {0}.", last.Unsupported));
-            if (last.Unreadable > 0) lines.Add(Localization.Format(t, "Notes that could not be opened on this computer: {0}.", last.Unreadable));
+            if (last.Unreadable > 0) lines.Add(Localization.Format(t, "Notes that could not be opened on this computer: {0}. Local copies were kept unchanged and not sent.", last.Unreadable));
             return string.Join("\n", lines);
         }
     }

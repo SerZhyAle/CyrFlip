@@ -18,7 +18,7 @@ namespace CyrFlip.Tests
         public void ALogLineBecomesTheT5Shape()
         {
             string line = "2026-11-23 10:15:02 | Phone (a1b2c3d4) | status | safe | done | exit 0";
-            Assert.Equal("2026-11-23 10:15 Phone - Tell whether it is ready: done", RemoteControlWords.Display(line, s => s));
+            Assert.Equal("2026-11-23 10:15 Phone - Tell whether CyrFlip is ready: done", RemoteControlWords.Display(line, s => s));
         }
 
         [Fact]

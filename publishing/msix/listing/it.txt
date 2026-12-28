@@ -1,7 +1,7 @@
 @@ShortDescription
 Un set di strumenti nell'area di notifica per tastiera e desktop: indicatore del layout in tempo reale accanto al cursore di testo, correzione con un tasto del testo digitato nel layout sbagliato o con CapsLock e acquisizione di un'area dello schermo - più, opzionali, un menu sulla selezione, un traduttore locale, le note rapide, la cronologia degli appunti e l'avvio rapido.
 @@Description
-CyrFlip è un set di strumenti nell'area di notifica per tastiera e desktop. Appena installato ti mantiene nel layout giusto e corregge il testo digitato in quello sbagliato; tutto il resto è un modulo opzionale da attivare quando ti serve.
+Vedi il layout attivo accanto al cursore e correggi il testo digitato in quello sbagliato con un tasto. Questo set di strumenti corregge anche CapsLock e cattura aree dello schermo; tutti gli altri moduli restano spenti finché non li attivi.
 
 Scrivi nel layout giusto. Un indicatore di layout in tempo reale sta accanto al cursore di testo lampeggiante, così sai sempre in quale layout stai per digitare - anche nei browser e nella casella di chat di VS Code, dove la maggior parte degli indicatori non arriva. Lo stesso contrassegno può sostituire il puntatore a barra del mouse e compare sull'icona nell'area di notifica. Ognuna delle 13 lingue selezionate ha il proprio colore, qualunque altro layout di Windows riceve comunque il suo codice di due lettere, e CapsLock aggiunge una sottile cornice attorno al contrassegno.
 

@@ -166,9 +166,10 @@ namespace CyrFlip.Tests
                 new[] { new Point(165, 50), new Point(190, 70) }, Ink, 3, index: 3);
 
             using Bitmap composed = AnnotationComposer.Compose(frame, Virtual, region, new[] { box, redact, badge, freehand }, 3);
-            // Badge center at (130,65) translates to local (30,25) and draws on top of the redaction.
-            Color badgeCenter = composed.GetPixel(30, 25);
-            Assert.NotEqual(Color.White.ToArgb(), badgeCenter.ToArgb());
+            // Badge center at (130,65) translates to local (30,25) and draws on top of the redaction. The center
+            // itself holds the white step digit, so the fill is sampled left of it, inside the circle.
+            Color badgeFill = composed.GetPixel(20, 25);
+            Assert.Equal(Ink.ToArgb(), badgeFill.ToArgb());
             // Out-of-bounds redaction safety.
             var offscreen = AnnotationShape.CreateRedaction(RedactionMode.Blur, new Point(-20, -20), new Point(-5, -5), 8, index: 4);
             using Bitmap safe = AnnotationComposer.Compose(frame, Virtual, region, new[] { offscreen }, 3);

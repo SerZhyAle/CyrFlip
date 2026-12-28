@@ -29,7 +29,7 @@ namespace CyrFlip
 
         internal static readonly Resource[] Dependencies =
         {
-            new Resource("guide", "Help", "https://serzhyale.github.io/CyrFlip/guide.html"),
+            new Resource("guide", "Guide", "https://serzhyale.github.io/CyrFlip/guide.html"),
             new Resource("ollama", "Ollama: local translation", "https://ollama.com/"),
             new Resource("yt-dlp", "yt-dlp: video downloads", "https://github.com/yt-dlp/yt-dlp"),
             // What the program connects to when the clipboard on the server is on: the credit of the exchange server,

@@ -40,7 +40,7 @@ Import-Module (Join-Path $PSScriptRoot 'CyrFlip.UiTest.psm1') -Force
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Import-Module (Join-Path $repo 'scripts\checks\CheckVerdict.psm1') -Force
 
-$defaultExe = Join-Path $repo "src\CyrFlip\bin\$Configuration\net48\CyrFlip.exe"
+$defaultExe = Join-Path $repo "src\CyrFlip\bin\$Configuration\net48\CyrFlip_x86.exe"
 $banner = Get-CyrFlipSubjectBanner -ExePath $defaultExe
 Set-CheckSubject "uitest/Test-SupportBundle $($banner.SubjectAxis)"
 Write-Host "Subject: $($banner.BannerText)" -ForegroundColor Cyan
@@ -55,8 +55,10 @@ $reportsDir = Join-Path $logDir 'reports'
 "reports folder    : $reportsDir"
 
 $history = Join-Path $logDir 'clipboard-history.log'
-if (Test-Path $history) {
-    $size = (Get-Item $history).Length
+$initPaths = if ($NoUi) { @($history, $reportsDir, $defaultExe) } else { @($history, $reportsDir) }
+$initState = Test-FileDoPaths -Path $initPaths
+if ($initState[$history] -ne 'none') {
+    $size = (Get-FileDoPathInfo -Path $history)[$history].sizeBytes
     "clipboard history : present ($size bytes) - the exclusion check below is meaningful"
 } else {
     Write-Warning 'clipboard-history.log is absent: the exclusion check cannot fail in this run.'
@@ -65,14 +67,14 @@ if (Test-Path $history) {
 }
 
 $before = @()
-if (Test-Path $reportsDir) { $before = @(Get-ChildItem $reportsDir -Filter 'CyrFlip-logs-*.zip') }
+if ($initState[$reportsDir] -ne 'none') { $before = @(Get-FileDoList -Path $reportsDir -Name 'CyrFlip-logs-*.zip' -Type file) }
+$beforePaths = @($before | ForEach-Object { $_.fullPath })
 "archives before   : $($before.Count)"
 
 ''
 if ($NoUi) {
-    $exe = Join-Path $PSScriptRoot "..\..\src\CyrFlip\bin\$Configuration\net48\CyrFlip.exe"
-    $exe = [System.IO.Path]::GetFullPath($exe)
-    if (-not (Test-Path $exe)) { throw "Build it first - not found: $exe" }
+    $exe = [System.IO.Path]::GetFullPath($defaultExe)
+    if ($initState[$defaultExe] -eq 'none') { throw "Build it first - not found: $exe" }
     "driving           : $exe (reflection, no UI)"
 
     # SupportBundle is internal, so this goes through reflection; AppConfig.Load() is what the live
@@ -86,14 +88,17 @@ if ($NoUi) {
 `$result.GetType().GetField('ArchivePath').GetValue(`$result)
 "@
     $driverFile = Join-Path ([System.IO.Path]::GetTempPath()) ('cyrflip-bundle-' + [Guid]::NewGuid().ToString('N') + '.ps1')
-    [System.IO.File]::WriteAllText($driverFile, $driver, (New-Object System.Text.UTF8Encoding($false)))
+    Write-FileDoText -Path $driverFile -Content $driver
     try {
-        $created = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $driverFile
+        $created = & "$env:SystemRoot\SysWOW64\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $driverFile
         if ($LASTEXITCODE -ne 0) { throw "the driver exited with $LASTEXITCODE" }
     } finally {
         Remove-FileDoItem -Path $driverFile -Permanent -IgnoreErrors
     }
-    $fresh = Get-Item ($created | Select-Object -Last 1)
+    $made = [string]($created | Select-Object -Last 1)
+    $madeInfo = (Get-FileDoPathInfo -Path $made)[$made]
+    if ($madeInfo.kind -ne 'file') { throw "The driver left no archive at '$made'." }
+    $fresh = [pscustomobject]@{ Name = [IO.Path]::GetFileName($made); Length = $madeInfo.sizeBytes; FullName = $made }
 } else {
     'Now in CyrFlip: tray -> Settings -> "About and extras" -> "Send logs to the author..".'
     'Leave the dialog open when it appears - this script only needs the archive on disk.'
@@ -102,10 +107,14 @@ if ($NoUi) {
     $deadline = (Get-Date).AddSeconds($WaitSeconds)
     $fresh = $null
     while ((Get-Date) -lt $deadline) {
-        if (Test-Path $reportsDir) {
-            $now = @(Get-ChildItem $reportsDir -Filter 'CyrFlip-logs-*.zip')
-            $new = @($now | Where-Object { $before.FullName -notcontains $_.FullName })
-            if ($new.Count -gt 0) { $fresh = $new | Sort-Object LastWriteTimeUtc | Select-Object -Last 1; break }
+        if ((Test-FileDoPaths -Path $reportsDir)[$reportsDir] -ne 'none') {
+            $now = @(Get-FileDoList -Path $reportsDir -Name 'CyrFlip-logs-*.zip' -Type file)
+            $new = @($now | Where-Object { $beforePaths -notcontains $_.fullPath })
+            if ($new.Count -gt 0) {
+                $picked = $new | Sort-Object modifiedUtc | Select-Object -Last 1
+                $fresh = [pscustomobject]@{ Name = $picked.name; Length = $picked.sizeBytes; FullName = $picked.fullPath }
+                break
+            }
         }
         Start-Sleep -Milliseconds 500
     }
@@ -136,8 +145,8 @@ try {
         if ($entry.uncompressedSize -lt 400KB) { continue }
         $idx++
         $tmpLog = Join-Path $inspectDir "cap-$idx.log"
-        Expand-FileDoArchiveEntry -Path $fresh.FullName -Entry $entry.path -OutFile $tmpLog -Replace
-        $first = (Get-Content -LiteralPath $tmpLog -TotalCount 1)
+        Expand-FileDoArchiveEntry -Path $fresh.FullName -Entry $entry.path -OutFile $tmpLog -Replace -Permanent
+        $first = [string](@((Read-FileDoFiles -Path $tmpLog -As ContentLines -Encoding ([Text.Encoding]::Default))[$tmpLog]) | Select-Object -First 1)
         if (-not $first.StartsWith('[Diag] LOG TRUNCATED | ') -and $first -notlike '--- truncated:*') {
             $failures.Add("$($entry.path) is at the size cap but carries no truncation marker")
         }
@@ -145,8 +154,8 @@ try {
 
     if ($names -contains 'report.txt') {
         $tmpReport = Join-Path $inspectDir 'report.txt'
-        Expand-FileDoArchiveEntry -Path $fresh.FullName -Entry 'report.txt' -OutFile $tmpReport -Replace
-        $text = [IO.File]::ReadAllText($tmpReport, [Text.Encoding]::UTF8)
+        Expand-FileDoArchiveEntry -Path $fresh.FullName -Entry 'report.txt' -OutFile $tmpReport -Replace -Permanent
+        $text = (Read-FileDoFiles -Path $tmpReport -As Text)[$tmpReport]
         ''
         'report.txt (head) :'
         ($text -split "`r?`n" | Select-Object -First 12) | ForEach-Object { "                    $_" }
@@ -155,7 +164,7 @@ try {
     Remove-FileDoItem -Path $inspectDir -Permanent -IgnoreErrors
 }
 
-$after = @(Get-ChildItem $reportsDir -Filter 'CyrFlip-logs-*.zip')
+$after = @(Get-FileDoList -Path $reportsDir -Name 'CyrFlip-logs-*.zip' -Type file)
 "archives after    : $($after.Count)"
 if ($after.Count -gt 5) { $failures.Add("retention kept $($after.Count) archives, expected at most 5") }
 

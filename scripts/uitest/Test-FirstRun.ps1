@@ -28,51 +28,49 @@ Enable-UiTestDpi
 if (-not $ExePath) { $ExePath = Get-CyrFlipExe -Edition modern }
 else { $ExePath = Get-CyrFlipExe -ExePath $ExePath }
 $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
-[void][IO.Directory]::CreateDirectory($OutputDirectory)
+New-FileDoDirectory -Path $OutputDirectory -Permanent
 $sourceExe = $ExePath
 $sourceDir = Split-Path -Parent $sourceExe
 $exeLeaf = Split-Path -Leaf $sourceExe
 # A fresh staging directory omits legacy config.json and suppresses shortcut creation.
 $subjectFolder = Join-Path ([IO.Path]::GetTempPath()) ('CyrFlipFirstRun-' + [Guid]::NewGuid().ToString('N'))
-[void][IO.Directory]::CreateDirectory($subjectFolder)
+New-FileDoDirectory -Path $subjectFolder -Permanent
 $ExePath = Join-Path $subjectFolder $exeLeaf
 $depsJson = Join-Path $sourceDir ([IO.Path]::GetFileNameWithoutExtension($exeLeaf) + '.deps.json')
-if (Test-Path -LiteralPath $depsJson) {
+if ((Test-FileDoPaths -Path $depsJson)[$depsJson] -ne 'none') {
     Copy-FileDoItem -Source $sourceDir -Destination $subjectFolder -Replace -Permanent
 } else {
-    Copy-FileDoItem -Source $sourceExe -Destination $ExePath
-    if (Test-Path -LiteralPath ($sourceExe + '.config')) { Copy-FileDoItem -Source ($sourceExe + '.config') -Destination ($ExePath + '.config') }
+    Copy-FileDoItem -Source $sourceExe -Destination $ExePath -Permanent
+    if ((Test-FileDoPaths -Path ($sourceExe + '.config'))[$sourceExe + '.config'] -ne 'none') { Copy-FileDoItem -Source ($sourceExe + '.config') -Destination ($ExePath + '.config') -Permanent }
 }
 $backup = Join-Path $OutputDirectory ("profile-" + [Guid]::NewGuid().ToString('N') + '.reg')
 $regPath = 'HKCU\Software\CyrFlip'
 $providerPath = 'HKCU:\Software\CyrFlip'
-$hadKey = Test-Path -LiteralPath $providerPath
+$hadKey = Test-FileDoRegistryKey $providerPath
 # No process is stopped and no key is touched until an on-disk backup has been verified.
 if ($hadKey) {
     & reg.exe export $regPath $backup /y | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Registry export failed; the profile was not touched.' }
 } else {
-    [IO.File]::WriteAllText($backup, "Windows Registry Editor Version 5.00`r`n`r`n", [Text.Encoding]::Unicode)
+    Write-FileDoText -Path $backup -Content "Windows Registry Editor Version 5.00`r`n`r`n" -Encoding ([Text.Encoding]::Unicode)
 }
-if (-not (Test-Path -LiteralPath $backup) -or (Get-Item -LiteralPath $backup).Length -lt 20) {
+if ((Get-FileDoPathInfo -Path $backup)[$backup].sizeBytes -lt 20) {
     throw 'No verified registry backup; refusing to start.'
 }
 $previousApps = @(Get-FileDoProcesses -Name @('CyrFlip', 'CyrFlip_x86') | ForEach-Object { $_.path } | Where-Object { $_ } | Select-Object -Unique)
 $legacy = Join-Path $env:APPDATA 'CyrFlip/config.json'
-if (Test-Path -LiteralPath $legacy) { throw "A roaming legacy config would suppress the tour: $legacy. Profile was not touched." }
+if ((Test-FileDoPaths -Path $legacy)[$legacy] -ne 'none') { throw "A roaming legacy config would suppress the tour: $legacy. Profile was not touched." }
 $runPath = 'Software\Microsoft\Windows\CurrentVersion\Run'
-$runKey = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($runPath)
-try {
-    $runValue = if ($runKey) { $runKey.GetValue('CyrFlip') } else { $null }
-    $runKind = if ($null -ne $runValue) { $runKey.GetValueKind('CyrFlip') } else { [Microsoft.Win32.RegistryValueKind]::String }
-} finally { if ($runKey) { $runKey.Dispose() } }
+$runEntry = Get-FileDoRegistryValues -Key "HKCU\$runPath" -Name 'CyrFlip'
+$runValue = if ($runEntry) { $runEntry['CyrFlip'].Value } else { $null }
+$runKind = if ($runEntry) { $runEntry['CyrFlip'].Kind } else { [Microsoft.Win32.RegistryValueKind]::String }
 @{ Value = $runValue; Kind = [int]$runKind } | Export-Clixml -LiteralPath ($backup + '.startup.xml')
 $shortcutBackups = @()
 foreach ($place in @('Programs','DesktopDirectory')) {
     $link = Join-Path ([Environment]::GetFolderPath($place)) 'CyrFlip.lnk'
     $saved = $backup + ".$place.lnk"
-    $exists = Test-Path -LiteralPath $link
-    if ($exists) { Copy-FileDoItem -Source $link -Destination $saved }
+    $exists = (Test-FileDoPaths -Path $link)[$link] -ne 'none'
+    if ($exists) { Copy-FileDoItem -Source $link -Destination $saved -Permanent }
     $shortcutBackups += @{ Path = $link; Backup = $saved; Exists = $exists }
 }
 
@@ -108,10 +106,10 @@ function Assert-Quiet {
 
 try {
     Stop-CyrFlipApp
-    if (Test-Path -LiteralPath $providerPath) { Remove-Item -LiteralPath $providerPath -Recurse -Force }
+    if (Test-FileDoRegistryKey $providerPath) { Remove-Item -LiteralPath $providerPath -Recurse -Force }
     $subject = Start-Subject
     $tour = Get-Tour
-    if ((Get-ItemPropertyValue -LiteralPath $providerPath -Name WelcomeShown) -ne 1) { throw 'Marker not written on page 1.' }
+    if ((Get-FileDoRegistryValue $providerPath WelcomeShown) -ne 1) { throw 'Marker not written on page 1.' }
     Start-Process -FilePath $ExePath -ArgumentList '/launcher-settings' -WindowStyle Hidden -Wait
     Start-Sleep -Milliseconds 300
     if (@(Get-AppWindows | Where-Object Width -GE 300).Count -ne 1) { throw 'A settings request escaped the modal tour.' }
@@ -143,7 +141,7 @@ try {
     Ui-Button $tour $(if ($Language -eq 'ru') { 'Открыть настройки' } else { 'فتح الإعدادات' })
     $settings = Wait-AppWindow
     if (-not $settings -or $settings.Title -eq 'CyrFlip') { throw 'Settings did not open after the tour.' }
-    if ((Get-ItemPropertyValue -LiteralPath $providerPath -Name SettingsTab) -ne 0) { throw 'Settings did not land on General.' }
+    if ((Get-FileDoRegistryValue $providerPath SettingsTab) -ne 0) { throw 'Settings did not land on General.' }
     if (@(Get-AppWindows | Where-Object Width -GE 300).Count -ne 1) { throw 'The settings handoff opened more than one window.' }
     Save-WindowShot -Handle $settings.Handle -Path (Join-Path $OutputDirectory "$Language-settings.png")
     Stop-CyrFlipApp
@@ -158,7 +156,7 @@ try {
     New-ItemProperty -LiteralPath $providerPath -Name WelcomeShown -Value 0 -PropertyType DWord -Force | Out-Null
     $subject = Start-Subject
     $tour = Get-Tour
-    if ((Get-ItemPropertyValue -LiteralPath $providerPath -Name WelcomeShown) -ne 1) { throw 'Replay did not mark the tour.' }
+    if ((Get-FileDoRegistryValue $providerPath WelcomeShown) -ne 1) { throw 'Replay did not mark the tour.' }
     Set-WindowForeground -Handle $tour.Handle | Out-Null
     [Windows.Forms.SendKeys]::SendWait('{ESC}')
     Assert-Quiet
@@ -168,7 +166,7 @@ try {
     throw
 } finally {
     Stop-CyrFlipApp
-    if (Test-Path -LiteralPath $providerPath) { Remove-Item -LiteralPath $providerPath -Recurse -Force }
+    if (Test-FileDoRegistryKey $providerPath) { Remove-Item -LiteralPath $providerPath -Recurse -Force }
     if ($hadKey) {
         & reg.exe import $backup | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "Profile restore failed. Backup retained at $backup" }
@@ -180,7 +178,7 @@ try {
     } finally { $runKey.Dispose() }
     foreach ($link in $shortcutBackups) {
         if ($link.Exists) { Copy-FileDoItem -Source $link.Backup -Destination $link.Path -Replace }
-        elseif (Test-Path -LiteralPath $link.Path) { Remove-FileDoItem -Path $link.Path -Permanent }
+        elseif ((Test-FileDoPaths -Path $link.Path)[$link.Path] -ne 'none') { Remove-FileDoItem -Path $link.Path -Permanent }
     }
     foreach ($app in $previousApps) { Start-Process -FilePath $app -WindowStyle Hidden | Out-Null }
     Remove-FileDoItem -Path $subjectFolder -Permanent -IgnoreErrors

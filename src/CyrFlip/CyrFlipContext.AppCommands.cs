@@ -23,7 +23,7 @@ namespace CyrFlip
         /// <summary>Called on the listener's thread for every profile request; never throws.</summary>
         private AppCommandResponse OnAppCommandRequest(AppCommandRequest request, uint callerPid)
         {
-            AppCommandResponse response = AnswerAppCommand(request);
+            AppCommandResponse response = AnswerAppCommand(request, remote: false, callerPid: callerPid);
             if (string.IsNullOrEmpty(response.Command))
             {
                 AppCommandSpec? spec = AppCommandManifest.Shipped.Find(request.Command);
@@ -38,7 +38,7 @@ namespace CyrFlip
         /// (REMOTE-CONTROL, ticket CYRFLP-0140): rules 8 to 10 there have already decided it, so the local setting of
         /// APP-COMMANDS rule 13 is not asked (REMOTE-CONTROL rule 13).
         /// </summary>
-        private AppCommandResponse AnswerAppCommand(AppCommandRequest request, bool remote = false)
+        private AppCommandResponse AnswerAppCommand(AppCommandRequest request, bool remote = false, uint callerPid = 0)
         {
             AppCommandSpec? spec = AppCommandManifest.Shipped.Find(request.Command);
             // A verb this copy does not know - also what a newer second process meets in an older copy (section 3).
@@ -63,7 +63,7 @@ namespace CyrFlip
             ui.Post(_ =>
             {
                 if (Interlocked.CompareExchange(ref state, 1, 0) != 0) return;
-                try { work = RunAppCommandOnUi(invocation, request.Legacy, request.WorkingDir, remote); }
+                try { work = RunAppCommandOnUi(invocation, request.Legacy, request.WorkingDir, remote, callerPid); }
                 catch (Exception ex)
                 {
                     LauncherLog.Log("Command: " + spec.Name + " failed: " + ex.GetType().Name);
@@ -89,7 +89,7 @@ namespace CyrFlip
         /// <summary>A modal window of ours, the first-run tour or the backup question is open: rule 10's <c>busy</c>.</summary>
         private bool AppCommandsBusy()
         {
-            if (_welcomePending || _welcome != null) return true;
+            if (_backupOfferPending || _welcomePending || _welcome != null) return true;
             foreach (Form form in Application.OpenForms)
                 if (form.Visible && form.Modal) return true;
             return false;
@@ -100,7 +100,7 @@ namespace CyrFlip
         /// <paramref name="workingDir"/> is the caller's current directory, which a verb that takes a path resolves a
         /// relative one against (rule 7, <c>workingDir</c>).
         /// </summary>
-        private Task<AppCommandResponse> RunAppCommandOnUi(AppCommandInvocation invocation, bool legacy, string workingDir, bool remote = false)
+        private Task<AppCommandResponse> RunAppCommandOnUi(AppCommandInvocation invocation, bool legacy, string workingDir, bool remote = false, uint callerPid = 0)
         {
             AppCommandSpec spec = invocation.Spec;
             if (AppCommandsBusy())
@@ -134,6 +134,14 @@ namespace CyrFlip
                         _remoteListener?.States() ?? new Dictionary<string, RemoteStreamState>(),
                         _remoteListener?.ConnectedSinceUtc() ?? new Dictionary<string, DateTime?>(),
                         T));
+                case AppCommandsExchangeAccount.SignInVerb:
+                case AppCommandsExchangeAccount.SignOutVerb:
+                    return RunExchangeAccountCommand(invocation, workingDir);
+                case AppCommandsExchangePersonal.LinkVerb:
+                case AppCommandsExchangePersonal.DevicesVerb:
+                case AppCommandsExchangePersonal.DeviceRemoveVerb:
+                case AppCommandsExchangePersonal.ModeVerb:
+                    return RunExchangePersonalCommand(invocation, workingDir, callerPid);
                 case "clipboard-history list":
                 case "clipboard-history put":
                 case "clipboard-history pause":
@@ -155,7 +163,7 @@ namespace CyrFlip
                 case "layout switch":
                 case "text convert":
                 case "text flip-case":
-                    return RunLayoutTextCommand(invocation);
+                    return RunLayoutTextCommand(invocation, workingDir);
                 case "screenshot window":
                 case "screenshot region":
                 case "screenshot full":
@@ -193,6 +201,16 @@ namespace CyrFlip
                 case "input scroll":
                 case "input drag":
                     return RunInputCommand(invocation);
+                case AppCommandsSchedule.ListVerb:
+                case AppCommandsSchedule.HistoryVerb:
+                case AppCommandsSchedule.AddVerb:
+                case AppCommandsSchedule.RemoveVerb:
+                case AppCommandsSchedule.RunVerb:
+                case AppCommandsSchedule.OpenVerb:
+                case AppCommandsSchedule.ServiceStatusVerb:
+                case AppCommandsSchedule.ServiceRegisterVerb:
+                case AppCommandsSchedule.ServiceRemoveVerb:
+                    return RunScheduleCommand(invocation, workingDir);
                 case "tray open":
                     return RunTrayOpenCommand(invocation);
                 case AppCommandsScreen.ListVerb:
@@ -485,14 +503,16 @@ namespace CyrFlip
 
             public bool ClipboardHistoryOn => _owner._config.EnableClipboardHistory;
 
-            public void SetPaused(bool paused) => _owner.PauseHistoryFromCommand(paused);
+            public bool SetPaused(bool paused) => _owner.PauseHistoryFromCommand(paused);
         }
 
         /// <summary>One command's pause write: the tray item's own path, then the settings page re-read - never a second persisted value.</summary>
-        private void PauseHistoryFromCommand(bool paused)
+        private bool PauseHistoryFromCommand(bool paused)
         {
             _historyPauseItem.Checked = paused;
             RefreshSettingsState();
+            // Saved again for the answer: a state already held may never have reached the registry.
+            return _config.Save();
         }
 
         // ------------------------------------------------------------------ the four state-switch verbs (ticket S0125)
@@ -688,26 +708,29 @@ namespace CyrFlip
 
             public StateSwitchCommandsHost(CyrFlipContext owner) { _owner = owner; }
 
-            public void SetKeepAwakeSwitches(bool? system, bool? screen)
+            public bool SetKeepAwakeSwitches(bool? system, bool? screen)
             {
                 // The tray item's own CheckedChanged path is the one path: live call, config, save - a verb writes
                 // exactly what a click on the item writes, and the settings window re-reads the live state.
                 if (system.HasValue && _owner._keepAwakeItem.Checked != system.Value) _owner._keepAwakeItem.Checked = system.Value;
                 if (screen.HasValue && _owner._keepScreenItem.Checked != screen.Value) _owner._keepScreenItem.Checked = screen.Value;
                 _owner.RefreshSettingsState();
+                // Saved again for the answer: a state already held may never have reached the registry.
+                return _owner._config.Save();
             }
 
             public DateTime BeginKeepAwakeSession(bool? system, bool? screen, int minutes)
                 => _owner.BeginKeepAwakeSession(system, screen, minutes);
 
-            public void SetTheme(ThemeMode mode, string token)
+            public bool SetTheme(ThemeMode mode, string token)
             {
                 // The page's own choose path: the token written and saved, then the live set-mode - no restart - and
                 // the settings window re-reads its picker. High contrast keeps its precedence inside SetMode.
                 _owner._config.Theme = token;
-                _owner._config.Save();
+                bool saved = _owner._config.Save();
                 ThemeManager.SetMode(mode);
                 _owner.RefreshSettingsState();
+                return saved;
             }
 
             public bool AutostartManagedByWindows => Autostart.ManagedByWindows;
@@ -852,6 +875,9 @@ namespace CyrFlip
         {
             private readonly CyrFlipContext _owner;
 
+            // The window this command named (one host per command): the pipeline acts on it or cancels (CYRFLP-0475).
+            private IntPtr _target;
+
             /// <summary>How long the raise waits for the foreground to settle before it answers <c>window-not-foreground</c>.</summary>
             internal const int FocusSettleMs = 1500;
 
@@ -861,6 +887,7 @@ namespace CyrFlip
 
             public bool BringToFront(IntPtr window)
             {
+                _target = window;
                 if (WindowInterop.GetForegroundWindow() == window) return true;
                 ForegroundActivator.Activate(window);
                 // SetForegroundWindow answers at once and Windows settles asynchronously: verify, and a window that
@@ -902,13 +929,13 @@ namespace CyrFlip
             }
 
             public ClipboardHandler.FlipResult ConvertSelection(string fromKlid, string toKlid, bool convertSymbols)
-                => _owner._clipboard.ConvertSelection(fromKlid, toKlid, convertSymbols);
+                => _owner._clipboard.ConvertSelection(fromKlid, toKlid, convertSymbols, _target);
 
             public ClipboardHandler.FlipResult FlipCaseSelection(bool syncCapsAfter)
-                => _owner._clipboard.FlipCase(syncCapsAfter);
+                => _owner._clipboard.FlipCase(syncCapsAfter, expected: _target);
 
             public ClipboardHandler.CaptureResult TakeSelection(out string text, int maxChars)
-                => _owner._clipboard.TakeSelection(out text, out _, maxChars);
+                => _owner._clipboard.TakeSelection(out text, out _, maxChars, _target);
 
             public bool BeginCommandTranslation()
                 => Interlocked.CompareExchange(ref _owner._commandTranslateBusy, 1, 0) == 0;
@@ -924,13 +951,13 @@ namespace CyrFlip
         {
             int pid;
             using (Process self = Process.GetCurrentProcess()) pid = self.Id;
-            return new Dictionary<string, object>
+            var data = new Dictionary<string, object>
             {
                 ["version"] = SupportBundle.AppVersion(),
                 ["pid"] = pid,
                 ["acceptsRestrictedCommands"] = _config.EnableExternalCommands,
-                // REMOTE-CONTROL rule 8: the state of "Listen to commands from my other devices" is part of status.
-                ["remoteCommands"] = _config.RemoteCommandsListen,
+                // REMOTE-CONTROL rules 8 and 32: strict switch or active personal mode.
+                ["remoteCommands"] = _config.RemoteCommandsListen || (_config.IsPersonalMode && _config.EnableExchangeClipboard),
                 ["modules"] = new Dictionary<string, object>
                 {
                     ["quickNotes"] = _config.EnableQuickNotes,
@@ -943,6 +970,9 @@ namespace CyrFlip
                     ["contextMenu"] = _config.EnableContextMenu,
                 },
             };
+            // The state "clipboard-history pause" sets, readable without changing it; absent while the module is off.
+            if (_config.EnableClipboardHistory) data["historyPaused"] = _config.PauseClipboardHistory;
+            return data;
         }
 
         private static Task<AppCommandResponse> Done(AppCommandResponse response) => Task.FromResult(response);

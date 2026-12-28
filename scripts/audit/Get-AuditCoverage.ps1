@@ -7,7 +7,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $repository = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $manifestPath = (Resolve-Path -LiteralPath $Manifest).Path
-$data = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'FileDoCli.ps1')
+$gcEncoding = if ($PSVersionTable.PSVersion.Major -ge 6) { [Text.Encoding]::UTF8 } else { [Text.Encoding]::Default }
+$data = (Read-FileDoFiles -Path @($manifestPath) -As Raw -Encoding $gcEncoding)[$manifestPath] | ConvertFrom-Json
 
 function Get-RepositoryFiles {
     param([string[]] $Pathspec)

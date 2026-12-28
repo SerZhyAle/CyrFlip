@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.Linq;
 using System.Threading;
 using System.Windows.Forms;
@@ -388,10 +389,10 @@ namespace CyrFlip.Tests
                 Build(menu, state);
 
                 Assert.Equal("Copy", Captions(menu)[0]);
-                Assert.Equal(new[] { "Settings", "---", "Lines selected: 3", "characters: 128" },
+                Assert.Equal(new[] { "Settings", "---", "Lines selected: 3", "Characters: 128" },
                     Captions(menu).Skip(Captions(menu).Length - 4).ToArray());
                 Assert.False(Item(menu, "Lines selected: 3").CanSelect);
-                Assert.False(Item(menu, "characters: 128").CanSelect);
+                Assert.False(Item(menu, "Characters: 128").CanSelect);
             });
         }
 
@@ -426,7 +427,7 @@ namespace CyrFlip.Tests
                 Build(menu, state);
 
                 Assert.Contains("Lines selected: 900+", Captions(menu));
-                Assert.Contains("characters: 65536+", Captions(menu));
+                Assert.Contains("Characters: 65536+", Captions(menu));
             });
         }
 
@@ -523,6 +524,93 @@ namespace CyrFlip.Tests
 
                     Assert.True(Item(menu, "Open “example.com”").Enabled);
                 }
+            });
+        }
+
+        [Fact]
+        public void ApplyProfileScalesFontPaddingSeparatorsSubmenuAndTouchTargets()
+        {
+            OnUiThread(() =>
+            {
+                using var baseFont = new Font("Segoe UI", 9f);
+                using var menu = new ContextMenuStrip();
+                Font? ownedFont = null;
+                try
+                {
+                    TextContextMenuState state = FullState(SelectionState.Present);
+                    state.SelectionLines = 2;
+                    state.SelectionChars = 43;
+                    Build(menu, state);
+
+                    ToolStripMenuItem copy = (ToolStripMenuItem)Item(menu, "Copy");
+                    ToolStripMenuItem launcher = (ToolStripMenuItem)Item(menu, "Quick launch");
+                    ToolStripSeparator sep = menu.Items.OfType<ToolStripSeparator>().First();
+                    ToolStripLabel stats = (ToolStripLabel)Item(menu, "Lines selected: 2");
+
+                    TextContextMenu.ApplyProfile(menu, UiMetrics.Pointer, baseFont, ref ownedFont);
+                    Assert.Null(ownedFont);
+                    Assert.Equal(new Size(16, 16), menu.ImageScalingSize);
+                    int baseItemHeight = copy.GetPreferredSize(Size.Empty).Height;
+                    int baseStatsHeight = stats.GetPreferredSize(Size.Empty).Height;
+                    int baseSepHeight = sep.GetPreferredSize(Size.Empty).Height;
+
+                    UiMetrics compact = UiProfiles.Metrics(UiInput.Pointer, 75, 100);
+                    TextContextMenu.ApplyProfile(menu, compact, baseFont, ref ownedFont);
+                    Assert.NotNull(ownedFont);
+                    Assert.Equal(UiProfiles.FontPoints(9f, compact), menu.Font.SizeInPoints, 1);
+                    Assert.Equal(new Size(12, 12), menu.ImageScalingSize);
+                    Assert.True(sep.Height < baseSepHeight, $"sep {sep.Height} vs {baseSepHeight}");
+                    Assert.True(copy.GetPreferredSize(Size.Empty).Height < baseItemHeight);
+                    Assert.Equal(menu.Font.SizeInPoints, launcher.DropDown.Font.SizeInPoints, 1);
+
+                    UiMetrics large = UiProfiles.Metrics(UiInput.Pointer, 200, 200);
+                    TextContextMenu.ApplyProfile(menu, large, baseFont, ref ownedFont);
+                    Assert.Equal(UiProfiles.FontPoints(9f, large), menu.Font.SizeInPoints, 1);
+                    Assert.Equal(new Size(32, 32), menu.ImageScalingSize);
+                    Assert.True(sep.Height > baseSepHeight, $"sep {sep.Height} vs {baseSepHeight}");
+                    Assert.True(copy.GetPreferredSize(Size.Empty).Height > baseItemHeight * 2);
+                    Assert.True(stats.GetPreferredSize(Size.Empty).Height > baseStatsHeight * 2);
+                    Assert.Equal(menu.Font.SizeInPoints, launcher.DropDown.Font.SizeInPoints, 1);
+                    Assert.True(launcher.DropDownItems[0].GetPreferredSize(Size.Empty).Height > baseItemHeight * 2);
+
+                    UiMetrics touch = UiProfiles.Metrics(UiInput.Touch, 100, 100);
+                    int touchTarget = touch.Device(menu, touch.Target);
+                    TextContextMenu.ApplyProfile(menu, touch, baseFont, ref ownedFont);
+                    Assert.Equal(9f, menu.Font.SizeInPoints, 1);
+                    Assert.True(copy.GetPreferredSize(Size.Empty).Height >= touchTarget);
+                    Assert.True(launcher.DropDownItems[0].GetPreferredSize(Size.Empty).Height >= touchTarget);
+                    Assert.True(stats.GetPreferredSize(Size.Empty).Height < touchTarget);
+
+                    TextContextMenu.ApplyProfile(menu, UiMetrics.Pointer, baseFont, ref ownedFont);
+                    Assert.Equal(9f, menu.Font.SizeInPoints, 1);
+                    Assert.Equal(new Size(16, 16), menu.ImageScalingSize);
+                    Assert.True(sep.AutoSize);
+                    Assert.Equal(new Padding(0, 1, 0, 1), copy.Padding);
+                    Assert.Equal(9f, launcher.DropDown.Font.SizeInPoints, 1);
+                    Assert.Equal(new Size(16, 16), launcher.DropDown.ImageScalingSize);
+                }
+                finally
+                {
+                    ownedFont?.Dispose();
+                }
+            });
+        }
+        [Fact]
+        public void TopMostContextMenuStripDeclaresTopMostExStyleAndRebuilds()
+        {
+            OnUiThread(() =>
+            {
+                using var menu = new TopMostContextMenuStrip();
+                var prop = typeof(ContextMenuStrip).GetProperty(
+                    "CreateParams",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                Assert.NotNull(prop);
+                var cp = Assert.IsType<CreateParams>(prop!.GetValue(menu));
+                Assert.True((cp.ExStyle & WindowInterop.WS_EX_TOPMOST) != 0,
+                    $"Expected WS_EX_TOPMOST in CreateParams.ExStyle, got 0x{cp.ExStyle:X8}");
+
+                Build(menu, FullState(SelectionState.Present));
+                Assert.Equal(12, menu.Items.Count);
             });
         }
     }

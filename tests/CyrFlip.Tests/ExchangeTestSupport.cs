@@ -76,6 +76,12 @@ namespace CyrFlip.Tests
         public void Close2() { _out.CloseWriting(); _in.CloseWriting(); }
         public override int Read(byte[] buffer, int offset, int count) => _in.Read(buffer, offset, count);
         public override void Write(byte[] buffer, int offset, int count) => _out.Write(buffer, offset, count);
+        // net48's base Stream.ReadAsync/WriteAsync share one semaphore per Stream instance, deadlocking full-duplex reads with server pushes.
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+            => Task.Run(() => _in.Read(buffer, offset, count), cancellationToken);
+        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+            => Task.Run(() => _out.Write(buffer, offset, count), cancellationToken);
+        public override Task FlushAsync(CancellationToken cancellationToken) => Task.CompletedTask;
         public override bool CanRead => true;
         public override bool CanSeek => false;
         public override bool CanWrite => true;
@@ -95,6 +101,18 @@ namespace CyrFlip.Tests
         public int Count => _secrets.Count;
     }
 
+    internal sealed class FakeCircleBox
+    {
+        public string BoxId = "";
+        public string Kind = "";
+        public string ContextRef = "";
+        public uint Epoch;
+        public string StoredAt = "";
+        public string SourceDeviceId = "";
+        public string BoxJson = "";
+        public readonly HashSet<string> PendingRecipients = new HashSet<string>(StringComparer.Ordinal);
+    }
+
     internal sealed class FakeDevice
     {
         public string DeviceId = "";
@@ -102,6 +120,9 @@ namespace CyrFlip.Tests
         public string Token = "";
         public string Kem = "";
         public bool Capable = true;
+        public bool CircleCapable;
+        public ExchangeCircleRecord? Circle;
+        public List<string> Capabilities = new List<string>();
         public DateTime UpdatedAtUtc = new DateTime(2026, 10, 7, 12, 0, 0, DateTimeKind.Utc);
         public ExchangeDeviceKey? Key; // a test device that can open boxes
         public List<string> Roles = new List<string> { "clipboard" };
@@ -111,9 +132,18 @@ namespace CyrFlip.Tests
     {
         public string Login = "";
         public string Password = "";
+        public readonly HashSet<string> PairingCodes = new HashSet<string>(StringComparer.Ordinal);
         public string Kind = "member";
         public long ClipboardBytes = 5368709120L;
         public readonly List<FakeDevice> Devices = new List<FakeDevice>();
+
+        // personal access circle (DEVICE-EXCHANGE 1.43 section 67)
+        public int CircleBoxesPerAccount = ExchangeWire.CircleBoxesPerAccountDefault;
+        public long CircleBytesPerAccount = ExchangeWire.CircleBytesPerAccountDefault;
+        public readonly List<FakeCircleBox> CircleBoxes = new List<FakeCircleBox>();
+        public readonly List<DateTime> SasStartAccountTimes = new List<DateTime>();
+        public readonly Dictionary<string, List<DateTime>> SasStartDeviceTimes = new Dictionary<string, List<DateTime>>(StringComparer.Ordinal);
+        public int CircleBoxPageSize = 50;
 
         // the one clipboard slot (22 item BU), in memory only
         public byte[]? SlotBytes;
@@ -184,9 +214,63 @@ namespace CyrFlip.Tests
         public Func<ExchangeFrame, ExchangeMembers?>? OverrideNotesList;
         /// <summary>When &gt; 0, drops the stream on the Nth <c>notes_list</c> request without answering (mid-listing disconnect).</summary>
         public int DropNotesListOnCall;
+        /// <summary>Advertised <c>publicEndpoint</c> in <c>welcome</c> and <c>enrolled</c>.</summary>
+        public string PublicEndpoint = "exchange.example.net:22022";
+        /// <summary>UTC clock used for SAS rate-limit windows.</summary>
+        public Func<DateTime> UtcClock = () => DateTime.UtcNow;
+        private readonly ConcurrentDictionary<string, ActiveStream> _activeStreams = new ConcurrentDictionary<string, ActiveStream>(StringComparer.Ordinal);
         private int _tokenCounter;
+        private int _pairingCodeCounter;
+
+        private string IssuePairingCode(FakeAccount account)
+        {
+            const string crockford = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+            int n = Interlocked.Increment(ref _pairingCodeCounter);
+            char[] chars = new char[ExchangeCircleLink.PairingCodeLength];
+            int v = n;
+            for (int i = chars.Length - 1; i >= 0; i--)
+            {
+                chars[i] = crockford[v % crockford.Length];
+                v /= crockford.Length;
+            }
+            string code = new string(chars);
+            lock (_gate) account.PairingCodes.Add(code);
+            return code;
+        }
         private int _clipCounter;
+        private int _circleBoxCounter;
         private readonly object _gate = new object();
+
+        private sealed class ActiveStream
+        {
+            public readonly DuplexEnd Stream;
+            public readonly SemaphoreSlim WriteGate = new SemaphoreSlim(1, 1);
+
+            public ActiveStream(DuplexEnd stream) { Stream = stream; }
+
+            public async Task SendAsync(ExchangeMembers frame)
+            {
+                await WriteGate.WaitAsync().ConfigureAwait(false);
+                try { await Write(Stream, frame).ConfigureAwait(false); }
+                finally { WriteGate.Release(); }
+            }
+        }
+
+        public FakeExchangeServer EnableCircle()
+        {
+            if (!Features.Contains(ExchangeWire.FeatureCircle))
+                Features.Add(ExchangeWire.FeatureCircle);
+            return this;
+        }
+
+        public Task PushCircleBoxArrivedAsync(FakeAccount account, string deviceId)
+        {
+            int count;
+            lock (_gate) count = account.CircleBoxes.Count(b => b.PendingRecipients.Contains(deviceId));
+            return _activeStreams.TryGetValue(deviceId, out ActiveStream? stream)
+                ? stream.SendAsync(new ExchangeMembers("circle-box-arrived").Add("count", count))
+                : Task.CompletedTask;
+        }
 
         public FakeAccount AddAccount(string login, string password = "Passw0rdTest", string kind = "member")
         {
@@ -225,6 +309,8 @@ namespace CyrFlip.Tests
         private async Task Serve(DuplexEnd s)
         {
             string first = "";
+            string registeredDeviceId = "";
+            var active = new ActiveStream(s);
             try
             {
                 ExchangeFrame? hello = await ExchangeWire.ReadFrameAsync(s, false, CancellationToken.None).ConfigureAwait(false);
@@ -236,9 +322,13 @@ namespace CyrFlip.Tests
 
                 if (hello.Type == "enroll")
                 {
-                    if (!Accounts.TryGetValue(hello.Str("login"), out account) || account.Password != hello.Str("password"))
+                    if (!Accounts.TryGetValue(hello.Str("login"), out account)
+                        || hello.Has("password") == hello.Has("pairingCode")
+                        || (hello.Has("pairingCode")
+                            ? !account.PairingCodes.Remove(hello.Str("pairingCode"))
+                            : account.Password != hello.Str("password")))
                     {
-                        await Write(s, new ExchangeMembers("refused").Add("reason", "bad-credentials")); return;
+                        await active.SendAsync(new ExchangeMembers("refused").Add("reason", "bad-credentials")); return;
                     }
                     string id = hello.Str("deviceId");
                     device = account.Devices.FirstOrDefault(d => d.DeviceId == id);
@@ -246,15 +336,23 @@ namespace CyrFlip.Tests
                     string kem = key?.Str("kem") ?? "";
                     if (device != null && device.Kem.Length > 0 && kem != device.Kem)
                     {
-                        await Write(s, new ExchangeMembers("refused").Add("reason", "id-collision")); return;
+                        await active.SendAsync(new ExchangeMembers("refused").Add("reason", "id-collision")); return;
                     }
                     if (device == null) { device = new FakeDevice { DeviceId = id }; account.Devices.Add(device); }
                     device.Name = hello.Str("deviceName");
                     device.Kem = kem;
-                    device.Capable = hello.Strings("capabilities").Contains("e2e-v1");
+                    IReadOnlyList<string> caps = hello.Strings("capabilities");
+                    device.Capabilities = caps.ToList();
+                    device.Capable = caps.Contains("e2e-v1");
+                    device.CircleCapable = caps.Contains(ExchangeWire.CapabilityCircle);
                     device.Roles = hello.Strings("roles").ToList();
+                    string circleJson = hello.JsonOf("circle");
+                    if (circleJson.Length > 0 && ExchangeCircleRecord.TryParse(circleJson, out ExchangeCircleRecord? rec))
+                        device.Circle = rec;
                     device.Token = "fake-token-" + (++_tokenCounter);
-                    await Write(s, WelcomeFrame("enrolled", account).Add("deviceToken", device.Token)); // order: type first
+                    registeredDeviceId = device.DeviceId;
+                    _activeStreams[registeredDeviceId] = active;
+                    await active.SendAsync(WelcomeFrame("enrolled", account).Add("deviceToken", device.Token)); // order: type first
                 }
                 else if (hello.Type == "hello")
                 {
@@ -263,9 +361,11 @@ namespace CyrFlip.Tests
                     device = account?.Devices.First(d => d.DeviceId == id);
                     if (account == null || device == null || device.Token != hello.Str("deviceToken"))
                     {
-                        await Write(s, new ExchangeMembers("refused").Add("reason", device != null && device.Token.Length == 0 ? "device-revoked" : "bad-credentials")); return;
+                        await active.SendAsync(new ExchangeMembers("refused").Add("reason", device != null && device.Token.Length == 0 ? "device-revoked" : "bad-credentials")); return;
                     }
-                    await Write(s, WelcomeFrame("welcome", account));
+                    registeredDeviceId = device.DeviceId;
+                    _activeStreams[registeredDeviceId] = active;
+                    await active.SendAsync(WelcomeFrame("welcome", account));
                 }
                 else return;
 
@@ -281,35 +381,69 @@ namespace CyrFlip.Tests
                     switch (next.Type)
                     {
                         case "list":
-                            await Write(s, Directory(account!)); break;
+                            await active.SendAsync(Directory(account!)); break;
+                        case "pairing-request":
+                            if (account!.Kind == ExchangeAccountEntry.KindGuest)
+                            {
+                                await active.SendAsync(new ExchangeMembers("refused").Add("reason", "not-permitted"));
+                            }
+                            else
+                            {
+                                string issued = IssuePairingCode(account);
+                                string exp = DateTime.UtcNow.AddMinutes(10).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture);
+                                await active.SendAsync(new ExchangeMembers("pairing-code").Add("code", issued).Add("expiresAt", exp));
+                            }
+                            break;
                         case "clipboard-info":
                             ExchangeMembers info = Info(account!);
                             Interlocked.Exchange(ref OnInfoAnswered, null)?.Invoke(); // the value may change right after the header was made
-                            await Write(s, info);
+                            await active.SendAsync(info);
                             break;
                         case "revoke":
-                            FakeDevice? gone = account!.Devices.FirstOrDefault(d => d.DeviceId == next.Str("deviceId"));
+                            string revokeId = next.Str("deviceId");
+                            FakeDevice? gone = account!.Devices.FirstOrDefault(d => d.DeviceId == revokeId);
                             if (gone != null) { gone.Token = ""; account.Devices.Remove(gone); }
+                            if (_activeStreams.TryRemove(revokeId, out ActiveStream? victim)) victim.Stream.Close2();
                             break;
                         case "notes_list":
                             lock (_gate) NotesListRequests.Add(next);
                             if (DropNotesListOnCall > 0 && Interlocked.Decrement(ref DropNotesListOnCall) == 0) return;
                             long listPush = Interlocked.Exchange(ref PushNotesChangedBeforeAnswer, -1);
-                            if (listPush >= 0) await Write(s, new ExchangeMembers("notes_changed").Add("notesRevision", listPush));
+                            if (listPush >= 0) await active.SendAsync(new ExchangeMembers("notes_changed").Add("notesRevision", listPush));
                             ExchangeMembers listReply = OverrideNotesList?.Invoke(next) ?? NotesChanges(account!, next);
-                            await Write(s, listReply);
+                            await active.SendAsync(listReply);
                             break;
                         case "notes_put":
                             long push = Interlocked.Exchange(ref PushNotesChangedBeforeAnswer, -1);
-                            if (push >= 0) await Write(s, new ExchangeMembers("notes_changed").Add("notesRevision", push));
-                            await Write(s, NotesPut(account!, device!, next));
+                            if (push >= 0) await active.SendAsync(new ExchangeMembers("notes_changed").Add("notesRevision", push));
+                            await active.SendAsync(NotesPut(account!, device!, next));
                             break;
                         case "keepalive":
-                            await Write(s, new ExchangeMembers("keepalive")); break;
+                            await active.SendAsync(new ExchangeMembers("keepalive")); break;
                         case "settings_save_standard":
                         case "settings_get_standard":
                             if (DropSettingsAnswer) return; // the stream closes after the request, before its answer
-                            await Write(s, Standard(account!, next)); break;
+                            await active.SendAsync(Standard(account!, next)); break;
+                        case "password-change":
+                            await active.SendAsync(HandlePasswordChange(account!, device!, next)); break;
+                        case "circle-record-put":
+                            await active.SendAsync(HandleCircleRecordPut(account!, device!, next)); break;
+                        case "circle-join-request":
+                            await active.SendAsync(await HandleCircleRelayAsync(account!, device!, next, "linkId", "proof")); break;
+                        case "circle-sas-start":
+                            await active.SendAsync(await HandleCircleSasStartAsync(account!, device!, next)); break;
+                        case "circle-sas-accept":
+                            await active.SendAsync(await HandleCircleRelayAsync(account!, device!, next, "sessionId", "nonce")); break;
+                        case "circle-sas-reveal":
+                            await active.SendAsync(await HandleCircleRelayAsync(account!, device!, next, "sessionId", "nonce")); break;
+                        case "circle-sas-abort":
+                            await active.SendAsync(await HandleCircleAbortAsync(account!, device!, next)); break;
+                        case "circle-box-put":
+                            await active.SendAsync(await HandleCircleBoxPutAsync(account!, device!, next)); break;
+                        case "circle-box-list":
+                            await active.SendAsync(HandleCircleBoxList(account!, device!, next)); break;
+                        case "circle-box-ack":
+                            await active.SendAsync(HandleCircleBoxAck(account!, device!, next)); break;
                         default:
                             return; // a known envelope that is invalid on a control stream closes it (the real server)
                     }
@@ -320,6 +454,8 @@ namespace CyrFlip.Tests
             catch (Exception ex) when (ex is IOException || ex is ExchangeProtocolException || ex is ObjectDisposedException) { }
             finally
             {
+                if (registeredDeviceId.Length > 0 && _activeStreams.TryGetValue(registeredDeviceId, out ActiveStream? current) && ReferenceEquals(current, active))
+                    _activeStreams.TryRemove(registeredDeviceId, out _);
                 lock (_gate) Connections.Add(first);
                 s.Close2();
             }
@@ -328,10 +464,16 @@ namespace CyrFlip.Tests
         private void Note(string type) { lock (_gate) Seen.Add(type); }
 
         private ExchangeMembers WelcomeFrame(string type, FakeAccount account)
-            => new ExchangeMembers(type)
+        {
+            var m = new ExchangeMembers(type)
                 .Add("account", account.Login).Add("accountKind", account.Kind)
-                .Add("publicEndpoint", "exchange.example.net:22022").Add("keepaliveSeconds", 30)
+                .Add("publicEndpoint", PublicEndpoint).Add("keepaliveSeconds", 30)
                 .Add("features", Features.ToArray()).Add("serverVersion", "fake");
+            if (Features.Contains(ExchangeWire.FeatureCircle))
+                m.Add("circleBoxesPerAccount", account.CircleBoxesPerAccount)
+                 .Add("circleBytesPerAccount", account.CircleBytesPerAccount);
+            return m;
+        }
 
         private ExchangeMembers Directory(FakeAccount account)
         {
@@ -340,12 +482,249 @@ namespace CyrFlip.Tests
             {
                 var rec = new ExchangeMembers.Plain().Add("deviceId", d.DeviceId).Add("deviceName", d.Name);
                 rec.Add("roles", d.Roles.Cast<object>().ToArray());
-                if (d.Capable) rec.Add("capabilities", new object[] { "e2e-v1" });
+                if (d.Capabilities.Count > 0)
+                    rec.Add("capabilities", d.Capabilities.Cast<object>().ToArray());
+                else if (d.Capable)
+                    rec.Add("capabilities", d.CircleCapable
+                        ? new object[] { "e2e-v1", ExchangeWire.CapabilityCircle }
+                        : new object[] { "e2e-v1" });
                 if (d.Kem.Length > 0) rec.Add("e2eKey", new ExchangeMembers.Plain().Add("v", 1).Add("kem", d.Kem));
+                if (d.Circle != null) rec.Add("circle", new ExchangeRawJson(d.Circle.ToJson()));
                 rec.Add("updatedAt", d.UpdatedAtUtc.ToString("yyyy-MM-ddTHH:mm:ssZ"));
                 devices.Add(rec);
             }
             return new ExchangeMembers("directory").Add("revision", 5).Add("devices", devices);
+        }
+
+        private ExchangeMembers HandlePasswordChange(FakeAccount account, FakeDevice caller, ExchangeFrame frame)
+        {
+            if (account.Password != frame.Str("oldPassword"))
+                return new ExchangeMembers("refused").Add("reason", "bad-credentials");
+            string newPassword = frame.Str("newPassword");
+            if (newPassword.Length == 0)
+                return new ExchangeMembers("refused").Add("reason", "invalid-payload");
+
+            bool keepDevices = frame.Bool("keepDevices");
+            account.Password = newPassword;
+            account.PairingCodes.Clear();
+            caller.Token = "fake-token-" + (++_tokenCounter);
+            if (!keepDevices)
+            {
+                foreach (FakeDevice other in account.Devices.Where(d => d.DeviceId != caller.DeviceId))
+                {
+                    other.Token = "";
+                    if (_activeStreams.TryRemove(other.DeviceId, out ActiveStream? victim))
+                        victim.Stream.Close2();
+                }
+            }
+            return new ExchangeMembers("password-changed").Add("deviceToken", caller.Token);
+        }
+
+        private ExchangeMembers HandleCircleRecordPut(FakeAccount account, FakeDevice device, ExchangeFrame frame)
+        {
+            if (!Features.Contains(ExchangeWire.FeatureCircle))
+                return new ExchangeMembers("refused").Add("reason", "unavailable");
+            if (account.Kind == "guest")
+                return new ExchangeMembers("refused").Add("reason", "not-permitted");
+            string circleJson = frame.JsonOf("circle");
+            if (circleJson.Length == 0)
+            {
+                device.Circle = null;
+            }
+            else if (ExchangeCircleRecord.TryParse(circleJson, out ExchangeCircleRecord? rec))
+            {
+                device.Circle = rec;
+            }
+            else
+            {
+                return new ExchangeMembers("refused").Add("reason", "invalid-payload");
+            }
+            return new ExchangeMembers("circle-ok");
+        }
+
+        private async Task<ExchangeMembers> HandleCircleRelayAsync(FakeAccount account, FakeDevice sender,
+            ExchangeFrame frame, string refField, string payloadField)
+        {
+            if (!Features.Contains(ExchangeWire.FeatureCircle))
+                return new ExchangeMembers("refused").Add("reason", "unavailable");
+            if (account.Kind == "guest")
+                return new ExchangeMembers("refused").Add("reason", "not-permitted");
+            string toId = frame.Str("toDeviceId");
+            FakeDevice? target = account.Devices.FirstOrDefault(d => d.DeviceId == toId);
+            if (target == null) return new ExchangeMembers("refused").Add("reason", "unavailable");
+            if (!target.CircleCapable && !target.Capabilities.Contains(ExchangeWire.CapabilityCircle))
+                return new ExchangeMembers("refused").Add("reason", "no-receiver");
+            if (!_activeStreams.TryGetValue(toId, out ActiveStream? targetStream))
+                return new ExchangeMembers("refused").Add("reason", "unavailable");
+            await targetStream.SendAsync(new ExchangeMembers(frame.Type)
+                .Add("fromDeviceId", sender.DeviceId)
+                .Add(refField, frame.Str(refField))
+                .Add(payloadField, frame.Str(payloadField))).ConfigureAwait(false);
+            return new ExchangeMembers("circle-ok");
+        }
+
+        private async Task<ExchangeMembers> HandleCircleSasStartAsync(FakeAccount account, FakeDevice sender, ExchangeFrame frame)
+        {
+            if (!Features.Contains(ExchangeWire.FeatureCircle))
+                return new ExchangeMembers("refused").Add("reason", "unavailable");
+            if (account.Kind == "guest")
+                return new ExchangeMembers("refused").Add("reason", "not-permitted");
+            DateTime now = UtcClock();
+            lock (_gate)
+            {
+                account.SasStartAccountTimes.RemoveAll(t => (now - t).TotalSeconds >= 600);
+                if (!account.SasStartDeviceTimes.TryGetValue(sender.DeviceId, out List<DateTime>? perDevice))
+                {
+                    perDevice = new List<DateTime>();
+                    account.SasStartDeviceTimes[sender.DeviceId] = perDevice;
+                }
+                perDevice.RemoveAll(t => (now - t).TotalSeconds >= 600);
+                if (account.SasStartAccountTimes.Count >= 5 || perDevice.Count >= 5)
+                    return new ExchangeMembers("refused").Add("reason", "rate-limited");
+                account.SasStartAccountTimes.Add(now);
+                perDevice.Add(now);
+            }
+            return await HandleCircleRelayAsync(account, sender, frame, "sessionId", "commit").ConfigureAwait(false);
+        }
+
+        private async Task<ExchangeMembers> HandleCircleAbortAsync(FakeAccount account, FakeDevice sender, ExchangeFrame frame)
+        {
+            if (!Features.Contains(ExchangeWire.FeatureCircle))
+                return new ExchangeMembers("refused").Add("reason", "unavailable");
+            if (account.Kind == "guest")
+                return new ExchangeMembers("refused").Add("reason", "not-permitted");
+            string toId = frame.Str("toDeviceId");
+            if (_activeStreams.TryGetValue(toId, out ActiveStream? targetStream))
+            {
+                await targetStream.SendAsync(new ExchangeMembers("circle-sas-abort")
+                    .Add("fromDeviceId", sender.DeviceId)
+                    .Add("sessionId", frame.Str("sessionId"))
+                    .Add("reason", frame.Str("reason"))).ConfigureAwait(false);
+            }
+            return new ExchangeMembers("circle-ok");
+        }
+
+        private async Task<ExchangeMembers> HandleCircleBoxPutAsync(FakeAccount account, FakeDevice sender, ExchangeFrame frame)
+        {
+            if (!Features.Contains(ExchangeWire.FeatureCircle))
+                return new ExchangeMembers("refused").Add("reason", "unavailable");
+            if (account.Kind == "guest")
+                return new ExchangeMembers("refused").Add("reason", "not-permitted");
+
+            string boxId = frame.Str("boxId");
+            string kind = frame.Str("kind");
+            string contextRef = frame.Str("contextRef");
+            string boxJson = frame.JsonOf("box");
+            IReadOnlyList<string> targets = frame.Strings("toDeviceIds");
+            if (boxId.Length == 0 || contextRef.Length == 0 || boxJson.Length == 0 || targets.Count == 0)
+                return new ExchangeMembers("refused").Add("reason", "invalid-payload");
+            int boxBytes = Encoding.UTF8.GetByteCount(boxJson);
+            if (boxBytes > ExchangeCircle.MaxWireBoxJsonBytes)
+                return new ExchangeMembers("refused").Add("reason", "limit-reached");
+            if (kind == ExchangeWire.CircleBoxKindJoin && targets.Count != 1)
+                return new ExchangeMembers("refused").Add("reason", "invalid-payload");
+            if (kind == ExchangeWire.CircleBoxKindSecret && (targets.Count > ExchangeCircle.MaxRecipients || frame.Long("epoch") < 1))
+                return new ExchangeMembers("refused").Add("reason", "invalid-payload");
+
+            foreach (string targetId in targets)
+            {
+                FakeDevice? target = account.Devices.FirstOrDefault(d => d.DeviceId == targetId);
+                if (target == null) return new ExchangeMembers("refused").Add("reason", "unavailable");
+                if (!target.CircleCapable && !target.Capabilities.Contains(ExchangeWire.CapabilityCircle))
+                    return new ExchangeMembers("refused").Add("reason", "no-receiver");
+            }
+
+            string storedAt;
+            lock (_gate)
+            {
+                FakeCircleBox? existing = account.CircleBoxes.FirstOrDefault(b => b.BoxId == boxId);
+                if (existing != null)
+                {
+                    if (existing.SourceDeviceId != sender.DeviceId || existing.Kind != kind)
+                        return new ExchangeMembers("refused").Add("reason", "duplicate");
+                    return new ExchangeMembers("circle-ok").Add("boxId", boxId).Add("storedAt", existing.StoredAt);
+                }
+                long currentBytes = account.CircleBoxes.Sum(b => (long)Encoding.UTF8.GetByteCount(b.BoxJson));
+                if (account.CircleBoxesPerAccount == 0 || account.CircleBoxes.Count >= account.CircleBoxesPerAccount
+                    || account.CircleBytesPerAccount == 0 || currentBytes + boxBytes > account.CircleBytesPerAccount)
+                    return new ExchangeMembers("refused").Add("reason", "limit-reached");
+
+                storedAt = new DateTime(2026, 12, 27, 12, 0, 0, DateTimeKind.Utc).AddSeconds(++_circleBoxCounter).ToString("yyyy-MM-ddTHH:mm:ssZ");
+                var box = new FakeCircleBox
+                {
+                    BoxId = boxId,
+                    Kind = kind,
+                    ContextRef = contextRef,
+                    Epoch = kind == ExchangeWire.CircleBoxKindSecret ? (uint)frame.Long("epoch") : 0U,
+                    StoredAt = storedAt,
+                    SourceDeviceId = sender.DeviceId,
+                    BoxJson = boxJson,
+                };
+                foreach (string targetId in targets) box.PendingRecipients.Add(targetId);
+                account.CircleBoxes.Add(box);
+            }
+
+            foreach (string targetId in targets)
+                await PushCircleBoxArrivedAsync(account, targetId).ConfigureAwait(false);
+
+            return new ExchangeMembers("circle-ok").Add("boxId", boxId).Add("storedAt", storedAt);
+        }
+
+        private ExchangeMembers HandleCircleBoxList(FakeAccount account, FakeDevice caller, ExchangeFrame frame)
+        {
+            if (!Features.Contains(ExchangeWire.FeatureCircle))
+                return new ExchangeMembers("refused").Add("reason", "unavailable");
+            if (account.Kind == "guest")
+                return new ExchangeMembers("refused").Add("reason", "not-permitted");
+            long since = frame.Long("since");
+            if (since < 0) return new ExchangeMembers("refused").Add("reason", "invalid-payload");
+
+            List<FakeCircleBox> mine;
+            lock (_gate)
+                mine = account.CircleBoxes.Where(b => b.PendingRecipients.Contains(caller.DeviceId)).ToList();
+
+            var records = new List<object>();
+            int limit = Math.Max(1, account.CircleBoxPageSize);
+            int idx = (int)Math.Min(since, mine.Count);
+            for (; idx < mine.Count && records.Count < limit; idx++)
+            {
+                FakeCircleBox b = mine[idx];
+                var item = new ExchangeMembers.Plain()
+                    .Add("boxId", b.BoxId)
+                    .Add("kind", b.Kind)
+                    .Add("contextRef", b.ContextRef);
+                if (b.Kind == ExchangeWire.CircleBoxKindSecret) item.Add("epoch", (long)b.Epoch);
+                item.Add("storedAt", b.StoredAt)
+                    .Add("sourceDeviceId", b.SourceDeviceId)
+                    .Add("box", new ExchangeRawJson(b.BoxJson));
+                records.Add(item);
+                if (records.Count > 1 && BodyByteCount(new ExchangeMembers("circle-box-queue").Add("records", records).Add("more", idx + 1 < mine.Count)) > ExchangeWire.MaxFramePostAuth)
+                {
+                    records.RemoveAt(records.Count - 1);
+                    break;
+                }
+            }
+            bool more = idx < mine.Count;
+            return new ExchangeMembers("circle-box-queue").Add("records", records).Add("more", more);
+        }
+
+        private ExchangeMembers HandleCircleBoxAck(FakeAccount account, FakeDevice caller, ExchangeFrame frame)
+        {
+            if (!Features.Contains(ExchangeWire.FeatureCircle))
+                return new ExchangeMembers("refused").Add("reason", "unavailable");
+            if (account.Kind == "guest")
+                return new ExchangeMembers("refused").Add("reason", "not-permitted");
+            string boxId = frame.Str("boxId");
+            lock (_gate)
+            {
+                FakeCircleBox? box = account.CircleBoxes.FirstOrDefault(b => b.BoxId == boxId);
+                if (box != null)
+                {
+                    box.PendingRecipients.Remove(caller.DeviceId);
+                    if (box.PendingRecipients.Count == 0) account.CircleBoxes.Remove(box);
+                }
+            }
+            return new ExchangeMembers("circle-ok").Add("boxId", boxId);
         }
 
         /// <summary>

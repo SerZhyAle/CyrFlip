@@ -37,7 +37,8 @@ if ($Unregister) {
     exit 0
 }
 
-if (-not (Test-Path -LiteralPath $Runner -PathType Leaf)) {
+. (Join-Path $RepoRoot 'scripts\FileDoCli.ps1')
+if ((Test-FileDoPaths -Path $Runner)[$Runner] -ne 'file') {
     throw "Nightly runner script not found: $Runner"
 }
 

@@ -91,6 +91,26 @@ namespace CyrFlip.Tests
             Assert.Equal("", LanguageHotkeys.BackupAll());
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void AbsentToggleMeansWindowsDefaultAndRestoresAsAbsent(bool keyExists)
+        {
+            var root = RegistryWithLayouts();
+            if (keyExists) root.CreateSubKey(@"Keyboard Layout\Toggle").Dispose();
+            Assert.Equal("1", LanguageHotkeys.ToggleCode());
+
+            string backup = LanguageHotkeys.BackupAll();
+            Assert.True(LanguageHotkeys.SetToggle("2"));
+            Assert.True(LanguageHotkeys.RestoreAll(backup));
+
+            using var key = root.OpenSubKey(@"Keyboard Layout\Toggle");
+            Assert.NotNull(key);
+            Assert.Null(key!.GetValue("Hotkey"));
+            Assert.Null(key.GetValue("Language Hotkey"));
+            Assert.Null(key.GetValue("Layout Hotkey"));
+        }
+
         [Fact]
         public void ToggleWriteFailureIsReturnedAndOldChordRemains()
         {
@@ -180,7 +200,9 @@ namespace CyrFlip.Tests
             Assert.True(journal.Drain(TimeSpan.FromSeconds(3)));
             journal.ReplaceFile = (_, __) => throw new IOException("purge fault");
             int failures = 0;
+            int writeFailed = 0;
             journal.EraseFailed += () => System.Threading.Interlocked.Increment(ref failures);
+            journal.WriteFailed += () => System.Threading.Interlocked.Increment(ref writeFailed);
             // A read-only handle permits the purge's read but blocks its tombstone append.
             using var held = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             // ReadWrite sharing would still allow appends. Mark read-only and close the writer
@@ -189,11 +211,12 @@ namespace CyrFlip.Tests
             try
             {
                 journal.Append(new ClipboardHistoryJournal.Record { Action = "delete", Uuid = "first" });
-                Assert.True(journal.Drain(TimeSpan.FromSeconds(3)));
+                Assert.True(System.Threading.SpinWait.SpinUntil(() => System.Threading.Volatile.Read(ref failures) == 1, TimeSpan.FromSeconds(3)));
                 journal.Append(new ClipboardHistoryJournal.Record { Action = "pin", Uuid = "first" });
-                Assert.True(journal.Drain(TimeSpan.FromSeconds(3)));
+                Assert.True(System.Threading.SpinWait.SpinUntil(() => System.Threading.Volatile.Read(ref writeFailed) == 1, TimeSpan.FromSeconds(3)));
                 journal.Append(new ClipboardHistoryJournal.Record { Action = "delete", Uuid = "first" });
-                Assert.True(journal.Drain(TimeSpan.FromSeconds(3)));
+                Assert.True(System.Threading.SpinWait.SpinUntil(() => System.Threading.Volatile.Read(ref failures) == 2, TimeSpan.FromSeconds(3)));
+                Assert.Equal(1, writeFailed);
                 Assert.Equal(2, failures);
             }
             finally { File.SetAttributes(path, FileAttributes.Normal); }

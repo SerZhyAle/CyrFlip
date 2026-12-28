@@ -29,6 +29,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'FileDoCli.ps1')
 Import-Module (Join-Path $PSScriptRoot 'CyrFlip.UiTest.psm1') -Force
 
 $failures = @()
@@ -54,7 +55,7 @@ function Enumerate {
 }
 function Preload { , @($Layouts.GetMethod('EffectiveKlids', $bf).Invoke($null, @())) }
 function ProfileValue([string]$name) {
-    try { Get-ItemPropertyValue 'HKCU:\Control Panel\International\User Profile' -Name $name -ErrorAction Stop } catch { $null }
+    Get-FileDoRegistryValue 'HKCU:\Control Panel\International\User Profile' $name
 }
 function Override { ProfileValue 'InputMethodOverride' }
 function Languages { (ProfileValue 'Languages') -join ',' }

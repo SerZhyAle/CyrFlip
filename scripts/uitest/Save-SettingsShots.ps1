@@ -5,11 +5,9 @@
 #   .\scripts\uitest\Save-SettingsShots.ps1                       # every tab -> .\dist\uitest
 #   .\scripts\uitest\Save-SettingsShots.ps1 -Tab 4 -OutDir C:\tmp # one tab
 #
-# Tabs are cycled with Ctrl+Tab and the position is read back from HKCU\Software\CyrFlip
-# \SettingsTab, which the app writes on every SelectedIndexChanged. That makes the walk
-# deterministic (the window reopens on whatever tab was last left open) and self-measuring: the
-# walk ends when the index wraps to 0, so nothing here has to know how many tabs this build has.
-# The UIA tree is no help - the owner-drawn TabControl exposes no TabItem elements.
+# Modern edition opens each requested SettingsPageId (0..14) and verifies the live Settings window
+# and observed page identity via Wait-CyrFlipSettingsWindow (rejecting blocking dialogs such as
+# the 400x196 backup-restore prompt). Legacy edition preserves Ctrl+Tab walking via SettingsTab.
 [CmdletBinding()]
 param(
     [switch]$StartApp,
@@ -17,6 +15,8 @@ param(
     [string]$ExePath = '',
     [int]$Tab = -1,
     [int]$MaxTabs = 32,
+    [switch]$CollapseAll,   # press the header's "collapse all groups" button before each shot (modern edition)
+    [switch]$Scroll,   # also capture every further screenful below the first viewport
     [string]$OutDir = (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'dist\uitest')
 )
 
@@ -29,7 +29,7 @@ Add-Type -AssemblyName System.Windows.Forms
 
 $regKey = 'HKCU:\Software\CyrFlip'
 function Get-ActiveTab {
-    [int](Get-ItemProperty $regKey -Name SettingsTab -ErrorAction SilentlyContinue).SettingsTab
+    [int](Get-FileDoRegistryValue $regKey SettingsTab)
 }
 function Set-PageTarget([int]$Index) {
     New-ItemProperty $regKey -Name SettingsTab -Value $Index -PropertyType DWord -Force | Out-Null
@@ -40,110 +40,217 @@ function Step-Tab([switch]$Back) {
     [System.Windows.Forms.SendKeys]::SendWait($(if ($Back) { '^+{TAB}' } else { '^{TAB}' }))
     Start-Sleep -Milliseconds 350
 }
+function Save-VerifiedPageShot {
+    param(
+        [Parameter(Mandatory)]$Settings,
+        [Parameter(Mandatory)][int]$Index,
+        [Parameter(Mandatory)][string]$OutDir
+    )
+    if ($CollapseAll) { Invoke-CollapseAllGroups -Settings $Settings }
+    $path = Join-Path $OutDir ("settings-tab{0:d2}.png" -f $Index)
+    $shot = Save-WindowShot -Handle $Settings.Handle -Path $path
+    $expectedKey = Get-CyrFlipPageKey -Index $Index
+    $pageLabel = if ($Settings.ObservedPageKey) { $Settings.ObservedPageKey } elseif ($expectedKey) { $expectedKey } else { "tab-$Index" }
+    Write-Host "  tab $Index ($pageLabel, $($Settings.PageObservation): '$($Settings.Title)') -> $($shot.Path)  ($($shot.Width)x$($shot.Height))"
+    return [pscustomobject]@{
+        Index           = $Index
+        ExpectedPageKey = $expectedKey
+        ObservedPageKey = $Settings.ObservedPageKey
+        Edition         = $Settings.Edition
+        PageObservation = $Settings.PageObservation
+        Title           = $Settings.Title
+        Path            = $shot.Path
+        Width           = $shot.Width
+        Height          = $shot.Height
+    }
+}
+
+# Presses the header button that folds every group of the shown page; a missing button is a failure.
+function Invoke-CollapseAllGroups {
+    param($Settings)
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    $root = [System.Windows.Automation.AutomationElement]::FromHandle($Settings.Handle)
+    $isButton = New-Object System.Windows.Automation.PropertyCondition(
+        [System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
+    $buttons = @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $isButton))
+    $target = $buttons | Where-Object { $_.Current.Name -match '^(Collapse all|Alle (ein|zu)klappen|Alles (ein|zu)klappen)' } | Select-Object -First 1
+    if (-not $target) {
+        Add-CheckFinding -Severity fail -Name 'collapse-all' -Reason "No collapse button among: $(($buttons | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -First 12) -join ' | ')"
+        return
+    }
+    $target.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Start-Sleep -Milliseconds 700
+}
+
+# One extra PNG per screenful below the first, driven through the content viewer's ScrollPattern.
+function Save-ScrolledShots {
+    param($Settings, [int]$Index, [string]$OutDir)
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    $root = [System.Windows.Automation.AutomationElement]::FromHandle($Settings.Handle)
+    $scrollable = New-Object System.Windows.Automation.PropertyCondition(
+        [System.Windows.Automation.AutomationElement]::IsScrollPatternAvailableProperty, $true)
+    # The page rail may scroll too at large scales; the content viewer is the wide one.
+    $view = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $scrollable) |
+        Where-Object {
+            $_.Current.BoundingRectangle.Width -gt ($Settings.Width * 0.4) -and
+            $_.GetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern).Current.VerticallyScrollable
+        } |
+        Sort-Object { $_.Current.BoundingRectangle.Width * $_.Current.BoundingRectangle.Height } -Descending |
+        Select-Object -First 1
+    if (-not $view) { Write-Host "  tab $Index fits in one viewport"; return }
+    $pattern = $view.GetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern)
+    $previous = $pattern.Current.VerticalScrollPercent
+    for ($n = 1; $n -le 20; $n++) {
+        $pattern.Scroll([System.Windows.Automation.ScrollAmount]::NoAmount, [System.Windows.Automation.ScrollAmount]::LargeIncrement)
+        Start-Sleep -Milliseconds 400
+        $now = $pattern.Current.VerticalScrollPercent
+        if ($now -le $previous) { break }
+        $previous = $now
+        $shot = Save-WindowShot -Handle $Settings.Handle -Path (Join-Path $OutDir ("settings-tab{0:d2}-scroll{1}.png" -f $Index, $n))
+        Write-Host ("  tab {0} scrolled to {1:n0}% -> {2}" -f $Index, $now, $shot.Path)
+    }
+}
 
 $startedHere = $false
 $profileState = $null
-$origTab = (Get-ItemProperty $regKey -Name SettingsTab -ErrorAction SilentlyContinue).SettingsTab
-$origPageId = (Get-ItemProperty $regKey -Name SettingsPageId -ErrorAction SilentlyContinue).SettingsPageId
+$origTab = Get-FileDoRegistryValue $regKey SettingsTab
+$origPageId = Get-FileDoRegistryValue $regKey SettingsPageId
 $exe = $null
 $launchMode = $StartApp -or (-not [string]::IsNullOrWhiteSpace($ExePath))
+$captures = @()
+$requestedIndices = @()
+$detectedEdition = 'modern'
 
 try {
-if ($launchMode) {
-    $exe = Get-CyrFlipExe -Configuration $Configuration -ExePath $ExePath -Edition modern
-    $profileState = Enter-CyrFlipSettingsProfile
-    if ($Tab -ge 0) { Set-PageTarget $Tab } else { Set-PageTarget 0 }
-    if (-not (Test-CyrFlipRunning) -or $ExePath) {
-        Stop-CyrFlipApp
-        Start-Process -FilePath $exe -ArgumentList '/launcher-settings' | Out-Null
-        $startedHere = $true
-    }
-    elseif (-not (Wait-AppWindow -TimeoutSeconds 0)) {
-        Start-Process -FilePath $exe -ArgumentList '/launcher-settings' | Out-Null
-    }
-}
+    New-FileDoDirectory -Path $OutDir -Permanent
 
-$settings = Wait-AppWindow -TimeoutSeconds $(if ($launchMode) { 20 } else { 0 })
-if (-not $settings -and -not $launchMode) {
-    Invoke-TrayClick -Count 2                    # the tray double click is how a user opens it
-    $settings = Wait-AppWindow -TimeoutSeconds 10
-}
-if (-not $settings) {
-    Add-CheckFinding -Severity notverified -Name 'settings-window' -Reason 'Settings window did not open.'
-    Complete-Check
-}
-"settings window   : '$($settings.Title)' $($settings.Width)x$($settings.Height)"
+    if ($launchMode) {
+        $exe = Get-CyrFlipExe -Configuration $Configuration -ExePath $ExePath -Edition modern
+        (Get-CyrFlipSubjectBanner -ExePath $exe).BannerText
+        $profileState = Enter-CyrFlipSettingsProfile
+        $firstIdx = if ($Tab -ge 0) { $Tab } else { 0 }
+        Set-PageTarget $firstIdx
 
-New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
-
-# Ctrl+Tab needs the window focused; the screenshot itself does not.
-[void][CyrFlipUi]::SetForegroundWindow($settings.Handle)
-Start-Sleep -Milliseconds 500
-
-$shot = $null
-if ($launchMode -and $Tab -ge 0) {
-    $path = Join-Path $OutDir ("settings-tab{0:d2}.png" -f $Tab)
-    $shot = Save-WindowShot -Handle $settings.Handle -Path $path
-    "  tab $Tab -> $($shot.Path)  ($($shot.Width)x$($shot.Height))"
-}
-else {
-    # Rewind to the first tab so the numbering means something.
-    for ($guard = 0; (Get-ActiveTab) -ne 0 -and $guard -lt $MaxTabs; $guard++) { Step-Tab -Back }
-    if ((Get-ActiveTab) -ne 0) {
-        Add-CheckFinding -Severity notverified -Name 'first-tab' -Reason 'Could not reach the first tab (is the settings window focused?)'
-        Complete-Check
-    }
-
-    $walkByKey = $false
-    for ($i = 0; $i -lt $MaxTabs; $i++) {
-        $current = Get-ActiveTab
-        if ($i -gt 0 -and $current -eq 0) { break }          # wrapped round: every tab is done
-        if ($Tab -lt 0 -or $Tab -eq $current) {
-            $path = Join-Path $OutDir ("settings-tab{0:d2}.png" -f $current)
-            $shot = Save-WindowShot -Handle $settings.Handle -Path $path
-            "  tab $current -> $($shot.Path)  ($($shot.Width)x$($shot.Height))"
-            if ($Tab -ge 0) { break }
-        }
-        $before = $current
-        Step-Tab
-        if ((Get-ActiveTab) -eq $before) {
-            # Modern WPF KitWindow persists SettingsTab on close rather than on Ctrl+Tab; walk by SettingsPageId.
-            if ($exe) { $walkByKey = $true }
-            break
-        }
-    }
-
-    if ($walkByKey) {
-        $indices = if ($Tab -ge 0) { @($Tab) } else { 1..14 }
-        foreach ($idx in $indices) {
-            if ($idx -ge $MaxTabs) { break }
+        if (-not (Test-CyrFlipRunning) -or $ExePath) {
             Stop-CyrFlipApp
-            Set-PageTarget $idx
             Start-Process -FilePath $exe -ArgumentList '/launcher-settings' | Out-Null
             $startedHere = $true
-            $settings = Wait-AppWindow -TimeoutSeconds 20
-            if (-not $settings) { throw "Settings window did not open for tab $idx." }
-            Start-Sleep -Milliseconds 500
-            $path = Join-Path $OutDir ("settings-tab{0:d2}.png" -f $idx)
-            $shot = Save-WindowShot -Handle $settings.Handle -Path $path
-            "  tab $idx -> $($shot.Path)  ($($shot.Width)x$($shot.Height))"
+        }
+        else {
+            Start-Process -FilePath $exe -ArgumentList '/launcher-settings' | Out-Null
+        }
+
+        $settings = Wait-CyrFlipSettingsWindow -ExpectedPageIndex $firstIdx -TimeoutSeconds 20 -Activate -RequireForeground
+        $detectedEdition = $settings.Edition
+        "settings window   : '$($settings.Title)' $($settings.Width)x$($settings.Height) (edition=$detectedEdition)"
+
+        $captures += Save-VerifiedPageShot -Settings $settings -Index $firstIdx -OutDir $OutDir
+        if ($Scroll) { Save-ScrolledShots -Settings $settings -Index $firstIdx -OutDir $OutDir }
+
+        if ($Tab -ge 0) {
+            $requestedIndices = @($Tab)
+        }
+        elseif ($detectedEdition -eq 'modern') {
+            $lastIdx = [Math]::Min(14, $MaxTabs - 1)
+            $requestedIndices = @(0..$lastIdx)
+            for ($idx = 1; $idx -le $lastIdx; $idx++) {
+                Stop-CyrFlipApp
+                Set-PageTarget $idx
+                Start-Process -FilePath $exe -ArgumentList '/launcher-settings' | Out-Null
+                $startedHere = $true
+                try {
+                    $settings = Wait-CyrFlipSettingsWindow -ExpectedPageIndex $idx -TimeoutSeconds 20 -Activate -RequireForeground
+                }
+                catch {
+                    $msg = $_.Exception.Message
+                    if ($msg -match 'blocked by') {
+                        Add-CheckFinding -Severity fail -Name 'blocked-dialog' -Reason "Tab ${idx}: $msg"
+                        break
+                    }
+                    Add-CheckFinding -Severity fail -Name "page-$idx" -Reason $msg
+                    continue
+                }
+                $captures += Save-VerifiedPageShot -Settings $settings -Index $idx -OutDir $OutDir
+                if ($Scroll) { Save-ScrolledShots -Settings $settings -Index $idx -OutDir $OutDir }
+            }
+        }
+        else {
+            # Legacy edition: walk remaining tabs with Ctrl+Tab until index wraps to 0.
+            $requestedIndices = @(0)
+            for ($i = 1; $i -lt $MaxTabs; $i++) {
+                $before = Get-ActiveTab
+                Step-Tab
+                $current = Get-ActiveTab
+                if ($current -eq 0 -or $current -eq $before) { break }
+                $requestedIndices += $current
+                $settings = Wait-CyrFlipSettingsWindow -ExpectedPageIndex $current -TimeoutSeconds 5
+                $captures += Save-VerifiedPageShot -Settings $settings -Index $current -OutDir $OutDir
+            }
+        }
+    }
+    else {
+        $settings = $null
+        try {
+            $settings = Wait-CyrFlipSettingsWindow -TimeoutSeconds 0 -Activate -RequireForeground
+        }
+        catch {
+            Invoke-TrayClick -Count 2
+            $settings = Wait-CyrFlipSettingsWindow -TimeoutSeconds 10 -Activate -RequireForeground
+        }
+        $detectedEdition = $settings.Edition
+        "settings window   : '$($settings.Title)' $($settings.Width)x$($settings.Height) (edition=$detectedEdition)"
+
+        if ($Tab -ge 0) {
+            $requestedIndices = @($Tab)
+        }
+
+        # Rewind to the first tab so the numbering means something.
+        for ($guard = 0; (Get-ActiveTab) -ne 0 -and $guard -lt $MaxTabs; $guard++) { Step-Tab -Back }
+        if ((Get-ActiveTab) -ne 0) {
+            Add-CheckFinding -Severity fail -Name 'first-tab' -Reason 'Could not reach the first tab (is the settings window focused?)'
+        }
+        else {
+            for ($i = 0; $i -lt $MaxTabs; $i++) {
+                $current = Get-ActiveTab
+                if ($i -gt 0 -and $current -eq 0) { break }
+                if ($Tab -lt 0 -or $Tab -eq $current) {
+                    if ($Tab -lt 0) { $requestedIndices += $current }
+                    $settings = Wait-CyrFlipSettingsWindow -ExpectedPageIndex $current -TimeoutSeconds 5
+                    $captures += Save-VerifiedPageShot -Settings $settings -Index $current -OutDir $OutDir
+                    if ($Tab -ge 0) { break }
+                }
+                $before = $current
+                Step-Tab
+                if ((Get-ActiveTab) -eq $before) { break }
+            }
+        }
+    }
+
+    if ($requestedIndices.Count -eq 0) {
+        Add-CheckFinding -Severity fail -Name 'no-requested-pages' -Reason 'No Settings pages were requested or discovered.'
+    }
+    else {
+        $audit = Test-CyrFlipSettingsShotsResult -RequestedIndices $requestedIndices -Captures $captures -Edition $detectedEdition
+        foreach ($f in $audit.Failures) {
+            Add-CheckFinding -Severity fail -Name $f.Name -Reason $f.Reason
+        }
+        if ($audit.Passed) {
+            "done: $OutDir ($($audit.CapturedCount)/$($audit.RequestedCount) verified pages, edition=$detectedEdition)"
         }
     }
 }
-
-if (-not $shot) {
-    Add-CheckFinding -Severity fail -Name 'tab-not-reached' -Reason "Tab $Tab was never reached."
-}
-else {
-    "done: $OutDir"
-}
-}
 catch {
-    Add-CheckFinding -Severity notverified -Name 'settings-shots' -Reason $_.Exception.Message
+    $msg = $_.Exception.Message
+    if ($msg -match 'blocked by') {
+        Add-CheckFinding -Severity fail -Name 'blocked-dialog' -Reason $msg
+    }
+    else {
+        Add-CheckFinding -Severity fail -Name 'settings-shots' -Reason $msg
+    }
 }
 finally {
     if ($startedHere) { Stop-CyrFlipApp }
-    if (Test-Path -LiteralPath $regKey) {
+    if (Test-FileDoRegistryKey $regKey) {
         if ($null -eq $origTab) { Remove-ItemProperty $regKey -Name SettingsTab -ErrorAction SilentlyContinue }
         else { New-ItemProperty $regKey -Name SettingsTab -Value $origTab -PropertyType DWord -Force | Out-Null }
         if ($null -eq $origPageId) { Remove-ItemProperty $regKey -Name SettingsPageId -ErrorAction SilentlyContinue }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using CyrFlip;
+using Sza.ClipboardGuard;
 using Xunit;
 
 namespace CyrFlip.Tests
@@ -16,9 +17,11 @@ namespace CyrFlip.Tests
             public bool Terminal { get; set; }
             public bool ReadOnly { get; set; }
             public ClipboardHandler.CaptureResult NextCaptureResult { get; set; } = ClipboardHandler.CaptureResult.Captured;
-            public Win32Clipboard.CaptureRead NextRead { get; set; } = new Win32Clipboard.CaptureRead { Text = "ghbdtn", Locale = 0x0409 };
+            public ClipboardCaptureRead NextRead { get; set; } = new ClipboardCaptureRead { Text = "ghbdtn", Locale = 0x0409 };
             public IntPtr CaptureForeground { get; set; }
             public int SelectCalls { get; private set; }
+            public List<int> Backward { get; } = new List<int>();
+            public string? Reselected { get; set; }
             public int CollapseCalls { get; private set; }
             public int CaptureCalls { get; private set; }
             public int SleepCalls { get; private set; }
@@ -28,7 +31,9 @@ namespace CyrFlip.Tests
             public bool IsTerminalTarget(IntPtr foreground) => Terminal;
             public bool IsReadOnlyTarget(IntPtr foreground) => ReadOnly;
 
-            public void SelectPreviousWord()
+            public void SelectBackward(int characters) => Backward.Add(characters);
+
+            public void SelectToLineStart()
             {
                 SelectCalls++;
                 if (ForegroundAfterSelect != IntPtr.Zero)
@@ -38,10 +43,11 @@ namespace CyrFlip.Tests
             public void CollapseSelectionToCaret(IntPtr expectedForeground) => CollapseCalls++;
 
             public ClipboardHandler.CaptureResult CaptureWordSelection(
-                int maxChars, out Win32Clipboard.CaptureRead read, out IntPtr captureForeground)
+                int maxChars, out ClipboardCaptureRead read, out IntPtr captureForeground)
             {
                 CaptureCalls++;
                 read = NextRead;
+                if (Backward.Count > 0 && Reselected != null) read.Text = Reselected;
                 captureForeground = CaptureForeground == IntPtr.Zero ? Foreground : CaptureForeground;
                 return NextCaptureResult;
             }
@@ -133,10 +139,10 @@ namespace CyrFlip.Tests
         {
             var trailingSpaceHost = new FakeHost
             {
-                NextRead = new Win32Clipboard.CaptureRead { Text = "hello " },
+                NextRead = new ClipboardCaptureRead { Text = "hello " },
             };
             Assert.Equal(ClipboardHandler.CaptureResult.NoSelection,
-                LastWordFallback.TryCapture(trailingSpaceHost.Foreground, trailingSpaceHost, out Win32Clipboard.CaptureRead spaceRead, out bool spaceSelected, out LastWordSkipReason spaceReason));
+                LastWordFallback.TryCapture(trailingSpaceHost.Foreground, trailingSpaceHost, out ClipboardCaptureRead spaceRead, out bool spaceSelected, out LastWordSkipReason spaceReason));
             Assert.False(spaceSelected);
             Assert.Equal(LastWordSkipReason.NotEligibleWord, spaceReason);
             Assert.Equal(string.Empty, spaceRead.Text);
@@ -180,11 +186,11 @@ namespace CyrFlip.Tests
         {
             var host = new FakeHost
             {
-                NextRead = new Win32Clipboard.CaptureRead { Text = "ghbdtn", Locale = 0x0409 },
+                NextRead = new ClipboardCaptureRead { Text = "ghbdtn", Locale = 0x0409 },
             };
 
             ClipboardHandler.CaptureResult result = LastWordFallback.TryCapture(
-                host.Foreground, host, out Win32Clipboard.CaptureRead read, out bool selected, out LastWordSkipReason reason);
+                host.Foreground, host, out ClipboardCaptureRead read, out bool selected, out LastWordSkipReason reason);
 
             Assert.Equal(ClipboardHandler.CaptureResult.Captured, result);
             Assert.True(selected);
@@ -194,6 +200,39 @@ namespace CyrFlip.Tests
             Assert.Equal(1, host.SleepCalls);
             Assert.Equal(1, host.CaptureCalls);
             Assert.Equal(0, host.CollapseCalls);
+        }
+
+        [Theory]
+        [InlineData("gj,tlf", "gj,tlf")]
+        [InlineData("say cgfcb,j", "cgfcb,j")]
+        [InlineData("one\u00A0,tp", ",tp")]
+        public void TryCapture_takes_everything_back_to_the_previous_whitespace(string line, string word)
+        {
+            var host = new FakeHost { NextRead = new ClipboardCaptureRead { Text = line }, Reselected = word };
+
+            ClipboardHandler.CaptureResult result = LastWordFallback.TryCapture(
+                host.Foreground, host, out ClipboardCaptureRead read, out bool selected, out _);
+
+            Assert.Equal(ClipboardHandler.CaptureResult.Captured, result);
+            Assert.True(selected);
+            Assert.Equal(word, read.Text);
+            Assert.Equal(line == word ? Array.Empty<int>() : new[] { word.Length }, host.Backward);
+            Assert.Equal(line == word ? 0 : 1, host.CollapseCalls);
+        }
+
+        [Fact]
+        public void TryCapture_does_nothing_when_the_reselection_is_only_part_of_the_word()
+        {
+            var host = new FakeHost { NextRead = new ClipboardCaptureRead { Text = "say gj,tlf" }, Reselected = "tlf" };
+
+            ClipboardHandler.CaptureResult result = LastWordFallback.TryCapture(
+                host.Foreground, host, out ClipboardCaptureRead read, out bool selected, out LastWordSkipReason reason);
+
+            Assert.Equal(ClipboardHandler.CaptureResult.NoSelection, result);
+            Assert.False(selected);
+            Assert.Equal(string.Empty, read.Text);
+            Assert.Equal(LastWordSkipReason.NotEligibleWord, reason);
+            Assert.Equal(2, host.CollapseCalls);
         }
 
         [Fact]

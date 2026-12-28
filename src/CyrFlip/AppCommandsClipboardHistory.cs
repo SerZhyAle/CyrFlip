@@ -19,8 +19,9 @@ namespace CyrFlip
         /// <summary>Whether the history module is on; off answers <c>module-off</c> before anything of the module is read.</summary>
         bool ClipboardHistoryOn { get; }
 
-        /// <summary>The one persisted paused state, applied live and saved - the tray item's own path.</summary>
-        void SetPaused(bool paused);
+        /// <summary>The one persisted paused state, applied live and saved - the tray item's own path.
+        /// False when it is applied but could not be saved.</summary>
+        bool SetPaused(bool paused);
     }
 
     /// <summary>
@@ -100,7 +101,9 @@ namespace CyrFlip
                     ["truncated"] = items.Length < Math.Min(limit, matches.Count),
                     ["items"] = items,
                 };
-                return AppCommandResponse.Done(Localization.Format(T, "History entries listed: {0} of {1}.", items.Length, matches.Count), data);
+                return AppCommandResponse.Done(AppCommandsInspection.ListMessage(
+                    Localization.Format(T, "History entries listed: {0} of {1}.", items.Length, matches.Count), data,
+                    ("items", new[] { "id", "pinned", "copiedUtc", "preview" })), data);
             }
             catch (Exception ex)
             {
@@ -215,7 +218,7 @@ namespace CyrFlip
             {
                 if (!host.ClipboardHistoryOn) return ModuleOff(T);
                 bool paused = invocation.Flag("paused");
-                host.SetPaused(paused);
+                if (!host.SetPaused(paused)) return AppCommandsStateSwitches.NotSaved(T);
                 return AppCommandResponse.Done(
                     T(paused ? "History recording is paused." : "History recording is on."),
                     new Dictionary<string, object> { ["paused"] = paused });

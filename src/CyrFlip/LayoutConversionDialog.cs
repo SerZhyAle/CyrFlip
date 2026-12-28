@@ -48,7 +48,8 @@ namespace CyrFlip
             // turning into "<first layout> ⇄ .." when only the chord is edited (ticket S0007, DL-4).
             AddMissing(existing?.SourceKlid); AddMissing(existing?.TargetKlid);
             _source.Width = _target.Width = ComboWidth();
-            SelectKlid(_source, existing?.SourceKlid); SelectKlid(_target, existing?.TargetKlid);
+            SelectKlid(_source, existing?.SourceKlid, excludeKlid: existing?.TargetKlid);
+            SelectKlid(_target, existing?.TargetKlid, excludeKlid: (_source.SelectedItem as LayoutItem)?.Klid);
             _hotkey.Text = existing?.Hotkey ?? T("Not assigned");
             _hotkey.MinimumSize = new Size(TextWidth(HotkeyDialog.LongestChord), 0); // the longest chord we can produce
 
@@ -131,10 +132,18 @@ namespace CyrFlip
             return Math.Min(width, TextWidth(new string('W', 46)));
         }
 
-        private static void SelectKlid(ComboBox combo, string? klid)
+        private static void SelectKlid(ComboBox combo, string? klid, string? excludeKlid = null)
         {
-            for (int i = 0; i < combo.Items.Count; i++)
-                if (((LayoutItem)combo.Items[i]).Klid.Equals(klid, StringComparison.OrdinalIgnoreCase)) { combo.SelectedIndex = i; return; }
+            if (!string.IsNullOrEmpty(klid))
+            {
+                for (int i = 0; i < combo.Items.Count; i++)
+                    if (((LayoutItem)combo.Items[i]).Klid.Equals(klid, StringComparison.OrdinalIgnoreCase)) { combo.SelectedIndex = i; return; }
+            }
+            if (!string.IsNullOrEmpty(excludeKlid))
+            {
+                for (int i = 0; i < combo.Items.Count; i++)
+                    if (!((LayoutItem)combo.Items[i]).Klid.Equals(excludeKlid, StringComparison.OrdinalIgnoreCase)) { combo.SelectedIndex = i; return; }
+            }
             if (combo.Items.Count > 0) combo.SelectedIndex = 0;
         }
 

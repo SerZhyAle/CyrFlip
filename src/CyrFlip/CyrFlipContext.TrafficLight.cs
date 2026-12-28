@@ -75,6 +75,8 @@ namespace CyrFlip
             if (on && _trafficScheduler == null) StartTrafficLight();
             else if (!on && _trafficScheduler != null) StopTrafficLight();
             else if (on) ApplyTrafficLightTargets();
+            // Off: no file, not even one a killed run left behind (TRAFFICLIGHT-SUMMARY rule 4).
+            if (!on) TrafficLightSummaryFile.Shared.Stop();
             if (_trafficLightItem != null) _trafficLightItem.Visible = on;
             UpdateTrafficLightTray();
         }
@@ -98,6 +100,8 @@ namespace CyrFlip
             _trafficBeat.Tick += (_, _) => OnTrafficLightBeat();
             _trafficBeat.Start();
             _trafficScheduler.Start();
+            TrafficLightEngine engine = _trafficEngine;
+            TrafficLightSummaryFile.Shared.Start(() => TrafficLightSummaryFile.Serialize(engine));
         }
 
         private void StopTrafficLight()
@@ -107,6 +111,7 @@ namespace CyrFlip
             _trafficBeat = null;
             _trafficScheduler?.Dispose();
             _trafficScheduler = null;
+            TrafficLightSummaryFile.Shared.Stop();
             _trafficJournal?.Dispose();
             _trafficJournal = null;
             _trafficNotifier = null;
@@ -133,6 +138,7 @@ namespace CyrFlip
         private void ApplyTrafficLightTargets()
         {
             _trafficEngine?.SetTargets(_config.TrafficLightTargets);
+            TrafficLightSummaryFile.Shared.Refresh();
             if (AnyTrafficLightRecords()) WriteTrafficLightStartMarker();
             _trafficWindow?.RefreshBoard();
         }
@@ -162,6 +168,7 @@ namespace CyrFlip
 
         private void OnTrafficLightResults()
         {
+            TrafficLightSummaryFile.Shared.Refresh();
             // Coalesced: sixteen checks finishing together make one repaint, not sixteen.
             if (Interlocked.Exchange(ref _trafficResultsPosted, 1) != 0) return;
             _ui?.Post(_ =>
@@ -176,6 +183,7 @@ namespace CyrFlip
 
         private void OnTrafficLightOffline(bool offline)
         {
+            TrafficLightSummaryFile.Shared.Refresh();
             try
             {
                 if (AnyTrafficLightRecords()) _trafficJournal?.Marker(offline ? TrafficJournalMarker.Offline : TrafficJournalMarker.Online);
@@ -189,6 +197,7 @@ namespace CyrFlip
         private void OnTrafficLightBeat()
         {
             if (_disposed || _trafficEngine == null) return;
+            TrafficLightSummaryFile.Shared.Refresh(); // staleness comes with time alone, with no event
             UpdateTrafficLightTray();
             TrafficLightBalloon? balloon = _trafficNotifier?.TryTake(DateTime.UtcNow);
             if (balloon != null) ShowTrafficLightBalloon(balloon);
@@ -228,12 +237,7 @@ namespace CyrFlip
         {
             if (_trafficLightItem == null) return;
             _trafficLightItem.Visible = _config.EnableTrafficLight;
-            string text = T("Availability traffic light");
-            if (_trafficEngine != null)
-            {
-                string? summary = TrafficLightText.SummaryLine(_trafficEngine.Summary(), T);
-                if (summary != null) text += ": " + summary;
-            }
+            string text = TrafficLightText.TrayText(_trafficEngine?.Summary(), T);
             if (text != _trafficTrayText)
             {
                 _trafficTrayText = text;
@@ -319,11 +323,9 @@ namespace CyrFlip
 
         // ---- settings ----
 
-        private void OnSetTrafficLightHotkey()
+        private void OnSetTrafficLightHotkey(string? chord = null)
         {
-            using var dlg = new HotkeyDialog(_trafficLightHotkey.Display, T("Set the availability traffic light shortcut"), _config.UiLanguage);
-            if (dlg.ShowDialog(DialogOwner()) != DialogResult.OK || dlg.CapturedHotkey == null) return;
-            if (!Hotkey.TryParse(dlg.CapturedHotkey, out Hotkey next) || !ChordIsFree(next, ChordKind.TrafficLight)) return;
+            if (!TryResolveChord(chord, () => _trafficLightHotkey.Display, T("Set the availability traffic light shortcut"), ChordKind.TrafficLight, out Hotkey next)) return;
 
             _trafficLightHotkey = next;
             _config.TrafficLightHotkey = next.Display;

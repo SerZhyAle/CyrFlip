@@ -287,6 +287,7 @@ namespace CyrFlip.Tests
             [ChordKind.TextMenu] = "setting.keyboard-menu-chord",
             [ChordKind.ExchangeSend] = "setting.exchange-clipboard-send-chord",
             [ChordKind.ExchangeGet] = "setting.exchange-clipboard-get-chord",
+            [ChordKind.Scheduled] = "setting.scheduled-chord",
         };
 
         [UiSweepFact]

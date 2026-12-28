@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Xml;
 using System.Xml.Serialization;
+using Sza.AtomicFile;
 
 namespace CyrFlip
 {
@@ -144,17 +145,12 @@ namespace CyrFlip
         {
             try
             {
-                foreach (string temp in Directory.GetFiles(_folder, "*.tmp"))
-                {
-                    try
-                    {
-                        if (DateTime.UtcNow - File.GetLastWriteTimeUtc(temp) > TimeSpan.FromDays(1))
-                            File.Delete(temp);
-                    }
-                    catch { /* another writer's, or locked - next load */ }
-                }
+                AtomicFile.SweepStale(_folder, "", ".tmp", TimeSpan.FromDays(1));
             }
-            catch { /* the folder listing itself failed - Reload reports what matters */ }
+            catch (Exception ex)
+            {
+                LauncherLog.Log("Store: stale temp sweep failed: " + ex.GetType().Name);
+            }
         }
 
         /// <summary>
@@ -334,8 +330,7 @@ namespace CyrFlip
         /// <summary>Export one scenario to a portable XML of the same contract.</summary>
         public void Export(LauncherScenario item, string file)
         {
-            using FileStream stream = File.Create(file);
-            SerializeScenario(stream, item);
+            AtomicFile.Replace(file, stream => SerializeScenario(stream, item));
         }
 
         /// <summary>The verbatim document the settings file v2 carries in its <c>scenarios</c> section (S0072 5.3).</summary>
@@ -420,18 +415,14 @@ namespace CyrFlip
         private Exception? SaveItem(LauncherScenario item)
         {
             if (_readOnly) throw new InvalidOperationException("A read-only scenario store is never written.");
-            string? temp = null;
             try
             {
                 Directory.CreateDirectory(_folder);
                 string path = Path.Combine(_folder, item.Filename);
-                // Write to a sibling temp file, then replace: a crash mid-write can't leave a
-                // half-written scenario that the next load counts as corrupt. The replace is one
-                // atomic File.Replace - a delete followed by a move lost the scenario to a crash in
-                // between (S0008 LS-9) - and the temp name is this writer's own, since the live
-                // instance and a one-shot /launcher-run process can save the same scenario.
-                temp = TempPathFor(path);
-                using (FileStream stream = File.Create(temp))
+                // Sza.AtomicFile writes to a sibling temp file, flushes to disk, renames with transient-lock
+                // retries (S0008 LS-9), and removes the temp file on failure. Keep TempPathFor so the
+                // per-process temp naming ({name}.{pid}.{random}.tmp) stays unchanged.
+                AtomicFile.Replace(path, TempPathFor(path), stream =>
                 {
                     if (item.TransferXml != null && item.TransferSignature == TransferSignature(item))
                     {
@@ -439,23 +430,13 @@ namespace CyrFlip
                         stream.Write(bytes, 0, bytes.Length);
                     }
                     else SerializeScenario(stream, item);
-                }
-                if (File.Exists(path)) File.Replace(temp, path, null);
-                else File.Move(temp, path);
-                temp = null;
+                });
                 return null;
             }
             catch (Exception ex)
             {
                 LauncherLog.Log("Store: save failed for " + item.Filename + ": " + ex.GetType().Name);
                 return ex;
-            }
-            finally
-            {
-                if (temp != null)
-                {
-                    try { File.Delete(temp); } catch { /* removed as stale on a later load */ }
-                }
             }
         }
 

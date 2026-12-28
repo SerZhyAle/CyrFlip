@@ -121,26 +121,19 @@ namespace CyrFlip.Tests
         }
 
         [Fact]
-        public void CtrlShiftChordReusesHeldCtrlAndShiftAndReleasesAltAndWin()
+        public void ShiftChordReusesHeldShiftAndReleasesEveryOtherModifier()
         {
-            const int Left = 0x25;
-            Assert.True(KeyInjection.IsExtended(Left));
+            const int Home = 0x24;
+            Assert.True(KeyInjection.IsExtended(Home));
 
-            List<KeyStroke> none = KeyInjection.CtrlShiftChord(SideModifiers.None, Left, out SideModifiers releasedNone);
-            Assert.Equal(Plan(new[] { Down(LCtrl), Down(LShift), Down(Left), Up(Left), Up(LShift), Up(LCtrl) }), Plan(none));
+            List<KeyStroke> none = KeyInjection.ShiftChord(SideModifiers.None, Home, 2, out SideModifiers releasedNone);
+            Assert.Equal(Plan(new[] { Down(LShift), Down(Home), Up(Home), Down(Home), Up(Home), Up(LShift) }), Plan(none));
             Assert.Equal(SideModifiers.None, releasedNone);
 
-            List<KeyStroke> heldBoth = KeyInjection.CtrlShiftChord(SideModifiers.LCtrl | SideModifiers.LShift, Left, out SideModifiers releasedBoth);
-            Assert.Equal(Plan(new[] { Down(Left), Up(Left) }), Plan(heldBoth));
-            Assert.Equal(SideModifiers.None, releasedBoth);
-
-            List<KeyStroke> heldAltRightShift = KeyInjection.CtrlShiftChord(SideModifiers.LAlt | SideModifiers.RShift, Left, out SideModifiers releasedAlt);
-            Assert.Equal(Plan(new[] { Down(Mask), Up(Mask), Up(LAlt), Down(LCtrl), Down(Left), Up(Left), Up(LCtrl) }), Plan(heldAltRightShift));
-            Assert.Equal(SideModifiers.LAlt, releasedAlt);
-
-            List<KeyStroke> heldRCtrl = KeyInjection.CtrlShiftChord(SideModifiers.RCtrl, Left, out SideModifiers releasedRCtrl);
-            Assert.Equal(Plan(new[] { Down(LShift), Down(Left), Up(Left), Up(LShift) }), Plan(heldRCtrl));
-            Assert.Equal(SideModifiers.None, releasedRCtrl);
+            // The flip chord is usually still down: a held Ctrl must not turn Shift+Home into Ctrl+Shift+Home.
+            List<KeyStroke> chord = KeyInjection.ShiftChord(SideModifiers.LCtrl | SideModifiers.RShift, Home, 1, out SideModifiers released);
+            Assert.Equal(Plan(new[] { Down(Mask), Up(Mask), Up(LCtrl), Down(Home), Up(Home) }), Plan(chord));
+            Assert.Equal(SideModifiers.LCtrl, released);
         }
 
         [Fact]

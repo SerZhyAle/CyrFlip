@@ -63,7 +63,8 @@ namespace CyrFlip.Tests
             public FakeRecordHost()
             {
                 Fs.Directories.Add(@"C:\out");
-                Saver = new ScreenshotSaver(Fs, () => @"C:\shots", () => @"C:\dl", TimeSpan.FromSeconds(5));
+                // No test here is about the budget; a short one lets a loaded full run decide the outcome.
+                Saver = new ScreenshotSaver(Fs, () => @"C:\shots", () => @"C:\dl", TimeSpan.FromSeconds(60));
             }
 
             public bool IsRemote(string path) => LaunchTargets.IsRemotePath(path);
@@ -468,9 +469,9 @@ namespace CyrFlip.Tests
         public void ManifestDeclaresAllFiveRecordVerbsAtVersion114WithoutRemote()
         {
             AppCommandManifest m = AppCommandManifest.Shipped;
-            Assert.Equal("1.18", m.CliVersion);
+            Assert.Equal("1.27", m.CliVersion);
             string rawJson = File.ReadAllText(Path.Combine(Repo, "docs", "cli-commands.json"));
-            Assert.Contains("\"cliVersion\": \"1.18\"", rawJson);
+            Assert.Contains("\"cliVersion\": \"1.27\"", rawJson);
 
             foreach (string verb in Verbs)
             {

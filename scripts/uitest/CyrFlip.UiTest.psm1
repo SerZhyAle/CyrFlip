@@ -285,12 +285,12 @@ function Get-CyrFlipExe {
     )
     $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
     if (-not [string]::IsNullOrWhiteSpace($ExePath)) {
-        $resolved = if (Test-Path -LiteralPath $ExePath -PathType Leaf) {
+        $resolved = if ((Test-FileDoPaths $ExePath)[$ExePath] -eq 'file') {
             $ExePath
         } else {
             Join-Path $repo $ExePath
         }
-        if (-not (Test-Path -LiteralPath $resolved -PathType Leaf)) {
+        if ((Test-FileDoPaths $resolved)[$resolved] -ne 'file') {
             throw "Executable not found: $ExePath"
         }
         return (Resolve-Path -LiteralPath $resolved).Path
@@ -305,7 +305,6 @@ function Get-CyrFlipExe {
     $legacy = [System.Collections.Generic.List[string]]::new()
     $legacy.Add((Join-Path $repo "src\CyrFlip\bin\$Configuration\net48\CyrFlip_x86.exe"))
     if ($Configuration -eq 'Release') { $legacy.Add((Join-Path $repo 'bin\SingleFile-x86\CyrFlip_x86.exe')) }
-    $legacy.Add((Join-Path $repo "src\CyrFlip\bin\$Configuration\net48\CyrFlip.exe"))
     if ($Configuration -eq 'Release') { $legacy.Add((Join-Path $repo 'temp\compile\x86\CyrFlip_x86.exe')) }
 
     $candidates = switch ($Edition) {
@@ -313,8 +312,9 @@ function Get-CyrFlipExe {
         'legacy' { @($legacy) }
         default  { @($legacy) + @($modern) }
     }
+    $onDisk = Test-FileDoPaths -Path $candidates
     foreach ($candidate in $candidates) {
-        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+        if ($onDisk[$candidate] -eq 'file') {
             return (Resolve-Path -LiteralPath $candidate).Path
         }
     }
@@ -327,6 +327,349 @@ $script:CyrFlipPageKeys = @(
     'QuickNotes', 'Graphics', 'Launcher', 'TrafficLight',
     'ExchangeServer', 'Hotkeys', 'About'
 )
+
+$script:CyrFlipLegacySettingsTitles = @(
+    'CyrFlip Settings', 'Настройки CyrFlip', 'Налаштування CyrFlip', 'CyrFlip-Einstellungen',
+    'Impostazioni CyrFlip', 'Configuración de CyrFlip', 'Paramètres de CyrFlip',
+    'Configurações do CyrFlip', 'إعدادات CyrFlip', 'CyrFlip सेटिंग्स', 'CyrFlip সেটিংস',
+    'CyrFlip کی ترتیبات', 'CyrFlip 设置'
+)
+
+$script:CyrFlipModernSettingsSuffixes = @(
+    'CyrFlip - Settings', 'CyrFlip - Настройки', 'CyrFlip - Налаштування', 'CyrFlip - Einstellungen',
+    'CyrFlip - Impostazioni', 'CyrFlip - Ajustes', 'CyrFlip - Paramètres',
+    'CyrFlip - Configurações', 'CyrFlip - الإعدادات', 'CyrFlip - सेटिंग्स', 'CyrFlip - সেটিংস',
+    'CyrFlip - ترتیبات', 'CyrFlip - 设置'
+)
+
+$script:CyrFlipPageCaptions = @{
+    General          = @('General', 'Общие', 'Загальні', 'Allgemein', 'Generale', 'General', 'Général', 'Geral', 'عام', 'सामान्य', 'সাধারণ', 'عام', '常规')
+    Indicators       = @('Indicators', 'Индикаторы', 'Індикатори', 'Anzeigen', 'Indicatori', 'Indicadores', 'Indicateurs', 'Indicadores', 'المؤشرات', 'संकेतक', 'নির্দেশক', 'اشارے', '指示器')
+    WindowsLanguages = @('Windows languages', 'Языки Windows', 'Мови Windows', 'Windows-Sprachen', 'Lingue di Windows', 'Idiomas de Windows', 'Langues Windows', 'Idiomas do Windows', 'لغات Windows', 'Windows की भाषाएँ', 'Windows-এর ভাষা', 'Windows کی زبانیں', 'Windows 语言')
+    Conversions      = @('Text correction', 'Исправление текста', 'Виправлення тексту', 'Textkorrektur', 'Correzione del testo', 'Corrección de texto', 'Correction de texte', 'Correção de texto', 'تصحيح النص', 'पाठ सुधार', 'লেখা সংশোধন', 'متن کی درستی', '文本纠正')
+    SelectionMenu    = @('Selection menu', 'Меню для выделенного', 'Меню виділення', 'Auswahlmenü', 'Menu di selezione', 'Menú de selección', 'Menu de sélection', 'Menu de seleção', 'قائمة التحديد', 'चयन मेनू', 'নির্বাচন মেনু', 'انتخاب مینو', '选区菜单')
+    Symbols          = @('Symbols', 'Символы', 'Символи', 'Symbole', 'Simboli', 'Símbolos', 'Symboles', 'Símbolos', 'رموز', 'प्रतीक', 'প্রতীক', 'علامات', '符号')
+    Translate        = @('Translation', 'Перевод', 'Переклад', 'Übersetzung', 'Traduzione', 'Traducción', 'Traduction', 'Tradução', 'الترجمة', 'अनुवाद', 'অনুবাদ', 'ترجمہ', '翻译')
+    Clipboard        = @('Clipboard', 'Буфер обмена', 'Буфер обміну', 'Zwischenablage', 'Appunti', 'Portapapeles', 'Presse-papiers', 'Área de transferência', 'الحافظة', 'क्लिपबोर्ड', 'ক্লিপবোর্ড', 'کلپ بورڈ', '剪贴板')
+    QuickNotes       = @('Quick notes', 'Быстрые заметки', 'Швидкі нотатки', 'Schnellnotizen', 'Note rapide', 'Notas rápidas', 'Notes rapides', 'Notas rápidas', 'ملاحظات سريعة', 'त्वरित नोट्स', 'দ্রুত নোট', 'فوری نوٹس', '快速笔记')
+    Graphics         = @('Screenshots', 'Снимки экрана', 'Знімки екрана', 'Screenshots', 'Schermate', 'Capturas de pantalla', 'Captures d''écran', 'Capturas de ecrã', 'لقطات الشاشة', 'स्क्रीनशॉट', 'স্ক্রিনশট', 'اسکرین شاٹس', '屏幕截图')
+    Launcher         = @('Quick launch', 'Быстрый запуск', 'Швидкий запуск', 'Schnellstart', 'Avvio rapido', 'Inicio rápido', 'Lancement rapide', 'Início rápido', 'التشغيل السريع', 'त्वरित लॉन्च', 'দ্রুত চালু', 'فوری آغاز', '快速启动')
+    TrafficLight     = @('Availability traffic light', 'Светофор доступности', 'Світлофор доступності', 'Verfügbarkeits-Ampel', 'Semaforo di disponibilità', 'Semáforo de disponibilidad', 'Feu de disponibilité', 'Semáforo de disponibilidade', 'إشارة التوفر', 'उपलब्धता ट्रैफ़िक लाइट', 'প্রাপ্যতার ট্রাফিক লাইট', 'دستیابی کی ٹریفک لائٹ', '可用性信号灯')
+    ExchangeServer   = @('Exchange server', 'Сервер обмена', 'Сервер обміну', 'Austauschserver', 'Server di scambio', 'Servidor de intercambio', 'Serveur d''échange', 'Servidor de troca', 'خادم التبادل', 'एक्सचेंज सर्वर', 'এক্সচেঞ্জ সার্ভার', 'تبادلہ سرور', '交换服务器')
+    Hotkeys          = @('Hotkeys', 'Горячие клавиши', 'Гарячі клавіші', 'Tastenkürzel', 'Scorciatoie', 'Atajos de teclado', 'Raccourcis clavier', 'Atalhos de teclado', 'اختصارات لوحة المفاتيح', 'शॉर्टकट कुंजियाँ', 'শর্টকাট কী', 'شارٹ کٹ کیز', '快捷键')
+    About            = @('About', 'О программе', 'Про програму', 'Info', 'Informazioni', 'Acerca de', 'À propos', 'Sobre', 'حول', 'बारे में', 'সম্পর্কে', 'تعارف', '关于')
+}
+
+function Test-CyrFlipSettingsTitle {
+    <#
+    .SYNOPSIS
+    Identifies whether a window title belongs to the modern (page-prefixed) or legacy CyrFlip Settings
+    window and, when a page is requested, proves that the observed page matches.
+    #>
+    [CmdletBinding()]
+    param(
+        [AllowEmptyString()][AllowNull()][string]$Title = '',
+        [string]$ExpectedPageKey = '',
+        [int]$ExpectedPageIndex = -1
+    )
+    $resolvedExpected = $ExpectedPageKey
+    if ([string]::IsNullOrWhiteSpace($resolvedExpected) -and $ExpectedPageIndex -ge 0) {
+        $resolvedExpected = Get-CyrFlipPageKey -Index $ExpectedPageIndex
+    }
+    $clean = if ($null -eq $Title) { '' } else { $Title.Trim() }
+    if (-not $clean) {
+        return [pscustomobject]@{
+            IsSettings = $false; Edition = $null; PageTitle = $null; ObservedPageKey = $null
+            PageObservation = 'none'; PageMatched = $false; Reason = 'Window title is empty.'
+        }
+    }
+
+    if ($script:CyrFlipLegacySettingsTitles -contains $clean) {
+        return [pscustomobject]@{
+            IsSettings = $true; Edition = 'legacy'; PageTitle = $null; ObservedPageKey = $null
+            PageObservation = 'legacy-static-title'; PageMatched = $true; Reason = ''
+        }
+    }
+
+    foreach ($suffix in $script:CyrFlipModernSettingsSuffixes) {
+        if ($clean -eq $suffix) {
+            $pageMatched = [string]::IsNullOrWhiteSpace($resolvedExpected)
+            $reason = if ($pageMatched) { '' } else { "Modern Settings window title '$clean' has no observed page prefix; expected '$resolvedExpected'." }
+            return [pscustomobject]@{
+                IsSettings = $true; Edition = 'modern'; PageTitle = $null; ObservedPageKey = $null
+                PageObservation = 'modern-no-prefix'; PageMatched = $pageMatched; Reason = $reason
+            }
+        }
+        $pattern = '^(.+?)\s+[-–—]\s+' + [regex]::Escape($suffix) + '$'
+        $m = [regex]::Match($clean, $pattern)
+        if ($m.Success) {
+            $pageTitle = $m.Groups[1].Value.Trim()
+            $observedKey = $null
+            foreach ($entry in $script:CyrFlipPageCaptions.GetEnumerator()) {
+                if ($entry.Value -contains $pageTitle) { $observedKey = $entry.Key; break }
+            }
+            $pageMatched = $true
+            $reason = ''
+            if (-not [string]::IsNullOrWhiteSpace($resolvedExpected)) {
+                if ($observedKey -ne $resolvedExpected) {
+                    $pageMatched = $false
+                    $obsLabel = if ($observedKey) { $observedKey } else { 'unknown' }
+                    $reason = "Settings window observed page '$obsLabel' ('$pageTitle'), expected '$resolvedExpected'."
+                }
+            }
+            return [pscustomobject]@{
+                IsSettings = $true; Edition = 'modern'; PageTitle = $pageTitle; ObservedPageKey = $observedKey
+                PageObservation = 'title-prefix'; PageMatched = $pageMatched; Reason = $reason
+            }
+        }
+    }
+
+    [pscustomobject]@{
+        IsSettings = $false; Edition = $null; PageTitle = $null; ObservedPageKey = $null
+        PageObservation = 'none'; PageMatched = $false
+        Reason = "Window title '$clean' is not a CyrFlip Settings window."
+    }
+}
+
+function Select-CyrFlipSettingsWindow {
+    <#
+    .SYNOPSIS
+    Pure target-selection logic for CyrFlip Settings: accepts modern localized page-prefixed and
+    legacy Settings windows, rejects backup-restore and same-process blocking dialogs, rejects
+    non-foreground blocked windows when requested, and checks observed page identity.
+    #>
+    [CmdletBinding()]
+    param(
+        [AllowEmptyCollection()][object[]]$Windows = @(),
+        [string]$ExpectedPageKey = '',
+        [int]$ExpectedPageIndex = -1,
+        [IntPtr]$ForegroundHandle = [IntPtr]::Zero,
+        [switch]$RequireForeground,
+        [int]$MinWidth = 500,
+        [int]$MinHeight = 350
+    )
+    $list = @($Windows | Where-Object { $null -ne $_ })
+    $candidates = @()
+    foreach ($w in $list) {
+        $id = Test-CyrFlipSettingsTitle -Title $w.Title -ExpectedPageKey $ExpectedPageKey -ExpectedPageIndex $ExpectedPageIndex
+        if ($id.IsSettings -and $w.Width -ge $MinWidth -and $w.Height -ge $MinHeight) {
+            $candidates += [pscustomobject]@{ Window = $w; Identity = $id }
+        }
+    }
+
+    if ($candidates.Count -eq 0) {
+        $dialog = $list | Where-Object { $_.Width -ge 150 -and $_.Height -ge 100 } | Select-Object -First 1
+        if ($dialog) {
+            return [pscustomobject]@{
+                Matched = $false; Window = $null; Identity = $null; Blocked = $true; BlockingWindow = $dialog
+                Reason = "No CyrFlip Settings window found; blocked by dialog '$($dialog.Title)' ($($dialog.Width)x$($dialog.Height))."
+            }
+        }
+        return [pscustomobject]@{
+            Matched = $false; Window = $null; Identity = $null; Blocked = $false; BlockingWindow = $null
+            Reason = 'No CyrFlip Settings window found.'
+        }
+    }
+
+    $picked = $candidates | Sort-Object { $_.Window.Width * $_.Window.Height } -Descending | Select-Object -First 1
+    $settings = $picked.Window
+    $identity = $picked.Identity
+
+    $blocker = $list | Where-Object {
+        $_.Handle -ne $settings.Handle -and
+        $_.ProcessId -eq $settings.ProcessId -and
+        $_.Width -ge 150 -and $_.Height -ge 100 -and
+        -not (Test-CyrFlipSettingsTitle -Title $_.Title).IsSettings
+    } | Select-Object -First 1
+
+    if ($blocker) {
+        return [pscustomobject]@{
+            Matched = $false; Window = $settings; Identity = $identity; Blocked = $true; BlockingWindow = $blocker
+            Reason = "Settings window '$($settings.Title)' is blocked by dialog '$($blocker.Title)' ($($blocker.Width)x$($blocker.Height))."
+        }
+    }
+
+    if ($RequireForeground -and $ForegroundHandle -ne [IntPtr]::Zero -and $ForegroundHandle -ne $settings.Handle) {
+        $fgWin = $list | Where-Object { $_.Handle -eq $ForegroundHandle } | Select-Object -First 1
+        $fgLabel = if ($fgWin) { $fgWin.Title } else { "HWND $ForegroundHandle" }
+        return [pscustomobject]@{
+            Matched = $false; Window = $settings; Identity = $identity; Blocked = $true; BlockingWindow = $fgWin
+            Reason = "Settings window '$($settings.Title)' is blocked by another foreground window '$fgLabel'."
+        }
+    }
+
+    if (-not $identity.PageMatched) {
+        return [pscustomobject]@{
+            Matched = $false; Window = $settings; Identity = $identity; Blocked = $false; BlockingWindow = $null
+            Reason = $identity.Reason
+        }
+    }
+
+    [pscustomobject]@{
+        Matched = $true; Window = $settings; Identity = $identity; Blocked = $false; BlockingWindow = $null
+        Reason = ''
+    }
+}
+
+function Wait-CyrFlipSettingsWindow {
+    <#
+    .SYNOPSIS
+    Waits for a live, unblocked CyrFlip Settings window (modern page-prefixed or legacy) and
+    optionally activates it and verifies foreground ownership and observed page identity.
+    #>
+    [CmdletBinding()]
+    param(
+        [string[]]$ProcessName = @('CyrFlip', 'CyrFlip_x86'),
+        [string]$ExpectedPageKey = '',
+        [int]$ExpectedPageIndex = -1,
+        [int]$TimeoutSeconds = 15,
+        [switch]$Activate,
+        [switch]$RequireForeground
+    )
+    Initialize-UiTestNative
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    $lastResult = $null
+    do {
+        $windows = @(Get-AppWindows -ProcessName $ProcessName)
+        $res = Select-CyrFlipSettingsWindow -Windows $windows -ExpectedPageKey $ExpectedPageKey -ExpectedPageIndex $ExpectedPageIndex
+        $lastResult = $res
+        if ($res.Matched) { break }
+        if ($TimeoutSeconds -gt 0) { Start-Sleep -Milliseconds 300 }
+    } while ((Get-Date) -lt $deadline)
+
+    if (-not $lastResult -or -not $lastResult.Matched) {
+        $msg = if ($lastResult -and $lastResult.Reason) { $lastResult.Reason } else { 'The settings window did not open.' }
+        throw $msg
+    }
+
+    $settings = $lastResult.Window
+    if ($Activate) {
+        [void][CyrFlipUi]::SetForegroundWindow($settings.Handle)
+        Start-Sleep -Milliseconds 700
+        $windows = @(Get-AppWindows -ProcessName $ProcessName)
+        $fg = [CyrFlipUi]::GetForegroundWindow()
+        $verify = Select-CyrFlipSettingsWindow -Windows $windows -ExpectedPageKey $ExpectedPageKey -ExpectedPageIndex $ExpectedPageIndex -ForegroundHandle $fg -RequireForeground:$RequireForeground
+        if (-not $verify.Matched) {
+            if ($RequireForeground -and $fg -ne [IntPtr]::Zero -and $fg -ne $settings.Handle) {
+                $fgTitle = [CyrFlipUi]::Text($fg)
+                throw "The intended Settings window '$($settings.Title)' is blocked by another foreground window '$fgTitle'."
+            }
+            throw $verify.Reason
+        }
+        $lastResult = $verify
+        $settings = $verify.Window
+    }
+
+    [pscustomobject]@{
+        ProcessId         = $settings.ProcessId
+        Handle            = $settings.Handle
+        Title             = $settings.Title
+        Class             = $settings.Class
+        Width             = $settings.Width
+        Height            = $settings.Height
+        Edition           = $lastResult.Identity.Edition
+        ObservedPageKey   = $lastResult.Identity.ObservedPageKey
+        ObservedPageTitle = $lastResult.Identity.PageTitle
+        PageObservation   = $lastResult.Identity.PageObservation
+    }
+}
+
+function Test-CyrFlipSettingsShotsResult {
+    <#
+    .SYNOPSIS
+    Verifies capture accounting for Save-SettingsShots.ps1: every requested page must be present,
+    have a non-empty image file of valid Settings dimensions, and carry verified page identity.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][int[]]$RequestedIndices,
+        [AllowEmptyCollection()][object[]]$Captures = @(),
+        [ValidateSet('modern', 'legacy')][string]$Edition = 'modern',
+        [int]$MinWidth = 450,
+        [int]$MinHeight = 300,
+        [switch]$SkipFileCheck
+    )
+    $failures = @()
+    $validCount = 0
+    $byIndex = @{}
+    foreach ($c in @($Captures | Where-Object { $null -ne $_ })) {
+        $byIndex[[int]$c.Index] = $c
+    }
+
+    if ($RequestedIndices.Count -eq 0) {
+        $failures += [pscustomobject]@{ Name = 'no-requested-pages'; Reason = 'No Settings pages were requested.' }
+    }
+
+    $shotPaths = @(if (-not $SkipFileCheck) { $byIndex.Values | ForEach-Object { $_.Path } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } })
+    $shotInfo = if ($shotPaths.Count -gt 0) { Get-FileDoPathInfo -Path $shotPaths } else { @{} }
+
+    foreach ($idx in $RequestedIndices) {
+        $expectedKey = Get-CyrFlipPageKey -Index $idx
+        $label = if ($expectedKey) { "$idx ($expectedKey)" } else { "$idx" }
+        if (-not $byIndex.ContainsKey($idx)) {
+            $failures += [pscustomobject]@{
+                Name   = "missing-page-$idx"
+                Reason = "Requested Settings page $label was not captured."
+            }
+            continue
+        }
+        $cap = $byIndex[$idx]
+        $pageOk = $true
+
+        if ([int]$cap.Width -lt $MinWidth -or [int]$cap.Height -lt $MinHeight) {
+            $failures += [pscustomobject]@{
+                Name   = "undersized-page-$idx"
+                Reason = "Captured image for page $label is $($cap.Width)x$($cap.Height), below minimum ${MinWidth}x${MinHeight} (possible blocking dialog)."
+            }
+            $pageOk = $false
+        }
+
+        if (-not $SkipFileCheck) {
+            if ([string]::IsNullOrWhiteSpace($cap.Path) -or $shotInfo[$cap.Path].kind -eq 'none') {
+                $failures += [pscustomobject]@{
+                    Name   = "missing-file-$idx"
+                    Reason = "Screenshot file for page $label is missing: '$($cap.Path)'."
+                }
+                $pageOk = $false
+            }
+            elseif ($shotInfo[$cap.Path].sizeBytes -le 0) {
+                $failures += [pscustomobject]@{
+                    Name   = "empty-file-$idx"
+                    Reason = "Screenshot file for page $label is empty: '$($cap.Path)'."
+                }
+                $pageOk = $false
+            }
+        }
+
+        if ($Edition -eq 'modern') {
+            if ($cap.Edition -ne 'modern' -or $cap.PageObservation -ne 'title-prefix' -or ($expectedKey -and $cap.ObservedPageKey -ne $expectedKey)) {
+                $failures += [pscustomobject]@{
+                    Name   = "unverified-page-$idx"
+                    Reason = "Page $label identity was not verified on modern edition (Edition='$($cap.Edition)', PageObservation='$($cap.PageObservation)', ObservedPageKey='$($cap.ObservedPageKey)', Title='$($cap.Title)')."
+                }
+                $pageOk = $false
+            }
+        }
+        else {
+            if ($cap.Edition -ne 'legacy' -or $cap.PageObservation -ne 'legacy-static-title') {
+                $failures += [pscustomobject]@{
+                    Name   = "unverified-page-$idx"
+                    Reason = "Page $label identity was not verified on legacy edition (Edition='$($cap.Edition)', PageObservation='$($cap.PageObservation)', Title='$($cap.Title)')."
+                }
+                $pageOk = $false
+            }
+        }
+
+        if ($pageOk) { $validCount++ }
+    }
+
+    [pscustomobject]@{
+        Passed         = ($failures.Count -eq 0)
+        RequestedCount = $RequestedIndices.Count
+        CapturedCount  = $validCount
+        Failures       = @($failures)
+    }
+}
 
 function Get-CyrFlipPageKey {
     <#
@@ -342,32 +685,29 @@ function Get-CyrFlipPageKey {
 function Enter-CyrFlipSettingsProfile {
     <#
     .SYNOPSIS
-    Ensures HKCU:\Software\CyrFlip exists and marks WelcomeShown=1 so automated Settings checks
-    on a fresh stage machine open Settings directly instead of the first-run welcome tour.
+    Ensures HKCU:\Software\CyrFlip exists and marks WelcomeShown=1, BackupOfferOpen=0, and
+    BackupRestoreDeclined so automated Settings checks on a fresh stage machine open Settings
+    directly instead of the first-run welcome tour or backup-restore dialog.
     Pass the returned object to Exit-CyrFlipSettingsProfile in finally.
     #>
     [CmdletBinding()]
     param()
     $keyPath = 'HKCU:\Software\CyrFlip'
-    $existed = Test-Path -LiteralPath $keyPath
-    $hadWelcome = $false
-    $welcomeValue = $null
-    if ($existed) {
-        $props = Get-ItemProperty -LiteralPath $keyPath -ErrorAction SilentlyContinue
-        if ($props -and ($props.PSObject.Properties.Name -contains 'WelcomeShown')) {
-            $hadWelcome = $true
-            $welcomeValue = $props.WelcomeShown
-        }
-    }
-    else {
-        New-Item -Path $keyPath -Force | Out-Null
+    $values = Get-FileDoRegistryValues -Key $keyPath
+    $existed = $null -ne $values
+    if (-not $existed) { New-Item -Path $keyPath -Force | Out-Null }
+    $saved = @{}
+    foreach ($name in 'WelcomeShown', 'BackupOfferOpen', 'BackupRestoreDeclined') {
+        $present = $existed -and $values.ContainsKey($name)
+        $saved[$name] = @{ Present = $present; Value = if ($present) { $values[$name].Value } else { $null } }
     }
     New-ItemProperty -Path $keyPath -Name 'WelcomeShown' -Value 1 -PropertyType DWord -Force | Out-Null
+    New-ItemProperty -Path $keyPath -Name 'BackupOfferOpen' -Value 0 -PropertyType DWord -Force | Out-Null
+    New-ItemProperty -Path $keyPath -Name 'BackupRestoreDeclined' -Value 'uitest-suppressed' -PropertyType String -Force | Out-Null
     [pscustomobject]@{
-        KeyPath      = $keyPath
-        Existed      = $existed
-        HadWelcome   = $hadWelcome
-        WelcomeValue = $welcomeValue
+        KeyPath = $keyPath
+        Existed = $existed
+        Saved   = $saved
     }
 }
 
@@ -380,17 +720,21 @@ function Exit-CyrFlipSettingsProfile {
     param($State)
     if (-not $State) { return }
     if (-not $State.Existed) {
-        if (Test-Path -LiteralPath $State.KeyPath) {
+        if (Test-FileDoRegistryKey $State.KeyPath) {
             Remove-Item -LiteralPath $State.KeyPath -Recurse -Force -ErrorAction SilentlyContinue
         }
         return
     }
-    if (-not (Test-Path -LiteralPath $State.KeyPath)) { return }
-    if ($State.HadWelcome) {
-        New-ItemProperty -Path $State.KeyPath -Name 'WelcomeShown' -Value $State.WelcomeValue -PropertyType DWord -Force | Out-Null
-    }
-    else {
-        Remove-ItemProperty -Path $State.KeyPath -Name 'WelcomeShown' -ErrorAction SilentlyContinue
+    if (-not (Test-FileDoRegistryKey $State.KeyPath)) { return }
+    foreach ($name in 'WelcomeShown', 'BackupOfferOpen', 'BackupRestoreDeclined') {
+        $entry = $State.Saved[$name]
+        if ($entry -and $entry.Present) {
+            $type = if ($name -eq 'BackupRestoreDeclined') { 'String' } else { 'DWord' }
+            New-ItemProperty -Path $State.KeyPath -Name $name -Value $entry.Value -PropertyType $type -Force | Out-Null
+        }
+        else {
+            Remove-ItemProperty -Path $State.KeyPath -Name $name -ErrorAction SilentlyContinue
+        }
     }
 }
 
@@ -411,14 +755,14 @@ function Get-CyrFlipSubjectBanner {
         [int]$ProcessId
     )
     $proc = if ($ProcessId) {
-        Get-FileDoProcesses | Where-Object { $_.pid -eq $ProcessId } | Select-Object -First 1
+        Get-FileDoProcesses -Id $ProcessId | Select-Object -First 1
     } else {
         Get-FileDoProcesses -Name @('CyrFlip', 'CyrFlip_x86') | Select-Object -First 1
     }
     $path = if ($ExePath) { $ExePath } elseif ($proc -and $proc.path) { $proc.path } else { $null }
     $pidStr = if ($proc) { "pid $($proc.pid)" } else { "no-process" }
 
-    $version = if ($path -and (Test-Path $path)) { (Get-Item $path).VersionInfo.FileVersion } else { "unknown-version" }
+    $version = if ($path -and (Test-FileDoPaths $path)[$path] -ne 'none') { (Get-FileDoFileVersion -Path $path).FileVersion } else { "unknown-version" }
     $kind = "unknown"
     if ($path) {
         if ($path -like "*\WindowsApps\*" -or $path -like "*\publishing\msix\*") { $kind = "MSIX / packaged" }
@@ -429,7 +773,7 @@ function Get-CyrFlipSubjectBanner {
     return [pscustomobject]@{
         ExePath     = $path
         FileVersion = $version
-        ProcessId   = if ($proc) { $proc.Id } else { $null }
+        ProcessId   = if ($proc) { $proc.pid } else { $null }
         Kind        = $kind
         BannerText  = "exe: $path ($kind, FileVersion $version, $pidStr)"
         SubjectAxis = "$pidStr $path $version"
@@ -469,7 +813,7 @@ function Stop-CyrFlipApp {
     Get-Process -Name $ProcessName -ErrorAction SilentlyContinue | ForEach-Object {
         $_.CloseMainWindow() | Out-Null
         Start-Sleep -Milliseconds 300
-        if (-not $_.HasExited) { Stop-Process -Id $_.Id -Force }
+        Stop-FileDoChild $_
     }
 }
 
@@ -498,6 +842,67 @@ function Get-TrayIcons {
     }
 }
 
+function Get-OverflowTrayIcons {
+    <#
+    .SYNOPSIS
+    Opens the Windows 11 hidden-icons flyout and returns its icons; the flyout stays open for the click.
+    .DESCRIPTION
+    The XAML taskbar has no toolbar for MSAA and builds the flyout's elements only while it is open
+    (CYRFLP-0332). The chevron is clicked by its class, automation id and position, so no caption is
+    matched in any display language. Win+B then Enter is not used: it can open Start (CYRFLP-0505).
+    #>
+    [CmdletBinding()]
+    param()
+    Initialize-UiTestNative
+    $byClass = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::ClassNameProperty, 'TopLevelWindowForOverflowXamlIsland')
+    $root = [System.Windows.Automation.AutomationElement]::RootElement
+    $flyout = $root.FindFirst([System.Windows.Automation.TreeScope]::Children, $byClass)
+    if (-not $flyout -or $flyout.Current.IsOffscreen) {
+        $taskbar = $root.FindFirst([System.Windows.Automation.TreeScope]::Children,
+            [System.Windows.Automation.PropertyCondition]::new(
+                [System.Windows.Automation.AutomationElement]::ClassNameProperty, 'Shell_TrayWnd'))
+        if (-not $taskbar) { return }
+        $isTrayButton = [System.Windows.Automation.AndCondition]::new(
+            [System.Windows.Automation.PropertyCondition]::new(
+                [System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'SystemTrayIcon'),
+            [System.Windows.Automation.PropertyCondition]::new(
+                [System.Windows.Automation.AutomationElement]::ClassNameProperty, 'SystemTray.NormalButton'))
+        $buttons = @($taskbar.FindAll([System.Windows.Automation.TreeScope]::Descendants, $isTrayButton) |
+            Where-Object { -not $_.Current.BoundingRectangle.IsEmpty } |
+            Sort-Object { $_.Current.BoundingRectangle.X })
+        if ($buttons.Count -eq 0) { return }
+        # The chevron is the outermost button of the tray: leftmost, or rightmost on a mirrored (RTL) taskbar.
+        $bar = $taskbar.Current.BoundingRectangle
+        $mirrored = $buttons[0].Current.BoundingRectangle.X -lt ($bar.X + $bar.Width / 2)
+        $chevron = if ($mirrored) { $buttons[-1] } else { $buttons[0] }
+        $rect = $chevron.Current.BoundingRectangle
+        Invoke-MouseClick -X ([int]($rect.X + $rect.Width / 2)) -Y ([int]($rect.Y + $rect.Height / 2))
+        Start-Sleep -Milliseconds 700
+        $flyout = $root.FindFirst([System.Windows.Automation.TreeScope]::Children, $byClass)
+        if (-not $flyout) {
+            # No chevron (nothing is hidden): close whatever that button opened.
+            [CyrFlipUi]::keybd_event(0x1B, 0, 0, [IntPtr]::Zero)
+            [CyrFlipUi]::keybd_event(0x1B, 0, 2, [IntPtr]::Zero)
+        }
+    }
+    if (-not $flyout) { return }
+    $isButton = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
+    foreach ($button in $flyout.FindAll([System.Windows.Automation.TreeScope]::Descendants, $isButton)) {
+        $c = $button.Current
+        $r = $c.BoundingRectangle
+        if (-not $c.Name -or $r.IsEmpty) { continue }
+        [pscustomobject]@{
+            Name     = $c.Name
+            X        = [int]($r.X + $r.Width / 2)
+            Y        = [int]($r.Y + $r.Height / 2)
+            Left     = [int]$r.X; Top = [int]$r.Y; Width = [int]$r.Width; Height = [int]$r.Height
+            Overflow = $true
+        }
+    }
+}
+
 function Get-TrayIcon {
     <#
     .SYNOPSIS
@@ -510,6 +915,11 @@ function Get-TrayIcon {
     [CmdletBinding()]
     param([string]$NameLike = '*CyrFlip*')
     $all = @(Get-TrayIcons | Where-Object { $_.Name -like $NameLike })
+    if ($all.Count -eq 0) {
+        # Windows 11: the icon may sit in the closed flyout, which has to be opened to be seen at all.
+        $all = @(Get-OverflowTrayIcons | Where-Object { $_.Name -like $NameLike })
+        if ($all.Count -gt 0) { return $all[0] }
+    }
     if ($all.Count -eq 0) {
         Write-Error "No tray icon matching '$NameLike' - is the app running?"
         return
@@ -598,7 +1008,7 @@ function Start-TargetWindow {
         Start-Sleep -Milliseconds 300
     }
     if ([CyrFlipUi]::GetForegroundWindow() -ne $h) {
-        Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+        Stop-FileDoChild $p
         throw "Target window never reached the foreground - close any modal dialog and retry."
     }
     Start-Sleep -Milliseconds 500
@@ -748,7 +1158,7 @@ function Test-ShiftLockMode {
     Is "Press SHIFT to turn off Caps Lock" set? That is KLLF_SHIFTLOCK (0x10000) in
     HKCU\Keyboard Layout\Attributes - with it, the CapsLock key cannot turn the lock off.
     #>
-    $value = (Get-ItemProperty -Path 'HKCU:\Keyboard Layout' -Name Attributes -ErrorAction SilentlyContinue).Attributes
+    $value = Get-FileDoRegistryValue 'HKCU:\Keyboard Layout' Attributes
     $null -ne $value -and (([uint32]$value -band 0x10000) -ne 0)
 }
 
@@ -781,8 +1191,8 @@ function Get-AppWindows {
     [CmdletBinding()]
     param([string[]]$ProcessName = @('CyrFlip', 'CyrFlip_x86'))
     Initialize-UiTestNative
-    Get-Process -Name $ProcessName -ErrorAction SilentlyContinue | ForEach-Object {
-        $procId = $_.Id
+    Get-FileDoProcesses -Name $ProcessName | ForEach-Object {
+        $procId = $_.pid
         [CyrFlipUi]::ProcessWindows([uint32]$procId, $true) | ForEach-Object {
             $h = $_
             $r = New-Object CyrFlipUi+RECT
@@ -868,7 +1278,7 @@ function Save-WindowShot {
     }
     $full = if ([System.IO.Path]::IsPathRooted($Path)) { $Path } else { Join-Path (Get-Location) $Path }
     $parent = Split-Path -Parent $full
-    if ($parent) { New-Item -ItemType Directory -Force -Path $parent | Out-Null }
+    if ($parent) { New-FileDoDirectory -Path $parent }
     $bmp.Save($full, [System.Drawing.Imaging.ImageFormat]::Png)
     $bmp.Dispose()
     if (-not $ok) { Write-Warning "PrintWindow returned false - the image may be blank." }
@@ -888,9 +1298,10 @@ function Get-CyrFlipDataFolder {
     $portable = Join-Path $env:LOCALAPPDATA 'CyrFlip'
     $store = Join-Path $env:LOCALAPPDATA 'Packages\SZA.CyrFlip_fdk7e19xt9z9j\LocalCache\Local\CyrFlip'
     $legacy = Join-Path $env:ProgramData 'CyrFlip'
-    if (Test-Path $portable) { return [pscustomobject]@{ Path = $portable; Packaged = $false } }
-    if (Test-Path $store) { return [pscustomobject]@{ Path = $store; Packaged = $true } }
-    if (Test-Path $legacy) { return [pscustomobject]@{ Path = $legacy; Packaged = $true } }
+    $onDisk = Test-FileDoPaths -Path $portable, $store, $legacy
+    if ($onDisk[$portable] -ne 'none') { return [pscustomobject]@{ Path = $portable; Packaged = $false } }
+    if ($onDisk[$store] -ne 'none') { return [pscustomobject]@{ Path = $store; Packaged = $true } }
+    if ($onDisk[$legacy] -ne 'none') { return [pscustomobject]@{ Path = $legacy; Packaged = $true } }
     [pscustomobject]@{ Path = $portable; Packaged = $false }
 }
 
@@ -938,8 +1349,9 @@ function Get-ImageLuminance {
 }
 
 Export-ModuleMember -Function Enable-UiTestDpi, Get-CyrFlipExe, Get-CyrFlipPageKey, Enter-CyrFlipSettingsProfile, Exit-CyrFlipSettingsProfile,
+    Test-CyrFlipSettingsTitle, Select-CyrFlipSettingsWindow, Wait-CyrFlipSettingsWindow, Test-CyrFlipSettingsShotsResult,
     Test-CyrFlipRunning, Get-CyrFlipDataFolder, Get-CyrFlipSubjectBanner, Start-CyrFlipApp, Stop-CyrFlipApp,
     Get-TrayIcons, Get-TrayIcon, Invoke-MouseClick, Invoke-TrayClick, Start-TargetWindow, Get-WindowLayout,
     Set-WindowForeground, Get-InstalledLayouts, Get-ForegroundWindowInfo, Get-AppWindows,
     Wait-AppWindow, Find-AppWindow, Save-WindowShot, Get-AppResourceUsage, Switch-WindowLayout,
-    Get-CapsLockState, Set-CapsLockState, Test-ShiftLockMode, Get-ClipboardSequence, Send-SettingChange, Get-ImageLuminance
+    Get-CapsLockState, Set-CapsLockState, Stop-FileDoChild, Test-ShiftLockMode, Get-ClipboardSequence, Send-SettingChange, Get-ImageLuminance

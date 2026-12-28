@@ -1,7 +1,7 @@
 @@ShortDescription
 Uma caixa de ferramentas na bandeja para o teclado e a área de trabalho: uma marca de layout ao vivo junto ao cursor de texto, correção com uma tecla do texto digitado no layout errado ou com o CapsLock ligado e captura de uma região da tela - e, opcionais, um menu sobre a seleção, um tradutor local, notas rápidas, histórico da área de transferência e Início rápido.
 @@Description
-O CyrFlip é uma caixa de ferramentas na bandeja para o teclado e a área de trabalho. Logo de saída, ele mantém você no layout certo e corrige o texto digitado no layout errado; todo o resto é um módulo opcional que você ativa quando precisar.
+Veja seu layout ativo junto ao cursor e corrija o texto digitado no layout errado com uma tecla. Esta caixa de ferramentas também corrige CapsLock e captura áreas da tela; os demais módulos ficam desligados até você ativá-los.
 
 Digite no layout certo. Uma marca de layout ao vivo fica ao lado do cursor de texto piscante, para você sempre saber em que layout está prestes a digitar - até nos navegadores e na caixa de chat do VS Code, aonde a maioria dos indicadores não chega. A mesma marca pode substituir o ponteiro de texto do mouse e aparece no ícone da área de notificação. Cada um dos 13 idiomas selecionados tem sua própria cor, qualquer outro layout do Windows ainda recebe seu código de duas letras, e o CapsLock acrescenta uma moldura fina em volta da marca.
 

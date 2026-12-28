@@ -17,6 +17,18 @@ namespace CyrFlip
         public const int VK_MENU = 0x12; // Alt
         public const int VK_LWIN = 0x5B;
         public const int VK_RWIN = 0x5C;
+        public const int VK_RETURN = 0x0D;
+
+        /// <summary>
+        /// A code of CyrFlip's own for the keypad Enter (INPUT-CHORD 0.8 item U). Windows reports it as
+        /// VK_RETURN with the extended flag, so it sits above the 0xFF virtual-key range and can never
+        /// collide with a real code. Hotkeys are matched by the low-level hook only, never by
+        /// RegisterHotKey, so the code never reaches Windows.
+        /// </summary>
+        public const int VK_NUMPAD_ENTER = 0x10D;
+
+        /// <summary>The trigger code of a key event: the keypad Enter (VK_RETURN + extended) becomes <see cref="VK_NUMPAD_ENTER"/>.</summary>
+        public static int TriggerVk(int vk, bool extended) => vk == VK_RETURN && extended ? VK_NUMPAD_ENTER : vk;
 
         public bool Ctrl { get; }
         public bool Shift { get; }
@@ -167,6 +179,7 @@ namespace CyrFlip
             Add(0x6D, "NumpadSubtract");
             Add(0x6E, "NumpadDecimal");
             Add(0x6F, "NumpadDivide");
+            Add(VK_NUMPAD_ENTER, "NumpadEnter");
 
             Add(0xDB, "BracketLeft");
             Add(0xDD, "BracketRight");
@@ -175,6 +188,9 @@ namespace CyrFlip
             Add(0xBB, "Equal");
             Add(0xBD, "Minus");
             Add(0xDC, "Backslash");
+            // INPUT-CHORD 0.8 item U: VK_OEM_3 (the key left of 1) and VK_OEM_102 (the extra ISO key).
+            Add(0xC0, "Backquote");
+            Add(0xE2, "IntlBackslash");
 
             Add(0xB3, "MediaPlayPause");
             Add(0xB0, "MediaTrackNext");

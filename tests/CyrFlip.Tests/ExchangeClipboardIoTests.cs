@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using CyrFlip;
+using Sza.ClipboardGuard;
 using Xunit;
 
 namespace CyrFlip.Tests
@@ -398,6 +399,89 @@ namespace CyrFlip.Tests
                     Assert.Equal(Color.FromArgb(255, 60, 80, 200).ToArgb(), again.GetPixel(1, 1).ToArgb());
                 }
             }
+        }
+
+        [Fact]
+        public void ACorruptRawPngWithCorruptDibFailsTheSendAndDoesNotFallBackToText()
+        {
+            // F4-06: corrupt 8-byte PNG header + corrupt CF_DIB + caption must fail with a picture reason
+            var c = new FakeClipboard()
+                .With(ClipboardFormats.Png, new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x00, 0x00, 0x00, 0x00 })
+                .With(WindowInterop.CF_DIB, new byte[] { 0xDE, 0xAD, 0xBE, 0xEF, 0x01, 0x02, 0x03, 0x04 })
+                .With(WindowInterop.CF_UNICODETEXT, Utf16("a caption that must not be sent"));
+            ExchangeOutcome<ExchangeClipboardPayload> r = Read(c);
+            Assert.False(r.Ok);
+            Assert.Equal(ExchangeCodes.NothingToSend, r.Code);
+            Assert.Null(r.Value);
+        }
+
+        [Fact]
+        public void ACorruptRawPngAloneBesideTextFailsWithoutFallingBackToText()
+        {
+            var c = new FakeClipboard()
+                .With(ClipboardFormats.Png, new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x00, 0x00, 0x00, 0x00 })
+                .With(WindowInterop.CF_UNICODETEXT, Utf16("a caption that must not be sent"));
+            ExchangeOutcome<ExchangeClipboardPayload> r = Read(c);
+            Assert.False(r.Ok);
+            Assert.Equal(ExchangeCodes.NothingToSend, r.Code);
+            Assert.Null(r.Value);
+        }
+
+        [Fact]
+        public void ACorruptRawPngFallsThroughToAValidDibOfTheSamePicture()
+        {
+            byte[] dib = ClipboardImage.EncodeDib(new Bitmap(3, 2));
+            var c = new FakeClipboard()
+                .With(ClipboardFormats.Png, new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x00, 0x00, 0x00, 0x00 })
+                .With(WindowInterop.CF_DIB, dib)
+                .With(WindowInterop.CF_UNICODETEXT, Utf16("a caption that must not be sent"));
+            ExchangeOutcome<ExchangeClipboardPayload> r = Read(c);
+            Assert.True(r.Ok);
+            Assert.Equal("image", r.Value!.Kind);
+            Assert.True(ClipboardImage.IsValidPng(r.Value.Bytes));
+        }
+
+        [Fact]
+        public void IsValidPngRejectsCorruptTruncatedAndOversizedPngsAndAcceptsPaddedValidPng()
+        {
+            byte[] valid = TinyPng();
+            Assert.True(ClipboardImage.IsValidPng(valid));
+
+            var padded = new byte[valid.Length + 16];
+            Buffer.BlockCopy(valid, 0, padded, 0, valid.Length);
+            Assert.True(ClipboardImage.IsValidPng(padded));
+
+            Assert.False(ClipboardImage.IsValidPng(null));
+            Assert.False(ClipboardImage.IsValidPng(new byte[0]));
+            Assert.False(ClipboardImage.IsValidPng(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x00, 0x00, 0x00, 0x00 }));
+
+            var headerOnly = new byte[33];
+            Buffer.BlockCopy(valid, 0, headerOnly, 0, 33);
+            Assert.False(ClipboardImage.IsValidPng(headerOnly));
+
+            var truncated = new byte[valid.Length - 12];
+            Buffer.BlockCopy(valid, 0, truncated, 0, truncated.Length);
+            Assert.False(ClipboardImage.IsValidPng(truncated));
+
+            var corruptIdat = (byte[])valid.Clone();
+            for (int i = 42; i < corruptIdat.Length - 12; i++)
+                corruptIdat[i] ^= 0xFF;
+            Assert.False(ClipboardImage.IsValidPng(corruptIdat));
+
+            var bomb = (byte[])valid.Clone();
+            byte[] dim = { 0x00, 0x00, 0x4E, 0x20 }; // 20000 -> 20000 * 20000 = 400M > MaxPixels (300M)
+            Buffer.BlockCopy(dim, 0, bomb, 16, 4);
+            Buffer.BlockCopy(dim, 0, bomb, 20, 4);
+            Assert.False(ClipboardImage.IsValidPng(bomb));
+
+            byte[] bmp;
+            using (var ms = new MemoryStream())
+            using (var b = new Bitmap(2, 2))
+            {
+                b.Save(ms, System.Drawing.Imaging.ImageFormat.Bmp);
+                bmp = ms.ToArray();
+            }
+            Assert.False(ClipboardImage.IsValidPng(bmp));
         }
 
         [Fact]

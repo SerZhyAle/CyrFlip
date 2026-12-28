@@ -12,6 +12,8 @@ import hashlib
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 from html.parser import HTMLParser
 from urllib.parse import unquote
@@ -70,10 +72,52 @@ class Page(HTMLParser):
             self._script = None
 
 
-files = sorted(
-    os.path.relpath(os.path.join(d, f), DOCS).replace("\\", "/")
-    for d, _, fs in os.walk(DOCS) for f in fs if f.endswith(".html")
-)
+def _find_filedo_exe():
+    if os.environ.get("FILEDO_CLI_DISABLE") == "1":
+        return None
+    for candidate in (
+        os.environ.get("FILEDO_CLI_EXE"),
+        shutil.which("filedo"),
+        r"C:\GD\tc\SZA\_APP\filedo.exe",
+        r"C:\GD\i\filedo.exe",
+    ):
+        if candidate and os.path.isfile(candidate):
+            return candidate
+    return None
+
+
+def _filedo_list_html(docs_dir):
+    if os.environ.get("FILEDO_CLI_NO_SERVICE") != "1":
+        exe = _find_filedo_exe()
+        if exe:
+            try:
+                proc = subprocess.run(
+                    [exe, "list", str(docs_dir), "--name", "*.html", "--type", "file", "nohist", "--json"],
+                    capture_output=True, text=True, encoding="utf-8", check=False,
+                )
+                if proc.returncode == 0:
+                    lines = [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()]
+                    if lines and lines[-1].startswith("{"):
+                        payload = json.loads(lines[-1])
+                        data = payload.get("data") or {}
+                        nums = payload.get("numbers") or {}
+                        if (
+                            data.get("answeredBy") == "index"
+                            and not data.get("truncated")
+                            and not data.get("incomplete")
+                            and (nums.get("unreadableEntries") or 0) == 0
+                        ):
+                            rows = data.get("files") or []
+                            return sorted(e["path"].replace("\\", "/") for e in rows if e and e.get("path"))
+            except Exception:
+                pass
+    return sorted(
+        os.path.relpath(os.path.join(d, f), docs_dir).replace("\\", "/")
+        for d, _, fs in os.walk(docs_dir) for f in fs if f.endswith(".html")
+    )
+
+
+files = _filedo_list_html(DOCS)
 pages = {}
 for f in files:
     p = Page()

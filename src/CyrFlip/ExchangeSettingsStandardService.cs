@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -23,6 +25,10 @@ namespace CyrFlip
 
         /// <summary>Whether the entry can show the actions at all: its server listed <c>settings</c> (item EO).</summary>
         public static bool Offered(ExchangeAccountEntry entry) => entry.ServerHas(ExchangeWire.FeatureSettings);
+
+        /// <summary>Some account can take a standard right now: its server keeps one and it needs no new sign-in (CYRFLP-0446).</summary>
+        public static bool Usable(IEnumerable<ExchangeAccountEntry> accounts)
+            => accounts.Any(entry => !entry.NeedsSignIn && Offered(entry));
 
         /// <summary>Replaces the standard of this program on the entry's server with <paramref name="payload"/>.</summary>
         public async Task<ExchangeOutcome<ExchangeStandardSaved>> SaveAsync(ExchangeAccountEntry entry, string payload, CancellationToken ct)

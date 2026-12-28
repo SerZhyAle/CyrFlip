@@ -40,6 +40,7 @@ namespace CyrFlip
             { "RemoteConsentPrompt", "A remote device's request waiting for the person's answer (REMOTE-CONTROL rule 10); it must stay in sight until answered or timed out, and it never takes the focus." },
             { "RemotePowerCountdown", "The countdown before a remote sleep, restart or shutdown (REMOTE-CONTROL rule 22); its Cancel button must stay in sight for the final 15 seconds." },
             { "ClipboardHistorySearchWindow", "Selection surface / picker dialog; satellites yield topmost to it." },
+            { "CircleActionNotice", "Transient non-focus-stealing corner notice with a reversal action button for personal circle events (CYRFLP-0604); auto-closes after 15 seconds." },
         };
 
         private sealed class Entry

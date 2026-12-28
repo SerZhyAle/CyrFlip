@@ -23,8 +23,12 @@ namespace CyrFlip
         internal static Button Button(Form form)
         {
             string language = form is ThemedForm themed ? themed.HelpLanguage : ContextHelp.ApplicationLanguage();
-            var button = new Button { Name = "contextHelp", Size = new Size(44, 44), AutoSize = false, TabStop = true,
-                Margin = Padding.Empty, AccessibleName = Localization.Translate(language, "Help (F1)"), UseMnemonic = false };
+            // The history strip is keyboard driven and has no other child control: a selectable button there takes
+            // the focus on show and after an edit, and Enter opens help instead of the entry (CYRFLP-0426).
+            bool focusable = !(form is ClipboardHistoryWindow);
+            Button button = focusable ? new Button() : new UnfocusableButton();
+            button.Name = "contextHelp"; button.Size = new Size(44, 44); button.AutoSize = false; button.TabStop = focusable;
+            button.Margin = Padding.Empty; button.AccessibleName = Localization.Translate(language, "Help (F1)"); button.UseMnemonic = false;
             ButtonGlyphs.Attach(button, AppGlyphs.Help);
             var tips = new ToolTip { ShowAlways = true };
             Tips.Add(button, tips);
@@ -34,6 +38,34 @@ namespace CyrFlip
             return button;
         }
 
+        /// <summary>Clickable, but never takes the keyboard focus; F1 is its key.</summary>
+        private sealed class UnfocusableButton : Button
+        {
+            public UnfocusableButton() => SetStyle(ControlStyles.Selectable, false);
+        }
+
+        // The strip's and symbols palette's buttons follow their own header / size profile (CYRFLP-0370, CYRFLP-0394).
+        private static int EdgeFor(Form form)
+            => form is ClipboardHistoryWindow strip ? strip.HelpButtonEdge
+             : form is SymbolsWindow symbols ? symbols.HelpButtonEdge
+             : form is QuickNotesWindow quick ? quick.HelpButtonEdge
+             : Math.Max(44, (int)Math.Round(44.0 * ControlDpi.Authored(form) / 96));
+
+        /// <summary>Resizes the help button of a form already carrying one, after its geometry changed.</summary>
+        internal static void Refit(Form form)
+        {
+            if (!Buttons.TryGetValue(form, out Button? button)) return;
+            int edge = EdgeFor(form);
+            button.Size = new Size(edge, edge);
+            if (ReferenceEquals(button.Parent, form)) PlaceButton(form, button);
+        }
+
+        private static void PlaceButton(Form form, Button button)
+        {
+            button.Location = new Point(form.RightToLeft == RightToLeft.Yes && !form.RightToLeftLayout ? 0 : Math.Max(0, form.ClientSize.Width - button.Width), 0);
+            button.BringToFront();
+        }
+
         internal static void Attach(Form form)
         {
             if (Buttons.TryGetValue(form, out _) || form is SettingsForm || form is ScreenshotToolbar || form is TrafficLightWindow) return;
@@ -41,7 +73,7 @@ namespace CyrFlip
             if (row == null || row.form == "none") return;
             Button button = Button(form);
             Buttons.Add(form, button);
-            int edge = Math.Max(44, (int)Math.Round(44.0 * ControlDpi.Authored(form) / 96));
+            int edge = EdgeFor(form);
             button.Size = new Size(edge, edge);
             if (form is QuickNotesWindow notes)
             {
@@ -51,6 +83,11 @@ namespace CyrFlip
             if (form is SymbolsWindow symbols)
             {
                 symbols.AttachHelpButton(button);
+                return;
+            }
+            if (form is TranslationResultWindow translation)
+            {
+                translation.AttachHelpButton(button);
                 return;
             }
             TableLayoutPanel? table = form.Controls.OfType<TableLayoutPanel>().FirstOrDefault();
@@ -88,14 +125,9 @@ namespace CyrFlip
             }
             button.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             form.Controls.Add(button);
-            void Position()
-            {
-                button.Location = new Point(form.RightToLeft == RightToLeft.Yes && !form.RightToLeftLayout ? 0 : Math.Max(0, form.ClientSize.Width - button.Width), 0);
-                button.BringToFront();
-            }
-            form.ClientSizeChanged += (_, _) => Position();
-            form.RightToLeftChanged += (_, _) => Position();
-            Position();
+            form.ClientSizeChanged += (_, _) => PlaceButton(form, button);
+            form.RightToLeftChanged += (_, _) => PlaceButton(form, button);
+            PlaceButton(form, button);
         }
 
 #if !NETFRAMEWORK

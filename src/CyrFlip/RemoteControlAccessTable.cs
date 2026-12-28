@@ -11,6 +11,8 @@ namespace CyrFlip
         Ask,
         Always,
         CopyToAll,
+        /// <summary><c>bulk-all-to-all</c>: every listed device and every new-devices template to <c>always</c>.</summary>
+        AllToAll,
     }
 
     internal sealed class RemoteGrantDeviceUpdate
@@ -24,6 +26,8 @@ namespace CyrFlip
     internal sealed class RemoteAccessDeviceEntry
     {
         public string Key => EntryId + "|" + DeviceId;
+        /// <summary>The <c>new-devices</c> default template of one carrier, not a device.</summary>
+        public bool IsTemplate => DeviceId == RemoteControlAccessTable.NewDevicesId;
         public string EntryId { get; set; } = "";
         public string DeviceId { get; set; } = "";
         public string EntryLabel { get; set; } = "";
@@ -72,6 +76,8 @@ namespace CyrFlip
         public List<string> RaisedDeviceNames { get; } = new List<string>();
         public int RaisedCommandRowCount { get; set; }
         public bool RecordsUndo { get; set; }
+        /// <summary>Set by <c>bulk-all-to-all</c>: its warning names every non-safe class, raised or not.</summary>
+        public List<string>? AllToAllClasses { get; set; }
     }
 
     internal sealed class RemoteAlwaysConfirmation
@@ -88,6 +94,9 @@ namespace CyrFlip
     internal static class RemoteControlAccessTable
     {
         public const string AllDevicesKey = "__all__";
+        /// <summary>The device id the <c>new-devices</c> template is stored and planned under.</summary>
+        public const string NewDevicesId = "new-devices";
+        public const string NewDevicesName = "New devices (default)";
         public const string ColumnNone = "none";
         public const string ColumnAsk = RemoteControl.ConsentAsk;
         public const string ColumnAlways = RemoteControl.ConsentAlways;
@@ -148,6 +157,30 @@ namespace CyrFlip
         }
 
         /// <summary>
+        /// The listed devices preceded by the <c>new-devices</c> template of each carrier that lists one; empty while
+        /// no device is listed, as T3 then shows no table.
+        /// </summary>
+        public static List<RemoteAccessDeviceEntry> FlattenTargets(RemoteCommandsView view)
+        {
+            List<RemoteAccessDeviceEntry> devices = FlattenDevices(view);
+            if (devices.Count == 0) return devices;
+            bool several = devices[0].SeveralEntries;
+            List<RemoteAccessDeviceEntry> targets = view.Entries
+                .Where(e => e.Devices.Count > 0 && e.NewDevices != null)
+                .Select(e => new RemoteAccessDeviceEntry
+                {
+                    EntryId = e.EntryId,
+                    DeviceId = NewDevicesId,
+                    EntryLabel = e.Label,
+                    SeveralEntries = several,
+                    Device = e.NewDevices!,
+                })
+                .ToList();
+            targets.AddRange(devices);
+            return targets;
+        }
+
+        /// <summary>
         /// Opening rule (<c>WINDOW.md</c> T3 item 1): keep the user's current pick while open; on open (or when the
         /// picked device vanished), select <c>all-devices</c> if no device has any grant above <c>no-access</c>, else
         /// select the first allowed device.
@@ -158,7 +191,7 @@ namespace CyrFlip
             if (string.Equals(currentKey, AllDevicesKey, StringComparison.Ordinal)) return AllDevicesKey;
             if (!string.IsNullOrEmpty(currentKey) && devices.Any(d => string.Equals(d.Key, currentKey, StringComparison.Ordinal)))
                 return currentKey!;
-            RemoteAccessDeviceEntry? firstAllowed = devices.FirstOrDefault(d => d.Device.Allowed);
+            RemoteAccessDeviceEntry? firstAllowed = devices.FirstOrDefault(d => !d.IsTemplate && d.Device.Allowed);
             return firstAllowed != null ? firstAllowed.Key : AllDevicesKey;
         }
 
@@ -207,6 +240,13 @@ namespace CyrFlip
         public static string FormatDevicePickerLabel(RemoteAccessDeviceEntry entry, IReadOnlyList<RemoteAccessGroupSpec> groups, Func<string, string> translate)
         {
             RemoteCommandsDeviceView d = entry.Device;
+            if (entry.IsTemplate)
+            {
+                var head = new List<string> { translate(NewDevicesName) };
+                if (entry.SeveralEntries && !string.IsNullOrWhiteSpace(entry.EntryLabel)) head.Add(entry.EntryLabel);
+                head.Add(translate(SummaryKey(d, groups)));
+                return string.Join(" - ", head);
+            }
             string name = RemoteControlWords.CleanName(d.Name);
             string program = RemoteControlWords.ProgramName(d.Product);
             string presence = RemoteControlWords.Presence(d.Online, d.LastSeenUtcTicks, d.CommandCapable, translate);
@@ -278,7 +318,7 @@ namespace CyrFlip
                 if (r != null) targetRows.Add(r);
             }
 
-            return BuildPlan(targets, groups, targetRows, (row, _) => columnId, recordsUndo: isGroup || allSelected, manifest);
+            return BuildPlan(targets, groups, targetRows, (row, _) => columnId, recordsUndo: isGroup || allSelected || targets.Any(t => t.IsTemplate), manifest);
         }
 
         public static RemoteAccessPlannedChange PlanBulk(
@@ -291,14 +331,20 @@ namespace CyrFlip
             if (op == RemoteBulkOp.CopyToAll)
             {
                 RemoteAccessDeviceEntry? source = allDevices.FirstOrDefault(d => string.Equals(d.Key, selectedKey, StringComparison.Ordinal));
-                if (source == null || allDevices.Count <= 1) return new RemoteAccessPlannedChange();
-                List<RemoteAccessDeviceEntry> others = allDevices.Where(d => !string.Equals(d.Key, selectedKey, StringComparison.Ordinal)).ToList();
+                if (source == null || source.IsTemplate) return new RemoteAccessPlannedChange();
+                List<RemoteAccessDeviceEntry> others = allDevices.Where(d => !d.IsTemplate && !string.Equals(d.Key, selectedKey, StringComparison.Ordinal)).ToList();
                 List<RemoteAccessRowSpec> allRows = groups.SelectMany(g => g.Rows).ToList();
                 return BuildPlan(others, groups, allRows, (row, _) => RowLevel(source.Device, row), recordsUndo: true, manifest);
             }
 
-            List<RemoteAccessDeviceEntry> targets = ResolveTargets(allDevices, selectedKey);
             List<RemoteAccessRowSpec> rows = groups.SelectMany(g => g.Rows).ToList();
+            if (op == RemoteBulkOp.AllToAll)
+            {
+                RemoteAccessPlannedChange all = BuildPlan(allDevices, groups, rows, (_, _) => ColumnAlways, recordsUndo: true, manifest);
+                all.AllToAllClasses = groups.Select(g => g.RiskClass).Where(c => c != "safe").ToList();
+                return all;
+            }
+            List<RemoteAccessDeviceEntry> targets = ResolveTargets(allDevices, selectedKey);
             Func<RemoteAccessRowSpec, RemoteAccessDeviceEntry, string> selector = op switch
             {
                 RemoteBulkOp.None => (_, _) => ColumnNone,
@@ -318,7 +364,20 @@ namespace CyrFlip
             ISet<string>? confirmedSingleRowKeys,
             Func<string, string> translate)
         {
+            if (plan.AllToAllClasses != null)
+            {
+                return new RemoteAlwaysConfirmation
+                {
+                    Title = translate("Always allow this kind?"),
+                    Body = Localization.Format(translate,
+                        "All listed devices and new devices joining this account will run these commands on this device without asking you: {0}.",
+                        string.Join(", ", plan.AllToAllClasses.Select(c => translate(RemoteControlWords.ClassCaption(c))))),
+                };
+            }
             if (plan.RaisedNonSafeClasses.Count == 0) return null;
+            // Raising on new-devices always takes the body over several devices (WINDOW.md T3).
+            bool template = selectedKey.EndsWith("|" + NewDevicesId, StringComparison.Ordinal);
+            if (template) isSingleRowSingleDevice = false;
             if (isSingleRowSingleDevice && plan.RaisedNonSafeClasses.Count == 1
                 && confirmedSingleRowKeys != null
                 && confirmedSingleRowKeys.Contains(selectedKey + "|" + plan.RaisedNonSafeClasses[0]))
@@ -341,7 +400,7 @@ namespace CyrFlip
             }
 
             string who = plan.RaisedDeviceNames.Count == 1 && !string.Equals(selectedKey, AllDevicesKey, StringComparison.Ordinal)
-                ? plan.RaisedDeviceNames[0]
+                ? (template ? translate(NewDevicesName) : plan.RaisedDeviceNames[0])
                 : Localization.Format(translate, "All devices ({0})", totalDeviceCount.ToString(System.Globalization.CultureInfo.InvariantCulture));
             string classes = string.Join(", ", plan.RaisedNonSafeClasses.Select(c => translate(RemoteControlWords.ClassCaption(c))));
             confirmation.Body = Localization.Format(translate,
@@ -355,7 +414,7 @@ namespace CyrFlip
         private static List<RemoteAccessDeviceEntry> ResolveTargets(IReadOnlyList<RemoteAccessDeviceEntry> allDevices, string selectedKey)
         {
             if (string.Equals(selectedKey, AllDevicesKey, StringComparison.Ordinal))
-                return allDevices.ToList();
+                return allDevices.Where(d => !d.IsTemplate).ToList();
             RemoteAccessDeviceEntry? single = allDevices.FirstOrDefault(d => string.Equals(d.Key, selectedKey, StringComparison.Ordinal));
             return single != null ? new List<RemoteAccessDeviceEntry> { single } : new List<RemoteAccessDeviceEntry>();
         }

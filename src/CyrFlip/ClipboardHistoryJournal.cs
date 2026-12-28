@@ -5,6 +5,7 @@ using System.IO;
 using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
+using Sza.AtomicFile;
 
 namespace CyrFlip
 {
@@ -42,11 +43,18 @@ namespace CyrFlip
     ///
     /// <para><b>A failed write is counted</b> (CH2-4): <see cref="WriteFailures"/>, and
     /// <see cref="WriteFailed"/> for the first one. It used to vanish without a trace.</para>
+    ///
+    /// <para><b>A failed write is kept</b> (CYRFLP-0464): the record stays in memory, in order, and the
+    /// writer tries again every <see cref="RetryInterval"/>, on the next command and once more on
+    /// <see cref="Dispose"/>. A delete or a Clear drops what it erases from that backlog.</para>
     /// </summary>
     internal sealed class ClipboardHistoryJournal : IDisposable
     {
         /// <summary>How long <see cref="Dispose"/> waits for the queue to drain.</summary>
         public static readonly TimeSpan DisposeDrain = TimeSpan.FromSeconds(2);
+
+        /// <summary>How often records that could not be written are tried again (CYRFLP-0464).</summary>
+        internal TimeSpan RetryInterval = TimeSpan.FromSeconds(5);
 
         /// <summary>One record, snapshotted by the caller. <see cref="Text"/> is set for <c>add</c> only.</summary>
         internal sealed class Record
@@ -76,6 +84,7 @@ namespace CyrFlip
         {
             public Record? Record;
             public Action<bool>? ClearDone;   // set for a Clear command
+            public bool RetryOnly;           // no record: try the backlog now
         }
 
         private readonly string _path;
@@ -85,18 +94,24 @@ namespace CyrFlip
         private readonly JavaScriptSerializer _writerJson = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
         private readonly Thread _writer;
         private FileStream? _stream;
+        private readonly List<Record> _unwritten = new List<Record>(); // writer thread only, oldest first
         private int _pending;
         private int _disposed;
         private int _writeFailures;
         private int _writeFailureReported;
         private int _erasing;
 
+        private sealed class NothingToRemoveException : Exception { }
+
+        private static readonly Action<string, string> DefaultReplaceFile =
+            (source, destination) => File.Replace(source, destination, null);
+
         /// <summary>
         /// The <c>File.Replace</c> of a delete's rewrite. A seam for the test of the fallback: a replace
         /// that fails cannot be produced on demand any other way. No backup file - it would keep exactly
         /// the text the user asked to erase.
         /// </summary>
-        internal Action<string, string> ReplaceFile = (source, destination) => File.Replace(source, destination, null);
+        internal Action<string, string> ReplaceFile = DefaultReplaceFile;
 
         /// <summary>The first failed background write. Raised on the writer thread.</summary>
         public event Action? WriteFailed;
@@ -123,7 +138,8 @@ namespace CyrFlip
         /// <summary>Records that could not be written - disk full, a lock, the cipher throwing (S0031 CH2-4).</summary>
         public int WriteFailures => Volatile.Read(ref _writeFailures);
 
-        /// <summary>Records still queued; after <see cref="Dispose"/>, the ones it abandoned (CH2-6).</summary>
+        /// <summary>Records not yet on disk - queued or waiting for a retry; after <see cref="Dispose"/>,
+        /// the ones it abandoned (CH2-6).</summary>
         public int Pending => Volatile.Read(ref _pending);
         /// <summary>True while an erase's rewrite is running on the writer thread (S0066 L-8).</summary>
         public bool Erasing => Volatile.Read(ref _erasing) != 0;
@@ -149,24 +165,76 @@ namespace CyrFlip
         /// when nothing is left. At sign-out the process is terminated right after <c>WM_ENDSESSION</c>,
         /// so a record still in the queue would otherwise be abandoned.
         /// </summary>
-        public bool Drain(TimeSpan timeout) =>
-            SpinWait.SpinUntil(() => Volatile.Read(ref _pending) == 0, timeout);
+        public bool Drain(TimeSpan timeout)
+        {
+            // A backlog is tried now, not at the next retry: the process may be about to end.
+            if (Volatile.Read(ref _pending) != 0) Enqueue(new Command { RetryOnly = true });
+            return SpinWait.SpinUntil(() => Volatile.Read(ref _pending) == 0, timeout);
+        }
 
         private void WriterLoop()
         {
-            foreach (Command command in _queue.GetConsumingEnumerable())
+            while (!_queue.IsCompleted)
             {
+                // With a backlog the wait is bounded, so it is retried while nothing new is copied.
+                if (!_queue.TryTake(out Command? command, _unwritten.Count == 0 ? Timeout.InfiniteTimeSpan : RetryInterval))
+                {
+                    RetryUnwritten();
+                    continue;
+                }
+                bool kept = false;
                 try
                 {
                     _beforeCommand?.Invoke();
-                    if (command.Record == null) ExecuteClear(command.ClearDone);
-                    else if (command.Record.Action == "delete") ExecuteDelete(command.Record);
-                    else Write(command.Record);
+                    if (command.RetryOnly) RetryUnwritten();
+                    else if (command.Record == null)
+                    {
+                        // A Clear is the user's request: what was waiting to be written goes with the file.
+                        Interlocked.Add(ref _pending, -_unwritten.Count);
+                        _unwritten.Clear();
+                        ExecuteClear(command.ClearDone);
+                    }
+                    else if (command.Record.Action == "delete")
+                    {
+                        Interlocked.Add(ref _pending, -_unwritten.RemoveAll(r => r.Uuid == command.Record.Uuid));
+                        ExecuteDelete(command.Record);
+                    }
+                    else
+                    {
+                        RetryUnwritten();
+                        // Behind an older record that still cannot be written: keep the order.
+                        if (_unwritten.Count > 0)
+                        {
+                            _unwritten.Add(command.Record);
+                            kept = true;
+                            CountFailure(false);
+                        }
+                        else Write(command.Record);
+                    }
                 }
-                catch { CountFailure(command.Record?.Action == "delete"); /* history must never affect the clipboard or crash */ }
-                finally { Interlocked.Decrement(ref _pending); }
+                catch
+                {
+                    /* history must never affect the clipboard or crash */
+                    if (command.Record != null) { _unwritten.Add(command.Record); kept = true; }
+                    CountFailure(command.Record?.Action == "delete");
+                }
+                finally { if (!kept) Interlocked.Decrement(ref _pending); }
             }
+            RetryUnwritten();
             CloseStream();
+        }
+
+        /// <summary>Write the backlog oldest first, stopping at the first record that still fails.</summary>
+        private void RetryUnwritten()
+        {
+            int written = 0;
+            try
+            {
+                for (; written < _unwritten.Count; written++) Write(_unwritten[written]);
+            }
+            catch { /* counted when it first failed; the rest waits for the next try */ }
+            _unwritten.RemoveRange(0, written);
+            Interlocked.Add(ref _pending, -written);
         }
 
         private void CountFailure(bool requestedErase = false)
@@ -256,18 +324,29 @@ namespace CyrFlip
             {
                 if (!File.Exists(_path)) return true;
                 var json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
-                bool removed = false;
-                using (var writer = new StreamWriter(temp, false, new UTF8Encoding(false)))
+                if (ReferenceEquals(ReplaceFile, DefaultReplaceFile))
                 {
-                    foreach (string line in File.ReadLines(_path))
+                    try
                     {
-                        if (string.IsNullOrWhiteSpace(line)) continue;
-                        SealedRecord? r = null;
-                        try { r = Decode(json, line); } catch { }
-                        if (r != null && r.Uuid == uuid) { removed = true; continue; }
-                        writer.Write("\n");
-                        writer.Write(line);
+                        AtomicFile.Replace(_path, temp, stream =>
+                        {
+                            if (!WritePurgedEntries(json, uuid, stream))
+                                throw new NothingToRemoveException();
+                        });
                     }
+                    catch (NothingToRemoveException)
+                    {
+                        // AtomicFile already removed the unused temp file and left _path untouched.
+                        return true;
+                    }
+                    return true;
+                }
+
+                bool removed;
+                using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+                {
+                    removed = WritePurgedEntries(json, uuid, stream);
+                    stream.Flush(true);
                 }
                 if (!removed)
                 {
@@ -277,11 +356,32 @@ namespace CyrFlip
                 ReplaceFile(temp, _path);
                 return true;
             }
-            catch
+            catch (Exception ex)
             {
-                try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+                ClipboardHistoryLog.Log("purge rewrite failed, appending tombstone: " + ex.GetType().Name);
+                try { if (File.Exists(temp)) File.Delete(temp); }
+                catch (Exception delEx) { ClipboardHistoryLog.Log("purge temp delete failed: " + delEx.GetType().Name); }
                 return false;
             }
+        }
+
+        private bool WritePurgedEntries(JavaScriptSerializer json, string uuid, FileStream stream)
+        {
+            bool removed = false;
+            using (var writer = new StreamWriter(stream, new UTF8Encoding(false), 4096, leaveOpen: true))
+            {
+                foreach (string line in File.ReadLines(_path))
+                {
+                    if (string.IsNullOrWhiteSpace(line)) continue;
+                    SealedRecord? r = null;
+                    try { r = Decode(json, line); } catch { }
+                    if (r != null && r.Uuid == uuid) { removed = true; continue; }
+                    writer.Write("\n");
+                    writer.Write(line);
+                }
+                writer.Flush();
+            }
+            return removed;
         }
 
         private void ExecuteClear(Action<bool>? done)

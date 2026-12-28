@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace CyrFlip
 {
@@ -85,7 +86,10 @@ namespace CyrFlip
             if (Ctrl) parts.Add("Ctrl");
             if (Shift) parts.Add("Shift");
             if (Alt) parts.Add("Alt");
-            parts.Add(translate(ButtonNameKey));
+            string button = translate(ButtonNameKey);
+            if (parts.Count == 0 && !string.IsNullOrEmpty(button))
+                button = char.ToUpper(button[0], CultureInfo.InvariantCulture) + button.Substring(1);
+            parts.Add(button);
             return string.Join(" + ", parts);
         }
 

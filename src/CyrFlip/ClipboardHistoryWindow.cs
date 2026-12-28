@@ -11,16 +11,24 @@ namespace CyrFlip
     internal sealed class ClipboardHistoryWindow : ThemedForm
     {
         private int HeaderHeight => Scale(44);
+        // The help button is exactly as tall as the header, so it shrinks with the size profile (CYRFLP-0370).
+        internal int HelpButtonEdge => HeaderHeight;
         // A cell holds three lines of text, so its height follows the text enlargement as well (UI-SIZING section 2 rule 3).
         private int CellHeight => ScaleText(84);
         private int ResizeGrip => Scale(6);
         private int CellButtonWidth => Scale(32);
+        // A preview that fits one line needs no body rows: the cell is as low as its two stacked buttons allow (CYRFLP-0427).
+        private int ShortCellHeight => ScaleText(56);
+        private int BannerHeight => _service.Paused && _config.EnableClipboardHistory ? ScaleText(22) : 0;
+        private int BodyTop => HeaderHeight + BannerHeight;
         // The pin answers the top of the button column, delete the rest of the cell.
         private int PinZoneHeight => Scale(36);
         // 28 logical px to the close button (S0060 I-M2, the ICON-RENDER target floor); it was 26.
         private int SearchButtonLeft => Scale(4);
         private int HideButtonLeft => Scale(32);
         private int HeaderTextLeft => Scale(60);
+        // The header end the caption never enters: the help button and its margin.
+        private int HeaderTextRight => Scale(50);
         private const int WmActivate = 0x0006;
         private const int WmNcHitTest = 0x0084;
         private const int HtClient = 1;
@@ -34,7 +42,10 @@ namespace CyrFlip
         private const int HtBottomRight = 17;
         // Shared formats avoid native GDI+ allocations on every repaint.
         private static readonly StringFormat SingleLineFormat = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
+        // DirectionRightToLeft fixes UAX #9 bracket pairing and trailing ellipsis for ar/ur; without WS_EX_LAYOUTRTL, Near right-aligns beside the close button.
+        private static readonly StringFormat SingleLineRtlFormat = new StringFormat { Alignment = StringAlignment.Near, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.DirectionRightToLeft };
         private static readonly StringFormat BodyFormat = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.LineLimit };
+        private static readonly StringFormat BodyRtlFormat = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.LineLimit | StringFormatFlags.DirectionRightToLeft };
         private static readonly StringFormat SourceFormat = new StringFormat { Alignment = StringAlignment.Far, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
         private readonly ClipboardHistoryService _service;
         private readonly AppConfig _config;
@@ -67,8 +78,14 @@ namespace CyrFlip
         private UiMetrics _profile = UiMetrics.Pointer;
         private int Scale(int pixels) => Math.Max(1, (int)Math.Round(pixels * _dpi / 96.0 * _profile.InterfaceScale));
         private int ScaleText(int pixels) => Math.Max(1, (int)Math.Round(pixels * _dpi / 96.0 * _profile.InterfaceScale * _profile.TextScale));
-        private int PageSize => Math.Max(1, (ClientSize.Height - HeaderHeight) / CellHeight);
-        private int MaxFirstVisible => Math.Max(0, _service.Entries.Count - PageSize);
+        private int ViewportHeight => ClientSize.Height - BodyTop;
+        private int PageSize => Math.Max(1, RowsFrom(_firstVisible));
+        private int MaxFirstVisible => FirstShowingAtBottom(_service.Entries.Count - 1);
+        // Which entries fit one line, at the width it was measured for; dropped with the fonts and on every history change.
+        private readonly Dictionary<ClipboardHistoryEntry, bool> _singleLine = new Dictionary<ClipboardHistoryEntry, bool>();
+        private int _singleLineWidth;
+        private Graphics? _measure;
+        private Bitmap? _measureSurface;
         // Built once instead of per paint - and the strip repaints on every copy. They follow the
         // window's own Font, so OnFontChanged drops them and the next paint rebuilds them.
         private Font? _titleFont, _hotkeyFont, _bigFont, _smallFont;
@@ -83,7 +100,8 @@ namespace CyrFlip
             _pasteCopiedToPreviousWindow = pasteCopiedToPreviousWindow; _rememberPreviousWindow = rememberPreviousWindow;
             Text = Localization.Translate(config.UiLanguage, "Clipboard"); TopMost = true; ShowInTaskbar = false;
             RightToLeft = Localization.IsRightToLeft(config.UiLanguage) ? RightToLeft.Yes : RightToLeft.No;
-            RightToLeftLayout = RightToLeft == RightToLeft.Yes;
+            // Never set RightToLeftLayout (WS_EX_LAYOUTRTL) on an owner-painted surface: GDI mirrors all drawn text and glyphs backwards.
+            RightToLeftLayout = false;
             // WinForms otherwise paints a second, native title bar above our owner-drawn header.
             // This owner-painted surface handles WM_DPICHANGED itself: the net48 app does
             // not opt into WinForms DPI message handling, so Control.DeviceDpi stays at 96.
@@ -92,9 +110,11 @@ namespace CyrFlip
                 ? MarkerSize.MonitorDpi(MarkerSize.MonitorAt(config.ClipboardHistoryX, config.ClipboardHistoryY))
                 : MarkerSize.PrimaryDpi();
             FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.Manual;
-            MinimumSize = new Size(Scale(160), HeaderHeight + 3 * CellHeight);
-            Size = new Size(Math.Max(MinimumSize.Width, config.ClipboardHistoryWidth), Math.Max(MinimumSize.Height, config.ClipboardHistoryHeight));
-            ApplyUiFont();
+            ApplyUiFont();   // before the minimum: it measures the caption in this family
+            MinimumSize = MinimumFor(Screen.FromPoint(config.ClipboardHistoryX != int.MinValue && config.ClipboardHistoryY != int.MinValue
+                ? new Point(config.ClipboardHistoryX, config.ClipboardHistoryY) : Point.Empty).WorkingArea);
+            Size saved = SizeAtDpi(config.ClipboardHistoryWidth, config.ClipboardHistoryHeight, config.ClipboardHistoryDpi, _dpi);
+            Size = new Size(Math.Max(MinimumSize.Width, saved.Width), Math.Max(MinimumSize.Height, saved.Height));
             ApplyOpacity();
             DoubleBuffered = true;
             SetStyle(ControlStyles.ResizeRedraw, true);
@@ -114,6 +134,8 @@ namespace CyrFlip
             VisibleChanged += (_, _) => CompanionSurfaceRegistry.ApplyToForm(this);
             // Hiding the strip ends an edit the way a click outside does: the text is kept.
             VisibleChanged += (_, _) => { if (!Visible) EndEdit(commit: true); };
+            // Recording can be switched on in Settings while the history itself has not changed.
+            VisibleChanged += (_, _) => DescribeState();
         }
 
         public void ToggleVisible()
@@ -153,8 +175,10 @@ namespace CyrFlip
             HelpLanguage = _config.UiLanguage;
             Text = Localization.Translate(_config.UiLanguage, "Clipboard");
             RightToLeft = Localization.IsRightToLeft(_config.UiLanguage) ? RightToLeft.Yes : RightToLeft.No;
-            RightToLeftLayout = RightToLeft == RightToLeft.Yes;
+            RightToLeftLayout = false;
             ApplyUiFont();
+            ApplyGeometry();   // the minimum width follows the caption of the new language
+            DescribeState();
             RefreshHeader();
         }
 
@@ -266,10 +290,8 @@ namespace CyrFlip
             for (int i = 0; i < entries.Count; i++)
                 if (ReferenceEquals(entries[i], _editing)) { index = i; break; }
             if (index < 0) return false;
-            if (index < _firstVisible) _firstVisible = index;
-            else if (index >= _firstVisible + PageSize) _firstVisible = index - PageSize + 1;
-            ClampViewport();
-            Rectangle text = TextZone(new Rectangle(0, HeaderHeight + (index - _firstVisible) * CellHeight, ClientSize.Width, CellHeight));
+            ScrollIntoView(index);
+            Rectangle text = TextZone(CellBounds(index));
             // The painted text's own column (DrawCell), clear of the window's resize grip.
             _editor.Bounds = new Rectangle(text.X + Scale(6), text.Y + Scale(2),
                 Math.Max(Scale(20), text.Width - Scale(12)), Math.Max(Scale(20), text.Height - Scale(4)));
@@ -342,6 +364,10 @@ namespace CyrFlip
             if (notice != null) _tellRestoreFailed?.Invoke(notice);
         }
 
+        /// <summary>The header caption's format: RTL paragraph direction (left-aligned beside the close icon) for ar/ur.</summary>
+        internal static StringFormat CaptionFormat(string language)
+            => Localization.IsRightToLeft(language) ? SingleLineRtlFormat : SingleLineFormat;
+
         /// <summary>The sentence a refused restore says, or null when it restored - the pure core.</summary>
         internal static string? RestoreNotice(bool restored, Func<string, string> translate)
             => restored ? null : translate("Could not copy the text to the clipboard. Try again.");
@@ -350,10 +376,61 @@ namespace CyrFlip
         {
             if (count == 0) { _cursor = -1; return; }
             _cursor = Math.Max(0, Math.Min(count - 1, index));
-            if (_cursor < _firstVisible) _firstVisible = _cursor;
-            else if (_cursor >= _firstVisible + PageSize) _firstVisible = _cursor - PageSize + 1;
-            ClampViewport();
+            ScrollIntoView(_cursor);
             Invalidate();
+        }
+
+        private void ScrollIntoView(int index)
+        {
+            if (index < _firstVisible) _firstVisible = index;
+            else if (index >= _firstVisible + PageSize) _firstVisible = FirstShowingAtBottom(index);
+            ClampViewport();
+        }
+
+        private bool IsSingleLine(ClipboardHistoryEntry entry)
+        {
+            int width = TextWidth(ClientSize.Width);
+            if (width != _singleLineWidth) { _singleLine.Clear(); _singleLineWidth = width; }
+            if (_singleLine.TryGetValue(entry, out bool single)) return single;
+            EnsureFonts();
+            if (_measure == null) { _measureSurface = new Bitmap(1, 1); _measure = Graphics.FromImage(_measureSurface); }
+            string preview = entry.Preview;
+            single = preview.Length < ClipboardHistoryEntry.PreviewLength
+                && CountThatFits(_measure, preview, _bigFont!, width) == preview.Length;
+            _singleLine[entry] = single;
+            return single;
+        }
+
+        private int RowHeight(ClipboardHistoryEntry entry) => IsSingleLine(entry) ? ShortCellHeight : CellHeight;
+
+        /// <summary>How many whole rows fit the viewport from <paramref name="first"/> down.</summary>
+        private int RowsFrom(int first)
+        {
+            IReadOnlyList<ClipboardHistoryEntry> entries = _service.Entries;
+            int used = 0, rows = 0;
+            for (int i = Math.Max(0, first); i < entries.Count; i++, rows++)
+                if ((used += RowHeight(entries[i])) > ViewportHeight) break;
+            return rows;
+        }
+
+        /// <summary>The first row to show so that <paramref name="last"/> is the lowest whole one.</summary>
+        private int FirstShowingAtBottom(int last)
+        {
+            IReadOnlyList<ClipboardHistoryEntry> entries = _service.Entries;
+            if (entries.Count == 0) return 0;
+            int first = Math.Max(0, Math.Min(last, entries.Count - 1));
+            int used = RowHeight(entries[first]);
+            while (first > 0 && (used += RowHeight(entries[first - 1])) <= ViewportHeight) first--;
+            return first;
+        }
+
+        /// <summary>The cell of an entry at or below the first visible one.</summary>
+        private Rectangle CellBounds(int index)
+        {
+            IReadOnlyList<ClipboardHistoryEntry> entries = _service.Entries;
+            int top = BodyTop;
+            for (int i = _firstVisible; i < index; i++) top += RowHeight(entries[i]);
+            return new Rectangle(0, top, ClientSize.Width, RowHeight(entries[index]));
         }
 
         private void ClampViewport()
@@ -362,8 +439,14 @@ namespace CyrFlip
             _cursor = Math.Min(_cursor, _service.Entries.Count - 1);
         }
 
+        /// <summary>The banner is painted text; a screen reader hears it as the window's description.</summary>
+        private void DescribeState()
+            => AccessibleDescription = BannerHeight > 0 ? Localization.Translate(_config.UiLanguage, "Recording paused") : null;
+
         private void OnHistoryChanged(object? sender, EventArgs e)
         {
+            _singleLine.Clear();
+            DescribeState();
             ClampViewport();
             // The edited row moves when a copy lands above it, and is gone after a clear: the editor follows it or closes.
             if (_editing != null && !PlaceEditor()) EndEdit(commit: false);
@@ -391,7 +474,7 @@ namespace CyrFlip
             ClampViewport();
             var items = new List<ClipboardHistoryEntry>();
             IReadOnlyList<ClipboardHistoryEntry> entries = _service.Entries;
-            int end = Math.Min(entries.Count, _firstVisible + PageSize);
+            int end = Math.Min(entries.Count, _firstVisible + RowsFrom(_firstVisible));
             for (int i = _firstVisible; i < end; i++) items.Add(entries[i]);
             return items;
         }
@@ -460,41 +543,74 @@ namespace CyrFlip
             // paint consistent (the caption count and the cells can't disagree).
             IReadOnlyList<ClipboardHistoryEntry> entries = _service.Entries;
             string caption = Localization.Translate(_config.UiLanguage, "Clipboard") + " (" + entries.Count + ")";
+            StringFormat captionFormat = CaptionFormat(_config.UiLanguage);
             // Keep the two actions before the caption: they remain reachable at every allowed width.
             // Vocabulary glyphs (ICON-SET), each centred in the zone the mouse hit test uses.
             HistoryStripGlyphs.DrawSearch(e.Graphics, SearchZone, palette, Scale(20));
             HistoryStripGlyphs.DrawClose(e.Graphics, HideZone, palette, Scale(20));
-            float available = Math.Max(1, ClientSize.Width - HeaderTextLeft - Scale(50));
+            float available = Math.Max(1, ClientSize.Width - HeaderTextLeft - HeaderTextRight);
             float hotkeyWidth = e.Graphics.MeasureString(_config.ClipboardHistoryHotkey, hotkeyFont).Width;
-            float captionWidth = e.Graphics.MeasureString(caption, title).Width;
+            float captionWidth = e.Graphics.MeasureString(caption, title, int.MaxValue, captionFormat).Width;
             bool showHotkey = captionWidth + hotkeyWidth + Scale(12) <= available;
+            float captionBoxWidth = showHotkey ? available - hotkeyWidth - Scale(8) : available;
+            float captionLeft = IsRtl ? HeaderTextRight + (showHotkey ? hotkeyWidth + Scale(8) : 0) : HeaderTextLeft;
             e.Graphics.DrawString(caption, title, headerForeground,
-                new RectangleF(HeaderTextLeft, (HeaderHeight - title.GetHeight(e.Graphics)) / 2,
-                    showHotkey ? available - hotkeyWidth - Scale(8) : available, title.GetHeight(e.Graphics)), SingleLineFormat);
+                new RectangleF(captionLeft, (HeaderHeight - title.GetHeight(e.Graphics)) / 2,
+                    captionBoxWidth, title.GetHeight(e.Graphics)), captionFormat);
             if (showHotkey)
                 e.Graphics.DrawString(_config.ClipboardHistoryHotkey, hotkeyFont, hotkeyBrush,
-                    new RectangleF(ClientSize.Width - hotkeyWidth - Scale(50), (HeaderHeight - hotkeyFont.GetHeight(e.Graphics)) / 2,
+                    new RectangleF(IsRtl ? HeaderTextRight : ClientSize.Width - hotkeyWidth - HeaderTextRight,
+                        (HeaderHeight - hotkeyFont.GetHeight(e.Graphics)) / 2,
                         hotkeyWidth, hotkeyFont.GetHeight(e.Graphics)), SingleLineFormat);
+            if (BannerHeight > 0) DrawPausedBanner(e.Graphics, palette, hotkeyFont);
             var items = VisibleItems();
             for (int i = 0; i < items.Count; i++) DrawCell(e.Graphics, items[i], _firstVisible + i,
-                new Rectangle(0, HeaderHeight + i * CellHeight, ClientSize.Width, CellHeight), palette);
+                CellBounds(_firstVisible + i), palette);
+            DrawOverflowThumb(e.Graphics, palette, items.Count, entries.Count);
             // S0067 CU-2-16: the tray opens this strip while the module is off - the empty body names
             // the switch that starts the recording instead of showing an unexplained blank.
-            if (items.Count == 0 && !_config.EnableClipboardHistory)
+            // CYRFLP-0427: an empty strip that is recording says what fills it.
+            // While paused the banner speaks: a copy made now would not appear.
+            if (entries.Count == 0 && BannerHeight == 0)
             {
-                string off = Localization.Translate(_config.UiLanguage,
-                    "History is off - tick \"Clipboard history\" in the tray menu to start recording.");
+                string off = Localization.Translate(_config.UiLanguage, _config.EnableClipboardHistory
+                    ? "Copy some text and it will appear here."
+                    : "History is off - tick \"Clipboard history\" in the tray menu to start recording.");
                 using var offBrush = new SolidBrush(palette.TextMuted);
                 e.Graphics.DrawString(off, hotkeyFont, offBrush,
-                    new RectangleF(Scale(8), HeaderHeight + Scale(8), ClientSize.Width - Scale(16), ClientSize.Height - HeaderHeight - Scale(16)),
-                    BodyFormat);
+                    new RectangleF(Scale(8), BodyTop + Scale(8), ClientSize.Width - Scale(16), ViewportHeight - Scale(16)),
+                    Localization.IsRightToLeft(_config.UiLanguage) ? BodyRtlFormat : BodyFormat);
             }
             if (_cursor >= _firstVisible && _cursor < _firstVisible + items.Count)
             {
                 using var focusPen = new Pen(palette.TextPrimary, Scale(1)) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dot };
-                e.Graphics.DrawRectangle(focusPen, Scale(4), HeaderHeight + (_cursor - _firstVisible) * CellHeight + Scale(4),
-                    ClientSize.Width - Scale(9), CellHeight - Scale(9));
+                Rectangle focus = CellBounds(_cursor);
+                e.Graphics.DrawRectangle(focusPen, Scale(4), focus.Y + Scale(4), ClientSize.Width - Scale(9), focus.Height - Scale(9));
             }
+        }
+
+        private void DrawPausedBanner(Graphics g, ThemePalette palette, Font font)
+        {
+            var band = new Rectangle(0, HeaderHeight, ClientSize.Width, BannerHeight);
+            using var fill = new SolidBrush(palette.SurfaceSunken);
+            using var edge = new SolidBrush(palette.Accent);
+            using var text = new SolidBrush(palette.TextPrimary);
+            g.FillRectangle(fill, band);
+            g.FillRectangle(edge, new Rectangle(0, band.Bottom - Scale(2), band.Width, Scale(2)));
+            float height = font.GetHeight(g);
+            g.DrawString(Localization.Translate(_config.UiLanguage, "Recording paused"), font, text,
+                new RectangleF(Scale(8), band.Y + (band.Height - Scale(2) - height) / 2, band.Width - Scale(16), height),
+                CaptionFormat(_config.UiLanguage));
+        }
+
+        /// <summary>A thin position mark at the right edge, only while entries lie outside the view (CYRFLP-0427).</summary>
+        private void DrawOverflowThumb(Graphics g, ThemePalette palette, int shown, int count)
+        {
+            if (shown >= count || ViewportHeight <= 0) return;
+            int height = Math.Min(ViewportHeight, Math.Max(Scale(24), ViewportHeight * shown / count));
+            int top = BodyTop + (ViewportHeight - height) * _firstVisible / Math.Max(1, count - shown);
+            using var thumb = new SolidBrush(palette.TextMuted);
+            g.FillRectangle(thumb, new Rectangle(IsRtl ? Scale(1) : ClientSize.Width - Scale(4), top, Scale(3), height));
         }
 
         private void DrawCell(Graphics g, ClipboardHistoryEntry entry, int index, Rectangle r, ThemePalette palette)
@@ -515,47 +631,53 @@ namespace CyrFlip
             using var anchorBrush = new SolidBrush(palette.TextPrimary);
             using var restBrush = new SolidBrush(palette.TextMuted);
             using var timeBrush = new SolidBrush(palette.Info);
-            int textLeft = Scale(6);
-            int textWidth = Math.Max(1, r.Width - CellButtonWidth - Scale(12));
+            int textLeft = IsRtl ? CellButtonWidth + Scale(6) : Scale(6);
+            int textWidth = TextWidth(r.Width);
             float firstTop = r.Y + Scale(4);
-            int firstCount = CountThatFits(g, normalized, big, textWidth);
-            g.DrawString(normalized.Substring(0, firstCount), big, anchorBrush,
+            int firstCount = WordBreak(normalized, CountThatFits(g, normalized, big, textWidth));
+            g.DrawString(normalized.Substring(0, firstCount).TrimEnd(), big, anchorBrush,
                 new RectangleF(textLeft, firstTop, textWidth, big.GetHeight(g)), SingleLineFormat);
             float bodyTop = firstTop + big.GetHeight(g) + Scale(2);
             float footerTop = r.Bottom - Scale(4) - small.GetHeight(g);
-            g.DrawString(normalized.Substring(firstCount), small, restBrush,
-                new RectangleF(textLeft, bodyTop, textWidth, Math.Max(1, footerTop - Scale(4) - bodyTop)), BodyFormat);
+            if (firstCount < normalized.Length)
+                g.DrawString(normalized.Substring(firstCount).TrimStart(), small, restBrush,
+                    new RectangleF(textLeft, bodyTop, textWidth, Math.Max(1, footerTop - Scale(4) - bodyTop)), BodyFormat);
             HistoryStripGlyphs.DrawPin(g, PinZone(r), entry.IsPinned, palette, Scale(20));
             HistoryStripGlyphs.DrawDelete(g, DeleteZone(r), palette, Scale(20));
             string time = entry.CreatedAt.ToLocalTime().ToString("MM-dd HH:mm");
             float timeWidth = g.MeasureString(time, small).Width;
+            float timeBoxWidth = Math.Min(textWidth, timeWidth);
+            float timeLeft = IsRtl ? textLeft + textWidth - timeBoxWidth : textLeft;
             g.DrawString(time, small, timeBrush,
-                new RectangleF(textLeft, footerTop, Math.Min(textWidth, timeWidth), small.GetHeight(g)), SingleLineFormat);
-            float sourceLeft = textLeft + timeWidth + Scale(8);
-            float sourceWidth = textLeft + textWidth - sourceLeft;
+                new RectangleF(timeLeft, footerTop, timeBoxWidth, small.GetHeight(g)), SingleLineFormat);
+            float sourceWidth = textWidth - timeWidth - Scale(8);
             if (entry.SourceApp.Length > 0 && sourceWidth > Scale(20))
             {
                 using var sourceBrush = new SolidBrush(palette.Success);
+                float sourceLeft = IsRtl ? textLeft : textLeft + timeWidth + Scale(8);
                 g.DrawString(entry.SourceApp, small, sourceBrush,
-                    new RectangleF(sourceLeft, footerTop, sourceWidth, small.GetHeight(g)), SourceFormat);
+                    new RectangleF(sourceLeft, footerTop, sourceWidth, small.GetHeight(g)), IsRtl ? SingleLineFormat : SourceFormat);
             }
         }
 
         private void OnMouseDown(object? sender, MouseEventArgs e)
         {
             if (_cursor >= 0) { _cursor = -1; Invalidate(); }
-            if (e.Y < HeaderHeight)
+            if (e.Y < BodyTop)
             {
-                if (e.X >= HideButtonLeft && e.X < HeaderTextLeft) Hide();
-                else if (e.X >= SearchButtonLeft && e.X < HideButtonLeft) _openSearch();
+                if (HideZone.Contains(e.Location)) Hide();
+                else if (SearchZone.Contains(e.Location)) _openSearch();
                 else { _dragging = true; _dragStart = e.Location; }
                 return;
             }
-            int index = (e.Y - HeaderHeight) / CellHeight;
             var items = VisibleItems();
-            if (index < 0 || index >= items.Count) return;
+            int index = 0;
+            Rectangle cell = Rectangle.Empty;
+            for (; index < items.Count; index++)
+                if (e.Y < (cell = CellBounds(_firstVisible + index)).Bottom) break;
+            if (index >= items.Count) return;
             ClipboardHistoryEntry item = items[index];
-            if (e.X >= ClientSize.Width - CellButtonWidth) { if (e.Y - HeaderHeight - index * CellHeight < PinZoneHeight) _service.TogglePin(item); else _service.Delete(item); }
+            if (!TextZone(cell).Contains(e.Location)) { if (e.Y < PinZone(cell).Bottom) _service.TogglePin(item); else _service.Delete(item); }
             else if (e.Button == MouseButtons.Right) BeginEdit(item);
             else if (e.Button == MouseButtons.Left) PickEntry(item, forceDirectPaste: (ModifierKeys & Keys.Shift) != 0);
         }
@@ -576,13 +698,41 @@ namespace CyrFlip
             Rectangle saved = new Rectangle(_config.ClipboardHistoryX, _config.ClipboardHistoryY, Width, Height);
             if (_config.ClipboardHistoryX != int.MinValue && _config.ClipboardHistoryY != int.MinValue)
             {
+                // The saved size is in the pixels of the monitor it was saved on (CYRFLP-0527): re-derive it for this one.
+                if (_config.ClipboardHistoryDpi > 0)
+                    saved.Size = SizeAtDpi(_config.ClipboardHistoryWidth, _config.ClipboardHistoryHeight, _config.ClipboardHistoryDpi,
+                        MarkerSize.MonitorDpi(MarkerSize.MonitorAt(saved.X, saved.Y)));
                 Rectangle clamped = ScreenPlacement.Clamp(saved, Screen.AllScreens.Select(s => s.WorkingArea));
                 Location = clamped.Location;
                 Size = clamped.Size;
             }
-            else { Rectangle area = Screen.PrimaryScreen.WorkingArea; Location = new Point(area.Right - Width - 12, area.Bottom - Height - 12); }
+            else
+            {
+                // Bottom-right corner, but never above the top of a screen too short for the margin (CYRFLP-0485).
+                Rectangle area = Screen.PrimaryScreen.WorkingArea;
+                Bounds = ScreenPlacement.Clamp(new Rectangle(area.Right - Width - 12, area.Bottom - Height - 12, Width, Height), new[] { area });
+            }
         }
-        private void SaveBounds() { _config.ClipboardHistoryX = Left; _config.ClipboardHistoryY = Top; _config.ClipboardHistoryWidth = Width; _config.ClipboardHistoryHeight = Height; _config.Save(); }
+        private void SaveBounds() { _config.ClipboardHistoryX = Left; _config.ClipboardHistoryY = Top; _config.ClipboardHistoryWidth = Width; _config.ClipboardHistoryHeight = Height; _config.ClipboardHistoryDpi = _dpi; _config.Save(); }
+
+        /// <summary>A size saved at <paramref name="savedDpi"/> in the pixels of <paramref name="dpi"/>; unchanged when the saved DPI is unknown.</summary>
+        internal static Size SizeAtDpi(int width, int height, int savedDpi, int dpi)
+            => savedDpi <= 0 || dpi <= 0 ? new Size(width, height)
+                : new Size((int)Math.Round(width * (double)dpi / savedDpi), (int)Math.Round(height * (double)dpi / savedDpi));
+
+        private int TextWidth(int cellWidth) => Math.Max(1, cellWidth - CellButtonWidth - Scale(12));
+
+        /// <summary>
+        /// Where the first line ends when <paramref name="fits"/> characters fit: after the last space or path/word
+        /// separator, so a word is not cut in two; a single token wider than the line is still cut where it fits.
+        /// </summary>
+        internal static int WordBreak(string text, int fits)
+        {
+            if (fits >= text.Length || fits <= 0 || char.IsWhiteSpace(text[fits])) return fits;
+            for (int i = fits; i > fits / 3; i--)
+                if (char.IsWhiteSpace(text[i - 1]) || "\\/-_.,;:)".IndexOf(text[i - 1]) >= 0) return i;
+            return char.IsHighSurrogate(text[fits - 1]) ? fits - 1 : fits;
+        }
 
         private static int CountThatFits(Graphics g, string text, Font font, float width)
         {
@@ -627,7 +777,7 @@ namespace CyrFlip
             for (int i = 0; i < items.Count; i++)
             {
                 ClipboardHistoryEntry item = items[i];
-                var cell = new Rectangle(0, HeaderHeight + i * CellHeight, ClientSize.Width, CellHeight);
+                Rectangle cell = CellBounds(_firstVisible + i);
                 string preview = item.Preview.Length <= 80 ? item.Preview : item.Preview.Substring(0, 80);
                 parts.Add(new StripPart
                 {
@@ -680,13 +830,18 @@ namespace CyrFlip
             public override void DoDefaultAction() => _part.Invoke();
         }
 
+        /// <summary>True when the UI language reads right-to-left; layout is mirrored manually instead of via WS_EX_LAYOUTRTL.</summary>
+        private bool IsRtl => RightToLeft == RightToLeft.Yes;
+        private Rectangle LayoutRect(Rectangle ltr)
+            => IsRtl ? new Rectangle(ClientSize.Width - ltr.Right, ltr.Y, ltr.Width, ltr.Height) : ltr;
+
         /// <summary>The click zones, in client coordinates: what is painted and what answers a click is one rectangle.</summary>
-        private Rectangle SearchZone => new Rectangle(SearchButtonLeft, 0, HideButtonLeft - SearchButtonLeft, HeaderHeight);
-        private Rectangle HideZone => new Rectangle(HideButtonLeft, 0, HeaderTextLeft - HideButtonLeft, HeaderHeight);
-        private Rectangle PinZone(Rectangle cell) => new Rectangle(cell.Right - CellButtonWidth, cell.Y, CellButtonWidth, PinZoneHeight);
-        private Rectangle DeleteZone(Rectangle cell) => new Rectangle(cell.Right - CellButtonWidth, cell.Y + PinZoneHeight, CellButtonWidth, cell.Height - PinZoneHeight);
+        private Rectangle SearchZone => LayoutRect(new Rectangle(SearchButtonLeft, 0, HideButtonLeft - SearchButtonLeft, HeaderHeight));
+        private Rectangle HideZone => LayoutRect(new Rectangle(HideButtonLeft, 0, HeaderTextLeft - HideButtonLeft, HeaderHeight));
+        private Rectangle PinZone(Rectangle cell) => LayoutRect(new Rectangle(cell.Right - CellButtonWidth, cell.Y, CellButtonWidth, Math.Min(PinZoneHeight, cell.Height / 2)));
+        private Rectangle DeleteZone(Rectangle cell) => LayoutRect(new Rectangle(cell.Right - CellButtonWidth, PinZone(cell).Bottom, CellButtonWidth, cell.Bottom - PinZone(cell).Bottom));
         /// <summary>The text body beside the button column: a right click there edits the entry.</summary>
-        private Rectangle TextZone(Rectangle cell) => new Rectangle(cell.X, cell.Y, cell.Width - CellButtonWidth, cell.Height);
+        private Rectangle TextZone(Rectangle cell) => LayoutRect(new Rectangle(cell.X, cell.Y, cell.Width - CellButtonWidth, cell.Height));
 
         /// <summary>The four fonts the strip paints with, derived from the window's own <see cref="Control.Font"/>.</summary>
         private void EnsureFonts()
@@ -707,6 +862,7 @@ namespace CyrFlip
             _bigFont?.Dispose();
             _smallFont?.Dispose();
             _titleFont = _hotkeyFont = _bigFont = _smallFont = null;
+            _singleLine.Clear();
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -737,9 +893,36 @@ namespace CyrFlip
         {
             EndEdit(commit: true);   // a DPI or size-profile change saves the edit; nothing reopens
             DisposeFonts();
-            MinimumSize = new Size(Scale(160), HeaderHeight + 3 * CellHeight);
+            Rectangle area = Screen.FromRectangle(Bounds).WorkingArea;
+            Size before = Size;
+            MinimumSize = MinimumFor(area);
+            // The profile arrives with the handle, after RestorePlacement: a strip it has just grown is
+            // pulled back inside the work area, or its buttons stay past the screen edge (CYRFLP-0364).
+            if (Size != before) Bounds = ScreenPlacement.Clamp(Bounds, new[] { area });
+            ContextHelpUi.Refit(this);
             ClampViewport();
             Invalidate();
+        }
+
+        // The narrowest enlarged strip, in authored pixels that grow with the text: title, entry and date stay readable.
+        private const int EnlargedMinWidth = 220;
+
+        /// <summary>The narrowest width that shows the caption with a four-digit count whole (CYRFLP-0484).</summary>
+        private int CaptionMinWidth()
+        {
+            EnsureFonts();
+            if (_measure == null) { _measureSurface = new Bitmap(1, 1); _measure = Graphics.FromImage(_measureSurface); }
+            string caption = Localization.Translate(_config.UiLanguage, "Clipboard") + " ("
+                + Math.Max(9999, _service.Entries.Count) + ")";
+            float width = _measure.MeasureString(caption, _titleFont!, int.MaxValue, CaptionFormat(_config.UiLanguage)).Width;
+            return HeaderTextLeft + (int)Math.Ceiling(width) + HeaderTextRight;
+        }
+
+        /// <summary>Three rows and a width that holds the caption and, when enlarged, follows the text - never more than the work area.</summary>
+        private Size MinimumFor(Rectangle area)
+        {
+            int width = _profile.InterfaceScale * _profile.TextScale > 1.0 ? ScaleText(EnlargedMinWidth) : Scale(160);
+            return new Size(Math.Min(Math.Max(width, CaptionMinWidth()), area.Width), Math.Min(HeaderHeight + 3 * CellHeight, area.Height));
         }
 
         protected override void OnFontChanged(EventArgs e)
@@ -752,7 +935,7 @@ namespace CyrFlip
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { CompanionSurfaceRegistry.UnregisterCompanion(this); _service.Changed -= OnHistoryChanged; DisposeFonts(); _uiFont?.Dispose(); }
+            if (disposing) { CompanionSurfaceRegistry.UnregisterCompanion(this); _service.Changed -= OnHistoryChanged; DisposeFonts(); _uiFont?.Dispose(); _measure?.Dispose(); _measureSurface?.Dispose(); }
             base.Dispose(disposing);
         }
 

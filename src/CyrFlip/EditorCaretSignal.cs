@@ -122,9 +122,11 @@ namespace CyrFlip
         }
 
         /// <summary>The foreground window's process image path, or "" when it cannot be read.</summary>
-        private static string ForegroundProcessName()
+        private static string ForegroundProcessName() => ProcessImagePath(GetForegroundWindow());
+
+        /// <summary>The image path of the process owning <paramref name="hwnd"/>, or "" when it cannot be read.</summary>
+        internal static string ProcessImagePath(IntPtr hwnd)
         {
-            IntPtr hwnd = GetForegroundWindow();
             if (hwnd == IntPtr.Zero)
                 return "";
             if (GetWindowThreadProcessId(hwnd, out uint pid) == 0 || pid == 0)

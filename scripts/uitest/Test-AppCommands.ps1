@@ -32,19 +32,21 @@
 #>
 [CmdletBinding()]
 param(
-    [string] $Exe = (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'src\CyrFlip\bin\Release\net48\CyrFlip.exe'),
+    [string] $Exe = (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'src\CyrFlip\bin\Release\net48\CyrFlip_x86.exe'),
     [switch] $SkipPersonCases
 )
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path (Split-Path $PSScriptRoot -Parent) 'FileDoCli.ps1')
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-if (-not (Test-Path -LiteralPath $Exe)) { Write-Host "app-commands: COULD NOT VERIFY (1) - $Exe not found; build first."; exit 2 }
+if ((Test-FileDoPaths -Path $Exe)[$Exe] -eq 'none') { Write-Host "app-commands: COULD NOT VERIFY (1) - $Exe not found; build first."; exit 2 }
 
 $failed = 0
 function Run([string[]] $arguments, [int] $timeoutSec = 30) {
-    $p = Start-Process -FilePath $Exe -ArgumentList $arguments -PassThru -WindowStyle Hidden
-    if (-not $p.WaitForExit($timeoutSec * 1000)) { try { $p.Kill() } catch { Write-Host "  could not stop: $_" }; return -1 }
+    # A start Windows itself refuses is that check's failure (-2), never the end of the run.
+    try { $p = Start-Process -FilePath $Exe -ArgumentList $arguments -PassThru -WindowStyle Hidden }
+    catch { Write-Host "  could not start: $($_.Exception.Message)"; return -2 }
+    if (-not $p.WaitForExit($timeoutSec * 1000)) { Stop-FileDoChild $p; return -1 }
     return $p.ExitCode
 }
 function Expect([string] $case, [int] $expected, [int] $actual) {
@@ -52,24 +54,27 @@ function Expect([string] $case, [int] $expected, [int] $actual) {
     else { Write-Host "FAIL $case - expected $expected | actual $actual" -ForegroundColor Red; $script:failed++ }
 }
 function CyrFlipCount { Get-FileDoProcessCount -Name 'CyrFlip' }
+function ReadRaw([string] $path) { (Read-FileDoFiles -Path $path -As Raw)[$path] }
+function Exists([string] $path) { [int]((Test-FileDoPaths -Path $path)[$path] -ne 'none') }
 
 $commandLog = Join-Path $env:LOCALAPPDATA 'CyrFlip\app-commands.log'
 function WindowListLines {
-    if (-not (Test-Path -LiteralPath $commandLog)) { return 0 }
-    return @(Get-Content -LiteralPath $commandLog -Encoding utf8 |
+    if (-not (Exists $commandLog)) { return 0 }
+    return @((Read-FileDoFiles -Path $commandLog -As ContentLines)[$commandLog] |
         Where-Object { $_ -match ' - window list origin=cli pid=\d+ status=done exit=0( count=\d+)?$' }).Count
 }
 
 $key = 'HKCU:\Software\CyrFlip'
-$setting = (Get-ItemProperty -Path $key -Name EnableExternalCommands -ErrorAction SilentlyContinue).EnableExternalCommands
+$setting = Get-FileDoRegistryValue $key EnableExternalCommands
 try {
     # --- nothing running ---
     Run @('quit') | Out-Null
     Start-Sleep -Milliseconds 1500
     Expect 'C10 quit with nothing running' 0 (Run @('quit'))
     $out = Join-Path $env:TEMP ('cyrflip-cmd-' + [guid]::NewGuid().ToString('N') + '.json')
-    & $Exe commands --json | Out-File -LiteralPath $out -Encoding utf8NoBOM
-    $same = ((Get-Content -LiteralPath $out -Raw).Trim() -eq (Get-Content -LiteralPath (Join-Path $repo 'docs\cli-commands.json') -Raw).Trim())
+    $manifestLines = @(& $Exe commands --json)
+    Write-FileDoText -Path $out -Content (($manifestLines -join [Environment]::NewLine) + [Environment]::NewLine)
+    $same = ((ReadRaw $out).Trim() -eq (ReadRaw (Join-Path $repo 'docs\cli-commands.json')).Trim())
     Expect 'C1 commands --json equals the manifest' 1 ([int]$same)
     Expect 'C1 no process left' 0 (CyrFlipCount)
     Expect 'C2 version' 0 (Run @('version'))
@@ -79,16 +84,16 @@ try {
     $privet = -join ([char[]](0x43F, 0x440, 0x438, 0x432, 0x435, 0x442))
     $textResult = Join-Path $env:TEMP ('cyrflip-text-' + [guid]::NewGuid().ToString('N') + '.json')
     Expect 'L1 text convert, no instance' 0 (Run @('text', 'convert', '--text', 'ghbdtn', '--from', 'en', '--to', 'ru', '--result', $textResult))
-    $data = Get-Content -LiteralPath $textResult -Raw -Encoding utf8 | ConvertFrom-Json
+    $data = ReadRaw $textResult | ConvertFrom-Json
     Expect 'L1 text convert gives the converted text' 1 ([int]($data.text -ceq $privet -and $data.changed -eq $true))
     Expect 'L2 text flip-case, no instance' 0 (Run @('text', 'flip-case', '--text', 'hELLO', '--result', $textResult))
-    $data = Get-Content -LiteralPath $textResult -Raw -Encoding utf8 | ConvertFrom-Json
+    $data = ReadRaw $textResult | ConvertFrom-Json
     Expect 'L2 text flip-case gives Hello' 1 ([int]($data.text -ceq 'Hello' -and $data.changed -eq $true))
     Expect 'L2 an empty text is a usage error' 10 (Run @('text', 'flip-case', '--text', ''))
     Expect 'L2 the same layout twice is a usage error' 10 (Run @('text', 'convert', '--text', 'a', '--from', 'en', '--to', 'en'))
     $oneShotList = Join-Path $env:TEMP ('cyrflip-layouts-' + [guid]::NewGuid().ToString('N') + '.json')
     Expect 'L3 layout list, no instance' 0 (Run @('layout', 'list', '--result', $oneShotList))
-    $oneShot = Get-Content -LiteralPath $oneShotList -Raw -Encoding utf8 | ConvertFrom-Json
+    $oneShot = ReadRaw $oneShotList | ConvertFrom-Json
     Expect 'L3 the list is not empty' 1 ([int]($oneShot.count -gt 0 -and @($oneShot.layouts).Count -eq $oneShot.count))
     Expect 'L3 no current without a running copy' 0 (@($oneShot.layouts | Where-Object { $null -ne $_.PSObject.Properties['current'] }).Count)
     Expect 'L4 layout current, no instance' 11 (Run @('layout', 'current'))
@@ -101,15 +106,15 @@ try {
     $linesBefore = WindowListLines
     $windowsResult = Join-Path $env:TEMP ('cyrflip-windows-' + [guid]::NewGuid().ToString('N') + '.json')
     Expect 'K1 window list, no instance, setting off' 0 (Run @('window', 'list', '--result', $windowsResult))
-    $windows = Get-Content -LiteralPath $windowsResult -Raw -Encoding utf8 | ConvertFrom-Json
+    $windows = ReadRaw $windowsResult | ConvertFrom-Json
     Expect 'K1 the list names windows' 1 ([int]($windows.count -gt 0))
     Expect 'K1 the process wrote its own log line' ($linesBefore + 1) (WindowListLines)
     $shot = Join-Path $env:TEMP ('cyrflip-full-' + [guid]::NewGuid().ToString('N') + '.png')
     Expect 'K2 screenshot full, no instance, setting off' 0 (Run @('screenshot', 'full', '--out', $shot))
-    Expect 'K2 the picture is on disk' 1 ([int](Test-Path -LiteralPath $shot))
+    Expect 'K2 the picture is on disk' 1 (Exists $shot)
     $clipShot = Join-Path $env:TEMP ('cyrflip-full-clip-' + [guid]::NewGuid().ToString('N') + '.png')
     Expect 'K3 screenshot full --clipboard is refused while the setting is off' 12 (Run @('screenshot', 'full', '--out', $clipShot, '--clipboard'))
-    Expect 'K3 nothing was captured' 0 ([int](Test-Path -LiteralPath $clipShot))
+    Expect 'K3 nothing was captured' 0 (Exists $clipShot)
     Expect 'K4 no process left' 0 (CyrFlipCount)
     Remove-FileDoItem -Path $windowsResult -Permanent -IgnoreErrors
     Remove-FileDoItem -Path $shot -Permanent -IgnoreErrors
@@ -123,7 +128,9 @@ try {
     # --- strict parsing ---
     Expect 'C4 unknown verb' 10 (Run @('launch-rockets'))
     Expect 'C4 unknown option' 10 (Run @('status', '--verbose'))
-    Expect 'C4 oversized argument' 10 (Run @('scenario', 'run', '--name', ('a' * 33000)))
+    # Over CyrFlip's 32 KiB per argument in UTF-8 bytes (34,000), under the Windows command line limit of 32,767 characters.
+    $oversized = [string]::new([char]0x44F, 17000)
+    Expect 'C4 oversized argument' 10 (Run @('scenario', 'run', '--name', $oversized))
     Expect 'C4 status afterwards' 0 (Run @('status'))
 
     # --- the setting ---
@@ -136,7 +143,7 @@ try {
     # --- result file ---
     $result = Join-Path $env:TEMP ('cyrflip-status-' + [guid]::NewGuid().ToString('N') + '.json')
     Expect 'C11 status --result' 0 (Run @('status', '--result', $result))
-    $data = Get-Content -LiteralPath $result -Raw | ConvertFrom-Json
+    $data = ReadRaw $result | ConvertFrom-Json
     Expect 'C11 result holds the pid' 1 ([int]($data.pid -gt 0))
     Remove-FileDoItem -Path $result -Permanent -IgnoreErrors
     Remove-FileDoItem -Path $out -Permanent -IgnoreErrors
@@ -153,7 +160,7 @@ try {
     Expect 'K5 the one-shot line reaches the log beside the running copy''s writer' ($linesBefore + 1) (WindowListLines)
     $liveList = Join-Path $env:TEMP ('cyrflip-layouts-live-' + [guid]::NewGuid().ToString('N') + '.json')
     Expect 'L7 layout list with the copy running' 0 (Run @('layout', 'list', '--result', $liveList))
-    $live = Get-Content -LiteralPath $liveList -Raw -Encoding utf8 | ConvertFrom-Json
+    $live = ReadRaw $liveList | ConvertFrom-Json
     $withCurrent = @($live.layouts | Where-Object { $null -ne $_.PSObject.Properties['current'] }).Count
     Expect 'L7 current is on every object' $live.count $withCurrent
     Expect 'L7 at most one layout is current' 1 ([int](@($live.layouts | Where-Object { $_.current -eq $true }).Count -le 1))

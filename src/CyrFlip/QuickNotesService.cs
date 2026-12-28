@@ -10,6 +10,8 @@ namespace CyrFlip
     {
         /// <summary>Written and listed.</summary>
         Added,
+        /// <summary>The body exceeds <see cref="QuickNote.MaxBytes"/> UTF-8 bytes; nothing was listed or written.</summary>
+        TooLarge,
         /// <summary>The journal could not be written; nothing was listed or queued.</summary>
         Failed,
         /// <summary>The service is not loaded yet or has been retired (the module was switched off).</summary>
@@ -278,6 +280,11 @@ namespace CyrFlip
                 created = !_persisted.Contains(note.Id);
                 if (created && note.IsEmpty) return false;
                 if (!created && onlyIfDirty && !dirty) return false;
+                if (QuickNote.ExceedsLimit(note))
+                {
+                    QuickNotesLog.Log("commit refused: note exceeds the size limit");
+                    return false;
+                }
 
                 note.Title = QuickNote.NormalizeTitle(note.Title);
                 note.RenumberItems();
@@ -324,6 +331,11 @@ namespace CyrFlip
         public QuickNoteAddResult TryAdd(string? title, string text, out Guid id)
         {
             id = Guid.Empty;
+            if (QuickNote.ExceedsLimit(text))
+            {
+                QuickNotesLog.Log("note add: refused, over the size limit");
+                return QuickNoteAddResult.TooLarge;
+            }
             DateTime now = DateTime.UtcNow;
             var note = new QuickNote
             {
@@ -640,22 +652,27 @@ namespace CyrFlip
         /// <summary>
         /// The account's version of a note, written over the local one (or added, with the dates it carries). The local
         /// <c>CreatedAtUtc</c> is never rewritten, so the order does not move. Refused - false, nothing changed - while
-        /// the note has an edit the debounce has not written yet, or was deleted here this session: the sync then keeps
-        /// both versions instead (item FJ).
+        /// the note has an edit the debounce has not written yet, or was deleted here this session unless
+        /// <paramref name="restoreDeleted"/> is true (a live remote edit winning over a local delete on
+        /// <c>note-conflict</c>, item FJ).
         /// </summary>
-        internal bool ApplyRemote(QuickNote incoming)
+        internal bool ApplyRemote(QuickNote incoming, bool restoreDeleted = false)
         {
             QuickNote target;
             bool created;
+            bool recovered = false;
             lock (_gate)
             {
-                if (_disposed || !IsLoaded || _dirty.Contains(incoming.Id) || _deletedIds.Contains(incoming.Id)) return false;
+                if (_disposed || !IsLoaded || _dirty.Contains(incoming.Id)
+                    || (!restoreDeleted && _deletedIds.Contains(incoming.Id))) return false;
                 QuickNote? existing = Find(incoming.Id);
                 created = existing == null;
                 if (created)
                 {
                     target = incoming.Clone();
                     target.Title = QuickNote.NormalizeTitle(target.Title);
+                    _deletedIds.Remove(target.Id);
+                    recovered = _failedDeletes.Remove(target.Id) && _failed.Count == 0 && _failedDeletes.Count == 0;
                     _persisted.Add(target.Id);
                     QuickNotesOrder.Insert(_notes, target);
                 }
@@ -671,7 +688,8 @@ namespace CyrFlip
                     target.UpdatedAtUtc = copy.UpdatedAtUtc;
                 }
             }
-            WriteQuietly(target, created);
+            bool written = WriteQuietly(target, created);
+            if (written && recovered) SaveRecovered?.Invoke(this, EventArgs.Empty);
             Imported?.Invoke(this, EventArgs.Empty);
             Changed?.Invoke(this, EventArgs.Empty);
             ScheduleCompactionIfDue();
@@ -723,12 +741,13 @@ namespace CyrFlip
             return true;
         }
 
-        private void WriteQuietly(QuickNote note, bool created)
+        private bool WriteQuietly(QuickNote note, bool created)
         {
             bool written = created ? _store.Create(note) : _store.Update(note);
-            if (written) { NoteWritten(note.Id); return; }
+            if (written) { NoteWritten(note.Id); return true; }
             lock (_gate) _quiet.Add(note.Id);
             RetryLater(note);
+            return false;
         }
 
         /// <summary>

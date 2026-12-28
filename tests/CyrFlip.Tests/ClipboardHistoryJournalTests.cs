@@ -427,10 +427,32 @@ namespace CyrFlip.Tests
             journal.WriteFailed += () => Interlocked.Increment(ref raised);
             journal.Append(ClipboardHistoryJournal.Record.Of("add", Entry("A", 100)));
             journal.Append(ClipboardHistoryJournal.Record.Of("add", Entry("B", 200)));
-            Assert.True(journal.Drain(TimeSpan.FromSeconds(5)));
+            Assert.True(SpinUntil(() => journal.WriteFailures == 2, 5000));
+            Assert.False(journal.Drain(TimeSpan.Zero));
 
             Assert.Equal(2, journal.WriteFailures);
+            // Drain queued a retry, which counts as pending until the writer has tried it (CYRFLP-0544).
+            Assert.True(SpinUntil(() => journal.Pending == 2, 5000));
             Assert.Equal(1, raised);
+        }
+
+        [Fact]
+        public void A_record_that_could_not_be_written_is_retried_in_order()
+        {
+            Directory.CreateDirectory(_path); // a folder where the file belongs: every write fails
+            using var journal = Journal();
+            journal.RetryInterval = TimeSpan.FromMilliseconds(20);
+            journal.Append(ClipboardHistoryJournal.Record.Of("add", Entry("A", 100)));
+            journal.Append(ClipboardHistoryJournal.Record.Of("add", Entry("B", 200)));
+            Assert.False(journal.Drain(TimeSpan.FromMilliseconds(200)));
+            Assert.Equal(2, journal.Pending);
+
+            Directory.Delete(_path);
+            Assert.True(journal.Drain(TimeSpan.FromSeconds(3)));
+
+            var (order, skipped) = Replay();
+            Assert.Equal(0, skipped);
+            Assert.Equal(2, order.Entries.Count);
         }
 
         [Fact]

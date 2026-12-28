@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Web.Script.Serialization;
 using Microsoft.Win32;
 
 namespace CyrFlip
@@ -41,6 +42,35 @@ namespace CyrFlip
         internal PropertyInfo? Property => typeof(AppConfig).GetProperty(Key);
         internal bool IsTable => Key == "LayoutConversionProfiles" || Key == "TranslateProfiles"
             || Key == "TrafficLightTargets" || Key == "scenarios";
+
+        /// <summary>
+        /// Whether two captured values of this setting are the same. A table is JSON, and the .NET Framework
+        /// serializer may write one row's keys in another order later in the same process, so a table is
+        /// compared by its rows, never by its text (CYRFLP-0569).
+        /// </summary>
+        internal bool SameValue(object a, object b)
+        {
+            if (Equals(a, b)) return true;
+            if (!IsTable || !(a is string first) || !(b is string second)) return false;
+            try
+            {
+                var serializer = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+                return SameNode(serializer.DeserializeObject(first), serializer.DeserializeObject(second));
+            }
+            catch (ArgumentException) { return false; }
+            catch (InvalidOperationException) { return false; }
+        }
+
+        private static bool SameNode(object? a, object? b)
+        {
+            if (a is IDictionary<string, object> row)
+                return b is IDictionary<string, object> other && row.Count == other.Count
+                    && row.All(p => other.TryGetValue(p.Key, out object? value) && SameNode(p.Value, value));
+            if (a is System.Collections.IList list)
+                return b is System.Collections.IList others && list.Count == others.Count
+                    && Enumerable.Range(0, list.Count).All(i => SameNode(list[i], others[i]));
+            return Equals(a, b);
+        }
         /// <summary>
         /// The default column of the settings inventory (APP-SETTINGS rule 11: caption, where it lives, its
         /// default), in invariant English. Derived from a fresh <see cref="AppConfig"/>, never typed twice.
@@ -109,7 +139,7 @@ namespace CyrFlip
             E("FlipCapsLockAfter", "conversions/case", "Synchronize CapsLock after case correction"),
             E("EnableHotkeys", "hotkeys/switches", "Listen for global hotkeys"), E("EnableCaseHotkey", "conversions/case", "Case flip"),
             E("CaseHotkey", "conversions/case", "Set case shortcut"), E("EnableHistoryHotkey", "clipboard/window", "Clipboard history"),
-            E("ClipboardHistoryHotkey", "clipboard/window", "Set clipboard history shortcut"), E("DeferToRemoteDesktop", "hotkeys/switches", "Yield hotkeys to the remote desktop (mstsc/msrdc)"),
+            E("ClipboardHistoryHotkey", "clipboard/window", "Set clipboard history shortcut"), E("DeferToRemoteDesktop", "hotkeys/switches", "Yield hotkeys to Remote Desktop"),
             E("ConvertSymbols", "conversions/symbols", "Convert punctuation along with the text"),
             E("FixLastWordWhenNoSelection", "conversions/last-word", "When nothing is selected, fix the last typed word before the cursor"),
             E("LayoutConversionProfiles", "conversions/table", "Layout conversions"),
@@ -141,7 +171,7 @@ namespace CyrFlip
             E("EnableScreenshotFullAnnotateHotkey", "graphics/capture", "Full screen capture with drawing"), E("ScreenshotFullAnnotateHotkey", "graphics/capture", "Full screen capture with drawing"),
             E("EnableScreenshotFolderHotkey", "graphics/capture", "Open the screenshots folder"), E("ScreenshotFolderHotkey", "graphics/capture", "Open the screenshots folder"),
             E("ScreenshotSaveEnabled", "graphics/capture", "Also save captures to a folder"),
-            E("ScreenshotFolder", "graphics/capture", "Folder for screen region captures"),
+            E("ScreenshotFolder", "graphics/capture", "Folder for screenshots"),
             E("SettingsTab", "navigation/windows", "Last settings page (index)"), E("SettingsPageId", "navigation/windows", "Last settings page"),
             E("SettingsGroupsState", "navigation/windows", "Expanded settings groups"), E("SettingsViewport", "navigation/windows", "Settings scroll positions"),
             E("SettingsWindowX", "navigation/windows", "Settings window position X"), E("SettingsWindowY", "navigation/windows", "Settings window position Y"),
@@ -183,16 +213,22 @@ namespace CyrFlip
             Add("Windows state", "LanguageHotkeysBackup InputLayoutsBackup InputMethodOverrideWritten");
             // The size profile describes this PC's screen and input hardware, not the person (S0076): a touch
             // laptop's choice must not follow a settings file onto a desktop with a mouse.
-            Add("this PC's display", "UiInputProfile UiInterfaceScale UiTextScale");
+            Add("this PC's display", "UiInputProfile UiInterfaceScale UiTextScale ClipboardHistoryDpi");
             Add("credentials", "ExchangeClipboardAccounts");
             // Item FK of DEVICE-EXCHANGE 1.13: turning the notes sync on is the person's act on each device, and the
             // entry it names exists only on this PC (S0105).
             Add("consent on this device", "QuickNotesSync QuickNotesSyncEntry");
             // APP-COMMANDS rule 13 (S0107): only the person turns it on, on this PC - no settings file or standard carries it.
             Add("consent on this device", "EnableExternalCommands");
-            // REMOTE-CONTROL rules 8 and 9 (CYRFLP-0140): the switch is the person's act on this PC, and a grant names a
-            // device of an account entry that exists only here - a file or a standard that carried them would widen them.
-            Add("consent on this device", "RemoteCommandsListen RemoteCommandGrants RemoteControlOnboarding");
+            // REMOTE-CONTROL rules 8, 9 and 32 (CYRFLP-0140, CYRFLP-0602): switches, mode, and grants are local-only
+            // on this PC - a file or a standard that carried them would widen access.
+            Add("consent on this device", "RemoteCommandsListen RemoteAccessMode RemoteCommandGrants RemoteControlOnboarding RemoteNewDeviceDefaults");
+            // CYRFLP-0253: hosting the shared scheduled operations is this PC's role - a file must not start a worker elsewhere.
+            Add("consent on this device", "ScheduledWorkerEnabled");
+            // CYRFLP-0254: the manager chord belongs to that per-PC feature and travels with its switch - not at all.
+            Add("consent on this device", "ScheduledManagerHotkey EnableScheduledManagerHotkey");
+            // CYRFLP-0268: remote-schedule consent governs only requests sent to this program on this PC (DEVICE-EXCHANGE 1.39 item IH).
+            Add("consent on this device", "ScheduledRemoteConsent");
             return result;
         }
         internal static void Copy(AppConfig source, AppConfig target)

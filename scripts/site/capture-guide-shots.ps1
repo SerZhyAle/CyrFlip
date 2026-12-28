@@ -13,17 +13,18 @@ $exePath = if ($Exe) {
 } else {
     try { Get-CyrFlipExe -Configuration $Configuration -Edition modern }
     catch {
-        if (Test-Path -LiteralPath 'C:\GD\i\CyrFlip.exe' -PathType Leaf) { 'C:\GD\i\CyrFlip.exe' } else { throw }
+        $fallbackExe = 'C:\GD\i\CyrFlip.exe'
+        if ((Test-FileDoPaths -Path @($fallbackExe))[$fallbackExe] -eq 'file') { $fallbackExe } else { throw }
     }
 }
-New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+New-FileDoDirectory -Path $OutDir -Permanent
 
 $key = 'HKCU:\Software\CyrFlip'
 $originalProcess = Get-FileDoProcesses -Name @('CyrFlip', 'CyrFlip_x86') | Select-Object -First 1
 $originalExe = if ($originalProcess) { $originalProcess.path } else { $null }
-$originalLanguage = (Get-ItemProperty $key -Name UiLanguage -ErrorAction SilentlyContinue).UiLanguage
-$originalTab = (Get-ItemProperty $key -Name SettingsTab -ErrorAction SilentlyContinue).SettingsTab
-$originalPage = (Get-ItemProperty $key -Name SettingsPageId -ErrorAction SilentlyContinue).SettingsPageId
+$originalLanguage = Get-FileDoRegistryValue $key UiLanguage
+$originalTab = Get-FileDoRegistryValue $key SettingsTab
+$originalPage = Get-FileDoRegistryValue $key SettingsPageId
 $profileState = Enter-CyrFlipSettingsProfile
 $pageKeys = @{ 0 = 'General'; 1 = 'Indicators'; 3 = 'Conversions' }
 
@@ -45,7 +46,7 @@ try {
 }
 finally {
     Stop-CyrFlipApp
-    if (Test-Path -LiteralPath $key) {
+    if (Test-FileDoRegistryKey $key) {
         if ($null -eq $originalLanguage) { Remove-ItemProperty $key -Name UiLanguage -ErrorAction SilentlyContinue }
         else { New-ItemProperty $key -Name UiLanguage -Value $originalLanguage -PropertyType String -Force | Out-Null }
         if ($null -eq $originalTab) { Remove-ItemProperty $key -Name SettingsTab -ErrorAction SilentlyContinue }

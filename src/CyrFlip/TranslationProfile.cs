@@ -332,6 +332,10 @@ namespace CyrFlip
 
         private static string NativeName(string value)
         {
+            // Windows words its "unknown language" answer for NativeName in the display language, so only the
+            // English name can tell an unknown tag apart.
+            string english = EnglishName(value);
+            if (english == value.ToUpperInvariant()) return english;
             try
             {
                 var culture = new CultureInfo(value);

@@ -43,6 +43,8 @@ namespace CyrFlip
         public event EventHandler? ExchangeSendHotkeyPressed;
         /// <summary>Raised when the exchange clipboard get hotkey is pressed (S0074).</summary>
         public event EventHandler? ExchangeGetHotkeyPressed;
+        /// <summary>The scheduled-operations manager chord (CYRFLP-0254); never enabled on net48.</summary>
+        public event EventHandler? ScheduledHotkeyPressed;
         /// <summary>Raised with the id of a user-configured layout conversion profile.</summary>
         public event Action<string>? LayoutConversionHotkeyPressed;
         /// <summary>Raised with the id of a launcher scenario whose per-scenario chord matched.</summary>
@@ -129,6 +131,8 @@ namespace CyrFlip
         private bool _exchangeSendEnabled;
         private Hotkey _exchangeGetHotkey;
         private bool _exchangeGetEnabled;
+        private Hotkey _scheduledHotkey;
+        private bool _scheduledEnabled;
         private ConversionBinding[] _conversionProfiles = new ConversionBinding[0];
         // Launcher scenario chords. Same discipline as the conversion table: an immutable snapshot
         // array swapped atomically, empty whenever the launcher is off, so the callback never pays
@@ -333,7 +337,8 @@ namespace CyrFlip
             // Pass everything through when hotkey listening is switched off in settings or suspended.
             if (!_enabled || SuspendChords) return false;
 
-            uint vk = data.vkCode;
+            // The keypad Enter is VK_RETURN with the extended flag; it matches only NumpadEnter chords.
+            uint vk = (uint)Hotkey.TriggerVk((int)data.vkCode, (data.flags & WindowInterop.LLKHF_EXTENDED) != 0);
             // Each hotkey is matched only when its own switch is on (so a machine can, say,
             // keep just the clipboard-history hotkey and let the others pass through).
             bool caseMatch = _caseEnabled && _matcher.Matches(_caseHotkey, vk);
@@ -349,6 +354,7 @@ namespace CyrFlip
             bool trafficLightMatch = _trafficLightEnabled && _matcher.Matches(_trafficLightHotkey, vk);
             bool exchangeSendMatch = _exchangeSendEnabled && _matcher.Matches(_exchangeSendHotkey, vk);
             bool exchangeGetMatch = _exchangeGetEnabled && _matcher.Matches(_exchangeGetHotkey, vk);
+            bool scheduledMatch = _scheduledEnabled && _matcher.Matches(_scheduledHotkey, vk);
             LayoutConversionProfile? conversion = FindConversion(vk);
             Guid? launcher = FindLauncher(vk);
             TranslationProfile? translation = FindTranslation(vk);
@@ -357,6 +363,7 @@ namespace CyrFlip
                 && !screenshotAnnotateAreaMatch && !screenshotFullAnnotateMatch && !screenshotFolderMatch
                 && !textMenuMatch && !symbolsMatch && !trafficLightMatch
                 && !exchangeSendMatch && !exchangeGetMatch
+                && !scheduledMatch
                 && conversion == null && launcher == null && translation == null)
                 return false;
 
@@ -387,6 +394,7 @@ namespace CyrFlip
             else if (trafficLightMatch) TrafficLightHotkeyPressed?.Invoke(this, EventArgs.Empty);
             else if (exchangeSendMatch) ExchangeSendHotkeyPressed?.Invoke(this, EventArgs.Empty);
             else if (exchangeGetMatch) ExchangeGetHotkeyPressed?.Invoke(this, EventArgs.Empty);
+            else if (scheduledMatch) ScheduledHotkeyPressed?.Invoke(this, EventArgs.Empty);
             else if (conversion != null) LayoutConversionHotkeyPressed?.Invoke(conversion.Id);
             else if (launcher != null) LauncherHotkeyPressed?.Invoke(launcher.Value);
             else TranslateHotkeyPressed?.Invoke(translation!.Id);
@@ -478,6 +486,10 @@ namespace CyrFlip
         public void UpdateExchangeGetHotkey(Hotkey hotkey) => _exchangeGetHotkey = hotkey;
         /// <summary>False whenever exchange clipboard is off or this chord's own switch is.</summary>
         public void UpdateExchangeGetEnabled(bool enabled) => _exchangeGetEnabled = enabled;
+
+        public void UpdateScheduledHotkey(Hotkey hotkey) => _scheduledHotkey = hotkey;
+
+        public void UpdateScheduledEnabled(bool enabled) => _scheduledEnabled = enabled;
 
         /// <summary>Watch for Escape (see <see cref="CancelKeyPressed"/>) - on only while translating.</summary>
         public void UpdateCancelKeyWatch(bool watch) => _watchCancelKey = watch;

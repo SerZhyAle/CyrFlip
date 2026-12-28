@@ -1,6 +1,8 @@
 using System;
 using System.IO;
+using System.Text;
 using System.Threading;
+using Sza.AtomicFile;
 
 namespace CyrFlip
 {
@@ -64,8 +66,10 @@ namespace CyrFlip
         /// </summary>
         public static void Retract() => Default.Retract();
 
-        /// <summary>The synchronous write, the body of every publish. Swallows every failure.</summary>
+        /// <summary>The synchronous write, the body of every publish. Logs and suppresses failures so publishing never affects the app.</summary>
         internal static void WriteNow(string folder, string code, string klid) => TryWriteNow(folder, code, klid);
+
+        private static readonly UTF8Encoding Utf8NoBom = new UTF8Encoding(false);
 
         internal static bool TryWriteNow(string folder, string code, string klid)
         {
@@ -76,9 +80,10 @@ namespace CyrFlip
                 bool ok2 = WriteFileAtomic(folder, KlidFileName, klid);
                 return ok1 && ok2;
             }
-            catch
+            catch (Exception ex)
             {
                 // Best-effort - never let publishing affect the app.
+                TrayLog.Log("layout publish failed: " + ex.GetType().Name);
                 return false;
             }
         }
@@ -86,23 +91,14 @@ namespace CyrFlip
         private static bool WriteFileAtomic(string folder, string fileName, string content)
         {
             string targetPath = Path.Combine(folder, fileName);
-            string tempPath = Path.Combine(folder, fileName + "." + Guid.NewGuid().ToString("N") + ".tmp");
             try
             {
-                File.WriteAllText(tempPath, content);
-                if (File.Exists(targetPath))
-                {
-                    File.Replace(tempPath, targetPath, null, ignoreMetadataErrors: true);
-                }
-                else
-                {
-                    File.Move(tempPath, targetPath);
-                }
+                AtomicFile.WriteAllBytes(targetPath, Utf8NoBom.GetBytes(content ?? ""));
                 return true;
             }
-            catch
+            catch (Exception ex)
             {
-                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+                TrayLog.Log("layout publish failed for " + fileName + ": " + ex.GetType().Name);
                 return false;
             }
         }

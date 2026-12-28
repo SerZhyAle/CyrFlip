@@ -33,6 +33,24 @@ namespace CyrFlip
         public const string CapabilityCommand = "command-v1";
         /// <summary>Item GC: the server carries <c>command-request</c> and <c>command-result</c>; listed only with <c>sealed</c>.</summary>
         public const string FeatureCommand = "command";
+        /// <summary>DEVICE-EXCHANGE 1.15 item FQ / 1.39 item IG: this device answers remote schedule requests.</summary>
+        public const string CapabilitySchedule = "schedule-v1";
+        /// <summary>Item FQ: the server carries <c>schedule-request</c> and <c>schedule-result</c>; listed only with <c>sealed</c>.</summary>
+        public const string FeatureSchedule = "schedule";
+        /// <summary>DEVICE-EXCHANGE 1.43 section 67: this device speaks <c>circle-v1</c> (always beside <c>e2e-v1</c>).</summary>
+        public const string CapabilityCircle = ExchangeCircle.CapabilityCircle;
+        /// <summary>DEVICE-EXCHANGE 1.43 section 67: the server carries <c>circle-*</c> frames; listed only with <c>sealed</c>.</summary>
+        public const string FeatureCircle = ExchangeCircle.FeatureCircle;
+        public const string CircleBoxKindJoin = "join";
+        public const string CircleBoxKindSecret = "secret";
+        public const int CircleBoxesPerAccountDefault = 32;
+        public const long CircleBytesPerAccountDefault = 4194304L;
+        public const int CircleJoinRetentionSeconds = 600;
+        public const int CircleSecretRetentionSeconds = 2592000;
+        /// <summary>Item FR: the HPKE context for a <c>schedule-request</c> box.</summary>
+        public static string ScheduleRequestContext(string requestId) => "schedule:" + requestId;
+        /// <summary>Item FR: the HPKE context for a <c>schedule-result</c> box.</summary>
+        public static string ScheduleResultContext(string requestId) => "schedule-result:" + requestId;
         /// <summary>The keepalive interval this device proposes for its resident control stream (7.3, item F; clamped 10..120).</summary>
         public const int ProposedKeepaliveSeconds = 30;
         public const string FeatureClipboard = "clipboard";
@@ -177,18 +195,28 @@ namespace CyrFlip
                 .Add("productVersion", productVersion);
 
         public static ExchangeMembers Enroll(string login, string password, string deviceId, string deviceName,
-            string productVersion, string e2eKemBase64Url)
-            => new ExchangeMembers("enroll")
-                .Add("login", login)
-                .Add("password", password)
+            string productVersion, string e2eKemBase64Url, bool declareSchedule = false, string pairingCode = "",
+            ExchangeCircleRecord? circle = null)
+        {
+            if (!string.IsNullOrEmpty(password) && !string.IsNullOrEmpty(pairingCode))
+                throw new ArgumentException("Enroll accepts either password or pairingCode, never both.");
+            var m = new ExchangeMembers("enroll").Add("login", login);
+            if (!string.IsNullOrEmpty(pairingCode)) m.Add("pairingCode", pairingCode);
+            else m.Add("password", password);
+            m
                 .Add("deviceId", deviceId)
                 .Add("deviceName", deviceName)
                 .Add("product", ExchangeWire.Product)
                 .Add("productVersion", productVersion)
                 .Add("platform", "windows")
                 .Add("roles", new object[] { ExchangeWire.RoleClipboard, ExchangeWire.RoleNotes })
-                .Add("capabilities", new object[] { ExchangeWire.CapabilityE2e, ExchangeWire.CapabilityCommand })
+                .Add("capabilities", declareSchedule
+                    ? new object[] { ExchangeWire.CapabilityE2e, ExchangeWire.CapabilityCommand, ExchangeWire.CapabilitySchedule, ExchangeWire.CapabilityCircle }
+                    : new object[] { ExchangeWire.CapabilityE2e, ExchangeWire.CapabilityCommand, ExchangeWire.CapabilityCircle })
                 .Add("e2eKey", new ExchangeMembers.Plain().Add("v", 1).Add("kem", e2eKemBase64Url));
+            if (circle != null) m.Add("circle", new ExchangeRawJson(circle.ToJson()));
+            return m;
+        }
 
         /// <summary><c>hello</c> of the resident control stream, with the keepalive proposal of item F.</summary>
         public static ExchangeMembers HelloResident(string deviceId, string deviceToken, string productVersion, int keepaliveSeconds)
@@ -220,9 +248,131 @@ namespace CyrFlip
                 .Add("requestId", requestId)
                 .Add("box", new ExchangeRawJson(boxJson));
 
+        /// <summary>
+        /// Item FQ, the requester's hop of <c>schedule-request</c> (DEVICE-EXCHANGE 1.15): the request sealed under
+        /// <c>schedule:&lt;requestId&gt;</c> to the one answering device alone.
+        /// </summary>
+        public static ExchangeMembers ScheduleRequest(string toDeviceId, string requestId, string boxJson)
+            => new ExchangeMembers("schedule-request")
+                .Add("toDeviceId", toDeviceId)
+                .Add("requestId", requestId)
+                .Add("box", new ExchangeRawJson(boxJson));
+
+        /// <summary>
+        /// Item FQ, the answering device's hop of <c>schedule-result</c> (DEVICE-EXCHANGE 1.15): the answer sealed under
+        /// <c>schedule-result:&lt;requestId&gt;</c> to the requester alone.
+        /// </summary>
+        public static ExchangeMembers ScheduleResult(string toDeviceId, string requestId, string boxJson)
+            => new ExchangeMembers("schedule-result")
+                .Add("toDeviceId", toDeviceId)
+                .Add("requestId", requestId)
+                .Add("box", new ExchangeRawJson(boxJson));
+
         public static ExchangeMembers List() => new ExchangeMembers("list");
 
+        /// <summary><c>pairing-request</c> (DEVICE-EXCHANGE 7.4): requests a single-use pairing code on the control stream.</summary>
+        public static ExchangeMembers PairingRequest() => new ExchangeMembers("pairing-request");
+
         public static ExchangeMembers Revoke(string deviceId) => new ExchangeMembers("revoke").Add("deviceId", deviceId);
+
+        // ---- personal access circle (DEVICE-EXCHANGE 1.43 section 67) ----
+
+        /// <summary><c>circle-record-put</c>: updates the caller's <c>circle</c> record, or clears it when null.</summary>
+        public static ExchangeMembers CircleRecordPut(ExchangeCircleRecord? circle)
+            => new ExchangeMembers("circle-record-put")
+                .Add("circle", circle == null ? null : (object)new ExchangeRawJson(circle.ToJson()));
+
+        /// <summary><c>circle-join-request</c>: stateless live relay carrying the joiner's possession proof.</summary>
+        public static ExchangeMembers CircleJoinRequest(string toDeviceId, string linkId, string proof)
+            => new ExchangeMembers("circle-join-request")
+                .Add("toDeviceId", toDeviceId)
+                .Add("linkId", linkId)
+                .Add("proof", proof);
+
+        /// <summary><c>circle-sas-start</c>: commit-before-reveal SAS start frame (rate-limited).</summary>
+        public static ExchangeMembers CircleSasStart(string toDeviceId, string sessionId, string commit)
+            => new ExchangeMembers("circle-sas-start")
+                .Add("toDeviceId", toDeviceId)
+                .Add("sessionId", sessionId)
+                .Add("commit", commit);
+
+        /// <summary><c>circle-sas-accept</c>: approver's nonce challenge for a SAS session.</summary>
+        public static ExchangeMembers CircleSasAccept(string toDeviceId, string sessionId, string nonce)
+            => new ExchangeMembers("circle-sas-accept")
+                .Add("toDeviceId", toDeviceId)
+                .Add("sessionId", sessionId)
+                .Add("nonce", nonce);
+
+        /// <summary><c>circle-sas-reveal</c>: joiner's nonce reveal after receiving the first accept.</summary>
+        public static ExchangeMembers CircleSasReveal(string toDeviceId, string sessionId, string nonce)
+            => new ExchangeMembers("circle-sas-reveal")
+                .Add("toDeviceId", toDeviceId)
+                .Add("sessionId", sessionId)
+                .Add("nonce", nonce);
+
+        /// <summary><c>circle-sas-abort</c>: cancels a SAS session (<c>mismatch</c>, <c>declined</c>, or <c>expired</c>).</summary>
+        public static ExchangeMembers CircleSasAbort(string toDeviceId, string sessionId, string reason)
+            => new ExchangeMembers("circle-sas-abort")
+                .Add("toDeviceId", toDeviceId)
+                .Add("sessionId", sessionId)
+                .Add("reason", reason);
+
+        /// <summary><c>circle-box-put</c>: stores an opaque <c>join</c> or <c>secret</c> box for online/offline targets.</summary>
+        public static ExchangeMembers CircleBoxPut(string boxId, string kind, string contextRef, uint? epoch,
+            IReadOnlyList<string> toDeviceIds, string boxJson)
+        {
+            if (string.IsNullOrEmpty(boxId)) throw new ArgumentException("boxId is required.", nameof(boxId));
+            if (string.IsNullOrEmpty(contextRef)) throw new ArgumentException("contextRef is required.", nameof(contextRef));
+            if (string.IsNullOrEmpty(boxJson)) throw new ArgumentException("boxJson is required.", nameof(boxJson));
+            if (Encoding.UTF8.GetByteCount(boxJson) > ExchangeCircle.MaxWireBoxJsonBytes)
+                throw new ArgumentException("Circle box JSON exceeds 98304 bytes.", nameof(boxJson));
+            if (toDeviceIds == null) throw new ArgumentNullException(nameof(toDeviceIds));
+
+            bool isJoin = string.Equals(kind, ExchangeWire.CircleBoxKindJoin, StringComparison.Ordinal);
+            bool isSecret = string.Equals(kind, ExchangeWire.CircleBoxKindSecret, StringComparison.Ordinal);
+            if (!isJoin && !isSecret) throw new ArgumentException("kind must be 'join' or 'secret'.", nameof(kind));
+            if (isJoin && toDeviceIds.Count != 1)
+                throw new ArgumentException("Join boxes must target exactly 1 device.", nameof(toDeviceIds));
+            if (isSecret && (toDeviceIds.Count < 1 || toDeviceIds.Count > ExchangeCircle.MaxRecipients))
+                throw new ArgumentException("Secret boxes must target 1..40 devices.", nameof(toDeviceIds));
+            if (isJoin && epoch.HasValue)
+                throw new ArgumentException("Join boxes must omit epoch.", nameof(epoch));
+            if (isSecret && (!epoch.HasValue || epoch.Value < ExchangeCircle.MinEpoch))
+                throw new ArgumentException("Secret boxes require epoch >= 1.", nameof(epoch));
+
+            var targets = new object[toDeviceIds.Count];
+            for (int i = 0; i < toDeviceIds.Count; i++) targets[i] = toDeviceIds[i];
+
+            var m = new ExchangeMembers("circle-box-put")
+                .Add("boxId", boxId)
+                .Add("kind", kind)
+                .Add("contextRef", contextRef);
+            if (isSecret) m.Add("epoch", (long)epoch!.Value);
+            return m
+                .Add("toDeviceIds", targets)
+                .Add("box", new ExchangeRawJson(boxJson));
+        }
+
+        /// <summary><c>circle-box-list</c>: fetches pending boxes from offset <paramref name="since"/>.</summary>
+        public static ExchangeMembers CircleBoxList(long since)
+            => new ExchangeMembers("circle-box-list").Add("since", since < 0 ? 0 : since);
+
+        /// <summary><c>circle-box-ack</c>: removes the caller from a box's pending recipient set.</summary>
+        public static ExchangeMembers CircleBoxAck(string boxId)
+            => new ExchangeMembers("circle-box-ack").Add("boxId", boxId);
+
+        /// <summary>
+        /// <c>password-change</c> (item AT, amended by section 7.4): <c>keepDevices</c> is emitted only when true,
+        /// so false/absent leaves older servers and callers unchanged.
+        /// </summary>
+        public static ExchangeMembers PasswordChange(string oldPassword, string newPassword, bool keepDevices = false)
+        {
+            var m = new ExchangeMembers("password-change")
+                .Add("oldPassword", oldPassword)
+                .Add("newPassword", newPassword);
+            if (keepDevices) m.Add("keepDevices", true);
+            return m;
+        }
 
         public static ExchangeMembers ClipboardInfo() => new ExchangeMembers("clipboard-info");
 

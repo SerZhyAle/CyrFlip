@@ -33,6 +33,8 @@ $ErrorActionPreference = 'Stop'
 
 if (-not $Root) { $Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot) }
 $Root = [IO.Path]::GetFullPath($Root)
+$fileDoCli = Join-Path $PSScriptRoot '..\FileDoCli.ps1'
+if (Test-Path -LiteralPath $fileDoCli -PathType Leaf) { . $fileDoCli }
 Import-Module (Join-Path $Root 'scripts\checks\CheckVerdict.psm1') -Force
 Set-CheckSubject 'release-notes'
 
@@ -80,7 +82,19 @@ function Resolve-NotesSource {
     if (-not (Test-Path -LiteralPath $notesDir -PathType Container)) {
         return @{ Path = $null; Version = $null }
     }
-    $candidates = @(Get-ChildItem -LiteralPath $notesDir -Filter '*.txt' -File |
+    $listed = if (Get-Command Get-FileDoList -ErrorAction SilentlyContinue) {
+        @(Get-FileDoList -Path $notesDir -Name '*.txt' -Type file)
+    } else {
+        @(Get-ChildItem -LiteralPath $notesDir -Filter '*.txt' -File |
+            ForEach-Object { [pscustomobject]@{ fullPath = $_.FullName; name = $_.Name } })
+    }
+    $candidates = @($listed |
+        ForEach-Object {
+            [pscustomobject]@{
+                FullName = $_.fullPath
+                BaseName = [IO.Path]::GetFileNameWithoutExtension($_.name)
+            }
+        } |
         Where-Object { $_.BaseName -match '^\d{2}\.(?:[1-9]|1[0-2])\.(?:[1-9]|[12]\d|3[01])\.\d{4}$' } |
         Sort-Object -Descending -Property @{ Expression = { [version]$_.BaseName } })
     if ($candidates.Count -eq 0) {
@@ -323,7 +337,10 @@ if ($EmitStoreJson) {
     }
     $outPath = if ([IO.Path]::IsPathRooted($EmitStoreJson)) { $EmitStoreJson } else { Join-Path $Root $EmitStoreJson }
     $outDir = Split-Path -Parent $outPath
-    if ($outDir -and -not (Test-Path -LiteralPath $outDir)) { New-Item -ItemType Directory -Path $outDir -Force | Out-Null }
+    if ($outDir) {
+        if (Get-Command New-FileDoDirectory -ErrorAction SilentlyContinue) { New-FileDoDirectory -Path $outDir -Permanent }
+        else { New-Item -ItemType Directory -Path $outDir -Force | Out-Null }
+    }
     $jsonText = ConvertTo-Json -InputObject $jsonObj -Depth 4 -Compress
     [IO.File]::WriteAllText($outPath, $jsonText, [Text.UTF8Encoding]::new($false))
     Write-Host "Wrote Store ReleaseNotes JSON (13 locales) to $outPath"
@@ -386,11 +403,14 @@ foreach ($u in $updates) {
 if (-not $NoMirrors) {
     $mirrorsScript = Join-Path $Root 'publishing\msix\render-listing-mirrors.ps1'
     $csvScript = Join-Path $Root 'publishing\msix\build-store-listing-csv.ps1'
-    if (Test-Path -LiteralPath $mirrorsScript -PathType Leaf) {
+    $kinds = if (Get-Command Test-FileDoPaths -ErrorAction SilentlyContinue) { Test-FileDoPaths -Path $mirrorsScript, $csvScript } else {
+        @{ $mirrorsScript = $(if (Test-Path -LiteralPath $mirrorsScript -PathType Leaf) { 'file' }); $csvScript = $(if (Test-Path -LiteralPath $csvScript -PathType Leaf) { 'file' }) }
+    }
+    if ($kinds[$mirrorsScript] -eq 'file') {
         & $mirrorsScript
         if ($LASTEXITCODE -ne 0) { throw "render-listing-mirrors.ps1 failed (exit $LASTEXITCODE)." }
     }
-    if (Test-Path -LiteralPath $csvScript -PathType Leaf) {
+    if ($kinds[$csvScript] -eq 'file') {
         & $csvScript
         if ($LASTEXITCODE -ne 0) { throw "build-store-listing-csv.ps1 failed (exit $LASTEXITCODE)." }
     }

@@ -16,6 +16,7 @@
       "Settings, tab by tab",
       "Every setting",
       "Quick launch (scenario launcher, optional)",
+      "Scheduled operations (optional)",
       "Translation (local model, optional)",
       "CyrFlip's own context menu (optional)",
       "Quick notes (optional)",
@@ -40,6 +41,7 @@
       "Как связаны две части",
       "Шаг 1 - установите и запустите приложение CyrFlip",
       "История буфера (необязательно)",
+      "Операции по расписанию (необязательно)",
       "Перевод выделенного текста (необязательно)",
       "Настройки по вкладкам",
       "Все настройки",
@@ -72,6 +74,7 @@
       "Налаштування по вкладках",
       "Усі налаштування",
       "Швидкий запуск (лаунчер сценаріїв, необов'язково)",
+      "Операції за розкладом (необов'язково)",
       "Переклад виділеного тексту (необов'язково)",
       "Власне контекстне меню CyrFlip (необов'язково)",
       "Швидкі нотатки (необов'язково)",
@@ -952,6 +955,24 @@
     ]
   },
   {
+    "url": "https://serzhyale.github.io/CyrFlip/help/ar/scheduled-journal-window.html",
+    "lang": "ar",
+    "title": "سجل العمليات المجدولة",
+    "description": "المساعدة متاحة دون اتصال. اضغط F1 في نافذة CyrFlip أو استخدم زر المساعدة.",
+    "headings": [
+      "سجل العمليات المجدولة"
+    ]
+  },
+  {
+    "url": "https://serzhyale.github.io/CyrFlip/help/ar/scheduled-operations-window.html",
+    "lang": "ar",
+    "title": "عمليات الملفات المجدولة",
+    "description": "المساعدة متاحة دون اتصال. اضغط F1 في نافذة CyrFlip أو استخدم زر المساعدة.",
+    "headings": [
+      "عمليات الملفات المجدولة"
+    ]
+  },
+  {
     "url": "https://serzhyale.github.io/CyrFlip/help/ar/settings-about.html",
     "lang": "ar",
     "title": "حول",
@@ -1336,6 +1357,24 @@
     "description": "সহায়তা অফলাইনে পাওয়া যায়। CyrFlip উইন্ডোতে F1 চাপুন বা সহায়তা বোতাম ব্যবহার করুন।",
     "headings": [
       "দ্রুত নোট (Ctrl+Shift+Alt+N)"
+    ]
+  },
+  {
+    "url": "https://serzhyale.github.io/CyrFlip/help/bn/scheduled-journal-window.html",
+    "lang": "bn",
+    "title": "নির্ধারিত অপারেশনের লগ",
+    "description": "সহায়তা অফলাইনে পাওয়া যায়। CyrFlip উইন্ডোতে F1 চাপুন বা সহায়তা বোতাম ব্যবহার করুন।",
+    "headings": [
+      "নির্ধারিত অপারেশনের লগ"
+    ]
+  },
+  {
+    "url": "https://serzhyale.github.io/CyrFlip/help/bn/scheduled-operations-window.html",
+    "lang": "bn",
+    "title": "নির্ধারিত ফাইল অপারেশন",
+    "description": "সহায়তা অফলাইনে পাওয়া যায়। CyrFlip উইন্ডোতে F1 চাপুন বা সহায়তা বোতাম ব্যবহার করুন।",
+    "headings": [
+      "নির্ধারিত ফাইল অপারেশন"
     ]
   },
   {
@@ -1726,6 +1765,24 @@
     ]
   },
   {
+    "url": "https://serzhyale.github.io/CyrFlip/help/de/scheduled-journal-window.html",
+    "lang": "de",
+    "title": "Protokoll der geplanten Vorgänge",
+    "description": "Die Hilfe ist offline verfügbar. Drücken Sie F1 in einem CyrFlip-Fenster oder nutzen Sie die Hilfeschaltfläche.",
+    "headings": [
+      "Protokoll der geplanten Vorgänge"
+    ]
+  },
+  {
+    "url": "https://serzhyale.github.io/CyrFlip/help/de/scheduled-operations-window.html",
+    "lang": "de",
+    "title": "Geplante Dateivorgänge",
+    "description": "Die Hilfe ist offline verfügbar. Drücken Sie F1 in einem CyrFlip-Fenster oder nutzen Sie die Hilfeschaltfläche.",
+    "headings": [
+      "Geplante Dateivorgänge"
+    ]
+  },
+  {
     "url": "https://serzhyale.github.io/CyrFlip/help/de/settings-about.html",
     "lang": "de",
     "title": "Info",
@@ -2110,6 +2167,24 @@
     "description": "Help is available offline. Press F1 in a CyrFlip window or use its help button.",
     "headings": [
       "Quick notes (Ctrl+Shift+Alt+N)"
+    ]
+  },
+  {
+    "url": "https://serzhyale.github.io/CyrFlip/help/en/scheduled-journal-window.html",
+    "lang": "en",
+    "title": "Scheduled operations history",
+    "description": "Help is available offline. Press F1 in a CyrFlip window or use its help button.",
+    "headings": [
+      "Scheduled operations history"
+    ]
+  },
+  {
+    "url": "https://serzhyale.github.io/CyrFlip/help/en/scheduled-operations-window.html",
+    "lang": "en",
+    "title": "Scheduled file operations",
+    "description": "Help is available offline. Press F1 in a CyrFlip window or use its help button.",
+    "headings": [
+      "Scheduled file operations"
     ]
   },
   {
@@ -2500,6 +2575,24 @@
     ]
   },
   {
+    "url": "https://serzhyale.github.io/CyrFlip/help/es/scheduled-journal-window.html",
+    "lang": "es",
+    "title": "Registro de operaciones programadas",
+    "description": "La ayuda está disponible sin conexión. Pulsa F1 en una ventana de CyrFlip o usa su botón de ayuda.",
+    "headings": [
+      "Registro de operaciones programadas"
+    ]
+  },
+  {
+    "url": "https://serzhyale.github.io/CyrFlip/help/es/scheduled-operations-window.html",
+    "lang": "es",
+    "title": "Operaciones de archivos programadas",
+    "description": "La ayuda está disponible sin conexión. Pulsa F1 en una ventana de CyrFlip o usa su botón de ayuda.",
+    "headings": [
+      "Operaciones de archivos programadas"
+    ]
+  },
+  {
     "url": "https://serzhyale.github.io/CyrFlip/help/es/settings-about.html",
     "lang": "es",
     "title": "Acerca de",
@@ -2884,6 +2977,24 @@
     "description": "L’aide est disponible hors connexion. Appuyez sur F1 dans une fenêtre CyrFlip ou utilisez son bouton d’aide.",
     "headings": [
       "Notes rapides (Ctrl+Shift+Alt+N)"
+    ]
+  },
+  {
+    "url": "https://serzhyale.github.io/CyrFlip/help/fr/scheduled-journal-window.html",
+    "lang": "fr",
+    "title": "Journal des opérations planifiées",
+    "description": "L’aide est disponible hors connexion. Appuyez sur F1 dans une fenêtre CyrFlip ou utilisez son bouton d’aide.",
+    "headings": [
+      "Journal des opérations planifiées"
+    ]
+  },
+  {
+    "url": "https://serzhyale.github.io/CyrFlip/help/fr/scheduled-operations-window.html",
+    "lang": "fr",
+    "title": "Opérations de fichiers planifiées",
+    "description": "L’aide est disponible hors connexion. Appuyez sur F1 dans une fenêtre CyrFlip ou utilisez son bouton d’aide.",
+    "headings": [
+      "Opérations de fichiers planifiées"
     ]
   },
   {
@@ -3274,6 +3385,24 @@
     ]
   },
   {
+    "url": "https://serzhyale.github.io/CyrFlip/help/hi/scheduled-journal-window.html",
+    "lang": "hi",
+    "title": "निर्धारित कार्यों का लॉग",
+    "description": "सहायता ऑफ़लाइन उपलब्ध है। CyrFlip विंडो में F1 दबाएँ या सहायता बटन उपयोग करें।",
+    "headings": [
+      "निर्धारित कार्यों का लॉग"
+    ]
+  },
+  {
+    "url": "https://serzhyale.github.io/CyrFlip/help/hi/scheduled-operations-window.html",
+    "lang": "hi",
+    "title": "निर्धारित फ़ाइल कार्य",
+    "description": "सहायता ऑफ़लाइन उपलब्ध है। CyrFlip विंडो में F1 दबाएँ या सहायता बटन उपयोग करें।",
+    "headings": [
+      "निर्धारित फ़ाइल कार्य"
+    ]
+  },
+  {
     "url": "https://serzhyale.github.io/CyrFlip/help/hi/settings-about.html",
     "lang": "hi",
     "title": "बारे में",
@@ -3658,6 +3787,24 @@
     "description": "L’aiuto è disponibile senza rete. Premi F1 in una finestra CyrFlip o usa il pulsante di aiuto.",
     "headings": [
       "Note rapide (Ctrl+Shift+Alt+N)"
+    ]
+  },
+  {
+    "url": "https://serzhyale.github.io/CyrFlip/help/it/scheduled-journal-window.html",
+    "lang": "it",
+    "title": "Registro delle operazioni pianificate",
+    "description": "L’aiuto è disponibile senza rete. Premi F1 in una finestra CyrFlip o usa il pulsante di aiuto.",
+    "headings": [
+      "Registro delle operazioni pianificate"
+    ]
+  },
+  {
+    "url": "https://serzhyale.github.io/CyrFlip/help/it/scheduled-operations-window.html",
+    "lang": "it",
+    "title": "Operazioni sui file pianificate",
+    "description": "L’aiuto è disponibile senza rete. Premi F1 in una finestra CyrFlip o usa il pulsante di aiuto.",
+    "headings": [
+      "Operazioni sui file pianificate"
     ]
   },
   {
@@ -4048,6 +4195,24 @@
     ]
   },
   {
+    "url": "https://serzhyale.github.io/CyrFlip/help/pt/scheduled-journal-window.html",
+    "lang": "pt",
+    "title": "Registro de operações agendadas",
+    "description": "A ajuda está disponível sem ligação. Prima F1 numa janela CyrFlip ou use o botão de ajuda.",
+    "headings": [
+      "Registro de operações agendadas"
+    ]
+  },
+  {
+    "url": "https://serzhyale.github.io/CyrFlip/help/pt/scheduled-operations-window.html",
+    "lang": "pt",
+    "title": "Operações de arquivos agendadas",
+    "description": "A ajuda está disponível sem ligação. Prima F1 numa janela CyrFlip ou use o botão de ajuda.",
+    "headings": [
+      "Operações de arquivos agendadas"
+    ]
+  },
+  {
     "url": "https://serzhyale.github.io/CyrFlip/help/pt/settings-about.html",
     "lang": "pt",
     "title": "Sobre",
@@ -4432,6 +4597,24 @@
     "description": "Справка доступна без сети. Нажмите F1 в окне CyrFlip или кнопку справки.",
     "headings": [
       "Быстрые заметки (Ctrl+Shift+Alt+N)"
+    ]
+  },
+  {
+    "url": "https://serzhyale.github.io/CyrFlip/help/ru/scheduled-journal-window.html",
+    "lang": "ru",
+    "title": "Журнал операций по расписанию",
+    "description": "Справка доступна без сети. Нажмите F1 в окне CyrFlip или кнопку справки.",
+    "headings": [
+      "Журнал операций по расписанию"
+    ]
+  },
+  {
+    "url": "https://serzhyale.github.io/CyrFlip/help/ru/scheduled-operations-window.html",
+    "lang": "ru",
+    "title": "Файловые операции по расписанию",
+    "description": "Справка доступна без сети. Нажмите F1 в окне CyrFlip или кнопку справки.",
+    "headings": [
+      "Файловые операции по расписанию"
     ]
   },
   {
@@ -4822,6 +5005,24 @@
     ]
   },
   {
+    "url": "https://serzhyale.github.io/CyrFlip/help/uk/scheduled-journal-window.html",
+    "lang": "uk",
+    "title": "Журнал операцій за розкладом",
+    "description": "Довідка доступна без мережі. Натисніть F1 у вікні CyrFlip або кнопку довідки.",
+    "headings": [
+      "Журнал операцій за розкладом"
+    ]
+  },
+  {
+    "url": "https://serzhyale.github.io/CyrFlip/help/uk/scheduled-operations-window.html",
+    "lang": "uk",
+    "title": "Файлові операції за розкладом",
+    "description": "Довідка доступна без мережі. Натисніть F1 у вікні CyrFlip або кнопку довідки.",
+    "headings": [
+      "Файлові операції за розкладом"
+    ]
+  },
+  {
     "url": "https://serzhyale.github.io/CyrFlip/help/uk/settings-about.html",
     "lang": "uk",
     "title": "Про програму",
@@ -5209,6 +5410,24 @@
     ]
   },
   {
+    "url": "https://serzhyale.github.io/CyrFlip/help/ur/scheduled-journal-window.html",
+    "lang": "ur",
+    "title": "شیڈول شدہ آپریشنز کا لاگ",
+    "description": "مدد آف لائن دستیاب ہے۔ CyrFlip ونڈو میں F1 دبائیں یا مدد کا بٹن استعمال کریں۔",
+    "headings": [
+      "شیڈول شدہ آپریشنز کا لاگ"
+    ]
+  },
+  {
+    "url": "https://serzhyale.github.io/CyrFlip/help/ur/scheduled-operations-window.html",
+    "lang": "ur",
+    "title": "شیڈول شدہ فائل آپریشنز",
+    "description": "مدد آف لائن دستیاب ہے۔ CyrFlip ونڈو میں F1 دبائیں یا مدد کا بٹن استعمال کریں۔",
+    "headings": [
+      "شیڈول شدہ فائل آپریشنز"
+    ]
+  },
+  {
     "url": "https://serzhyale.github.io/CyrFlip/help/ur/settings-about.html",
     "lang": "ur",
     "title": "تعارف",
@@ -5593,6 +5812,24 @@
     "description": "帮助支持离线阅读。在 CyrFlip 窗口中按 F1 或使用帮助按钮。",
     "headings": [
       "快速笔记 (Ctrl+Shift+Alt+N)"
+    ]
+  },
+  {
+    "url": "https://serzhyale.github.io/CyrFlip/help/zh/scheduled-journal-window.html",
+    "lang": "zh",
+    "title": "计划操作日志",
+    "description": "帮助支持离线阅读。在 CyrFlip 窗口中按 F1 或使用帮助按钮。",
+    "headings": [
+      "计划操作日志"
+    ]
+  },
+  {
+    "url": "https://serzhyale.github.io/CyrFlip/help/zh/scheduled-operations-window.html",
+    "lang": "zh",
+    "title": "计划的文件操作",
+    "description": "帮助支持离线阅读。在 CyrFlip 窗口中按 F1 或使用帮助按钮。",
+    "headings": [
+      "计划的文件操作"
     ]
   },
   {

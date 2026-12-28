@@ -120,7 +120,7 @@ try {
     Check 'Ctrl+C reaches the application' ($copied -eq $marker) "clipboard = '$copied'"
 }
 finally {
-    if ($target) { Stop-Process -Id $target.Process.Id -Force -ErrorAction SilentlyContinue }
+    if ($target) { Stop-FileDoChild $target.Process }
 }
 
 Write-Host ''

@@ -177,5 +177,49 @@ namespace CyrFlip.Tests
             Assert.Equal("keep one\r\n[Diag] PATH REDACTION TIMEOUT | dropped_line_bytes=16\nkeep two\n", redacted);
             Assert.DoesNotContain("secret", redacted);
         }
+
+        [Fact]
+        public void AdapterDelegatesToSzaDiagnosticsKit()
+        {
+            Assert.IsType<Sza.DiagnosticsKit.DiagnosticRedactor>(DiagnosticRedactor.Generic.Inner);
+            Assert.Equal(Sza.DiagnosticsKit.DiagnosticRedactor.RedactedToken, DiagnosticRedactor.SecretToken);
+            Assert.Equal(Sza.DiagnosticsKit.DiagnosticRedactor.UserPlaceholder, DiagnosticRedactor.UserToken);
+            Assert.Equal(Sza.DiagnosticsKit.DiagnosticRedactor.AppDataPlaceholder, DiagnosticRedactor.AppDataToken);
+            Assert.Equal(
+                Sza.DiagnosticsKit.DiagnosticMarkers.FormatRedactionTimeout(16),
+                DiagnosticRedactor.TimeoutMarker(16));
+        }
+
+        [Fact]
+        public void CrashLogWritesRedactedRecordsUnderActiveLogFolder()
+        {
+            string tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "CyrFlipCrashTest-" + System.Guid.NewGuid().ToString("N"));
+            try
+            {
+                var crashLog = new Sza.DiagnosticsKit.CrashLog(tempDir, Machine.Inner);
+                Assert.True(crashLog.Record(Sza.DiagnosticsKit.CrashKind.Fatal,
+                    new System.InvalidOperationException(@"boom at C:\Users\ann\AppData\Local\CyrFlip\x?token=SECRET-TOK")));
+                Assert.True(crashLog.Record(Sza.DiagnosticsKit.CrashKind.UnobservedTask,
+                    new System.InvalidOperationException("task token=SECRET-TASK")));
+                Assert.True(crashLog.Record(Sza.DiagnosticsKit.CrashKind.Contained,
+                    new System.InvalidOperationException("ui password=SECRET-PW")));
+
+                string content = System.IO.File.ReadAllText(crashLog.FilePath);
+                Assert.Contains(" - fatal: ", content);
+                Assert.Contains(" - unobserved task: ", content);
+                Assert.Contains(" - contained: ", content);
+                Assert.DoesNotContain("SECRET-", content);
+                Assert.DoesNotContain(@"C:\Users\ann", content);
+                Assert.Contains("<APP_DATA>", content);
+                Assert.Equal(
+                    System.IO.Path.GetDirectoryName(DiagnosticLog.Path(Sza.DiagnosticsKit.CrashLog.FileName)),
+                    System.IO.Path.GetDirectoryName(Program.CrashLogForCurrentFolder().FilePath),
+                    ignoreCase: true);
+            }
+            finally
+            {
+                try { System.IO.Directory.Delete(tempDir, true); } catch { }
+            }
+        }
     }
 }

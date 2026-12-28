@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Globalization;
 using System.Linq;
 using System.Windows.Forms;
+using Sza.ClipboardGuard;
 
 namespace CyrFlip
 {
@@ -85,9 +86,25 @@ namespace CyrFlip
         private FlowLayoutPanel? _topRow;
         private FlowLayoutPanel? _kindRow;
         private FlowLayoutPanel? _bottomRow;
+        private TableLayoutPanel? _footer;
         private TableLayoutPanel? _rightPanel;
+        private bool _screenTooSmall;
+        // The size last asked for, in 96-DPI units, and what a DPI change made of it (CYRFLP-0524).
+        private SizeF _dpiWanted;
+        private Size _dpiApplied;
+        private Button? _helpButton;
+        // The list pane when a search has no hit, and the mark over an open note the search does not match.
+        private readonly FlowLayoutPanel _emptySearch = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(12), Visible = false };
+        private readonly Label _nothingFound = new Label { AutoSize = true, ForeColor = ThemePalette.Light.TextMuted, Margin = new Padding(3, 3, 3, 8), UseMnemonic = false };
+        private readonly Button _clearSearch = new Button { AutoSize = true, UseMnemonic = false };
+        private readonly Label _mismatch = new Label { AutoSize = true, ForeColor = ThemePalette.Light.Warning, Margin = new Padding(12, 5, 3, 3), Visible = false, UseMnemonic = false };
+        // The list width the columns were last filled to: a column the user drags stays until the pane changes.
+        private int _listFilled, _itemsFilled;
+        private bool _filling;
         /// <summary>Rows of text the body keeps at the smallest size - a one-line editor is not a note.</summary>
         private const int MinEditorRows = 6;
+        /// <summary>Rows of text the body gets in a window the user has never sized.</summary>
+        private const int ComfortableEditorRows = 22;
         private readonly System.Windows.Forms.Timer _searchTimer = new System.Windows.Forms.Timer { Interval = SearchDebounceMs };
 
         private string _language;
@@ -102,6 +119,8 @@ namespace CyrFlip
         private string _editorOriginal = "";
         private bool _loading;
         private bool _boundsRestored;
+        // No stored position: the window is centred again once it has its shown size.
+        private bool _centerOnScreen;
         // Writes AppConfig.QuickNotesSelected to the registry. A seam so the tests never touch HKCU.
         private readonly Action _persistSelection;
         // Export / import of the exchange file (S0023), run by the context. Null hides the button.
@@ -134,8 +153,12 @@ namespace CyrFlip
             ApplyWordWrap(config.QuickNotesWordWrap);
             ApplyLineNumbers(config.QuickNotesLineNumbers);
 
-            _searchTimer.Tick += (_, _) => { _searchTimer.Stop(); RefreshList(); };
+            _searchTimer.Tick += (_, _) => { _searchTimer.Stop(); RefreshList(); OpenFirstMatch(); };
             _search.TextChanged += (_, _) => { _searchTimer.Stop(); _searchTimer.Start(); };
+            _clearSearch.Click += (_, _) => ClearSearch();
+            _list.ClientSizeChanged += (_, _) => FillColumns();
+            _items.ClientSizeChanged += (_, _) => FillColumns();
+            _items.VisibleChanged += (_, _) => FillColumns();
             _newText.Click += (_, _) => NewNote(QuickNoteKind.Text);
             _newList.Click += (_, _) => NewNote(QuickNoteKind.Checklist);
             _settings.Click += (_, _) => _showSettings();
@@ -160,8 +183,10 @@ namespace CyrFlip
             _export.Click += (_, _) => ExportCurrent();
             _delete.Click += (_, _) => DeleteCurrent();
             // WINDOWS-UI section 11 item 1: every command carries the vocabulary's glyph before its
-            // caption. "Transfer..." opens a menu of both directions of the exchange file - no record
-            // in the vocabulary names that yet (PROPOSAL-2026-10-11-cyrflip-button-meanings).
+            // caption. "Transfer..." opens a short list (both directions of the exchange file), which is
+            // what the drop-down glyph says.
+            ButtonGlyphs.Attach(_transfer, AppGlyphs.Dropdown);
+            ButtonGlyphs.Attach(_clearSearch, AppGlyphs.ClearInput);
             ButtonGlyphs.Attach(_newText, AppGlyphs.CreateNote);
             ButtonGlyphs.Attach(_newList, AppGlyphs.Checklist);
             ButtonGlyphs.Attach(_settings, AppGlyphs.Settings);
@@ -192,8 +217,8 @@ namespace CyrFlip
             };
 
             RefreshList();
-            if (_service.IsLoaded && !SelectRemembered()) NewNote(QuickNoteKind.Text);
-            else ShowLoadingState(true);
+            if (!_service.IsLoaded) ShowLoadingState(true);
+            else if (!SelectRemembered()) NewNote(QuickNoteKind.Text);
         }
 
         /// <summary>
@@ -304,6 +329,9 @@ namespace CyrFlip
             _list.Columns.Add("", 150);
             _list.ShowItemToolTips = true;
             _split.Panel1.Controls.Add(_list);
+            _emptySearch.Controls.Add(_nothingFound);
+            _emptySearch.Controls.Add(_clearSearch);
+            _split.Panel1.Controls.Add(_emptySearch);
 
             var right = _rightPanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(8, 6, 8, 6) };
             right.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -316,6 +344,7 @@ namespace CyrFlip
             var kindRow = _kindRow = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.LeftToRight, Margin = new Padding(0, 4, 0, 4) };
             kindRow.Controls.Add(_kindText);
             kindRow.Controls.Add(_kindList);
+            kindRow.Controls.Add(_mismatch);
             right.Controls.Add(kindRow, 0, 1);
 
             // Both editors live in the same cell; only one is ever visible. The checklist keeps its
@@ -333,9 +362,10 @@ namespace CyrFlip
             body.Controls.Add(_textEditor);
             right.Controls.Add(body, 0, 2);
 
-            var footer = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, RowCount = 1, Margin = new Padding(0, 4, 0, 0) };
+            var footer = _footer = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, RowCount = 2, Margin = new Padding(0, 4, 0, 0) };
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            footer.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             footer.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             var bottom = _bottomRow = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = false, FlowDirection = FlowDirection.LeftToRight, Margin = Padding.Empty };
             bottom.Controls.Add(_copy);
@@ -347,6 +377,7 @@ namespace CyrFlip
             _dates.Margin = new Padding(0);
             footer.Controls.Add(_dates, 1, 0);
             right.Controls.Add(footer, 0, 3);
+            right.SizeChanged += (_, _) => FitFooter();
 
             _split.Panel2.Controls.Add(right);
             Controls.Add(_split);
@@ -358,35 +389,179 @@ namespace CyrFlip
             Controls.Add(_toolbar);
         }
 
+        /// <summary>
+        /// The details sit beside the commands only while they fit there on one line; otherwise they take a
+        /// full-width row below, never a narrow column (CYRFLP-0431). The command row wraps on its own when
+        /// the buttons alone do not fit, so none is cut off at a large interface or text scale (CYRFLP-0366).
+        /// </summary>
+        private void FitFooter()
+        {
+            if (_footer == null || _bottomRow == null || _rightPanel == null) return;
+            int available = _rightPanel.ClientSize.Width - _rightPanel.Padding.Horizontal - _footer.Margin.Horizontal;
+            if (available <= 0) return;
+            int commands = 0;
+            foreach (Control button in _bottomRow.Controls)
+                commands += button.GetPreferredSize(Size.Empty).Width + button.Margin.Horizontal;
+            bool wrap = commands > available;
+            bool below = wrap || commands + TextRenderer.MeasureText(_dates.Text, _dates.Font).Width + _dates.Padding.Horizontal > available;
+            Size limit = wrap ? new Size(available, 0) : Size.Empty;
+            // Called on every edit: nothing to lay out while the arrangement stays the same.
+            if (_bottomRow.WrapContents == wrap && _bottomRow.MaximumSize == limit
+                && _footer.GetCellPosition(_dates).Row == (below ? 1 : 0)) return;
+
+            _footer.SuspendLayout();
+            _bottomRow.WrapContents = wrap;
+            _bottomRow.MaximumSize = limit;
+            _footer.SetColumnSpan(_bottomRow, below ? 2 : 1);
+            _footer.SetColumnSpan(_dates, below ? 2 : 1);
+            _footer.SetCellPosition(_dates, below ? new TableLayoutPanelCellPosition(0, 1) : new TableLayoutPanelCellPosition(1, 0));
+            _footer.ResumeLayout(true);
+            FitScroll();
+        }
+
+        /// <summary>
+        /// On a screen smaller than the measured floor the window is capped by the work area, so the note's
+        /// side scrolls down to the commands instead of cutting them off (CYRFLP-0485).
+        /// </summary>
+        private void FitScroll()
+        {
+            if (_footer == null || _kindRow == null || _rightPanel == null) return;
+            int height = 0;
+            if (_screenTooSmall)
+                height = _title.PreferredSize.Height + _kindRow.PreferredSize.Height + Font.Height * MinEditorRows
+                    + _footer.GetPreferredSize(new Size(_rightPanel.ClientSize.Width, 0)).Height + _footer.Margin.Vertical
+                    + _rightPanel.Padding.Vertical;
+            var wanted = new Size(0, height);
+            if (_rightPanel.AutoScroll == _screenTooSmall && _rightPanel.AutoScrollMinSize == wanted) return;
+            _rightPanel.AutoScroll = _screenTooSmall;
+            _rightPanel.AutoScrollMinSize = wanted;
+        }
+
+        /// <summary>The list is widened to show its column headers whole, up to half of the window.</summary>
+        private void FitListWidth()
+        {
+            if (!IsHandleCreated) return;
+            // The first column counts at its floor: its filled width follows the pane, never the other way.
+            int columns = NoteColumnFloor() + _list.Columns.Cast<ColumnHeader>().Skip(1).Sum(c => c.Width)
+                + SystemInformation.VerticalScrollBarWidth + 4;
+            int wanted = Math.Max(ListWidth, Math.Min(columns, _split.Width / 2));
+            try
+            {
+                _split.SplitterDistance = Math.Max(_split.Panel1MinSize,
+                    Math.Min(wanted, _split.Width - _split.Panel2MinSize - _split.SplitterWidth));
+            }
+            catch { /* a window too narrow for either minimum keeps whatever WinForms chose */ }
+            _listFilled = 0;   // the floors may have changed with the language: fill again
+            FillColumns();
+        }
+
+        private int NoteColumnFloor()
+            => Math.Max(180, TextRenderer.MeasureText(_list.Columns[0].Text, _list.Font).Width + 20);
+
+        /// <summary>The "Note" and "Item" columns take what their pane leaves (CYRFLP-0431).</summary>
+        private void FillColumns()
+        {
+            if (_filling || _list.Columns.Count < 3 || _items.Columns.Count < 1) return;
+            _filling = true;
+            try
+            {
+                int width = _list.ClientSize.Width;
+                if (_list.IsHandleCreated && width != _listFilled)
+                {
+                    _listFilled = width;
+                    _list.Columns[0].Width = Math.Max(NoteColumnFloor(), width - _list.Columns[1].Width - _list.Columns[2].Width);
+                }
+                width = _items.ClientSize.Width;
+                if (_items.IsHandleCreated && width != _itemsFilled)
+                {
+                    _itemsFilled = width;
+                    _items.Columns[0].Width = Math.Max(180, width - 4);
+                }
+            }
+            finally { _filling = false; }
+        }
+
+        /// <summary>The help button is as tall as the commands of its row (the touch profile keeps its target).</summary>
+        internal int HelpButtonEdge
+        {
+            get
+            {
+                UiMetrics metrics = UiMetrics.For(this);
+                int edge = Math.Max(_settings.Height, _settings.PreferredSize.Height);
+                if (metrics.Touch) edge = Math.Max(edge, (int)Math.Round(metrics.Target * ControlDpi.Authored(this) / 96.0));
+                return edge;
+            }
+        }
+
         internal void AttachHelpButton(Button button)
         {
+            _helpButton = button;
             button.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             _toolbar!.Controls.Add(button, 1, 0);
+            _settings.SizeChanged += (_, _) => FitHelpButton();
+            FitHelpButton();
             ApplyMinimumSize();
+        }
+
+        private void FitHelpButton()
+        {
+            if (_helpButton == null || _topRow == null) return;
+            int edge = HelpButtonEdge;
+            _helpButton.Size = new Size(edge, edge);
+            // Same top line as the row's buttons.
+            _helpButton.Margin = new Padding(3, _topRow.Margin.Top + _topRow.Padding.Top + _settings.Margin.Top, 8, _settings.Margin.Bottom);
+        }
+
+        /// <summary>The narrowest the command row can get: its widest button on a line of its own.</summary>
+        private int WidestCommand()
+        {
+            int widest = 0;
+            foreach (Control button in _bottomRow!.Controls)
+                widest = Math.Max(widest, button.GetPreferredSize(Size.Empty).Width + button.Margin.Horizontal);
+            return widest + _bottomRow.Padding.Horizontal;
+        }
+
+        /// <summary>The command row's height once its buttons are wrapped into <paramref name="width"/>.</summary>
+        private int CommandRowHeight(int width)
+        {
+            int height = 0, line = 0, used = 0;
+            foreach (Control button in _bottomRow!.Controls)
+            {
+                Size size = button.GetPreferredSize(Size.Empty);
+                int step = size.Width + button.Margin.Horizontal;
+                if (used > 0 && used + step > width) { height += line; line = used = 0; }
+                used += step;
+                line = Math.Max(line, size.Height + button.Margin.Vertical);
+            }
+            return height + line + _bottomRow.Padding.Vertical;
         }
 
         /// <summary>
         /// The smallest size at which every caption is still drawn in full - <b>measured, never a pair
         /// of constants</b>. The buttons and the two kind captions are translated into
         /// 13 languages and drawn at whatever the display's scaling makes of the UI font, so the
-        /// hard-coded 640x420 that used to stand here clipped the bottom row in most of them. It is
-        /// also the size the window opens at the first time, since a stored size is only ever grown to
-        /// it. A minimum wider than the monitor would be a window the user cannot place, so the working
-        /// area caps it.
+        /// hard-coded 640x420 that used to stand here clipped the bottom row in most of them. A window
+        /// never sized before opens at this width but taller (<see cref="ComfortableEditorRows"/>):
+        /// the floor leaves a snippet three lines and a checklist one item (CYRFLP-0429). A size
+        /// larger than the monitor would be a window the user cannot place, so the working area caps
+        /// both.
         /// </summary>
         private void ApplyMinimumSize()
         {
             if (_topRow == null || _kindRow == null || _bottomRow == null || _rightPanel == null) return;
 
             int detailsWidth = Font.Height * 16;
-            int rightWidth = _bottomRow.PreferredSize.Width + detailsWidth + _rightPanel.Padding.Horizontal;
+            // The command row is measured from its buttons, not from the panel: PreferredSize follows whether
+            // FitFooter has it wrapped right now, and the floor then grew after every DPI change (CYRFLP-0544).
+            int footerWidth = WidestCommand();
+            int rightWidth = footerWidth + detailsWidth + _rightPanel.Padding.Horizontal;
             int clientWidth = Math.Max(
                 _topRow.PreferredSize.Width + (_toolbar?.GetControlFromPosition(1, 0)?.Width ?? 0),
                 ListWidth + _split.SplitterWidth + rightWidth);
 
             int clientHeight = _topRow.PreferredSize.Height
                 + _title.PreferredSize.Height + _kindRow.PreferredSize.Height
-                + Math.Max(_bottomRow.PreferredSize.Height, _dates.GetPreferredSize(new Size(detailsWidth, 0)).Height) + _rightPanel.Padding.Vertical
+                + Math.Max(CommandRowHeight(footerWidth + detailsWidth), _dates.GetPreferredSize(new Size(detailsWidth, 0)).Height) + _rightPanel.Padding.Vertical
                 + Font.Height * MinEditorRows;
 
             Size frame = Size - ClientSize;   // border + caption, whatever the theme makes of them
@@ -396,11 +571,43 @@ namespace CyrFlip
                 Math.Min(clientHeight + frame.Height, area.Height));
 
             MinimumSize = min;
-            // A window the user has never sized opens at the minimum; one they have is only grown
-            // to it, so a size they chose is never taken away from them.
-            if (_config.QuickNotesWidth <= 0 || _config.QuickNotesHeight <= 0) Size = min;
+            _screenTooSmall = clientWidth + frame.Width > area.Width || clientHeight + frame.Height > area.Height;
+            FitScroll();
+            // A window the user has never sized opens at the comfortable height; one they have is only
+            // grown to the minimum, so a size they chose is never taken away from them.
+            if (_config.QuickNotesWidth <= 0 || _config.QuickNotesHeight <= 0)
+                Size = new Size(min.Width,
+                    Math.Min(min.Height + Font.Height * (ComfortableEditorRows - MinEditorRows), area.Height));
             else if (Width < min.Width || Height < min.Height)
                 Size = new Size(Math.Max(Width, min.Width), Math.Max(Height, min.Height));
+        }
+
+        protected override void OnDpiChanging(int oldDpi, int newDpi)
+        {
+            base.OnDpiChanging(oldDpi, newDpi);
+            if (WindowState != FormWindowState.Normal) return;
+            // A size the floor or the screen forced on the last move is not the user's: keep what was asked for.
+            if (Size != _dpiApplied) _dpiWanted = new SizeF(Width * 96f / oldDpi, Height * 96f / oldDpi);
+            MinimumSize = Size.Empty;   // pixels of the old monitor
+        }
+
+        protected override void OnDpiChanged(int oldDpi, int newDpi)
+        {
+            base.OnDpiChanged(oldDpi, newDpi);
+            ApplyMinimumSize();   // the new frame and the new working area
+            if (WindowState == FormWindowState.Normal && !_dpiWanted.IsEmpty)
+            {
+                Rectangle area = Screen.FromControl(this).WorkingArea;
+                Size = new Size(
+                    Math.Max(MinimumSize.Width, Math.Min(area.Width, (int)Math.Round(_dpiWanted.Width * newDpi / 96f))),
+                    Math.Max(MinimumSize.Height, Math.Min(area.Height, (int)Math.Round(_dpiWanted.Height * newDpi / 96f))));
+                _dpiApplied = Size;
+            }
+            // The splitter scaled with the old width; a wide list pane would squeeze the note out.
+            SizeDateColumns();
+            FitListWidth();
+            FitFooter();
+            FitScroll();
         }
 
         protected override void OnLoad(EventArgs e)
@@ -408,13 +615,25 @@ namespace CyrFlip
             base.OnLoad(e);
             // The frame is only exactly known once there is a handle, so the measurement is repeated.
             ApplyMinimumSize();
-            // Now the container has a width, so the clamp below is against the real one.
-            try
-            {
-                _split.SplitterDistance = Math.Max(_split.Panel1MinSize,
-                    Math.Min(ListWidth, _split.Width - _split.Panel2MinSize - _split.SplitterWidth));
-            }
-            catch { /* a window too narrow for either minimum keeps whatever WinForms chose */ }
+            // Now the containers have a width and the controls their final font (CYRFLP-0366).
+            SizeDateColumns();
+            FitListWidth();
+            FitFooter();
+            // The position was chosen for the size before Show; the measurement above may have grown it (CYRFLP-0483).
+            FitToScreen();
+        }
+
+        /// <summary>
+        /// Put the window, at the size it has now, inside a working area: centred when it has no stored
+        /// position, else moved (and shrunk) no further than needed. A window the app never placed is left alone.
+        /// </summary>
+        private void FitToScreen()
+        {
+            if (!_boundsRestored || WindowState != FormWindowState.Normal) return;
+            Bounds = _centerOnScreen
+                ? ScreenPlacement.CenterIn(Size, Screen.PrimaryScreen.WorkingArea)
+                : ScreenPlacement.Clamp(Bounds, Screen.AllScreens.Select(s => s.WorkingArea));
+            _centerOnScreen = false;
         }
 
         // ---- Language and appearance ----
@@ -437,6 +656,7 @@ namespace CyrFlip
                 // The size profile is composed on the new family at once (UI-SIZING section 2 rule 3).
                 try { _ownFont = new Font(family, SystemFonts.MessageBoxFont.SizeInPoints); SetBaseFont(_ownFont); previous?.Dispose(); } catch { }
             }
+            _transferMenu.Font = Font;   // the old family's font was just released
             if (_editorFont == null) ApplyEditorFont(UiMetrics.For(this));
             _textEditor.ApplyLanguage(language);
 
@@ -444,9 +664,16 @@ namespace CyrFlip
             _newList.Text = T("Checklist");
             _settings.Text = T("Settings");
             _transfer.Text = T("Transfer...");
+            _nothingFound.Text = T("Nothing found.");
+            _clearSearch.Text = T("Clear search");
+            _mismatch.Text = T("The open note does not match the search.");
             _transferExport.Text = T("Export...");
             _transferImport.Text = T("Import...");
+            _search.AccessibleName = T("Search");
+            _search.PlaceholderTextSafe(T("Search"));
             _title.PlaceholderTextSafe(T("Name (optional)"));
+            _title.AccessibleName = T("Name (optional)");
+            _editor.AccessibleName = T("Text");
             _kindText.Text = T("Text");
             _kindList.Text = T("Checklist");
             _addItem.Text = T("Add item");
@@ -466,7 +693,12 @@ namespace CyrFlip
             RefreshList();
             RefreshDates();
             // Every caption above just changed length, so the floor has to be measured again.
+            FitHelpButton();
             ApplyMinimumSize();
+            FitListWidth();
+            FitFooter();
+            // Longer captions of a new language may have widened an open window.
+            if (Visible) FitToScreen();
         }
 
         public void ApplyWordWrap(bool wrap)
@@ -566,8 +798,8 @@ namespace CyrFlip
                 Size = clamped.Size;
                 return;
             }
-            Rectangle area = Screen.PrimaryScreen.WorkingArea;
-            Location = new Point(area.Left + (area.Width - Width) / 2, area.Top + (area.Height - Height) / 2);
+            _centerOnScreen = true;
+            Location = ScreenPlacement.CenterIn(Size, Screen.PrimaryScreen.WorkingArea).Location;
         }
 
         private void SaveBounds()
@@ -614,7 +846,39 @@ namespace CyrFlip
                 : _search.Text.Trim().Length == 0
                 ? Localization.Format(T, "Notes: {0}", found.Count)
                 : Localization.Format(T, "Found: {0}", found.Count);
+            bool nothing = _service.IsLoaded && found.Count == 0 && _search.Text.Trim().Length > 0;
+            _emptySearch.Visible = nothing;
+            _list.Visible = !nothing;
+            FillColumns();   // a scroll bar may have come or gone
             RefreshDates();
+        }
+
+        /// <summary>A new query opens the first note it finds when the open one is not among them.</summary>
+        private void OpenFirstMatch()
+        {
+            string query = _search.Text.Trim();
+            if (!_service.IsLoaded || query.Length == 0 || (_current != null && _current.Matches(query))) return;
+            List<QuickNote> found = _service.Search(query);
+            if (found.Count == 0) return;
+            CommitCurrent();
+            // The commit may have rebuilt the list (a draft earned its row).
+            LoadNote(found[0]);
+            SelectRow(found[0]);
+        }
+
+        private void ClearSearch()
+        {
+            _searchTimer.Stop();
+            _search.Text = "";
+            _searchTimer.Stop();
+            RefreshList();
+            _search.Focus();
+        }
+
+        private void RefreshMismatch()
+        {
+            string query = _search.Text.Trim();
+            _mismatch.Visible = query.Length > 0 && _current != null && !_current.IsEmpty && !_current.Matches(query);
         }
 
         /// <summary>
@@ -702,6 +966,7 @@ namespace CyrFlip
             bool checklist = kind == QuickNoteKind.Checklist;
             _itemsHost.Visible = checklist;
             _textEditor.Visible = !checklist;
+            FillColumns();
         }
 
         private void ReloadItems()
@@ -843,6 +1108,7 @@ namespace CyrFlip
             if (_current == null || _current.Kind != QuickNoteKind.Checklist) return;
             var row = new ListViewItem("") { Tag = new QuickNoteItem() };
             _items.Items.Add(row);
+            FillColumns();
             OnEdited(titleChanged: false);
             row.BeginEdit();
         }
@@ -851,6 +1117,7 @@ namespace CyrFlip
         {
             if (_items.SelectedItems.Count != 1) return;
             _items.Items.Remove(_items.SelectedItems[0]);
+            FillColumns();
             OnEdited(titleChanged: false);
         }
 
@@ -874,6 +1141,8 @@ namespace CyrFlip
 
         private void SizeDateColumns()
         {
+            _list.Columns[0].Width = Math.Max(180, TextRenderer.MeasureText(_list.Columns[0].Text, _list.Font).Width + 20);
+            _search.Width = Math.Max(200, Font.Height * 8);
             string sample = FormatNoteTime(new DateTime(2026, 12, 28, 23, 59, 0, DateTimeKind.Utc));
             for (int i = 1; i <= 2; i++)
                 _list.Columns[i].Width = Math.Max(TextRenderer.MeasureText(sample, _list.Font).Width,
@@ -881,6 +1150,13 @@ namespace CyrFlip
         }
 
         private void RefreshDates()
+        {
+            WriteDates();
+            RefreshMismatch();
+            FitFooter();
+        }
+
+        private void WriteDates()
         {
             if (_service.SaveFailing)
             {
@@ -922,6 +1198,16 @@ namespace CyrFlip
             bool changed = false;
             if (_current.Kind == QuickNoteKind.Text && _editor.Text != _editorOriginal)
             {
+                if (QuickNote.ExceedsLimit(_editor.Text))
+                {
+                    ConfirmDialog.Show(this, _language,
+                        Localization.Format(T, "The fragment is larger than {0} KB and does not fit in a note.", QuickNote.MaxBytes / 1024),
+                        MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    _loading = true;
+                    _editor.Text = _editorOriginal;
+                    _loading = false;
+                    return;
+                }
                 _current.RawText = _editor.Text;
                 _editorOriginal = _editor.Text;
                 changed = true;
@@ -977,13 +1263,13 @@ namespace CyrFlip
         private void CopyCurrent()
         {
             if (_current == null) return;
-            TryCopyText(Win32Clipboard.TrySetText, _current.ToPlainText(), CopyFailed);
+            TryCopyText(text => Win32Clipboard.TrySetText(text), _current.ToPlainText(), CopyFailed);
         }
 
         private void CopyForKeep()
         {
             if (_current == null) return;
-            if (!TryCopyText(Win32Clipboard.TrySetText, _current.ToKeepText(), CopyFailed)) return;
+            if (!TryCopyText(text => Win32Clipboard.TrySetText(text), _current.ToKeepText(), CopyFailed)) return;
             string message = T("The text is on the clipboard. Create a note in Google Keep and paste it there.");
             // Said out loud rather than discovered in Keep: pasted lines become list items there,
             // and the tick marks have nowhere to travel.
@@ -1061,12 +1347,20 @@ namespace CyrFlip
             }
             if (e.KeyCode != Keys.Escape) return;
 
+            if (_search.Focused && _search.Text.Length > 0)
+            {
+                ClearSearch();
+                e.Handled = e.SuppressKeyPress = true;
+                return;
+            }
+
             // Escape steps out before it closes: the first press leaves the field you are in, the
             // second hides the window. Closing straight from inside the editor is how a stray
             // Escape loses the place you were typing in.
             if (_search.Focused || _editor.Focused || _title.Focused || _items.Focused)
             {
-                _list.Focus();
+                // With no hit the list is hidden: its pane's button takes the focus instead.
+                if (_emptySearch.Visible) _clearSearch.Focus(); else _list.Focus();
                 e.Handled = e.SuppressKeyPress = true;
                 return;
             }
@@ -1094,7 +1388,10 @@ namespace CyrFlip
             button.ImageAlign = ContentAlignment.MiddleCenter;
             button.Text = image == null ? fallbackText : "";
             button.AutoSize = image == null;
-            if (image != null) button.Size = new Size(34, 30);
+            UiMetrics metrics = UiMetrics.For(button);
+            int target = metrics.Device(button, metrics.Target);
+            button.MinimumSize = metrics.Touch ? new Size(target, target) : Size.Empty;
+            if (image != null) button.Size = metrics.Touch ? new Size(target, target) : new Size(34, 30);
             current?.Dispose();   // after the button let go of it
             current = image;
         }
@@ -1113,7 +1410,29 @@ namespace CyrFlip
         {
             base.OnUiProfileApplied(metrics);
             ApplyEditorFont(metrics);
+            ApplyTargets(metrics);
+            SizeDateColumns();
             ApplyMinimumSize();
+            FitListWidth();
+            FitFooter();
+        }
+
+        /// <summary>
+        /// The touch profile's target floor for the commands, the kind radios and the transfer menu; the pointer
+        /// profile keeps the sizes Windows gives. The menu takes the window's scaled font.
+        /// </summary>
+        private void ApplyTargets(UiMetrics metrics)
+        {
+            var floor = metrics.Touch ? new Size(0, metrics.Device(this, metrics.Target)) : Size.Empty;
+            foreach (ButtonBase control in new ButtonBase[] { _newText, _newList, _settings, _transfer, _addItem,
+                         _removeItem, _copy, _keep, _export, _delete, _kindText, _kindList })
+                control.MinimumSize = floor;
+            ApplyMoveGlyphs();
+
+            _transferMenu.Font = Font;
+            int pad = metrics.Touch ? Math.Max(0, (floor.Height - Font.Height) / 2) : 0;
+            foreach (ToolStripMenuItem item in new[] { _transferExport, _transferImport })
+                item.Padding = new Padding(0, pad, 0, pad);
         }
 
         /// <summary>

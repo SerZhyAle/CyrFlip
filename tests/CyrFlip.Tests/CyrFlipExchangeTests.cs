@@ -279,6 +279,35 @@ namespace CyrFlip.Tests
         }
 
         [Fact]
+        public void PlanNotesRefusesOversizedExchangeNotes()
+        {
+            var oversizedWithId = new ExchangeNote
+            {
+                Id = Guid.NewGuid(),
+                Kind = QuickNoteKind.Text,
+                RawText = new string('N', QuickNote.MaxBytes + 1),
+                CreatedAtUtc = Created,
+                UpdatedAtUtc = Updated,
+            };
+            var oversizedNoId = new ExchangeNote
+            {
+                Id = null,
+                Kind = QuickNoteKind.Checklist,
+                Items = new List<QuickNoteItem> { new QuickNoteItem { Text = new string('я', QuickNote.MaxBytes / 2 + 1), Position = 0 } },
+                CreatedAtUtc = Created,
+                UpdatedAtUtc = Updated,
+            };
+            var report = new ExchangeMergeReport();
+
+            List<CyrFlipExchangeMerge.NoteAction> actions = CyrFlipExchangeMerge.PlanNotes(
+                new QuickNote[0], new[] { oversizedWithId, oversizedNoId }, includeNew: true, Now, report);
+
+            Assert.Empty(actions);
+            Assert.Equal(0, report.NotesAdded + report.NotesUpdated + report.NotesNew);
+            Assert.Equal(2, report.NotesSkipped);
+        }
+
+        [Fact]
         public void AHandWrittenNoteHasNoIdAndATolerantChecklist()
         {
             string file = CyrFlipExchange.Marker + "\n\n## Note\nTitle: Купить\nKind: checklist\n\n```\n- [ ] хлеб\n- [X] сыр\nбез галочки\n```\n";

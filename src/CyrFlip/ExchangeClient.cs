@@ -40,9 +40,17 @@ namespace CyrFlip
         public string DeviceToken = "";
         /// <summary>The keepalive interval the server accepted (7.3); -1 when <c>welcome</c> named none.</summary>
         public long KeepaliveSeconds = -1;
+        /// <summary>The server's advertised <c>publicEndpoint</c> (section 5.5), or empty when absent.</summary>
+        public string PublicEndpoint = "";
+        /// <summary>Optional <c>circleBoxesPerAccount</c> limit advertised by a <c>circle</c> server; -1 when absent.</summary>
+        public long CircleBoxesPerAccount = -1;
+        /// <summary>Optional <c>circleBytesPerAccount</c> limit advertised by a <c>circle</c> server; -1 when absent.</summary>
+        public long CircleBytesPerAccount = -1;
 
         public bool Has(string feature) => Features.Contains(feature);
         public bool IsGuest => AccountKind == ExchangeAccountEntry.KindGuest;
+        /// <summary>True when this <c>member</c> server lists both <c>sealed</c> and <c>circle</c> (section 7.1).</summary>
+        public bool SupportsCircle => !IsGuest && Has(ExchangeWire.FeatureSealed) && Has(ExchangeWire.FeatureCircle);
 
         internal static ExchangeWelcome From(ExchangeFrame f)
         {
@@ -53,6 +61,9 @@ namespace CyrFlip
                 ServerVersion = f.Str("serverVersion"),
                 DeviceToken = f.Str("deviceToken"),
                 KeepaliveSeconds = f.Long("keepaliveSeconds"),
+                PublicEndpoint = f.Str("publicEndpoint"),
+                CircleBoxesPerAccount = f.Long("circleBoxesPerAccount"),
+                CircleBytesPerAccount = f.Long("circleBytesPerAccount"),
             };
             w.Features.AddRange(f.Strings("features"));
             return w;
@@ -68,6 +79,12 @@ namespace CyrFlip
         public bool Capable;
         /// <summary>The record declares <c>command-v1</c> - a device the controller half may ask (REMOTE-CONTROL rule 14).</summary>
         public bool CommandCapable;
+        /// <summary>The record declares <c>schedule-v1</c> (DEVICE-EXCHANGE 1.15 item FQ).</summary>
+        public bool ScheduleCapable;
+        /// <summary>The record declares <c>circle-v1</c> (DEVICE-EXCHANGE 1.43 section 67).</summary>
+        public bool CircleCapable;
+        /// <summary>Parsed <c>circle</c> record member, or null when absent or invalid.</summary>
+        public ExchangeCircleRecord? Circle;
         /// <summary><c>e2eKey.kem</c>, base64url, or empty when the record carries none.</summary>
         public string Kem = "";
         /// <summary><c>updatedAt</c> as UTC ticks; 0 when absent or unreadable.</summary>
@@ -135,9 +152,14 @@ namespace CyrFlip
         public ExchangePin Pin = ExchangePin.None;
         public string Login = "";
         public string Password = "";
+        public string PairingCode = "";
         public string DeviceId = "";
         public string DeviceName = "";
         public string DeviceKem = "";
+        /// <summary>Declares <c>schedule-v1</c> beside <c>e2e-v1</c> when <c>ScheduledWorkerEnabled</c> is on (item IG).</summary>
+        public bool DeclareSchedule;
+        /// <summary>Optional <c>circle</c> record sent with <c>enroll</c> (section 7.1).</summary>
+        public ExchangeCircleRecord? Circle;
     }
 
     /// <summary>An authenticated stream and what its <c>welcome</c> said.</summary>
@@ -157,6 +179,11 @@ namespace CyrFlip
         /// came (DEVICE-EXCHANGE 1.13, item FI). A hint to sync sooner, never the only reason to sync.
         /// </summary>
         public long NotesChangedRevision { get; internal set; } = -1;
+
+        /// <summary>
+        /// The latest pending count announced by an unsolicited <c>circle-box-arrived</c> hint on this stream, -1 when none came.
+        /// </summary>
+        public long CircleBoxArrivedCount { get; internal set; } = -1;
 
         /// <summary>Run once when the session ends: the release of its control-stream lease (<see cref="ExchangeControlLease"/>).</summary>
         internal Action? OnDispose { get; set; }
@@ -229,6 +256,7 @@ namespace CyrFlip
     {
         public const int MaxLoginChars = 256;
         public const int MaxPasswordBytes = 1024;
+        public const int MaxPairingCodeChars = 64;
         public const int MaxDeviceNameChars = 64;
 
         private readonly IExchangeTransport _transport;
@@ -266,10 +294,17 @@ namespace CyrFlip
         public async Task<ExchangeOutcome<ExchangeWelcome>> EnrollAsync(ExchangeEnrollRequest r, CancellationToken ct)
         {
             // item BR: a credential that is empty, or that the wire would refuse by size, never leaves the program
-            if (r.Login.Length == 0 || r.Password.Length == 0 || r.DeviceId.Length == 0)
+            bool hasPassword = !string.IsNullOrEmpty(r.Password);
+            bool hasPairingCode = !string.IsNullOrEmpty(r.PairingCode);
+            if (r.Login.Length == 0 || (!hasPassword && !hasPairingCode) || r.DeviceId.Length == 0)
                 return ExchangeOutcome.Fail<ExchangeWelcome>(ExchangeCodes.EmptyCredential);
-            if (r.Login.Length > MaxLoginChars || Encoding.UTF8.GetByteCount(r.Password) > MaxPasswordBytes
-                || HasControl(r.Login) || HasControl(r.Password))
+            if (hasPassword && hasPairingCode)
+                return ExchangeOutcome.Fail<ExchangeWelcome>(ExchangeCodes.BadCredentials);
+            if (r.Login.Length > MaxLoginChars || HasControl(r.Login))
+                return ExchangeOutcome.Fail<ExchangeWelcome>(ExchangeCodes.BadCredentials);
+            if (hasPassword && (Encoding.UTF8.GetByteCount(r.Password) > MaxPasswordBytes || HasControl(r.Password)))
+                return ExchangeOutcome.Fail<ExchangeWelcome>(ExchangeCodes.BadCredentials);
+            if (hasPairingCode && !IsValidPairingCode(r.PairingCode))
                 return ExchangeOutcome.Fail<ExchangeWelcome>(ExchangeCodes.BadCredentials);
 
             ExchangeConnection? conn = null;
@@ -278,9 +313,11 @@ namespace CyrFlip
             {
                 conn = await _transport.ConnectAsync(r.Host, r.Port, r.Pin, false, ct).ConfigureAwait(false);
                 handshake = true;
+                string deviceName = ExchangeDeviceName.NormalizeUserName(r.DeviceName);
+                if (deviceName.Length == 0) deviceName = ExchangeDeviceName.DefaultName(Environment.MachineName);
                 await conn.SendAsync(ExchangeMembers.Enroll(r.Login, r.Password, r.DeviceId,
-                    Clip(r.DeviceName.Length == 0 ? Environment.MachineName : r.DeviceName, MaxDeviceNameChars),
-                    _productVersion, r.DeviceKem), ct).ConfigureAwait(false);
+                    deviceName,
+                    _productVersion, r.DeviceKem, r.DeclareSchedule, r.PairingCode, r.Circle), ct).ConfigureAwait(false);
                 ExchangeFrame? answer = await conn.ReceiveAsync(false, ct).ConfigureAwait(false);
                 if (answer == null) return ExchangeOutcome.Fail<ExchangeWelcome>(ExchangeCodes.Unanswered);
                 if (answer.Type == "refused") return ExchangeOutcome.Fail<ExchangeWelcome>(ReasonOf(answer));
@@ -367,12 +404,19 @@ namespace CyrFlip
             foreach (ExchangeFrame d in directory.Objects("devices"))
             {
                 ExchangeFrame? key = d.Obj("e2eKey");
+                IReadOnlyList<string> caps = d.Strings("capabilities");
+                string circleJson = d.JsonOf("circle");
+                ExchangeCircleRecord? circleRecord = null;
+                if (circleJson.Length > 0) ExchangeCircleRecord.TryParse(circleJson, out circleRecord);
                 peers.Add(new ExchangePeer
                 {
                     DeviceId = d.Str("deviceId"),
                     Name = d.Str("deviceName"),
-                    Capable = d.Strings("capabilities").Contains(ExchangeWire.CapabilityE2e),
-                    CommandCapable = d.Strings("capabilities").Contains(ExchangeWire.CapabilityCommand),
+                    Capable = caps.Contains(ExchangeWire.CapabilityE2e),
+                    CommandCapable = caps.Contains(ExchangeWire.CapabilityCommand),
+                    ScheduleCapable = caps.Contains(ExchangeWire.CapabilitySchedule),
+                    CircleCapable = caps.Contains(ExchangeWire.CapabilityCircle),
+                    Circle = circleRecord,
                     Kem = key != null && key.Long("v") == 1 ? key.Str("kem") : "",
                     UpdatedAtUtcTicks = TicksOf(d.Str("updatedAt")),
                     Roles = d.Strings("roles").ToList(),
@@ -616,6 +660,161 @@ namespace CyrFlip
             }
         }
 
+        // ---- personal access circle on the control stream (DEVICE-EXCHANGE 1.43 section 67) ----
+
+        /// <summary>
+        /// <c>pairing-request</c> -&gt; <c>pairing-code</c> (DEVICE-EXCHANGE 7.4): requests a single-use pairing code
+        /// on an authenticated control stream. Never logs the code.
+        /// </summary>
+        public async Task<ExchangeOutcome<ExchangePairingCode>> PairingRequestAsync(ExchangeSession session, CancellationToken ct)
+        {
+            if (session.Welcome.IsGuest)
+                return ExchangeOutcome.Fail<ExchangePairingCode>(ExchangeCodes.NotPermitted);
+            try
+            {
+                await session.Connection.SendAsync(ExchangeMembers.PairingRequest(), ct).ConfigureAwait(false);
+                ExchangeFrame? answer = await ReceiveAnswerAsync(session, ct, "pairing-code").ConfigureAwait(false);
+                if (answer == null) return ExchangeOutcome.Fail<ExchangePairingCode>(ExchangeCodes.Unanswered);
+                if (answer.Type == "refused") return ExchangeOutcome.Fail<ExchangePairingCode>(ReasonOf(answer));
+                string code = answer.Str("code");
+                string expiresAt = answer.Str("expiresAt");
+                if (code.Length == 0) return ExchangeOutcome.Fail<ExchangePairingCode>(ExchangeCodes.Unanswered);
+                long expiresAtUnix = 0;
+                if (expiresAt.Length > 0 && DateTimeOffset.TryParse(expiresAt, System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.AssumeUniversal, out DateTimeOffset dto))
+                {
+                    expiresAtUnix = dto.ToUnixTimeSeconds();
+                }
+                return ExchangeOutcome.Success(new ExchangePairingCode
+                {
+                    Code = code,
+                    ExpiresAt = expiresAt,
+                    ExpiresAtUnix = expiresAtUnix,
+                });
+            }
+            catch (Exception ex) when (IsNetworkFailure(ex) || ex is ExchangeFailure)
+            {
+                return ExchangeOutcome.Fail<ExchangePairingCode>(CodeOf(ex, session.Connection, ct, true));
+            }
+        }
+
+        public async Task<ExchangeOutcome<bool>> CircleRecordPutAsync(ExchangeSession session, ExchangeCircleRecord? circle, CancellationToken ct)
+            => await SendCircleOkAsync(session, ExchangeMembers.CircleRecordPut(circle), ct).ConfigureAwait(false);
+
+        public async Task<ExchangeOutcome<bool>> CircleJoinRequestAsync(ExchangeSession session, string toDeviceId, string linkId, string proof, CancellationToken ct)
+            => await SendCircleOkAsync(session, ExchangeMembers.CircleJoinRequest(toDeviceId, linkId, proof), ct).ConfigureAwait(false);
+
+        public async Task<ExchangeOutcome<bool>> CircleSasStartAsync(ExchangeSession session, string toDeviceId, string sessionId, string commit, CancellationToken ct)
+            => await SendCircleOkAsync(session, ExchangeMembers.CircleSasStart(toDeviceId, sessionId, commit), ct).ConfigureAwait(false);
+
+        public async Task<ExchangeOutcome<bool>> CircleSasAcceptAsync(ExchangeSession session, string toDeviceId, string sessionId, string nonce, CancellationToken ct)
+            => await SendCircleOkAsync(session, ExchangeMembers.CircleSasAccept(toDeviceId, sessionId, nonce), ct).ConfigureAwait(false);
+
+        public async Task<ExchangeOutcome<bool>> CircleSasRevealAsync(ExchangeSession session, string toDeviceId, string sessionId, string nonce, CancellationToken ct)
+            => await SendCircleOkAsync(session, ExchangeMembers.CircleSasReveal(toDeviceId, sessionId, nonce), ct).ConfigureAwait(false);
+
+        public async Task<ExchangeOutcome<bool>> CircleSasAbortAsync(ExchangeSession session, string toDeviceId, string sessionId, string reason, CancellationToken ct)
+            => await SendCircleOkAsync(session, ExchangeMembers.CircleSasAbort(toDeviceId, sessionId, reason), ct).ConfigureAwait(false);
+
+        public async Task<ExchangeOutcome<ExchangeCircleOk>> CircleBoxPutAsync(ExchangeSession session, string boxId, string kind,
+            string contextRef, uint? epoch, IReadOnlyList<string> toDeviceIds, string boxJson, CancellationToken ct)
+        {
+            if (!session.Welcome.SupportsCircle)
+                return ExchangeOutcome.Fail<ExchangeCircleOk>(session.Welcome.IsGuest ? ExchangeCodes.NotPermitted
+                    : !session.Welcome.Has(ExchangeWire.FeatureSealed) ? ExchangeCodes.ServerNoE2e : ExchangeCodes.Unavailable);
+            try
+            {
+                await session.Connection.SendAsync(ExchangeMembers.CircleBoxPut(boxId, kind, contextRef, epoch, toDeviceIds, boxJson), ct).ConfigureAwait(false);
+                ExchangeFrame? answer = await ReceiveAnswerAsync(session, ct, "circle-ok").ConfigureAwait(false);
+                if (answer == null) return ExchangeOutcome.Fail<ExchangeCircleOk>(ExchangeCodes.Unanswered);
+                if (answer.Type == "refused") return ExchangeOutcome.Fail<ExchangeCircleOk>(CircleReasonOf(answer));
+                return ExchangeOutcome.Success(new ExchangeCircleOk { BoxId = answer.Str("boxId"), StoredAt = answer.Str("storedAt") });
+            }
+            catch (Exception ex) when (IsNetworkFailure(ex) || ex is ExchangeFailure)
+            {
+                return ExchangeOutcome.Fail<ExchangeCircleOk>(CodeOf(ex, session.Connection, ct, true));
+            }
+        }
+
+        public async Task<ExchangeOutcome<ExchangeCircleBoxQueue>> CircleBoxListAsync(ExchangeSession session, long since, CancellationToken ct)
+        {
+            if (!session.Welcome.SupportsCircle)
+                return ExchangeOutcome.Fail<ExchangeCircleBoxQueue>(session.Welcome.IsGuest ? ExchangeCodes.NotPermitted
+                    : !session.Welcome.Has(ExchangeWire.FeatureSealed) ? ExchangeCodes.ServerNoE2e : ExchangeCodes.Unavailable);
+            try
+            {
+                await session.Connection.SendAsync(ExchangeMembers.CircleBoxList(since), ct).ConfigureAwait(false);
+                ExchangeFrame? answer = await ReceiveAnswerAsync(session, ct, "circle-box-queue").ConfigureAwait(false);
+                if (answer == null) return ExchangeOutcome.Fail<ExchangeCircleBoxQueue>(ExchangeCodes.Unanswered);
+                if (answer.Type == "refused") return ExchangeOutcome.Fail<ExchangeCircleBoxQueue>(CircleReasonOf(answer));
+                return ExchangeOutcome.Success(ExchangeCircleBoxQueue.From(answer));
+            }
+            catch (Exception ex) when (IsNetworkFailure(ex) || ex is ExchangeFailure)
+            {
+                return ExchangeOutcome.Fail<ExchangeCircleBoxQueue>(CodeOf(ex, session.Connection, ct, true));
+            }
+        }
+
+        public async Task<ExchangeOutcome<bool>> CircleBoxAckAsync(ExchangeSession session, string boxId, CancellationToken ct)
+            => await SendCircleOkAsync(session, ExchangeMembers.CircleBoxAck(boxId), ct).ConfigureAwait(false);
+
+        /// <summary>
+        /// <c>password-change</c> (item AT, amended by section 7.4): rotates the caller's token; when
+        /// <paramref name="keepDevices"/> is true, a supporting server leaves other devices signed in and keeps
+        /// <c>circle.tag</c> unchanged.
+        /// </summary>
+        public async Task<ExchangeOutcome<ExchangePasswordChanged>> PasswordChangeAsync(ExchangeSession session,
+            string oldPassword, string newPassword, bool keepDevices, CancellationToken ct)
+        {
+            if (string.IsNullOrEmpty(oldPassword) || string.IsNullOrEmpty(newPassword))
+                return ExchangeOutcome.Fail<ExchangePasswordChanged>(ExchangeCodes.EmptyCredential);
+            if (Encoding.UTF8.GetByteCount(oldPassword) > MaxPasswordBytes || HasControl(oldPassword)
+                || Encoding.UTF8.GetByteCount(newPassword) > MaxPasswordBytes || HasControl(newPassword))
+                return ExchangeOutcome.Fail<ExchangePasswordChanged>(ExchangeCodes.BadCredentials);
+            try
+            {
+                await session.Connection.SendAsync(ExchangeMembers.PasswordChange(oldPassword, newPassword, keepDevices), ct).ConfigureAwait(false);
+                ExchangeFrame? answer = await ReceiveAnswerAsync(session, ct, "password-changed").ConfigureAwait(false);
+                if (answer == null) return ExchangeOutcome.Fail<ExchangePasswordChanged>(ExchangeCodes.Unanswered);
+                if (answer.Type == "refused") return ExchangeOutcome.Fail<ExchangePasswordChanged>(ReasonOf(answer));
+                string token = answer.Str("deviceToken");
+                if (token.Length == 0) return ExchangeOutcome.Fail<ExchangePasswordChanged>(ExchangeCodes.Unanswered);
+                return ExchangeOutcome.Success(new ExchangePasswordChanged { DeviceToken = token });
+            }
+            catch (Exception ex) when (IsNetworkFailure(ex) || ex is ExchangeFailure)
+            {
+                return ExchangeOutcome.Fail<ExchangePasswordChanged>(CodeOf(ex, session.Connection, ct, true));
+            }
+        }
+
+        private async Task<ExchangeOutcome<bool>> SendCircleOkAsync(ExchangeSession session, ExchangeMembers frame, CancellationToken ct)
+        {
+            if (!session.Welcome.SupportsCircle)
+                return ExchangeOutcome.Fail<bool>(session.Welcome.IsGuest ? ExchangeCodes.NotPermitted
+                    : !session.Welcome.Has(ExchangeWire.FeatureSealed) ? ExchangeCodes.ServerNoE2e : ExchangeCodes.Unavailable);
+            try
+            {
+                await session.Connection.SendAsync(frame, ct).ConfigureAwait(false);
+                ExchangeFrame? answer = await ReceiveAnswerAsync(session, ct, "circle-ok").ConfigureAwait(false);
+                if (answer == null) return ExchangeOutcome.Fail<bool>(ExchangeCodes.Unanswered);
+                if (answer.Type == "refused") return ExchangeOutcome.Fail<bool>(CircleReasonOf(answer));
+                return ExchangeOutcome.Success(true);
+            }
+            catch (Exception ex) when (IsNetworkFailure(ex) || ex is ExchangeFailure)
+            {
+                return ExchangeOutcome.Fail<bool>(CodeOf(ex, session.Connection, ct, true));
+            }
+        }
+
+        /// <summary>Preserves the 7.10 tokens <c>no-receiver</c> and <c>duplicate</c> used by <c>circle-*</c> frames (1.20/1.44 item JB).</summary>
+        private static string CircleReasonOf(ExchangeFrame refused)
+        {
+            string reason = refused.Str("reason");
+            if (string.Equals(reason, "no-receiver", StringComparison.Ordinal) || string.Equals(reason, "duplicate", StringComparison.Ordinal))
+                return reason;
+            return ReasonOf(refused);
+        }
+
         // ---- sign out on this device (items AB and AV) ----
 
         /// <summary>
@@ -658,6 +857,11 @@ namespace CyrFlip
                     long announced = frame.Long("notesRevision");
                     if (announced > session.NotesChangedRevision) session.NotesChangedRevision = announced;
                 }
+                else if (frame.Type == "circle-box-arrived")
+                {
+                    long count = frame.Long("count");
+                    if (count >= 0) session.CircleBoxArrivedCount = count;
+                }
             }
             return null;
         }
@@ -697,11 +901,800 @@ namespace CyrFlip
             return false;
         }
 
+        private static bool IsValidPairingCode(string code)
+        {
+            int count = 0;
+            for (int i = 0; i < code.Length; i++)
+            {
+                char c = code[i];
+                if (char.IsControl(c)) return false;
+                if (char.IsHighSurrogate(c))
+                {
+                    if (i + 1 >= code.Length || !char.IsLowSurrogate(code[i + 1])) return false;
+                    i++;
+                }
+                else if (char.IsLowSurrogate(c))
+                {
+                    return false;
+                }
+                count++;
+                if (count > MaxPairingCodeChars) return false;
+            }
+            return count > 0;
+        }
+
         private static long TicksOf(string rfc3339)
         {
             if (rfc3339.Length == 0) return 0;
             return DateTimeOffset.TryParse(rfc3339, System.Globalization.CultureInfo.InvariantCulture,
                 System.Globalization.DateTimeStyles.AssumeUniversal, out DateTimeOffset parsed) ? parsed.UtcTicks : 0;
+        }
+    }
+
+    /// <summary>Answer to <c>pairing-request</c> (DEVICE-EXCHANGE 7.4); secret redacted from <see cref="ToString"/>.</summary>
+    internal sealed class ExchangePairingCode
+    {
+        public string Code = "";
+        public string ExpiresAt = "";
+        public long ExpiresAtUnix;
+
+        public override string ToString() => "ExchangePairingCode";
+    }
+
+    /// <summary>Answer to <c>circle-box-put</c>.</summary>
+    internal sealed class ExchangeCircleOk
+    {
+        public string BoxId = "";
+        public string StoredAt = "";
+    }
+
+    /// <summary>One pending opaque record returned in <c>circle-box-queue</c> (section 7.2).</summary>
+    internal sealed class ExchangeCircleBoxRecord
+    {
+        public string BoxId = "";
+        public string Kind = "";
+        public string ContextRef = "";
+        /// <summary>Present and &gt;= 1 for <c>kind == "secret"</c>; 0 for <c>kind == "join"</c>.</summary>
+        public uint Epoch;
+        public string StoredAt = "";
+        public string SourceDeviceId = "";
+        public string BoxJson = "";
+
+        internal static ExchangeCircleBoxRecord? TryFrom(ExchangeFrame f)
+        {
+            string boxId = f.Str("boxId");
+            string kind = f.Str("kind");
+            string contextRef = f.Str("contextRef");
+            string boxJson = f.JsonOf("box");
+            if (boxId.Length == 0 || contextRef.Length == 0 || boxJson.Length == 0) return null;
+            uint epoch = 0;
+            if (string.Equals(kind, ExchangeWire.CircleBoxKindSecret, StringComparison.Ordinal))
+            {
+                long rawEpoch = f.Long("epoch");
+                if (rawEpoch < ExchangeCircle.MinEpoch || rawEpoch > uint.MaxValue) return null;
+                epoch = (uint)rawEpoch;
+            }
+            else if (!string.Equals(kind, ExchangeWire.CircleBoxKindJoin, StringComparison.Ordinal))
+            {
+                return null;
+            }
+            return new ExchangeCircleBoxRecord
+            {
+                BoxId = boxId,
+                Kind = kind,
+                ContextRef = contextRef,
+                Epoch = epoch,
+                StoredAt = f.Str("storedAt"),
+                SourceDeviceId = f.Str("sourceDeviceId"),
+                BoxJson = boxJson,
+            };
+        }
+    }
+
+    /// <summary>Answer to <c>circle-box-list</c>.</summary>
+    internal sealed class ExchangeCircleBoxQueue
+    {
+        public List<ExchangeCircleBoxRecord> Records = new List<ExchangeCircleBoxRecord>();
+        public bool More;
+
+        internal static ExchangeCircleBoxQueue From(ExchangeFrame f)
+        {
+            var queue = new ExchangeCircleBoxQueue { More = f.Bool("more") };
+            foreach (ExchangeFrame item in f.Objects("records"))
+            {
+                ExchangeCircleBoxRecord? rec = ExchangeCircleBoxRecord.TryFrom(item);
+                if (rec != null) queue.Records.Add(rec);
+            }
+            return queue;
+        }
+    }
+
+    /// <summary>Answer to <c>password-change</c> (token is a secret and never logged).</summary>
+    internal sealed class ExchangePasswordChanged
+    {
+        public string DeviceToken = "";
+
+        public override string ToString() => "ExchangePasswordChanged";
+    }
+
+    /// <summary>
+    /// High-level personal access circle workflows over <see cref="ExchangeClient"/>: bootstrap (<c>epoch = 1</c>),
+    /// endpoint-change <c>tag</c> republish, one-act Remove (<c>revoke</c> then <c>E+1</c>), QR/file link join
+    /// (600 s TTL, 5-attempt cap, max 5 pending <c>linkId</c>s), and 3-message SAS join (180 s TTL, single accept/reveal,
+    /// 1 active prompt, 3/10 min, 60 s cooldown).
+    /// </summary>
+    internal static class ExchangeCircleWorkflow
+    {
+        /// <summary>Computes canonical <c>scopeBytes</c> preferring <paramref name="welcome"/>.<c>PublicEndpoint</c> over <paramref name="entry"/>.<c>Address</c>.</summary>
+        public static byte[] ScopeBytesOf(ExchangeAccountEntry entry, ExchangeWelcome? welcome = null)
+        {
+            string endpoint = welcome != null && ExchangeCircle.TryNormalizePublicEndpoint(welcome.PublicEndpoint, out string normalized)
+                ? normalized
+                : entry.Address;
+            return ExchangeCircle.ServerScopeBytes(endpoint, entry.Login);
+        }
+
+        public static string UtcIsoNow(DateTime? utcNow = null)
+            => (utcNow ?? DateTime.UtcNow).ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture);
+
+        public static ExchangeCircleRecord BuildOwnRecord(ExchangeCircleSecret state, byte[] scopeBytes, string deviceId, byte[] ownKem65)
+        {
+            byte[] circleIdRaw = ExchangeE2e.Base64UrlDecode(state.CircleId)
+                ?? throw new InvalidOperationException("Stored circleId is invalid.");
+            byte[] secretRaw = ExchangeE2e.Base64UrlDecode(state.CircleSecret)
+                ?? throw new InvalidOperationException("Stored circleSecret is invalid.");
+            try
+            {
+                return ExchangeCircle.BuildRecord(secretRaw, circleIdRaw, state.Epoch, scopeBytes, deviceId, ownKem65);
+            }
+            finally
+            {
+                ExchangeE2e.Wipe(secretRaw);
+            }
+        }
+
+        /// <summary>
+        /// Creates a new circle at <c>epoch = 1</c> if the entry has none, stores it in <paramref name="circleStore"/>,
+        /// and publishes <c>circle-record-put</c>. Existing state is kept and republished.
+        /// </summary>
+        public static async Task<ExchangeOutcome<ExchangeCircleRecord>> BootstrapAsync(ExchangeClient client,
+            ExchangeSession session, ExchangeAccountEntry entry, ExchangeDeviceKey ownKey,
+            IExchangeCircleSecretStore circleStore, CancellationToken ct)
+        {
+            if (!session.Welcome.SupportsCircle)
+                return ExchangeOutcome.Fail<ExchangeCircleRecord>(session.Welcome.IsGuest ? ExchangeCodes.NotPermitted
+                    : !session.Welcome.Has(ExchangeWire.FeatureSealed) ? ExchangeCodes.ServerNoE2e : ExchangeCodes.Unavailable);
+
+            byte[] scope = ScopeBytesOf(entry, session.Welcome);
+            ExchangeCircleSecret? state = circleStore.Load(entry.Id);
+            bool created = false;
+            if (state == null)
+            {
+                byte[] circleIdRaw = new byte[ExchangeCircle.CircleIdRawSize];
+                byte[] circleSecretRaw = new byte[ExchangeCircle.CircleSecretSize];
+                try
+                {
+                    ExchangeE2e.FillRandom(circleIdRaw);
+                    ExchangeE2e.FillRandom(circleSecretRaw);
+                    state = new ExchangeCircleSecret
+                    {
+                        CircleId = ExchangeE2e.Base64UrlEncode(circleIdRaw),
+                        CircleSecret = ExchangeE2e.Base64UrlEncode(circleSecretRaw),
+                        Epoch = ExchangeCircle.MinEpoch,
+                    };
+                    created = true;
+                }
+                finally
+                {
+                    ExchangeE2e.Wipe(circleSecretRaw);
+                }
+            }
+
+            ExchangeCircleRecord record = BuildOwnRecord(state, scope, entry.DeviceId, ownKey.PublicKem);
+            ExchangeOutcome<bool> put = await client.CircleRecordPutAsync(session, record, ct).ConfigureAwait(false);
+            if (!put.Ok) return ExchangeOutcome.Fail<ExchangeCircleRecord>(put.Code);
+            if (created) circleStore.Save(entry.Id, state);
+            return ExchangeOutcome.Success(record);
+        }
+
+        /// <summary>Recomputes and republishes <c>circle.tag</c> when <c>welcome.publicEndpoint</c> changes.</summary>
+        public static async Task<ExchangeOutcome<bool>> RepublishTagIfEndpointChangedAsync(ExchangeClient client,
+            ExchangeSession session, ExchangeAccountEntry entry, ExchangeDeviceKey ownKey,
+            IExchangeCircleSecretStore circleStore, string previousEndpoint, CancellationToken ct)
+        {
+            if (!session.Welcome.SupportsCircle) return ExchangeOutcome.Success(false);
+            if (!ExchangeCircle.TryNormalizePublicEndpoint(previousEndpoint, out string oldEp)) return ExchangeOutcome.Success(false);
+            if (!ExchangeCircle.TryNormalizePublicEndpoint(session.Welcome.PublicEndpoint, out string newEp)) return ExchangeOutcome.Success(false);
+            if (string.Equals(oldEp, newEp, StringComparison.OrdinalIgnoreCase)) return ExchangeOutcome.Success(false);
+
+            ExchangeCircleSecret? state = circleStore.Load(entry.Id);
+            if (state == null) return ExchangeOutcome.Success(false);
+
+            ExchangeCircleRecord record = BuildOwnRecord(state, ExchangeCircle.ServerScopeBytes(newEp, entry.Login), entry.DeviceId, ownKey.PublicKem);
+            ExchangeOutcome<bool> put = await client.CircleRecordPutAsync(session, record, ct).ConfigureAwait(false);
+            return put.Ok ? ExchangeOutcome.Success(true) : ExchangeOutcome.Fail<bool>(put.Code);
+        }
+
+        /// <summary>
+        /// One-act Remove (section 6.1): sends <c>revoke</c> for <paramref name="targetDeviceId"/> FIRST, records it
+        /// locally as evicted and drops its trusted key, draws <c>circleSecret_new</c> at <c>E+1</c>, seals and puts
+        /// <c>circle-secret:&lt;E+1&gt;</c> to remaining verified members, commits state, and publishes <c>circle-record-put</c>.
+        /// </summary>
+        public static async Task<ExchangeOutcome<uint>> RemoveMemberAsync(ExchangeClient client, ExchangeSession session,
+            ExchangeAccountEntry entry, ExchangeDeviceKey ownKey, IExchangeCircleSecretStore circleStore,
+            string targetDeviceId, IReadOnlyList<ExchangePeer> directoryPeers, CancellationToken ct,
+            DateTime? utcNow = null, Action<uint>? onRotated = null)
+        {
+            if (string.IsNullOrEmpty(targetDeviceId) || string.Equals(targetDeviceId, entry.DeviceId, StringComparison.Ordinal))
+                return ExchangeOutcome.Fail<uint>(ExchangeCodes.InvalidPayload);
+            if (!session.Welcome.SupportsCircle)
+                return ExchangeOutcome.Fail<uint>(session.Welcome.IsGuest ? ExchangeCodes.NotPermitted
+                    : !session.Welcome.Has(ExchangeWire.FeatureSealed) ? ExchangeCodes.ServerNoE2e : ExchangeCodes.Unavailable);
+
+            ExchangeCircleSecret? state = circleStore.Load(entry.Id);
+            if (state == null) return ExchangeOutcome.Fail<uint>(ExchangeCodes.Unavailable);
+            if (state.Epoch >= ExchangeCircle.MaxEpoch) return ExchangeOutcome.Fail<uint>(ExchangeCodes.LimitReached);
+
+            // Step 1: revoke BEFORE rotating so the server cuts off the target's token and stream first.
+            try
+            {
+                await session.Connection.SendAsync(ExchangeMembers.Revoke(targetDeviceId), ct).ConfigureAwait(false);
+                await session.Connection.Stream.FlushAsync(ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ExchangeClient.IsNetworkFailure(ex))
+            {
+                return ExchangeOutcome.Fail<uint>(ExchangeClient.CodeOf(ex, session.Connection, ct, true));
+            }
+
+            byte[] scope = ScopeBytesOf(entry, session.Welcome);
+            List<ExchangeE2eRecipient> remaining = CollectVerifiedRecipients(entry, state, scope, directoryPeers, targetDeviceId);
+            lock (entry) entry.TrustedKeys.Remove(targetDeviceId);
+
+            if (!state.EvictedDeviceIds.Contains(targetDeviceId, StringComparer.Ordinal))
+                state.EvictedDeviceIds.Add(targetDeviceId);
+            state.VerifiedMemberIds.RemoveAll(id => string.Equals(id, targetDeviceId, StringComparison.Ordinal));
+
+            uint nextEpoch = state.Epoch + 1;
+            byte[] newSecretRaw = new byte[ExchangeCircle.CircleSecretSize];
+            string nextBoxHashHex = "";
+            try
+            {
+                ExchangeE2e.FillRandom(newSecretRaw);
+                string newSecretB64 = ExchangeE2e.Base64UrlEncode(newSecretRaw);
+
+                if (remaining.Count > 0)
+                {
+                    var payload = new ExchangeCircleSecretPayload
+                    {
+                        Version = ExchangeCircle.CircleVersion,
+                        CircleId = state.CircleId,
+                        Epoch = nextEpoch,
+                        PrevEpoch = state.Epoch,
+                        CircleSecret = newSecretB64,
+                        RemovedDeviceIds = new List<string> { targetDeviceId },
+                        IssuedAt = UtcIsoNow(utcNow),
+                    };
+                    string boxJson = ExchangeCircleRotation.SealSecretBox(payload, entry.DeviceId, ownKey, remaining, out byte[] boxHash);
+                    nextBoxHashHex = ExchangeCircle.ToLowerHex(boxHash);
+                    string boxId = ExchangeEnrollment.NewDeviceId();
+                    List<string> toIds = remaining.Select(r => r.DeviceId).ToList();
+                    ExchangeOutcome<ExchangeCircleOk> putBox = await client.CircleBoxPutAsync(session, boxId,
+                        ExchangeWire.CircleBoxKindSecret, nextEpoch.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        nextEpoch, toIds, boxJson, ct).ConfigureAwait(false);
+                    if (!putBox.Ok) return ExchangeOutcome.Fail<uint>(putBox.Code);
+                }
+
+                state.CircleSecret = newSecretB64;
+                state.Epoch = nextEpoch;
+                state.EpochBoxHash = nextBoxHashHex;
+                circleStore.Save(entry.Id, state);
+            }
+            finally
+            {
+                ExchangeE2e.Wipe(newSecretRaw);
+            }
+
+            ExchangeCircleRecord record = BuildOwnRecord(state, scope, entry.DeviceId, ownKey.PublicKem);
+            ExchangeOutcome<bool> putRecord = await client.CircleRecordPutAsync(session, record, ct).ConfigureAwait(false);
+            if (!putRecord.Ok) return ExchangeOutcome.Fail<uint>(putRecord.Code);
+            onRotated?.Invoke(nextEpoch);
+            return ExchangeOutcome.Success(nextEpoch);
+        }
+
+        internal static List<ExchangeE2eRecipient> CollectVerifiedRecipients(ExchangeAccountEntry entry,
+            ExchangeCircleSecret state, byte[] scopeBytes, IReadOnlyList<ExchangePeer> directoryPeers, string excludeDeviceId)
+        {
+            var recipients = new List<ExchangeE2eRecipient>();
+            byte[]? secretRaw = ExchangeE2e.Base64UrlDecode(state.CircleSecret);
+            if (secretRaw == null || secretRaw.Length != ExchangeCircle.CircleSecretSize) return recipients;
+            try
+            {
+                var evicted = new HashSet<string>(state.EvictedDeviceIds, StringComparer.Ordinal);
+                lock (entry)
+                {
+                    foreach (ExchangePeer p in directoryPeers)
+                    {
+                        if (recipients.Count >= ExchangeCircle.MaxRecipients) break;
+                        if (string.IsNullOrEmpty(p.DeviceId) || p.DeviceId == entry.DeviceId || p.DeviceId == excludeDeviceId) continue;
+                        if (evicted.Contains(p.DeviceId)) continue;
+                        string? trusted = entry.TrustedKeys.TryGetValue(p.DeviceId, out string? tk) ? tk : null;
+                        bool keyChanged = !string.IsNullOrEmpty(trusted) && !string.Equals(trusted, p.Kem, StringComparison.Ordinal);
+                        var caps = new List<string>();
+                        if (p.Capable) caps.Add(ExchangeWire.CapabilityE2e);
+                        if (p.CircleCapable) caps.Add(ExchangeWire.CapabilityCircle);
+                        if (!ExchangeCircle.VerifyMember(secretRaw, state.CircleId, state.Epoch, scopeBytes, p.DeviceId, p.Kem, caps, p.Circle, keyChanged, out _))
+                            continue;
+                        byte[]? kem = ExchangeClipboardService.DecodeKem(p.Kem);
+                        if (kem != null) recipients.Add(new ExchangeE2eRecipient(p.DeviceId, kem));
+                    }
+                }
+            }
+            finally
+            {
+                ExchangeE2e.Wipe(secretRaw);
+            }
+            return recipients;
+        }
+
+        /// <summary>Opens a QR/file join box (<c>method: "link"</c>), pins inviter key, stores secret, publishes record, and acks.</summary>
+        public static async Task<ExchangeOutcome<ExchangeCircleRecord>> CompleteLinkJoinAsync(ExchangeClient client,
+            ExchangeSession session, ExchangeAccountEntry entry, ExchangeDeviceKey ownKey,
+            IExchangeCircleSecretStore circleStore, ExchangeCircleLinkData link, ExchangeCircleBoxRecord boxRecord, CancellationToken ct)
+        {
+            byte[]? linkSecret = ExchangeE2e.Base64UrlDecode(link.LinkSecret);
+            byte[]? ikRaw = ExchangeE2e.Base64UrlDecode(link.InviterKemSha256);
+            if (linkSecret == null || linkSecret.Length != ExchangeCircle.CircleSecretSize
+                || ikRaw == null || ikRaw.Length != ExchangeCircle.TagSize)
+                return ExchangeOutcome.Fail<ExchangeCircleRecord>(ExchangeCodes.InvalidPayload);
+
+            byte[] scope = ScopeBytesOf(entry, session.Welcome);
+            try
+            {
+                if (!ExchangeCircleLink.TryOpenLinkJoinBox(boxRecord.BoxJson, link.LinkId, linkSecret, scope,
+                    link.InviterDeviceId, ikRaw, entry.DeviceId, ownKey,
+                    out ExchangeCircleJoinPayload? payload, out byte[]? inviterKem, out _) || payload == null || inviterKem == null)
+                    return ExchangeOutcome.Fail<ExchangeCircleRecord>(ExchangeCodes.SealedFailed);
+
+                string inviterKemB64 = ExchangeE2e.Base64UrlEncode(inviterKem);
+                if (!TryPinKey(entry, link.InviterDeviceId, inviterKemB64))
+                    return ExchangeOutcome.Fail<ExchangeCircleRecord>(ExchangeCodes.KeyChanged);
+
+                var state = new ExchangeCircleSecret
+                {
+                    CircleId = payload.CircleId,
+                    CircleSecret = payload.CircleSecret,
+                    Epoch = payload.Epoch,
+                    VerifiedMemberIds = new List<string> { link.InviterDeviceId },
+                };
+                circleStore.Save(entry.Id, state);
+
+                ExchangeCircleRecord record = BuildOwnRecord(state, scope, entry.DeviceId, ownKey.PublicKem);
+                ExchangeOutcome<bool> put = await client.CircleRecordPutAsync(session, record, ct).ConfigureAwait(false);
+                if (!put.Ok) return ExchangeOutcome.Fail<ExchangeCircleRecord>(put.Code);
+                await client.CircleBoxAckAsync(session, boxRecord.BoxId, ct).ConfigureAwait(false);
+                return ExchangeOutcome.Success(record);
+            }
+            finally
+            {
+                ExchangeE2e.Wipe(linkSecret);
+            }
+        }
+
+        internal static bool TryPinKey(ExchangeAccountEntry entry, string peerDeviceId, string kemBase64Url)
+        {
+            lock (entry)
+            {
+                if (entry.TrustedKeys.TryGetValue(peerDeviceId, out string? existing))
+                    return string.Equals(existing, kemBase64Url, StringComparison.Ordinal);
+                if (entry.TrustedKeys.Count >= ExchangeAccountEntry.MaxTrustedKeys) return false;
+                entry.TrustedKeys[peerDeviceId] = kemBase64Url;
+                return true;
+            }
+        }
+    }
+
+    /// <summary>Inviter-side QR/file link session enforcing 600 s TTL, 5-attempt cap, and max 5 pending <c>linkId</c>s.</summary>
+    internal sealed class ExchangeCircleLinkSession
+    {
+        private readonly ExchangeCircleLinkTracker _tracker = new ExchangeCircleLinkTracker();
+
+        public bool TryCreateLink(ExchangeAccountEntry entry, ExchangeWelcome welcome, ExchangeDeviceKey ownKey,
+            string pairingCode, long nowUnix, long? pairingExpiresAtUnix, out ExchangeCircleLinkData? link, out string linkText, out string reason)
+        {
+            link = null;
+            linkText = "";
+            byte[] linkIdRaw = new byte[ExchangeCircle.CircleIdRawSize];
+            byte[] linkSecretRaw = new byte[ExchangeCircle.CircleSecretSize];
+            try
+            {
+                ExchangeE2e.FillRandom(linkIdRaw);
+                ExchangeE2e.FillRandom(linkSecretRaw);
+                long exp = nowUnix + ExchangeCircleLink.LinkTtlSeconds;
+                if (pairingExpiresAtUnix.HasValue && pairingExpiresAtUnix.Value < exp) exp = pairingExpiresAtUnix.Value;
+                string linkId = ExchangeE2e.Base64UrlEncode(linkIdRaw);
+                if (!_tracker.TryRegister(linkId, linkSecretRaw, nowUnix, exp, out reason)) return false;
+
+                string endpoint = ExchangeCircle.TryNormalizePublicEndpoint(welcome.PublicEndpoint, out string ep) ? ep : entry.Address;
+                ExchangeCircle.TryNormalizeLogin(entry.Login, out string login);
+                link = new ExchangeCircleLinkData
+                {
+                    Transport = ExchangeCircleLink.TransportServer,
+                    Host = entry.Host,
+                    Port = entry.Port,
+                    Endpoint = endpoint,
+                    Fingerprint = entry.PinLeaf,
+                    Login = login,
+                    PairingCode = pairingCode,
+                    LinkId = linkId,
+                    LinkSecret = ExchangeE2e.Base64UrlEncode(linkSecretRaw),
+                    InviterDeviceId = entry.DeviceId,
+                    InviterKemSha256 = ExchangeE2e.Base64UrlEncode(ExchangeCircle.Sha256(ownKey.PublicKem)),
+                    ExpiresAtUnix = exp,
+                };
+                linkText = ExchangeCircleLink.Format(link);
+                reason = "";
+                return true;
+            }
+            finally
+            {
+                ExchangeE2e.Wipe(linkSecretRaw);
+            }
+        }
+
+        public async Task<ExchangeOutcome<string>> HandleJoinRequestAsync(ExchangeClient client, ExchangeSession session,
+            ExchangeAccountEntry entry, ExchangeDeviceKey ownKey, IExchangeCircleSecretStore circleStore,
+            IReadOnlyList<ExchangePeer> peers, string joinerDeviceId, string linkId, string presentedProofB64,
+            long nowUnix, CancellationToken ct, DateTime? utcNow = null)
+        {
+            ExchangeCircleSecret? state = circleStore.Load(entry.Id);
+            if (state == null) return ExchangeOutcome.Fail<string>(ExchangeCodes.Unavailable);
+            ExchangePeer? joiner = peers.FirstOrDefault(p => string.Equals(p.DeviceId, joinerDeviceId, StringComparison.Ordinal));
+            if (joiner == null || !joiner.Capable || !joiner.CircleCapable)
+                return ExchangeOutcome.Fail<string>("no-receiver");
+            byte[]? joinerKem = ExchangeClipboardService.DecodeKem(joiner.Kem);
+            byte[]? proofRaw = ExchangeE2e.Base64UrlDecode(presentedProofB64);
+            if (joinerKem == null || !ExchangeDeviceKey.IsValidPublicPoint(joinerKem) || proofRaw == null || proofRaw.Length != ExchangeCircle.TagSize)
+                return ExchangeOutcome.Fail<string>(ExchangeCodes.InvalidPayload);
+
+            lock (entry)
+            {
+                if (entry.TrustedKeys.TryGetValue(joinerDeviceId, out string? existing) && !string.Equals(existing, joiner.Kem, StringComparison.Ordinal))
+                    return ExchangeOutcome.Fail<string>(ExchangeCodes.KeyChanged);
+            }
+
+            byte[] scope = ExchangeCircleWorkflow.ScopeBytesOf(entry, session.Welcome);
+            byte[] ikRaw = ExchangeCircle.Sha256(ownKey.PublicKem);
+            if (!_tracker.TryConsume(linkId, scope, entry.DeviceId, ikRaw, joinerDeviceId, joinerKem, proofRaw, nowUnix, out byte[]? linkSecret, out string reason)
+                || linkSecret == null)
+                return ExchangeOutcome.Fail<string>(reason);
+
+            try
+            {
+                byte[]? linkIdRaw = ExchangeE2e.Base64UrlDecode(linkId);
+                byte[]? circleIdRaw = ExchangeE2e.Base64UrlDecode(state.CircleId);
+                if (linkIdRaw == null || circleIdRaw == null) return ExchangeOutcome.Fail<string>(ExchangeCodes.InvalidPayload);
+
+                if (!ExchangeCircleWorkflow.TryPinKey(entry, joinerDeviceId, joiner.Kem))
+                    return ExchangeOutcome.Fail<string>(ExchangeCodes.KeyChanged);
+
+                byte[] inviterProof = ExchangeCircleLink.ComputeInviterProof(linkSecret, linkIdRaw, scope, circleIdRaw,
+                    state.Epoch, entry.DeviceId, ownKey.PublicKem, joinerDeviceId, joinerKem);
+                var payload = new ExchangeCircleJoinPayload
+                {
+                    Version = ExchangeCircle.CircleVersion,
+                    LinkId = linkId,
+                    Method = ExchangeCircleLink.JoinMethodLink,
+                    CircleId = state.CircleId,
+                    Epoch = state.Epoch,
+                    CircleSecret = state.CircleSecret,
+                    Proof = ExchangeE2e.Base64UrlEncode(inviterProof),
+                    IssuedAt = ExchangeCircleWorkflow.UtcIsoNow(utcNow),
+                };
+                string boxJson = ExchangeCircleLink.SealJoinBox(payload, entry.DeviceId, ownKey, new ExchangeE2eRecipient(joinerDeviceId, joinerKem));
+                string boxId = ExchangeEnrollment.NewDeviceId();
+                ExchangeOutcome<ExchangeCircleOk> put = await client.CircleBoxPutAsync(session, boxId,
+                    ExchangeWire.CircleBoxKindJoin, linkId, null, new[] { joinerDeviceId }, boxJson, ct).ConfigureAwait(false);
+                if (!put.Ok) return ExchangeOutcome.Fail<string>(put.Code);
+
+                if (!state.VerifiedMemberIds.Contains(joinerDeviceId, StringComparer.Ordinal))
+                {
+                    state.VerifiedMemberIds.Add(joinerDeviceId);
+                    circleStore.Save(entry.Id, state);
+                }
+                return ExchangeOutcome.Success(boxId);
+            }
+            finally
+            {
+                ExchangeE2e.Wipe(linkSecret);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Approver-side 3-message commit-before-reveal SAS state machine (section 5):
+    /// 180 s TTL, 1 active prompt, single reveal per session, 3 sessions / 10 min, 60 s cooldown after abort/mismatch/expiry.
+    /// </summary>
+    internal sealed class ExchangeCircleSasApproverSession
+    {
+        private sealed class ActivePrompt
+        {
+            public string SessionId = "";
+            public byte[] SessionIdRaw = new byte[0];
+            public string JoinerDeviceId = "";
+            public byte[] JoinerKem = new byte[0];
+            public byte[] CommitB = new byte[0];
+            public byte[] NonceA = new byte[0];
+            public byte[]? SasDigest;
+            public long StartedAtUnix;
+            public bool Revealed;
+        }
+
+        private readonly object _gate = new object();
+        private readonly Queue<long> _recentStarts = new Queue<long>();
+        private ActivePrompt? _active;
+        private long _cooldownUntilUnix;
+
+        public string ActiveSasCode { get; private set; } = "";
+
+        public bool TryAcceptStart(string sessionId, string joinerDeviceId, byte[] joinerKem65, string commitB64,
+            long nowUnix, out string nonceAB64, out string reason)
+        {
+            nonceAB64 = "";
+            byte[]? sessionRaw = ExchangeE2e.Base64UrlDecode(sessionId);
+            byte[]? commitRaw = ExchangeE2e.Base64UrlDecode(commitB64);
+            if (sessionRaw == null || sessionRaw.Length != ExchangeCircleSas.SessionIdRawSize
+                || commitRaw == null || commitRaw.Length != ExchangeCircleSas.CommitSize
+                || string.IsNullOrEmpty(joinerDeviceId) || !ExchangeDeviceKey.IsValidPublicPoint(joinerKem65))
+            {
+                reason = ExchangeCodes.InvalidPayload;
+                return false;
+            }
+
+            lock (_gate)
+            {
+                ExpireIfNeededLocked(nowUnix);
+                if (nowUnix < _cooldownUntilUnix) { reason = "rate-limited"; return false; }
+                if (_active != null) { reason = "busy"; return false; }
+                while (_recentStarts.Count > 0 && nowUnix - _recentStarts.Peek() >= ExchangeCircleSas.RateWindowSeconds)
+                    _recentStarts.Dequeue();
+                if (_recentStarts.Count >= ExchangeCircleSas.MaxSessionsPerWindow) { reason = "rate-limited"; return false; }
+
+                byte[] nonceA = new byte[ExchangeCircleSas.NonceSize];
+                ExchangeE2e.FillRandom(nonceA);
+                _recentStarts.Enqueue(nowUnix);
+                _active = new ActivePrompt
+                {
+                    SessionId = sessionId,
+                    SessionIdRaw = sessionRaw,
+                    JoinerDeviceId = joinerDeviceId,
+                    JoinerKem = (byte[])joinerKem65.Clone(),
+                    CommitB = commitRaw,
+                    NonceA = nonceA,
+                    StartedAtUnix = nowUnix,
+                };
+                ActiveSasCode = "";
+                nonceAB64 = ExchangeE2e.Base64UrlEncode(nonceA);
+                reason = "";
+                return true;
+            }
+        }
+
+        public bool TryHandleReveal(string sessionId, string joinerDeviceId, byte[] scopeBytes,
+            string approverDeviceId, byte[] approverKem65, string nonceBB64, long nowUnix,
+            out string sasCode, out string abortReason)
+        {
+            sasCode = "";
+            abortReason = "";
+            byte[]? nonceB = ExchangeE2e.Base64UrlDecode(nonceBB64);
+            if (nonceB == null || nonceB.Length != ExchangeCircleSas.NonceSize)
+            {
+                abortReason = "mismatch";
+                return false;
+            }
+
+            lock (_gate)
+            {
+                if (_active == null || !string.Equals(_active.SessionId, sessionId, StringComparison.Ordinal)
+                    || !string.Equals(_active.JoinerDeviceId, joinerDeviceId, StringComparison.Ordinal))
+                {
+                    abortReason = "expired";
+                    return false;
+                }
+                if (nowUnix - _active.StartedAtUnix > ExchangeCircleSas.SessionTtlSeconds)
+                {
+                    ClearActiveWithCooldownLocked(nowUnix);
+                    abortReason = "expired";
+                    return false;
+                }
+                if (_active.Revealed)
+                {
+                    abortReason = "mismatch";
+                    return false;
+                }
+                _active.Revealed = true;
+
+                if (!ExchangeCircleSas.VerifyCommitB(_active.SessionIdRaw, scopeBytes, joinerDeviceId, _active.JoinerKem, nonceB, _active.CommitB))
+                {
+                    ClearActiveWithCooldownLocked(nowUnix);
+                    abortReason = "mismatch";
+                    return false;
+                }
+
+                byte[] digest = ExchangeCircleSas.ComputeSas(_active.SessionIdRaw, scopeBytes,
+                    approverDeviceId, approverKem65, joinerDeviceId, _active.JoinerKem, _active.NonceA, nonceB, out sasCode);
+                _active.SasDigest = digest;
+                ActiveSasCode = sasCode;
+                return true;
+            }
+        }
+
+        public async Task<ExchangeOutcome<string>> ConfirmAsync(ExchangeClient client, ExchangeSession session,
+            ExchangeAccountEntry entry, ExchangeDeviceKey ownKey, IExchangeCircleSecretStore circleStore,
+            string sessionId, long nowUnix, CancellationToken ct, DateTime? utcNow = null)
+        {
+            ActivePrompt? prompt;
+            lock (_gate)
+            {
+                ExpireIfNeededLocked(nowUnix);
+                if (_active == null || !string.Equals(_active.SessionId, sessionId, StringComparison.Ordinal) || _active.SasDigest == null)
+                    return ExchangeOutcome.Fail<string>("expired");
+                prompt = _active;
+                _active = null;
+                ActiveSasCode = "";
+            }
+
+            ExchangeCircleSecret? state = circleStore.Load(entry.Id);
+            if (state == null) return ExchangeOutcome.Fail<string>(ExchangeCodes.Unavailable);
+            string joinerKemB64 = ExchangeE2e.Base64UrlEncode(prompt.JoinerKem);
+            if (!ExchangeCircleWorkflow.TryPinKey(entry, prompt.JoinerDeviceId, joinerKemB64))
+                return ExchangeOutcome.Fail<string>(ExchangeCodes.KeyChanged);
+
+            var payload = new ExchangeCircleJoinPayload
+            {
+                Version = ExchangeCircle.CircleVersion,
+                LinkId = prompt.SessionId,
+                Method = ExchangeCircleLink.JoinMethodSas,
+                CircleId = state.CircleId,
+                Epoch = state.Epoch,
+                CircleSecret = state.CircleSecret,
+                Proof = ExchangeE2e.Base64UrlEncode(prompt.SasDigest!),
+                IssuedAt = ExchangeCircleWorkflow.UtcIsoNow(utcNow),
+            };
+            string boxJson = ExchangeCircleLink.SealJoinBox(payload, entry.DeviceId, ownKey,
+                new ExchangeE2eRecipient(prompt.JoinerDeviceId, prompt.JoinerKem));
+            string boxId = ExchangeEnrollment.NewDeviceId();
+            ExchangeOutcome<ExchangeCircleOk> put = await client.CircleBoxPutAsync(session, boxId,
+                ExchangeWire.CircleBoxKindJoin, prompt.SessionId, null, new[] { prompt.JoinerDeviceId }, boxJson, ct).ConfigureAwait(false);
+            if (!put.Ok) return ExchangeOutcome.Fail<string>(put.Code);
+
+            if (!state.VerifiedMemberIds.Contains(prompt.JoinerDeviceId, StringComparer.Ordinal))
+            {
+                state.VerifiedMemberIds.Add(prompt.JoinerDeviceId);
+                circleStore.Save(entry.Id, state);
+            }
+            return ExchangeOutcome.Success(boxId);
+        }
+
+        public void Abort(string sessionId, long nowUnix)
+        {
+            lock (_gate)
+            {
+                if (_active != null && string.Equals(_active.SessionId, sessionId, StringComparison.Ordinal))
+                    ClearActiveWithCooldownLocked(nowUnix);
+            }
+        }
+
+        private void ExpireIfNeededLocked(long nowUnix)
+        {
+            if (_active != null && nowUnix - _active.StartedAtUnix > ExchangeCircleSas.SessionTtlSeconds)
+                ClearActiveWithCooldownLocked(nowUnix);
+        }
+
+        private void ClearActiveWithCooldownLocked(long nowUnix)
+        {
+            if (_active != null) ExchangeE2e.Wipe(_active.NonceA);
+            _active = null;
+            ActiveSasCode = "";
+            _cooldownUntilUnix = nowUnix + ExchangeCircleSas.CooldownSeconds;
+        }
+    }
+
+    /// <summary>Joiner-side 3-message commit-before-reveal SAS state machine (180 s TTL, strictly first accept).</summary>
+    internal sealed class ExchangeCircleSasJoinerSession
+    {
+        public string SessionId { get; private set; } = "";
+        public string ApproverDeviceId { get; private set; } = "";
+        public string SasCode { get; private set; } = "";
+        private byte[] _sessionIdRaw = new byte[0];
+        private byte[] _nonceB = new byte[0];
+        private byte[] _approverKem = new byte[0];
+        private byte[]? _sasDigest;
+        private long _startedAtUnix;
+        private bool _accepted;
+
+        public string Start(string approverDeviceId, byte[] scopeBytes, string joinerDeviceId, byte[] joinerKem65, long nowUnix)
+        {
+            ApproverDeviceId = approverDeviceId;
+            _sessionIdRaw = new byte[ExchangeCircleSas.SessionIdRawSize];
+            _nonceB = new byte[ExchangeCircleSas.NonceSize];
+            ExchangeE2e.FillRandom(_sessionIdRaw);
+            ExchangeE2e.FillRandom(_nonceB);
+            SessionId = ExchangeE2e.Base64UrlEncode(_sessionIdRaw);
+            _startedAtUnix = nowUnix;
+            _accepted = false;
+            _sasDigest = null;
+            SasCode = "";
+            byte[] commit = ExchangeCircleSas.ComputeCommitB(_sessionIdRaw, scopeBytes, joinerDeviceId, joinerKem65, _nonceB);
+            return ExchangeE2e.Base64UrlEncode(commit);
+        }
+
+        public bool TryAccept(string sessionId, string fromDeviceId, string nonceAB64, byte[] scopeBytes,
+            byte[] approverKem65, string joinerDeviceId, byte[] joinerKem65, long nowUnix,
+            out string revealNonceBB64, out string sasCode, out string reason)
+        {
+            revealNonceBB64 = "";
+            sasCode = "";
+            if (_accepted) { reason = "already-accepted"; return false; }
+            if (!string.Equals(sessionId, SessionId, StringComparison.Ordinal)
+                || !string.Equals(fromDeviceId, ApproverDeviceId, StringComparison.Ordinal))
+            {
+                reason = "mismatch";
+                return false;
+            }
+            if (nowUnix - _startedAtUnix > ExchangeCircleSas.SessionTtlSeconds)
+            {
+                reason = "expired";
+                return false;
+            }
+            byte[]? nonceA = ExchangeE2e.Base64UrlDecode(nonceAB64);
+            if (nonceA == null || nonceA.Length != ExchangeCircleSas.NonceSize || !ExchangeDeviceKey.IsValidPublicPoint(approverKem65))
+            {
+                reason = ExchangeCodes.InvalidPayload;
+                return false;
+            }
+
+            _accepted = true;
+            _approverKem = (byte[])approverKem65.Clone();
+            _sasDigest = ExchangeCircleSas.ComputeSas(_sessionIdRaw, scopeBytes, ApproverDeviceId, _approverKem,
+                joinerDeviceId, joinerKem65, nonceA, _nonceB, out sasCode);
+            SasCode = sasCode;
+            revealNonceBB64 = ExchangeE2e.Base64UrlEncode(_nonceB);
+            reason = "";
+            return true;
+        }
+
+        public async Task<ExchangeOutcome<ExchangeCircleRecord>> CompleteFromBoxAsync(ExchangeClient client,
+            ExchangeSession session, ExchangeAccountEntry entry, ExchangeDeviceKey ownKey,
+            IExchangeCircleSecretStore circleStore, ExchangeCircleBoxRecord boxRecord, CancellationToken ct)
+        {
+            if (_sasDigest == null || _approverKem.Length != ExchangeDeviceKey.PublicSize)
+                return ExchangeOutcome.Fail<ExchangeCircleRecord>(ExchangeCodes.SealedFailed);
+
+            if (!ExchangeCircleLink.TryOpenJoinBoxWithPinnedKey(boxRecord.BoxJson, SessionId,
+                ExchangeCircleLink.JoinMethodSas, ApproverDeviceId, _approverKem, _sasDigest,
+                entry.DeviceId, ownKey, out ExchangeCircleJoinPayload? payload, out _) || payload == null)
+                return ExchangeOutcome.Fail<ExchangeCircleRecord>(ExchangeCodes.SealedFailed);
+
+            string approverKemB64 = ExchangeE2e.Base64UrlEncode(_approverKem);
+            if (!ExchangeCircleWorkflow.TryPinKey(entry, ApproverDeviceId, approverKemB64))
+                return ExchangeOutcome.Fail<ExchangeCircleRecord>(ExchangeCodes.KeyChanged);
+
+            var state = new ExchangeCircleSecret
+            {
+                CircleId = payload.CircleId,
+                CircleSecret = payload.CircleSecret,
+                Epoch = payload.Epoch,
+                VerifiedMemberIds = new List<string> { ApproverDeviceId },
+            };
+            circleStore.Save(entry.Id, state);
+            ExchangeE2e.Wipe(_nonceB);
+
+            byte[] scope = ExchangeCircleWorkflow.ScopeBytesOf(entry, session.Welcome);
+            ExchangeCircleRecord record = ExchangeCircleWorkflow.BuildOwnRecord(state, scope, entry.DeviceId, ownKey.PublicKem);
+            ExchangeOutcome<bool> put = await client.CircleRecordPutAsync(session, record, ct).ConfigureAwait(false);
+            if (!put.Ok) return ExchangeOutcome.Fail<ExchangeCircleRecord>(put.Code);
+            await client.CircleBoxAckAsync(session, boxRecord.BoxId, ct).ConfigureAwait(false);
+            return ExchangeOutcome.Success(record);
         }
     }
 }

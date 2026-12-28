@@ -39,7 +39,9 @@ namespace CyrFlip
         private readonly TextBox _searchBox = new TextBox();
         private readonly SymbolGrid _grid = new SymbolGrid();
         private readonly Label _statusLabel = new Label();
+        private readonly FlowLayoutPanel _optionsRow = new FlowLayoutPanel();
         private readonly NoActivateCheckBox _closeOnPick = new NoActivateCheckBox();
+        private readonly NoActivateCheckBox _hideTypable = new NoActivateCheckBox();
         private readonly Timer _retryTimer = new Timer { Interval = BusyRetryMs };
         private readonly ToolTip _toolTips = new ToolTip { ShowAlways = true };
         private Font? _clipboardFont;
@@ -56,9 +58,31 @@ namespace CyrFlip
         private int _fixedWidth;
         private int _minimumHeight;
         private int _defaultHeight;
+        // The height asked for, in 96 DPI units, and the size the last monitor move left: a floor or a screen that forced
+        // the height once must not become the user's choice on the way back.
+        private float _dpiWantedHeight;
+        private Size _dpiApplied;
         // The group the list shows; SymbolsData.AllCategories is every symbol. Remembered in the config.
         private string _category = SymbolsData.AllCategories;
         private bool _settingCategory;
+        private bool _syncingHideTypable;
+
+        internal event EventHandler? HideTypableChanged;
+
+        /// <summary>Compact square help button in pointer profile; full touch target in touch profile (CYRFLP-0394).</summary>
+        internal int HelpButtonEdge
+        {
+            get
+            {
+                UiMetrics metrics = UiMetrics.For(this);
+                int logical = metrics.Touch ? metrics.Target : metrics.Logical(28);
+                int edge = Math.Max(24, (int)Math.Round(logical * ControlDpi.Authored(this) / 96.0));
+#if !NETFRAMEWORK
+                edge = (int)Math.Round(edge * MonitorFontScale);
+#endif
+                return edge;
+            }
+        }
 
         protected override bool ShowWithoutActivation => true;
 
@@ -81,7 +105,14 @@ namespace CyrFlip
             _typability = typability ?? new SymbolTypability();
             _category = SymbolsData.NormalizeCategory(_config.SymbolsCategory);
 
-            FormBorderStyle = FormBorderStyle.SizableToolWindow;
+            // A tool window's caption has a tiny close box Windows draws; touch gets the full-size caption.
+            // Chosen once: changing the border later would recreate the window under the user's hands.
+            if (UiProfileManager.Current.Touch)
+            {
+                FormBorderStyle = FormBorderStyle.Sizable;
+                MinimizeBox = MaximizeBox = ShowIcon = false;
+            }
+            else FormBorderStyle = FormBorderStyle.SizableToolWindow;
             StartPosition = FormStartPosition.Manual;
             ShowInTaskbar = false;
             TopMost = true;
@@ -98,14 +129,14 @@ namespace CyrFlip
             _layout.Dock = DockStyle.Fill;
             _layout.ColumnCount = 1;
             _layout.RowCount = 6;
-            _layout.Padding = new Padding(6);
+            _layout.Padding = new Padding(6, 4, 6, 6);
             _layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
             _layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));     // header row: field caption and optional help button
             _layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40)); // text field, sized in ApplyWindowGeometry
             _layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));     // symbol set and search
             _layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f)); // grid
             _layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));     // status
-            _layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));     // close on pick
+            _layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));     // bottom options: close on pick & hide typable
 
             // Header row with the caption of the text field and the context help button
             _headerRow.Dock = DockStyle.Fill;
@@ -116,10 +147,10 @@ namespace CyrFlip
             _headerRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             _headerRow.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-            // Caption of the text field
+            // Caption of the text field (bottom-aligned beside the compact help button so there is no gap above the field)
             _fieldCaption.AutoSize = true;
             _fieldCaption.Dock = DockStyle.Fill;
-            _fieldCaption.TextAlign = ContentAlignment.MiddleLeft;
+            _fieldCaption.TextAlign = ContentAlignment.BottomLeft;
             _fieldCaption.Margin = new Padding(2, 0, 2, 2);
             _headerRow.Controls.Add(_fieldCaption, 0, 0);
 
@@ -156,26 +187,43 @@ namespace CyrFlip
             _grid.SymbolHovered += OnSymbolHovered;
             _grid.SymbolActivated += OnSymbolActivated;
 
-            // Status line: the code of the hovered character, then the copy feedback
+            // Status line: the code of the hovered character, then the copy feedback.
+            // AutoEllipsis handles overflow tooltips natively; an unconditional _toolTips entry duplicated
+            // non-truncated text over the label in LTR and on the opposite end of the bar in RTL (CYRFLP-0510).
             _statusLabel.Dock = DockStyle.Fill;
             _statusLabel.AutoSize = false;
             _statusLabel.AutoEllipsis = true;
             _statusLabel.TextAlign = ContentAlignment.MiddleLeft;
             _statusLabel.Margin = new Padding(4, 2, 4, 2);
-            _statusLabel.TextChanged += (_, _) => _toolTips.SetToolTip(_statusLabel, _statusLabel.Text);
 
-            // Close on pick, remembered
+            // Bottom options: "Close on pick" and "Hide symbols on my layouts" (side by side when they fit, wrapping cleanly otherwise)
+            _optionsRow.Dock = DockStyle.Fill;
+            _optionsRow.FlowDirection = FlowDirection.LeftToRight;
+            _optionsRow.WrapContents = true;
+            _optionsRow.AutoSize = true;
+            _optionsRow.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            _optionsRow.Margin = new Padding(0);
+            _optionsRow.Padding = new Padding(0);
+
             _closeOnPick.AutoSize = true;
-            _closeOnPick.Margin = new Padding(2, 2, 2, 2);
+            _closeOnPick.Margin = new Padding(2, 2, 10, 2);
             _closeOnPick.Checked = _config.SymbolsCloseOnPick;
             _closeOnPick.CheckedChanged += (_, _) => OnCloseOnPickChanged();
+
+            _hideTypable.AutoSize = true;
+            _hideTypable.Margin = new Padding(2, 2, 2, 2);
+            _hideTypable.Checked = _config.SymbolsHideTypable;
+            _hideTypable.CheckedChanged += (_, _) => OnHideTypableChanged();
+
+            _optionsRow.Controls.Add(_closeOnPick);
+            _optionsRow.Controls.Add(_hideTypable);
 
             _layout.Controls.Add(_headerRow, 0, 0);
             _layout.Controls.Add(_textField, 0, 1);
             _layout.Controls.Add(_filterRow, 0, 2);
             _layout.Controls.Add(_grid, 0, 3);
             _layout.Controls.Add(_statusLabel, 0, 4);
-            _layout.Controls.Add(_closeOnPick, 0, 5);
+            _layout.Controls.Add(_optionsRow, 0, 5);
 
             Controls.Add(_layout);
 
@@ -186,6 +234,7 @@ namespace CyrFlip
         {
             _category = SymbolsData.NormalizeCategory(_config.SymbolsCategory);
             _closeOnPick.Checked = _config.SymbolsCloseOnPick;
+            SyncHideTypableCheckBox();
             ApplyLanguage(_uiLanguage);
         }
 
@@ -237,6 +286,9 @@ namespace CyrFlip
             _toolTips.SetToolTip(_searchBox, Localization.Translate(_uiLanguage, "Search by name, keywords or Unicode code"));
             _closeOnPick.Text = Localization.Translate(_uiLanguage, "Close on pick");
             _toolTips.SetToolTip(_closeOnPick, _closeOnPick.Text);
+            _hideTypable.Text = Localization.Translate(_uiLanguage, "Hide symbols on my layouts");
+            _toolTips.SetToolTip(_hideTypable, Localization.Translate(_uiLanguage,
+                "Hides symbols from the palette that can be typed with a single key or Shift / AltGr combination on installed layouts."));
             _grid.SetLanguage(_uiLanguage);
 
             ApplyWindowGeometry();
@@ -278,16 +330,19 @@ namespace CyrFlip
             int headerHeight = _headerRow.PreferredSize.Height;
             _layout.RowStyles[0] = new RowStyle(SizeType.Absolute, headerHeight + _headerRow.Margin.Vertical);
 
+            int clientWidth = _layout.Padding.Horizontal + _grid.Margin.Horizontal
+                + SymbolGrid.Columns * cell + SystemInformation.VerticalScrollBarWidth;
+            int innerWidth = Math.Max(1, clientWidth - _layout.Padding.Horizontal);
+            int optionsHeight = _optionsRow.GetPreferredSize(new Size(innerWidth, 0)).Height;
+            _layout.RowStyles[5] = new RowStyle(SizeType.Absolute, optionsHeight + _optionsRow.Margin.Vertical);
+
             int chrome = _layout.Padding.Vertical
                 + headerHeight + _headerRow.Margin.Vertical
                 + fieldHeight + _textField.Margin.Vertical
                 + _filterRow.PreferredSize.Height + _filterRow.Margin.Vertical
                 + _statusLabel.Height + _statusLabel.Margin.Vertical
-                + _closeOnPick.PreferredSize.Height + _closeOnPick.Margin.Vertical
+                + optionsHeight + _optionsRow.Margin.Vertical
                 + _grid.Margin.Vertical;
-
-            int clientWidth = _layout.Padding.Horizontal + _grid.Margin.Horizontal
-                + SymbolGrid.Columns * cell + SystemInformation.VerticalScrollBarWidth;
             int frameWidth = Width - ClientSize.Width;
             int frameHeight = Height - ClientSize.Height;
 
@@ -299,6 +354,61 @@ namespace CyrFlip
             MinimumSize = new Size(_fixedWidth, _minimumHeight);
             MaximumSize = new Size(_fixedWidth, Math.Max(SystemInformation.VirtualScreen.Height, _minimumHeight));
             Size = new Size(_fixedWidth, Math.Max(Height, _minimumHeight));
+            // A live language or size profile change widens an open window
+            if (Visible) KeepInWorkArea();
+        }
+
+        /// <summary>
+        /// Point-sized fonts are rendered at the system DPI on every monitor, so the window scales its font by the monitor
+        /// it is on; the cells, rows and the fixed width are then measured again (CYRFLP-0525).
+        /// </summary>
+        internal void ApplyMonitorScale(float scale)
+        {
+            // The limits are pixels of the old measure and would hold the window to them
+            MaximumSize = Size.Empty;
+            MinimumSize = Size.Empty;
+            _grid.MonitorScale = scale;
+            SetMonitorFontScale(scale);
+            ContextHelpUi.Refit(this);
+            ApplyWindowGeometry();
+        }
+
+        private float ScaleOfMonitor()
+        {
+            uint dpi = WindowInterop.GetDpiForWindow(Handle);
+            using Graphics screen = Graphics.FromHwnd(IntPtr.Zero);
+            return dpi == 0 ? MonitorFontScale : dpi / screen.DpiY;
+        }
+
+        protected override void OnDpiChanging(int oldDpi, int newDpi)
+        {
+            base.OnDpiChanging(oldDpi, newDpi);
+            if (WindowState != FormWindowState.Normal) return;
+            if (Size != _dpiApplied) _dpiWantedHeight = Height * 96f / oldDpi;
+            MaximumSize = Size.Empty;
+            MinimumSize = Size.Empty;
+        }
+
+        protected override void OnDpiChanged(int oldDpi, int newDpi)
+        {
+            base.OnDpiChanged(oldDpi, newDpi);
+            ApplyMonitorScale(ScaleOfMonitor());
+            if (WindowState != FormWindowState.Normal || _dpiWantedHeight <= 0) return;
+
+            Height = Math.Max(_minimumHeight, (int)Math.Round(_dpiWantedHeight * newDpi / 96f));
+            if (Visible) KeepInWorkArea();
+            _dpiApplied = Size;
+        }
+
+        /// <summary>
+        /// Moves (and, if too tall, shortens) the window so that it lies inside the work area it overlaps most.
+        /// Needed after showing: the size profile and the help button widen the window after it was placed.
+        /// </summary>
+        private void KeepInWorkArea()
+        {
+            if (WindowState != FormWindowState.Normal) return;
+            Rectangle clamped = ScreenPlacement.Clamp(Bounds, Screen.AllScreens.Select(s => s.WorkingArea));
+            if (clamped != Bounds) Bounds = clamped;
         }
 
         /// <summary>The list position of a group key: 0 is "all", then the groups in table order.</summary>
@@ -326,8 +436,9 @@ namespace CyrFlip
             RefreshSymbols();
         }
 
-        private void RefreshSymbols()
+        internal void RefreshSymbols()
         {
+            SyncHideTypableCheckBox();
             string query = _searchBox.Text.Trim();
             Func<SymbolEntry, bool>? filter = _config.SymbolsHideTypable
                 ? (Func<SymbolEntry, bool>)(e => !_typability.IsTypable(e))
@@ -385,6 +496,23 @@ namespace CyrFlip
             if (_config.SymbolsCloseOnPick == _closeOnPick.Checked) return;
             _config.SymbolsCloseOnPick = _closeOnPick.Checked;
             _config.SaveSymbolsCloseOnPick();
+        }
+
+        private void SyncHideTypableCheckBox()
+        {
+            if (_hideTypable.Checked == _config.SymbolsHideTypable) return;
+            _syncingHideTypable = true;
+            try { _hideTypable.Checked = _config.SymbolsHideTypable; }
+            finally { _syncingHideTypable = false; }
+        }
+
+        private void OnHideTypableChanged()
+        {
+            if (_syncingHideTypable || _config.SymbolsHideTypable == _hideTypable.Checked) return;
+            _config.SymbolsHideTypable = _hideTypable.Checked;
+            _config.SaveSymbolsHideTypable();
+            RefreshSymbols();
+            HideTypableChanged?.Invoke(this, EventArgs.Empty);
         }
 
         /// <summary>The code of the hovered character, and the hint how the user can type it (section 7).</summary>
@@ -504,7 +632,10 @@ namespace CyrFlip
             _busyRetriesLeft = BusyRetryLimit;
             string text = snapshot.Text ?? string.Empty;
             _textField.Text = text;
-            _textField.SelectionStart = text.Length;
+            // Show the beginning of a mirrored clipboard line instead of scrolling it out of view (CYRFLP-0330).
+            _textField.SelectionStart = 0;
+            _textField.SelectionLength = 0;
+            if (_textField.IsHandleCreated) _textField.ScrollToCaret();
         }
 
         private void OnRetryTick(object? sender, EventArgs e)
@@ -528,10 +659,22 @@ namespace CyrFlip
         {
             _lastActiveTarget = targetWindow;
 
+            bool firstShow = !_boundsRestored;
+            // Read before showing: a move made while the window appears saves the geometry it has at that moment
+            int savedHeight = _config.SymbolsHeight;
             RestoreSavedBounds();
+            RefreshSymbols();
             if (!Visible) Show();
 
             WindowState = FormWindowState.Normal;
+            // A window opened on a monitor of another scale gets no DPI change message
+            float scale = ScaleOfMonitor();
+            if (Math.Abs(scale - MonitorFontScale) > 0.01f)
+            {
+                ApplyMonitorScale(scale);
+                if (firstShow) Height = savedHeight > 0 ? Math.Max(savedHeight, _minimumHeight) : _defaultHeight;
+            }
+            KeepInWorkArea();
             StartClipboardMirror();
             if (active)
             {
@@ -646,6 +789,11 @@ namespace CyrFlip
         protected override void OnUiProfileApplied(UiMetrics metrics)
         {
             base.OnUiProfileApplied(metrics);
+            Size checkMin = metrics.Touch ? new Size(0, metrics.Device(this, metrics.Target)) : Size.Empty;
+            _closeOnPick.MinimumSize = checkMin;
+            _hideTypable.MinimumSize = checkMin;
+            ContextHelpUi.Refit(this);
+            _grid.ApplyProfile();
             ApplyWindowGeometry();
         }
 
@@ -667,8 +815,11 @@ namespace CyrFlip
             _statusLabel.BackColor = palette.SurfaceWindow;
             _statusLabel.ForeColor = palette.TextMuted;
 
+            _optionsRow.BackColor = palette.SurfaceWindow;
             _closeOnPick.BackColor = palette.SurfaceWindow;
             _closeOnPick.ForeColor = palette.TextPrimary;
+            _hideTypable.BackColor = palette.SurfaceWindow;
+            _hideTypable.ForeColor = palette.TextPrimary;
 
             _grid.ApplyTheme(palette);
         }

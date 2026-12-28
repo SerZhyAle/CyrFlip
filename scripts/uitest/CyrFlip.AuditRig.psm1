@@ -533,8 +533,10 @@ function Invoke-AuditSoak {
     }
     if ($CsvPath) {
         $dir = Split-Path -Parent $CsvPath
-        if ($dir -and -not (Test-Path $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
-        $samples | Export-Csv -NoTypeInformation -Encoding UTF8 -Path $CsvPath
+        if ($dir) { New-FileDoDirectory -Path $dir }
+        # The bytes Export-Csv -Encoding UTF8 writes: a BOM under Windows PowerShell 5.1 only.
+        $csv = -join @($samples | ConvertTo-Csv -NoTypeInformation | ForEach-Object { $_ + [Environment]::NewLine })
+        Write-FileDoText -Path $CsvPath -Content $csv -Bom:($PSVersionTable.PSVersion.Major -lt 6)
     }
     [pscustomobject]@{ Samples = $samples; Growth = @(Test-AuditGrowth -Samples $samples -WarmupShare $WarmupShare) }
 }
@@ -562,19 +564,20 @@ function Restore-AuditProfile {
     #>
     [CmdletBinding()]
     param([switch]$KeepUserAppStopped)
-    if (-not (Test-Path $script:RecoveryPath)) { return $false }
-    $m = Get-Content -Raw -Path $script:RecoveryPath | ConvertFrom-Json
+    if ((Test-FileDoPaths $script:RecoveryPath)[$script:RecoveryPath] -eq 'none') { return $false }
+    $m = (Read-FileDoFiles -Path $script:RecoveryPath -As Raw)[$script:RecoveryPath] | ConvertFrom-Json
+    $paths = @($m.RegFile, $m.Root, $m.UserExe | Where-Object { $_ })
+    $onDisk = if ($paths) { Test-FileDoPaths -Path $paths } else { @{} }
 
     # 1. nothing of ours may still run: ask politely over the pipe first (the app restores its own cursor
     #    and retracts its signal files), then force whatever is left.
     if (Test-FileDoProcessRunning 'CyrFlip') {
         [void](Send-AuditPipeCommand -Line '/exit' -ConnectTimeoutMs 500)
-        $deadline = [DateTime]::UtcNow.AddSeconds(4)
-        while ((Test-FileDoProcessRunning 'CyrFlip') -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 100 }
+        [void](Wait-FileDoProcess -Name 'CyrFlip' -Absent -Timeout '4s' -Poll '100ms')
     }
     $forced = $false
     Get-Process CyrFlip -ErrorAction SilentlyContinue | ForEach-Object {
-        try { if (-not $_.HasExited) { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue; $forced = $true } } catch { }
+        try { if (-not $_.HasExited) { Stop-FileDoChild $_; $forced = $true } } catch { }
     }
     Start-Sleep -Milliseconds 300
     # A killed CyrFlip may have left the system I-beam replaced (SetSystemCursor is global); reloading
@@ -582,23 +585,23 @@ function Restore-AuditProfile {
     if ($forced) { Reset-AuditSystemCursors }
 
     # 2. the application key: the throwaway one goes, the user's comes back from its export.
-    if (Test-Path $script:AppKey) { Remove-Item -Path $script:AppKey -Recurse -Force -ErrorAction SilentlyContinue }
-    if ($m.KeyExisted -and $m.RegFile -and (Test-Path $m.RegFile)) {
+    if (Test-FileDoRegistryKey $script:AppKey) { Remove-Item -Path $script:AppKey -Recurse -Force -ErrorAction SilentlyContinue }
+    if ($m.KeyExisted -and $m.RegFile -and $onDisk[$m.RegFile] -ne 'none') {
         & reg.exe import $m.RegFile 2>&1 | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "reg import of $($m.RegFile) failed (exit $LASTEXITCODE); the manifest is kept at $script:RecoveryPath" }
     }
 
     # 3. the autostart value the repo build re-pointed.
     if ($m.RunExisted) {
-        if (-not (Test-Path $script:RunKey)) { New-Item -Path $script:RunKey -Force | Out-Null }
+        if (-not (Test-FileDoRegistryKey $script:RunKey)) { New-Item -Path $script:RunKey -Force | Out-Null }
         Set-ItemProperty -Path $script:RunKey -Name CyrFlip -Value $m.RunValue -Type String
     }
     else { Remove-ItemProperty -Path $script:RunKey -Name CyrFlip -ErrorAction SilentlyContinue }
 
     # 4. scratch folders, the manifest, and the user's own instance if it was running.
-    if ($m.Root -and (Test-Path $m.Root)) { Remove-FileDoItem -Path $m.Root -Permanent -IgnoreErrors }
+    if ($m.Root -and $onDisk[$m.Root] -ne 'none') { Remove-FileDoItem -Path $m.Root -Permanent -IgnoreErrors }
     Remove-FileDoItem -Path $script:RecoveryPath -Permanent -IgnoreErrors
-    if ($m.UserWasRunning -and $m.UserExe -and (Test-Path $m.UserExe) -and -not $KeepUserAppStopped) {
+    if ($m.UserWasRunning -and $m.UserExe -and $onDisk[$m.UserExe] -ne 'none' -and -not $KeepUserAppStopped) {
         Start-Process -FilePath $m.UserExe | Out-Null
     }
     $true
@@ -624,48 +627,51 @@ function Enter-AuditProfile {
         [string]$ExePath
     )
     Initialize-AuditNative
-    if (Test-Path $script:RecoveryPath) {
+    if ((Test-FileDoPaths $script:RecoveryPath)[$script:RecoveryPath] -ne 'none') {
         throw "A previous audit run did not finish (manifest at $script:RecoveryPath). Run Restore-AuditProfile first - the user's CyrFlip state is in its backup."
     }
     $repo = Get-AuditRepoRoot
     $source = if ($ExePath) { Split-Path -Parent (Resolve-Path $ExePath).Path }
               else { Join-Path $repo "src\CyrFlip\bin\$Configuration\net48" }
-    if (-not (Test-Path (Join-Path $source 'CyrFlip.exe'))) { throw "Not built: $source\CyrFlip.exe" }
+    $exeName = if ($ExePath) { Split-Path -Leaf $ExePath } else { 'CyrFlip_x86.exe' }
+    $builtExe = Join-Path $source $exeName
+    if ((Test-FileDoPaths $builtExe)[$builtExe] -eq 'none') { throw "Not built: $builtExe" }
 
     $root = Join-Path ([IO.Path]::GetTempPath()) ('CyrFlip-audit-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
-    New-Item -ItemType Directory -Path $root | Out-Null
+    New-FileDoDirectory -Path $root
     $regFile = Join-Path $root 'user-key-backup.reg'
 
-    $keyExisted = Test-Path $script:AppKey
+    $keyExisted = Test-FileDoRegistryKey $script:AppKey
     if ($keyExisted) {
         & reg.exe export 'HKCU\Software\CyrFlip' $regFile /y 2>&1 | Out-Null
-        if ($LASTEXITCODE -ne 0 -or -not (Test-Path $regFile) -or (Get-Item $regFile).Length -lt 40) {
+        if ($LASTEXITCODE -ne 0 -or (Get-FileDoPathInfo $regFile)[$regFile].sizeBytes -lt 40) {
             Remove-FileDoItem -Path $root -Permanent -IgnoreErrors
             throw 'Could not back up HKCU\Software\CyrFlip - refusing to touch it.'
         }
     }
-    $runValue = (Get-ItemProperty -Path $script:RunKey -Name CyrFlip -ErrorAction SilentlyContinue).CyrFlip
+    $runValue = Get-FileDoRegistryValue $script:RunKey CyrFlip
     $userProc = Get-FileDoProcesses -Name @('CyrFlip') | Select-Object -First 1
     $manifest = [pscustomobject]@{
         CreatedUtc = [DateTime]::UtcNow.ToString('o'); Root = $root; RegFile = $regFile
         KeyExisted = $keyExisted; RunExisted = ($null -ne $runValue); RunValue = $runValue
         UserWasRunning = [bool]$userProc; UserExe = if ($userProc) { $userProc.path } else { $null }
     }
-    $manifest | ConvertTo-Json | Set-Content -Path $script:RecoveryPath -Encoding UTF8
+    $json = ($manifest | ConvertTo-Json) + [Environment]::NewLine
+    Write-FileDoText -Path $script:RecoveryPath -Content $json -Bom:($PSVersionTable.PSVersion.Major -lt 6)
 
     try {
         Get-Process CyrFlip -ErrorAction SilentlyContinue | ForEach-Object {
             [void]$_.CloseMainWindow(); Start-Sleep -Milliseconds 300
-            if (-not $_.HasExited) { Stop-Process -Id $_.Id -Force }
+            Stop-FileDoChild $_
         }
         Start-Sleep -Milliseconds 300
 
         $appData = Join-Path $root 'LocalAppData'
-        New-Item -ItemType Directory -Path $appData | Out-Null
+        New-FileDoDirectory -Path $appData
         $bin = Join-Path $root 'bin'
         Copy-FileDoItem -Source $source -Destination $bin -Replace
 
-        if (Test-Path $script:AppKey) { Remove-Item -Path $script:AppKey -Recurse -Force }
+        if (Test-FileDoRegistryKey $script:AppKey) { Remove-Item -Path $script:AppKey -Recurse -Force }
         New-Item -Path $script:AppKey -Force | Out-Null
         $all = @{ WelcomeShown = 1 }
         foreach ($k in $Values.Keys) { $all[$k] = $Values[$k] }
@@ -680,7 +686,7 @@ function Enter-AuditProfile {
         throw
     }
     [pscustomobject]@{
-        Root = $root; LocalAppData = $appData; Exe = (Join-Path $bin 'CyrFlip.exe'); DataFolder = (Join-Path $appData 'CyrFlip')
+        Root = $root; LocalAppData = $appData; Exe = (Join-Path $bin $exeName); DataFolder = (Join-Path $appData 'CyrFlip')
         UserWasRunning = $manifest.UserWasRunning
     }
 }
@@ -714,7 +720,7 @@ function Send-AuditPipeCommand {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Line, [int]$ConnectTimeoutMs = 2000)
     $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-    $name = 'CyrFlip_Launcher_' + $sid + '_' + (Get-Process -Id $PID).SessionId
+    $name = 'CyrFlip_Launcher_' + $sid + '_' + (Get-FileDoProcesses -Id $PID -Details).sessionId
     $client = New-Object System.IO.Pipes.NamedPipeClientStream('.', $name, [System.IO.Pipes.PipeDirection]::Out)
     try {
         $client.Connect($ConnectTimeoutMs)
@@ -752,7 +758,7 @@ function Stop-AuditInstance {
         }
         if ($exited) { $took = [Math]::Max($took, [int]$sw.Elapsed.TotalMilliseconds) }
         else {
-            try { Stop-Process -Id $p.pid -Force -ErrorAction SilentlyContinue } catch { }
+            try { Stop-FileDoProcess -Id $p.pid -Name $p.name } catch { }
             $took = -1
         }
     }
@@ -767,15 +773,16 @@ function Get-AuditMachine {
     [CmdletBinding()]
     param([string]$ExePath)
     Add-Type -AssemblyName System.Windows.Forms
-    $os = Get-CimInstance Win32_OperatingSystem
     $sysInfo = Get-FileDoSystemInfo
+    $windows = if ($sysInfo -and $sysInfo.PSObject.Properties['osCaption'] -and $sysInfo.osCaption) { "$($sysInfo.osCaption) $($sysInfo.osVersion)" }
+    else { $os = Get-CimInstance Win32_OperatingSystem; "$($os.Caption) $($os.Version)" }
     $cpuName = if ($sysInfo -and $sysInfo.processorName) { ([string]$sysInfo.processorName -replace '\s+', ' ').Trim() } else { ((Get-CimInstance Win32_Processor | Select-Object -First 1).Name -replace '\s+', ' ').Trim() }
     $physCores = if ($sysInfo -and $sysInfo.physicalCores) { [int]$sysInfo.physicalCores } else { (Get-CimInstance Win32_Processor | Select-Object -First 1).NumberOfCores }
     $logCores = if ($sysInfo -and $sysInfo.logicalProcessors) { [int]$sysInfo.logicalProcessors } else { [Environment]::ProcessorCount }
     $ramBytes = if ($sysInfo -and $sysInfo.totalPhysicalBytes) { [double]$sysInfo.totalPhysicalBytes } else { [double](Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory }
     $build = $null
-    if ($ExePath -and (Test-Path $ExePath)) {
-        $v = (Get-Item $ExePath).VersionInfo
+    if ($ExePath -and (Test-FileDoPaths $ExePath)[$ExePath] -ne 'none') {
+        $v = Get-FileDoFileVersion -Path $ExePath
         $build = [pscustomobject]@{ FileVersion = $v.FileVersion; ProductVersion = $v.ProductVersion }
     }
     [pscustomobject]@{
@@ -783,7 +790,7 @@ function Get-AuditMachine {
         Cores    = $physCores
         Logical  = $logCores
         RamGb    = [Math]::Round($ramBytes / 1GB, 1)
-        Windows  = "$($os.Caption) $($os.Version)"
+        Windows  = $windows
         Monitors = @([System.Windows.Forms.Screen]::AllScreens | ForEach-Object { '{0}x{1}{2}' -f $_.Bounds.Width, $_.Bounds.Height, $(if ($_.Primary) { ' (primary)' } else { '' }) })
         Host     = "PowerShell $($PSVersionTable.PSVersion)"
         Build    = $build

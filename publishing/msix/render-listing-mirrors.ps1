@@ -31,13 +31,7 @@ $MsixDir  = $PSScriptRoot
 $RepoRoot = Split-Path (Split-Path $MsixDir -Parent) -Parent
 $Export   = Join-Path $MsixDir 'store-listing-export.csv'
 $Markdown = Join-Path $MsixDir 'store-listings.md'
-
-if (-not (Test-Path $Export)) {
-    Write-Host "Export file not found: $Export" -ForegroundColor Red
-    exit 2
-}
-
-$rows = Import-Csv $Export
+. (Join-Path $RepoRoot 'scripts\FileDoCli.ps1')
 
 function Field([string] $name, [string] $locale) {
     $row = $rows | Where-Object { $_.Field -eq $name }
@@ -63,17 +57,22 @@ function SearchTerms([string] $locale) {
     return $out
 }
 
+# Decodes a mirror from the bytes read in one batch below, as [IO.File]::ReadAllText would.
+function Read-Mirror([string] $path) {
+    ConvertFrom-FileDoBytes -Bytes $MirrorBytes[$path] -As Text -Encoding ([Text.Encoding]::UTF8)
+}
+
 # Write with the newline and BOM the file already uses: a mirror that changes shape on every run
 # would drown the one line that actually changed.
 function Save([string] $path, [string[]] $lines, [bool] $write) {
-    $bytes    = [IO.File]::ReadAllBytes($path)
+    $bytes    = $MirrorBytes[$path]
     $bom      = ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF)
-    $existing = [IO.File]::ReadAllText($path)
+    $existing = Read-Mirror $path
     $newline  = if ($existing.Contains("`r`n")) { "`r`n" } else { "`n" }
     $trailing = if ($existing.EndsWith("`n")) { $newline } else { '' }
     $rendered = ($lines -join $newline) + $trailing
     if ($rendered -eq $existing) { return $false }
-    if ($write) { [IO.File]::WriteAllText($path, $rendered, (New-Object Text.UTF8Encoding($bom))) }
+    if ($write) { Write-FileDoText -Path $path -Content $rendered -Encoding (New-Object Text.UTF8Encoding($bom)) }
     return $true
 }
 
@@ -96,7 +95,7 @@ $MdSections = @(
 
 function Render-Markdown {
     $lines = [Collections.ArrayList]::new()
-    foreach ($line in ([IO.File]::ReadAllText($Markdown) -replace "`r`n", "`n").TrimEnd("`n").Split("`n")) { $lines.Add($line) | Out-Null }
+    foreach ($line in ((Read-Mirror $Markdown) -replace "`r`n", "`n").TrimEnd("`n").Split("`n")) { $lines.Add($line) | Out-Null }
 
     foreach ($section in $MdSections) {
         $locale = $section.locale
@@ -149,10 +148,18 @@ $TxtFiles = @(
         'ПОШУКОВІ ЗАПИТИ'                          = 'SearchTerms' } }
 )
 
+# One batched existence answer for every input of the run.
+$inputState = Test-FileDoPaths -Path (@($Export, $Markdown) + @($TxtFiles | ForEach-Object { Join-Path $RepoRoot $_.path }))
+if ($inputState[$Export] -eq 'none') {
+    Write-Host "Export file not found: $Export" -ForegroundColor Red
+    exit 2
+}
+$rows = Import-Csv $Export
+
 function Render-Text($file) {
     $path  = Join-Path $RepoRoot $file.path
     $lines = [Collections.ArrayList]::new()
-    foreach ($line in ([IO.File]::ReadAllText($path) -replace "`r`n", "`n").TrimEnd("`n").Split("`n")) { $lines.Add($line) | Out-Null }
+    foreach ($line in ((Read-Mirror $path) -replace "`r`n", "`n").TrimEnd("`n").Split("`n")) { $lines.Add($line) | Out-Null }
 
     # Header lines, found by the row of dashes underneath. Walked back to front so an insertion
     # never moves a section we have not reached yet.
@@ -189,17 +196,17 @@ function Render-Text($file) {
 
 # --- Run ----------------------------------------------------------------------------------------
 
-if (-not (Test-Path $Markdown)) {
+if ($inputState[$Markdown] -eq 'none') {
     Write-Host "Markdown mirror not found: $Markdown" -ForegroundColor Red
     exit 2
 }
 
 $checkTxtFiles = if ($Check) {
-    @($TxtFiles | Where-Object { Test-Path (Join-Path $RepoRoot $_.path) })
+    @($TxtFiles | Where-Object { $inputState[(Join-Path $RepoRoot $_.path)] -ne 'none' })
 } else {
     foreach ($file in $TxtFiles) {
         $p = Join-Path $RepoRoot $file.path
-        if (-not (Test-Path $p)) {
+        if ($inputState[$p] -eq 'none') {
             Write-Host "Text mirror not found: $p" -ForegroundColor Red
             exit 2
         }
@@ -207,6 +214,7 @@ $checkTxtFiles = if ($Check) {
     $TxtFiles
 }
 
+$MirrorBytes = Read-FileDoFiles -Path (@($Markdown) + @($checkTxtFiles | ForEach-Object { Join-Path $RepoRoot $_.path })) -As Bytes
 $write   = -not $Check
 $changed = @()
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
+using Sza.ClipboardGuard;
 using static CyrFlip.WindowInterop;
 
 namespace CyrFlip

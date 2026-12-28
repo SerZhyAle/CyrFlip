@@ -182,14 +182,14 @@ try {
     $secondPath = $second.GetType().GetProperty('FilePath').GetValue($second)
     Check 'the file carries the contract''s name' ((Split-Path $firstPath -Leaf) -eq "$stem.png") (Split-Path $firstPath -Leaf)
     Check 'a second save in the same second is (2)' ((Split-Path $secondPath -Leaf) -eq "$stem (2).png") (Split-Path $secondPath -Leaf)
-    $bytes = [IO.File]::ReadAllBytes($firstPath)
+    $bytes = (Read-FileDoFiles -Path $firstPath -As Bytes)[$firstPath]
     # CAPTURE-OUTPUT rule 16: the saver injects a 19-byte tIME chunk (signature + IHDR + tIME + the rest).
     $body = ($bytes.Length -eq $png.Length + 19) `
         -and [Linq.Enumerable]::SequenceEqual([byte[]]($bytes[0..32] + $bytes[52..($bytes.Length - 1)]), [byte[]]($png[0..32] + $png[33..($png.Length - 1)]))
     $timeOk = (([int]$bytes[41] * 256 + [int]$bytes[42]) -eq $started.Year) -and ([int]$bytes[43] -eq $started.Month) `
         -and ([int]$bytes[44] -eq $started.Day) -and ([int]$bytes[45] -eq $started.Hour) -and ([int]$bytes[46] -eq $started.Minute)
     Check 'the file is the clipboard PNG plus its tIME chunk (rule 16)' ($body -and $timeOk) "$($bytes.Length) bytes, started $($started.ToString('yyyy-MM-dd HH:mm'))"
-    Check 'no temporary file is left' (@(Get-ChildItem $folder -Filter '*.tmp').Count -eq 0) ''
+    Check 'no temporary file is left' (@(Get-FileDoList -Path $folder -Name '*.tmp').Count -eq 0) ''
 }
 finally {
     Remove-FileDoItem -Path $folder -Permanent -IgnoreErrors
@@ -226,13 +226,13 @@ Check 'a hundred captures do not grow GDI/USER handles' (($after[0] - $before[0]
 # ---- 6. the screenshots folder chord (S0057, -FolderChord) ----------------------------------------
 # Live, so a human presses the key: CyrFlip must be running with saving on and the folder existing.
 if ($FolderChord) {
-    $settings = Get-ItemProperty 'HKCU:\Software\CyrFlip' -ErrorAction SilentlyContinue
+    $settings = Get-FileDoRegistryValues -Key 'HKCU:\Software\CyrFlip'
     Check 'CyrFlip is running with settings present' ($null -ne $settings) ''
     if ($null -ne $settings) {
-        $saving = [bool]($settings.ScreenshotSaveEnabled)
+        $saving = $settings.ContainsKey('ScreenshotSaveEnabled') -and [bool]$settings['ScreenshotSaveEnabled'].Value
         Check 'saving screenshots to a folder is on (Graphics tab)' $saving ''
         # The folder the settings show: the user's choice, else the Screenshots known folder.
-        $shown = [string]$settings.ScreenshotFolder
+        $shown = if ($settings.ContainsKey('ScreenshotFolder')) { [string]$settings['ScreenshotFolder'].Value } else { '' }
         if (-not $shown) {
             try { $shown = [string](New-Object -ComObject Shell.Application).NameSpace('shell:Screenshots').Self.Path }
             catch { $shown = '' }
@@ -472,13 +472,13 @@ if ($Migration) {
     }
     else {
         $backup = @{}
+        $values = Get-FileDoRegistryValues -Key $regPath
         foreach ($name in @('ScreenshotHotkey', 'ScreenshotFolderHotkey', 'ScreenshotKeyMigrationDone')) {
-            $value = (Get-ItemProperty $regPath -ErrorAction SilentlyContinue).$name
-            if ($null -ne $value) { $backup[$name] = $value }
+            if ($values -and $values.ContainsKey($name)) { $backup[$name] = $values[$name].Value }
         }
         $backupFile = Join-Path ([IO.Path]::GetTempPath()) ("CyrFlip-S0071-" + [Guid]::NewGuid().ToString('N') + ".json")
-        $backup | ConvertTo-Json | Set-Content $backupFile
-        $readBack = Get-Content $backupFile -Raw | ConvertFrom-Json
+        Write-FileDoText -Path $backupFile -Content (($backup | ConvertTo-Json) + [Environment]::NewLine) -Encoding ([Text.Encoding]::Default)
+        $readBack = (Read-FileDoFiles -Path $backupFile -As Raw -Encoding ([Text.Encoding]::Default))[$backupFile] | ConvertFrom-Json
         Check 'the backup of the three values can be read back' ($null -ne $readBack) $backupFile
         if ($null -ne $readBack) {
             $now = $null
@@ -489,11 +489,12 @@ if ($Migration) {
                 $deadline = [DateTime]::UtcNow.AddSeconds(20)
                 while ($null -eq $now -and [DateTime]::UtcNow -lt $deadline) {
                     Start-Sleep -Milliseconds 500
-                    $candidate = Get-ItemProperty $regPath -ErrorAction SilentlyContinue
-                    if ($null -ne $candidate -and $candidate.ScreenshotHotkey -eq 'Ctrl+F12' -and [int]$candidate.ScreenshotKeyMigrationDone -eq 1) { $now = $candidate }
+                    $values = Get-FileDoRegistryValues -Key $regPath
+                    if ($values -and $values.ContainsKey('ScreenshotHotkey') -and $values.ContainsKey('ScreenshotKeyMigrationDone') -and
+                        $values['ScreenshotHotkey'].Value -eq 'Ctrl+F12' -and [int]$values['ScreenshotKeyMigrationDone'].Value -eq 1) { $now = 'Ctrl+F12' }
                 }
-                Check 'the staged Ctrl+PrintScreen came back as Ctrl+F12 with the marker set' ([bool]$now) "ScreenshotHotkey=$(if ($now) { $now.ScreenshotHotkey } else { '<unchanged>' })"
-                if (-not $started.HasExited) { Stop-Process -Id $started.Id -Force -ErrorAction SilentlyContinue }
+                Check 'the staged Ctrl+PrintScreen came back as Ctrl+F12 with the marker set' ([bool]$now) "ScreenshotHotkey=$(if ($now) { $now } else { '<unchanged>' })"
+                Stop-FileDoChild $started
             }
             finally {
                 # The way back: every value that was there is restored, the staged ones are removed.

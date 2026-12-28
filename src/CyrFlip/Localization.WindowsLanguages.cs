@@ -16,17 +16,17 @@ namespace CyrFlip
             // the button that opens the Windows settings (the old three-sentence key below is no longer shown).
             Add("Keyboard layouts, their order and the switch shortcuts - what the Windows «Language & region» pane used to do.",
                 ru: "Раскладки клавиатуры, их порядок и сочетания переключения - то, что раньше делалось в разделе Windows «Язык и регион».",
-                uk: "Розкладки клавіатури, їхній порядок і сполучення перемикання - те, що раніше робилося в розділі Windows «Мова й регіон».",
-                de: "Tastaturlayouts, ihre Reihenfolge und die Umschaltkürzel - was früher der Windows-Bereich «Sprache und Region» erledigte.",
+                uk: "Розкладки клавіатури, їхній порядок і гарячі клавіші перемикання - те, що раніше робилося в розділі Windows «Мова й регіон».",
+                de: "Tastaturlayouts, ihre Reihenfolge und die Umschaltkürzel - was früher der Windows-Bereich „Sprache und Region“ erledigte.",
                 it: "Layout di tastiera, il loro ordine e le scorciatoie di commutazione: ciò che prima faceva la sezione «Lingua e area geografica» di Windows.",
                 es: "Distribuciones de teclado, su orden y los atajos de cambio: lo que antes hacía el panel «Idioma y región» de Windows.",
                 fr: "Dispositions de clavier, leur ordre et les raccourcis de bascule : ce que faisait auparavant le volet «Langue et région» de Windows.",
                 pt: "Layouts de teclado, sua ordem e os atalhos de troca: o que antes fazia o painel «Idioma e região» do Windows.",
                 ar: "تخطيطات لوحة المفاتيح وترتيبها واختصارات التبديل - ما كانت تفعله سابقًا صفحة «اللغة والمنطقة» في Windows.",
-                hi: "कीबोर्ड लेआउट, उनका क्रम और स्विच करने के शॉर्टकट - वह सब जो पहले Windows के «भाषा और क्षेत्र» पैनल में होता था।",
-                bn: "কীবোর্ড লেআউট, তাদের ক্রম এবং পরিবর্তনের শর্টকাট - যা আগে Windows-এর «ভাষা ও অঞ্চল» পাতায় করতে হতো।",
+                hi: "कीबोर्ड लेआउट, उनका क्रम और स्विच करने के शॉर्टकट - वह सब जो पहले Windows के “भाषा और क्षेत्र” पैनल में होता था।",
+                bn: "কীবোর্ড লেআউট, তাদের ক্রম এবং পরিবর্তনের শর্টকাট - যা আগে Windows-এর “ভাষা ও অঞ্চল” পাতায় করতে হতো।",
                 ur: "کی بورڈ لے آؤٹ، ان کی ترتیب اور تبدیلی کے شارٹ کٹس - جو پہلے Windows کے «زبان اور علاقہ» صفحے میں ہوتا تھا۔",
-                zh: "键盘布局、它们的顺序以及切换快捷键 - 以前要在 Windows 的《语言和区域》面板里完成的事。");
+                zh: "键盘布局、它们的顺序以及切换快捷键 - 以前要在 Windows 的“语言和区域”面板里完成的事。");
 
             Add("The layouts already ship with Windows - nothing is downloaded.",
                 ru: "Раскладки уже входят в состав Windows - ничего не скачивается.",
@@ -65,21 +65,21 @@ namespace CyrFlip
 
             Add("Everything that used to need the Windows «Language & region» pane: keyboard layouts, their order, and the switch shortcuts. The layouts already ship with Windows - nothing is downloaded. Installing a display language (translating Windows itself) stays behind the «Open Windows settings» button.",
                 ru: "Всё, что раньше требовало раздела «Язык и регион» в параметрах Windows: раскладки клавиатуры, порядок между ними и сочетания переключения. Раскладки уже входят в состав Windows - ничего не скачивается. Установка языка интерфейса (перевод самой Windows) остаётся за кнопкой «Открыть настройки Windows».",
-                uk: "Усе, що раніше вимагало розділу «Мова й регіон» у параметрах Windows: розкладки клавіатури, їхній порядок і сполучення перемикання. Розкладки вже входять до складу Windows - нічого не завантажується. Встановлення мови інтерфейсу (переклад самої Windows) лишається за кнопкою «Відкрити налаштування Windows».",
-                de: "Alles, wofür früher der Windows-Bereich «Sprache und Region» nötig war: Tastaturlayouts, ihre Reihenfolge und die Umschaltkürzel. Die Layouts sind bereits Teil von Windows - es wird nichts heruntergeladen. Das Installieren einer Anzeigesprache (die Übersetzung von Windows selbst) bleibt hinter der Schaltfläche «Windows-Einstellungen öffnen».",
+                uk: "Усе, що раніше вимагало розділу «Мова й регіон» у параметрах Windows: розкладки клавіатури, їхній порядок і гарячі клавіші перемикання. Розкладки вже входять до складу Windows - нічого не завантажується. Встановлення мови інтерфейсу (переклад самої Windows) лишається за кнопкою «Відкрити налаштування Windows».",
+                de: "Alles, wofür früher der Windows-Bereich „Sprache und Region“ nötig war: Tastaturlayouts, ihre Reihenfolge und die Umschaltkürzel. Die Layouts sind bereits Teil von Windows - es wird nichts heruntergeladen. Das Installieren einer Anzeigesprache (die Übersetzung von Windows selbst) bleibt hinter der Schaltfläche „Windows-Einstellungen öffnen“.",
                 it: "Tutto ciò che prima richiedeva la sezione «Lingua e area geografica» di Windows: i layout di tastiera, il loro ordine e le scorciatoie di commutazione. I layout sono già inclusi in Windows: non si scarica nulla. L'installazione di una lingua di visualizzazione (la traduzione di Windows stesso) resta dietro il pulsante «Apri le impostazioni di Windows».",
                 es: "Todo lo que antes requería el panel «Idioma y región» de Windows: distribuciones de teclado, su orden y los atajos de cambio. Las distribuciones ya vienen con Windows: no se descarga nada. Instalar un idioma de presentación (traducir el propio Windows) sigue estando tras el botón «Abrir la configuración de Windows».",
                 fr: "Tout ce qui exigeait auparavant le volet «Langue et région» de Windows : dispositions de clavier, leur ordre et les raccourcis de bascule. Les dispositions sont déjà livrées avec Windows - rien n'est téléchargé. L'installation d'une langue d'affichage (la traduction de Windows lui-même) reste derrière le bouton «Ouvrir les paramètres Windows».",
                 pt: "Tudo o que antes exigia o painel «Idioma e região» do Windows: layouts de teclado, sua ordem e os atalhos de troca. Os layouts já vêm com o Windows - nada é baixado. Instalar um idioma de exibição (traduzir o próprio Windows) continua atrás do botão «Abrir as configurações do Windows».",
                 ar: "كل ما كان يتطلب سابقًا صفحة «اللغة والمنطقة» في إعدادات Windows: تخطيطات لوحة المفاتيح وترتيبها واختصارات التبديل. التخطيطات مضمّنة في Windows أصلًا - ولا يُنزَّل أي شيء. أما تثبيت لغة العرض (ترجمة Windows نفسه) فيبقى خلف زر «فتح إعدادات Windows».",
-                hi: "वह सब जो पहले Windows के «भाषा और क्षेत्र» पैनल में करना पड़ता था: कीबोर्ड लेआउट, उनका क्रम और स्विच करने के शॉर्टकट। लेआउट पहले से Windows के साथ आते हैं - कुछ भी डाउनलोड नहीं होता। डिस्प्ले भाषा स्थापित करना (यानी स्वयं Windows का अनुवाद) «Windows सेटिंग्स खोलें» बटन के पीछे ही रहता है।",
-                bn: "যা কিছু আগে Windows-এর «ভাষা ও অঞ্চল» পাতায় করতে হতো: কীবোর্ড লেআউট, তাদের ক্রম এবং পরিবর্তনের শর্টকাট। লেআউটগুলি আগে থেকেই Windows-এর সঙ্গে আসে - কিছুই ডাউনলোড হয় না। ডিসপ্লে ভাষা ইনস্টল করা (অর্থাৎ Windows-এর নিজের অনুবাদ) «Windows সেটিংস খুলুন» বোতামের পিছনেই থাকে।",
+                hi: "वह सब जो पहले Windows के “भाषा और क्षेत्र” पैनल में करना पड़ता था: कीबोर्ड लेआउट, उनका क्रम और स्विच करने के शॉर्टकट। लेआउट पहले से Windows के साथ आते हैं - कुछ भी डाउनलोड नहीं होता। डिस्प्ले भाषा स्थापित करना (यानी स्वयं Windows का अनुवाद) “Windows सेटिंग्स खोलें” बटन के पीछे ही रहता है।",
+                bn: "যা কিছু আগে Windows-এর “ভাষা ও অঞ্চল” পাতায় করতে হতো: কীবোর্ড লেআউট, তাদের ক্রম এবং পরিবর্তনের শর্টকাট। লেআউটগুলি আগে থেকেই Windows-এর সঙ্গে আসে - কিছুই ডাউনলোড হয় না। ডিসপ্লে ভাষা ইনস্টল করা (অর্থাৎ Windows-এর নিজের অনুবাদ) “Windows সেটিংস খুলুন” বোতামের পিছনেই থাকে।",
                 ur: "وہ سب کچھ جو پہلے Windows کے «زبان اور علاقہ» صفحے میں کرنا پڑتا تھا: کی بورڈ لے آؤٹ، اُن کی ترتیب اور تبدیلی کے شارٹ کٹس۔ لے آؤٹ پہلے ہی Windows کے ساتھ آتے ہیں - کچھ بھی ڈاؤن لوڈ نہیں ہوتا۔ ڈسپلے زبان نصب کرنا (یعنی خود Windows کا ترجمہ) «Windows کی ترتیبات کھولیں» بٹن کے پیچھے ہی رہتا ہے۔",
-                zh: "以前必须在 Windows 的《语言和区域》面板里做的一切：键盘布局、它们的顺序以及切换快捷键。这些布局本来就随 Windows 提供 - 不会下载任何内容。安装显示语言（即翻译 Windows 本身）仍然在《打开 Windows 设置》按钮之后。");
+                zh: "以前必须在 Windows 的“语言和区域”面板里做的一切：键盘布局、它们的顺序以及切换快捷键。这些布局本来就随 Windows 提供 - 不会下载任何内容。安装显示语言（即翻译 Windows 本身）仍然在“打开 Windows 设置”按钮之后。");
 
             Add("The Microsoft Store build runs in a container, so Windows may redirect the registry write into the package. If a layout or shortcut is not picked up even after signing out and back in, set it in the Windows settings using the button below.",
                 ru: "Версия из Microsoft Store работает в контейнере, поэтому Windows может перенаправить запись в реестр внутрь пакета. Если раскладка или сочетание не подхватились даже после повторного входа в систему, задайте их в настройках Windows кнопкой внизу.",
-                uk: "Версія з Microsoft Store працює в контейнері, тому Windows може перенаправити запис у реєстр усередину пакета. Якщо розкладка або сполучення не підхопилися навіть після повторного входу в систему, задайте їх у налаштуваннях Windows кнопкою внизу.",
+                uk: "Версія з Microsoft Store працює в контейнері, тому Windows може перенаправити запис у реєстр усередину пакета. Якщо розкладка або гаряча клавіша не підхопилися навіть після повторного входу в систему, задайте їх у налаштуваннях Windows кнопкою внизу.",
                 de: "Die Version aus dem Microsoft Store läuft in einem Container, daher kann Windows den Registrierungsschreibvorgang in das Paket umleiten. Wird ein Layout oder Kürzel selbst nach einer erneuten Anmeldung nicht übernommen, legen Sie es über die Schaltfläche unten in den Windows-Einstellungen fest.",
                 it: "La versione dal Microsoft Store gira in un container, quindi Windows può reindirizzare la scrittura nel registro dentro il pacchetto. Se un layout o una scorciatoia non vengono applicati nemmeno dopo aver rieseguito l'accesso, impostali nelle impostazioni di Windows con il pulsante in basso.",
                 es: "La versión de Microsoft Store se ejecuta en un contenedor, por lo que Windows puede redirigir la escritura del registro dentro del paquete. Si una distribución o un atajo no se aplican ni siquiera tras cerrar e iniciar sesión de nuevo, configúralos en la configuración de Windows con el botón de abajo.",
@@ -124,18 +124,18 @@ namespace CyrFlip
                 bn: "জনপ্রিয় ভাষা যোগ করুন", ur: "مقبول زبانیں شامل کریں", zh: "添加常用语言");
 
             Add("English, Chinese, Hindi, Spanish, French, Arabic, Bengali, Portuguese, Russian, Urdu, German, Italian and Ukrainian. For popular variants (for example US International and Spanish Latin American), use «Add layout...».",
-                ru: "English, Chinese, Hindi, Spanish, French, Arabic, Bengali, Portuguese, Russian, Urdu, German, Italian и Ukrainian. Для языков с популярными вариантами (например, US International, Spanish Latin American) используйте «Добавить раскладку...».",
-                uk: "English, Chinese, Hindi, Spanish, French, Arabic, Bengali, Portuguese, Russian, Urdu, German, Italian та Ukrainian. Для популярних варіантів (наприклад US International і Spanish Latin American) скористайтеся «Додати розкладку...».",
-                de: "English, Chinese, Hindi, Spanish, French, Arabic, Bengali, Portuguese, Russian, Urdu, German, Italian und Ukrainian. Für beliebte Varianten (etwa US International oder Spanish Latin American) verwenden Sie «Layout hinzufügen...».",
-                it: "English, Chinese, Hindi, Spanish, French, Arabic, Bengali, Portuguese, Russian, Urdu, German, Italian e Ukrainian. Per le varianti più diffuse (ad esempio US International e Spanish Latin American) usa «Aggiungi layout...».",
-                es: "English, Chinese, Hindi, Spanish, French, Arabic, Bengali, Portuguese, Russian, Urdu, German, Italian y Ukrainian. Para las variantes más habituales (por ejemplo US International o Spanish Latin American), usa «Añadir distribución...».",
-                fr: "English, Chinese, Hindi, Spanish, French, Arabic, Bengali, Portuguese, Russian, Urdu, German, Italian et Ukrainian. Pour les variantes courantes (par exemple US International ou Spanish Latin American), utilisez «Ajouter une disposition...».",
-                pt: "English, Chinese, Hindi, Spanish, French, Arabic, Bengali, Portuguese, Russian, Urdu, German, Italian e Ukrainian. Para as variantes mais comuns (por exemplo US International e Spanish Latin American), use «Adicionar layout...».",
-                ar: "‏English وChinese وHindi وSpanish وFrench وArabic وBengali وPortuguese وRussian وUrdu وGerman وItalian وUkrainian. وللمتغيّرات الشائعة (مثل US International و Spanish Latin American) استخدم «إضافة تخطيط...».",
-                hi: "English, Chinese, Hindi, Spanish, French, Arabic, Bengali, Portuguese, Russian, Urdu, German, Italian और Ukrainian। लोकप्रिय रूपांतरों (जैसे US International या Spanish Latin American) के लिए «लेआउट जोड़ें...» का उपयोग करें।",
-                bn: "English, Chinese, Hindi, Spanish, French, Arabic, Bengali, Portuguese, Russian, Urdu, German, Italian ও Ukrainian। জনপ্রিয় সংস্করণের (যেমন US International বা Spanish Latin American) জন্য «লেআউট যোগ করুন...» ব্যবহার করুন।",
-                ur: "‏English، Chinese، Hindi، Spanish، French، Arabic، Bengali، Portuguese، Russian، Urdu، German، Italian اور Ukrainian۔ مقبول اقسام (مثلاً US International یا Spanish Latin American) کے لیے «لے آؤٹ شامل کریں...» استعمال کریں۔",
-                zh: "English、Chinese、Hindi、Spanish、French、Arabic、Bengali、Portuguese、Russian、Urdu、German、Italian 和 Ukrainian。若需要常见变体（例如 US International 或 Spanish Latin American），请使用《添加布局...》。");
+                ru: "Английский, китайский, хинди, испанский, французский, арабский, бенгальский, португальский, русский, урду, немецкий, итальянский и украинский. Для языков с популярными вариантами (например, US International, Spanish Latin American) используйте «Добавить раскладку...».",
+                uk: "Англійська, китайська, гінді, іспанська, французька, арабська, бенгальська, португальська, російська, урду, німецька, італійська та українська. Для популярних варіантів (наприклад US International і Spanish Latin American) скористайтеся «Додати розкладку...».",
+                de: "Englisch, Chinesisch, Hindi, Spanisch, Französisch, Arabisch, Bengalisch, Portugiesisch, Russisch, Urdu, Deutsch, Italienisch und Ukrainisch. Für beliebte Varianten (etwa US International oder Spanish Latin American) verwenden Sie „Layout hinzufügen...“.",
+                it: "Inglese, cinese, hindi, spagnolo, francese, arabo, bengalese, portoghese, russo, urdu, tedesco, italiano e ucraino. Per le varianti più diffuse (ad esempio US International e Spanish Latin American) usa «Aggiungi layout...».",
+                es: "Inglés, chino, hindi, español, francés, árabe, bengalí, portugués, ruso, urdu, alemán, italiano y ucraniano. Para las variantes más habituales (por ejemplo US International o Spanish Latin American), usa «Añadir distribución...».",
+                fr: "Anglais, chinois, hindi, espagnol, français, arabe, bengali, portugais, russe, ourdou, allemand, italien et ukrainien. Pour les variantes courantes (par exemple US International ou Spanish Latin American), utilisez «Ajouter une disposition...».",
+                pt: "Inglês, chinês, hindi, espanhol, francês, árabe, bengali, português, russo, urdu, alemão, italiano e ucraniano. Para as variantes mais comuns (por exemplo US International e Spanish Latin American), use «Adicionar layout...».",
+                ar: "الإنجليزية والصينية والهندية والإسبانية والفرنسية والعربية والبنغالية والبرتغالية والروسية والأردية والألمانية والإيطالية والأوكرانية. وللمتغيّرات الشائعة (مثل US International و Spanish Latin American) استخدم «إضافة تخطيط...».",
+                hi: "अंग्रेज़ी, चीनी, हिंदी, स्पेनिश, फ़्रेंच, अरबी, बंगाली, पुर्तगाली, रूसी, उर्दू, जर्मन, इतालवी और यूक्रेनी। लोकप्रिय रूपांतरों (जैसे US International या Spanish Latin American) के लिए “लेआउट जोड़ें...” का उपयोग करें।",
+                bn: "ইংরেজি, চীনা, হিন্দি, স্প্যানিশ, ফরাসি, আরবি, বাংলা, পর্তুগিজ, রুশ, উর্দু, জার্মান, ইতালীয় ও ইউক্রেনীয়। জনপ্রিয় সংস্করণের (যেমন US International বা Spanish Latin American) জন্য “লেআউট যোগ করুন...” ব্যবহার করুন।",
+                ur: "انگریزی، چینی، ہندی، ہسپانوی، فرانسیسی، عربی، بنگالی، پرتگالی، روسی، اردو، جرمن، اطالوی اور یوکرینی۔ مقبول اقسام (مثلاً US International یا Spanish Latin American) کے لیے «لے آؤٹ شامل کریں...» استعمال کریں۔",
+                zh: "英语、中文、印地语、西班牙语、法语、阿拉伯语、孟加拉语、葡萄牙语、俄语、乌尔都语、德语、意大利语和乌克兰语。若需要常见变体（例如 US International 或 Spanish Latin American），请使用“添加布局...”。");
 
             Add("Type a language or layout name to filter",
                 ru: "Введите язык или название раскладки для фильтра",
@@ -152,7 +152,7 @@ namespace CyrFlip
                 zh: "输入语言或布局名称以筛选");
 
             Add("Add",
-                ru: "Добавить", uk: "Додати", de: "Hinzufügen", it: "Aggiungere", es: "Agregar", fr: "Ajouter",
+                ru: "Добавить", uk: "Додати", de: "Hinzufügen", it: "Aggiungi", es: "Agregar", fr: "Ajouter",
                 pt: "Adicionar", ar: "إضافة", hi: "जोड़ें", bn: "যোগ করুন", ur: "شامل کریں", zh: "添加");
 
             Add("Cancel",
@@ -172,17 +172,17 @@ namespace CyrFlip
                 hi: "{0} (डिफ़ॉल्ट)", bn: "{0} (ডিফল্ট)", ur: "{0} (طے شدہ)", zh: "{0}（默认）");
 
             Add("Delete",
-                ru: "Удалить", uk: "Видалити", de: "Löschen", it: "Eliminare", es: "Eliminar",
+                ru: "Удалить", uk: "Видалити", de: "Löschen", it: "Elimina", es: "Eliminar",
                 fr: "Supprimer", pt: "Excluir", ar: "حذف", hi: "मिटाना", bn: "মুছে ফেলুন",
                 ur: "حذف کریں", zh: "删除");
 
             Add("Remove the «{0}» layout from Windows?",
                 ru: "Удалить раскладку «{0}» из Windows?", uk: "Видалити розкладку «{0}» з Windows?",
-                de: "Das Layout «{0}» aus Windows entfernen?", it: "Rimuovere il layout «{0}» da Windows?",
+                de: "Das Layout „{0}“ aus Windows entfernen?", it: "Rimuovere il layout «{0}» da Windows?",
                 es: "¿Quitar la distribución «{0}» de Windows?", fr: "Supprimer la disposition «{0}» de Windows ?",
                 pt: "Remover o layout «{0}» do Windows?", ar: "هل تريد إزالة التخطيط «{0}» من Windows؟",
-                hi: "क्या «{0}» लेआउट को Windows से हटाएँ?", bn: "«{0}» লেআউটটি Windows থেকে সরাবেন?",
-                ur: "کیا «{0}» لے آؤٹ کو Windows سے ہٹا دیا جائے؟", zh: "要从 Windows 中移除「{0}」布局吗？");
+                hi: "क्या “{0}” लेआउट को Windows से हटाएँ?", bn: "“{0}” লেআউটটি Windows থেকে সরাবেন?",
+                ur: "کیا «{0}» لے آؤٹ کو Windows سے ہٹا دیا جائے؟", zh: "要从 Windows 中移除“{0}”布局吗？");
 
             Add("Windows must keep at least one layout - this one cannot be removed.",
                 ru: "Windows должна оставить хотя бы одну раскладку - эту удалить нельзя.",
@@ -240,7 +240,7 @@ namespace CyrFlip
                 bn: "চক্রাকার পরিবর্তন", ur: "چکری تبدیلی", zh: "循环切换");
 
             Add("Chord to cycle languages:",
-                ru: "Сочетание для перебора языков:", uk: "Сполучення для перебору мов:",
+                ru: "Сочетание для перебора языков:", uk: "Гаряча клавіша для перебору мов:",
                 de: "Kürzel zum Durchschalten der Sprachen:", it: "Scorciatoia per scorrere le lingue:",
                 es: "Atajo para recorrer los idiomas:", fr: "Raccourci pour faire défiler les langues :",
                 pt: "Atalho para percorrer os idiomas:", ar: "اختصار التنقل بين اللغات:",
@@ -249,20 +249,20 @@ namespace CyrFlip
 
             Add("One chord cycles through the installed languages. This is the built-in Windows setting (Alt+Shift, Ctrl+Shift or «`»); «—» turns cycling off.",
                 ru: "Одно сочетание перебирает установленные языки по кругу. Это штатная настройка Windows (Alt+Shift, Ctrl+Shift или «`»); «—» отключает перебор.",
-                uk: "Одне сполучення перебирає встановлені мови по колу. Це штатне налаштування Windows (Alt+Shift, Ctrl+Shift або «`»); «—» вимикає перебір.",
-                de: "Ein Kürzel schaltet der Reihe nach durch die installierten Sprachen. Das ist die eingebaute Windows-Einstellung (Alt+Umschalt, Strg+Umschalt oder «`»); «—» schaltet das Durchschalten ab.",
+                uk: "Одна гаряча клавіша перебирає встановлені мови по колу. Це штатне налаштування Windows (Alt+Shift, Ctrl+Shift або «`»); «—» вимикає перебір.",
+                de: "Ein Kürzel schaltet der Reihe nach durch die installierten Sprachen. Das ist die eingebaute Windows-Einstellung (Alt+Umschalt, Strg+Umschalt oder „`“); „—“ schaltet das Durchschalten ab.",
                 it: "Una sola scorciatoia scorre in ciclo le lingue installate. È l'impostazione integrata di Windows (Alt+Maiusc, Ctrl+Maiusc o «`»); «—» disattiva il ciclo.",
                 es: "Un solo atajo recorre en ciclo los idiomas instalados. Es la opción integrada de Windows (Alt+Mayús, Ctrl+Mayús o «`»); «—» desactiva el ciclo.",
                 fr: "Un seul raccourci fait défiler les langues installées. C'est le réglage intégré de Windows (Alt+Maj, Ctrl+Maj ou «`») ; «—» désactive le défilement.",
                 pt: "Um único atalho percorre em ciclo os idiomas instalados. É a configuração nativa do Windows (Alt+Shift, Ctrl+Shift ou «`»); «—» desliga o ciclo.",
                 ar: "اختصار واحد يتنقّل بين اللغات المثبَّتة بالتناوب. هذا إعداد Windows الأصلي (Alt+Shift أو Ctrl+Shift أو «`»)، و«—» يوقف التنقّل.",
-                hi: "एक ही शॉर्टकट स्थापित भाषाओं में चक्र लगाता है। यह Windows की अपनी सेटिंग है (Alt+Shift, Ctrl+Shift या «`»); «—» चक्र बंद कर देता है।",
-                bn: "একটি শর্টকাটই ইনস্টল করা ভাষাগুলির মধ্যে চক্রাকারে বদলায়। এটি Windows-এর নিজস্ব সেটিং (Alt+Shift, Ctrl+Shift বা «`»); «—» চক্র বন্ধ করে দেয়।",
+                hi: "एक ही शॉर्टकट स्थापित भाषाओं में चक्र लगाता है। यह Windows की अपनी सेटिंग है (Alt+Shift, Ctrl+Shift या “`”); “—” चक्र बंद कर देता है।",
+                bn: "একটি শর্টকাটই ইনস্টল করা ভাষাগুলির মধ্যে চক্রাকারে বদলায়। এটি Windows-এর নিজস্ব সেটিং (Alt+Shift, Ctrl+Shift বা “`”); “—” চক্র বন্ধ করে দেয়।",
                 ur: "ایک ہی شارٹ کٹ نصب زبانوں میں باری باری بدلتا ہے۔ یہ Windows کی اپنی ترتیب ہے (Alt+Shift، Ctrl+Shift یا «`»)؛ «—» اس چکر کو بند کر دیتا ہے۔",
-                zh: "一个快捷键在已安装的语言之间循环切换。这是 Windows 自带的设置（Alt+Shift、Ctrl+Shift 或「`」）；选择「—」则关闭循环。");
+                zh: "一个快捷键在已安装的语言之间循环切换。这是 Windows 自带的设置（Alt+Shift、Ctrl+Shift 或“`”）；选择“—”则关闭循环。");
 
             Add("Direct per-language shortcuts",
-                ru: "Прямые сочетания на язык", uk: "Прямі сполучення на мову",
+                ru: "Прямые сочетания на язык", uk: "Прямі гарячі клавіші на мову",
                 de: "Direkte Kürzel je Sprache", it: "Scorciatoie dirette per lingua",
                 es: "Atajos directos por idioma", fr: "Raccourcis directs par langue",
                 pt: "Atalhos diretos por idioma", ar: "اختصارات مباشرة لكل لغة",
@@ -271,7 +271,7 @@ namespace CyrFlip
 
             Add("Windows itself handles these shortcuts: they work even when CyrFlip is closed. You choose the combination yourself - unlike the built-in dialog, it is not limited to Ctrl+Shift+digit.",
                 ru: "Эти сочетания обрабатывает сама Windows: они работают, даже когда CyrFlip закрыт. Комбинацию вы выбираете сами - в отличие от штатного окна, здесь не только Ctrl+Shift+цифра.",
-                uk: "Ці сполучення обробляє сама Windows: вони працюють навіть коли CyrFlip закрито. Комбінацію ви обираєте самі - на відміну від штатного вікна, тут не лише Ctrl+Shift+цифра.",
+                uk: "Ці гарячі клавіші обробляє сама Windows: вони працюють навіть коли CyrFlip закрито. Гарячу клавішу ви обираєте самі - на відміну від штатного вікна, тут не лише Ctrl+Shift+цифра.",
                 de: "Diese Kürzel verarbeitet Windows selbst: Sie funktionieren auch, wenn CyrFlip geschlossen ist. Die Kombination wählen Sie frei - anders als im Windows-Dialog ist sie nicht auf Strg+Umschalt+Ziffer beschränkt.",
                 it: "Queste scorciatoie le gestisce Windows stesso: funzionano anche con CyrFlip chiuso. La combinazione la scegli tu - a differenza della finestra di sistema, non è limitata a Ctrl+Maiusc+cifra.",
                 es: "Estos atajos los gestiona el propio Windows: funcionan incluso con CyrFlip cerrado. La combinación la eliges tú; a diferencia del cuadro de diálogo del sistema, no se limita a Ctrl+Mayús+dígito.",
@@ -306,45 +306,67 @@ namespace CyrFlip
                 hi: "{0} → लेआउट {1} (स्थापित नहीं)", bn: "{0} → লেআউট {1} (ইনস্টল করা নেই)",
                 ur: "{0} ← لے آؤٹ {1} (نصب نہیں)", zh: "{0} → 布局 {1}（未安装）");
 
+            Add("This is a leftover Windows shortcut for a layout that is not installed, so deleting it is safe.",
+                ru: "Это оставшееся сочетание Windows для неустановленной раскладки, его безопасно удалить.",
+                uk: "Це залишкова гаряча клавіша Windows для невстановленої розкладки, її безпечно видалити.",
+                de: "Dies ist ein übriges Windows-Kürzel für ein nicht installiertes Layout, das gefahrlos gelöscht werden kann.",
+                it: "Questa è una scorciatoia residua di Windows per un layout non installato e può essere eliminata in sicurezza.",
+                es: "Este es un atajo residual de Windows para una distribución no instalada y se puede eliminar sin riesgo.",
+                fr: "Il s'agit d'un raccourci Windows résiduel pour une disposition non installée : vous pouvez le supprimer sans risque.",
+                pt: "Este é um atalho residual do Windows para um layout não instalado e pode ser excluído com segurança.",
+                ar: "هذا اختصار متبقٍ في Windows لتخطيط غير مثبَّت، ويمكن حذفه بأمان.",
+                hi: "यह एक ऐसे लेआउट का बचा हुआ Windows शॉर्टकट है जो स्थापित नहीं है, इसलिए इसे हटाना सुरक्षित है।",
+                bn: "এটি এমন একটি লেআউটের রয়ে যাওয়া Windows শর্টকাট যা ইনস্টল করা নেই, তাই এটি মুছে ফেলা নিরাপদ।",
+                ur: "یہ ایک ایسے لے آؤٹ کا بچا ہوا Windows شارٹ کٹ ہے جو نصب نہیں ہے، اس لیے اسے حذف کرنا محفوظ ہے۔",
+                zh: "这是 Windows 为未安装布局留下的旧快捷键，可以安全删除。");
+
             Add("Shortcut for switching to this language",
-                ru: "Сочетание для переключения на язык", uk: "Сполучення для перемикання на цю мову",
+                ru: "Сочетание для переключения на язык", uk: "Гаряча клавіша для перемикання на цю мову",
                 de: "Kürzel zum Wechsel in diese Sprache", it: "Scorciatoia per passare a questa lingua",
                 es: "Atajo para cambiar a este idioma", fr: "Raccourci pour basculer vers cette langue",
                 pt: "Atalho para mudar para este idioma", ar: "اختصار التبديل إلى هذه اللغة",
                 hi: "इस भाषा पर स्विच करने का शॉर्टकट", bn: "এই ভাষায় যাওয়ার শর্টকাট",
                 ur: "اس زبان پر جانے کا شارٹ کٹ", zh: "切换到该语言的快捷键");
 
+            Add("Shortcut for switching to {0}",
+                ru: "Сочетание для переключения на: {0}", uk: "Гаряча клавіша для перемикання на: {0}",
+                de: "Kürzel zum Wechsel zu: {0}", it: "Scorciatoia per passare a: {0}",
+                es: "Atajo para cambiar a: {0}", fr: "Raccourci pour basculer vers : {0}",
+                pt: "Atalho para mudar para: {0}", ar: "اختصار التبديل إلى: {0}",
+                hi: "स्विच करने का शॉर्टकट: {0}", bn: "পরিবর্তনের শর্টকাট: {0}",
+                ur: "تبدیلی کا شارٹ کٹ: {0}", zh: "切换到 {0} 的快捷键");
+
             Add("The {0} combination is already used by the CyrFlip hotkey «{1}» - Windows would never receive it.",
                 ru: "Комбинация {0} уже занята горячей клавишей CyrFlip «{1}» - Windows её не получит.",
-                uk: "Комбінацію {0} вже зайнято гарячою клавішею CyrFlip «{1}» - Windows її не отримає.",
-                de: "Die Kombination {0} wird bereits vom CyrFlip-Kürzel «{1}» belegt - Windows würde sie nie erhalten.",
+                uk: "Гарячу клавішу {0} вже зайнято в CyrFlip дією «{1}» - Windows її не отримає.",
+                de: "Die Kombination {0} wird bereits vom CyrFlip-Kürzel „{1}“ belegt - Windows würde sie nie erhalten.",
                 it: "La combinazione {0} è già usata dalla scorciatoia di CyrFlip «{1}»: Windows non la riceverebbe mai.",
                 es: "La combinación {0} ya la usa el atajo de CyrFlip «{1}»: Windows nunca la recibiría.",
                 fr: "La combinaison {0} est déjà utilisée par le raccourci CyrFlip «{1}» - Windows ne la recevrait jamais.",
                 pt: "A combinação {0} já é usada pelo atalho do CyrFlip «{1}» - o Windows nunca a receberia.",
                 ar: "التركيبة {0} مستخدَمة بالفعل باختصار CyrFlip «{1}» - ولن تصل إلى Windows أبدًا.",
-                hi: "संयोजन {0} पहले से CyrFlip के शॉर्टकट «{1}» के पास है - Windows तक यह कभी नहीं पहुँचेगा।",
-                bn: "{0} সংমিশ্রণটি ইতিমধ্যে CyrFlip-এর «{1}» শর্টকাট ব্যবহার করছে - Windows এটি কখনোই পাবে না।",
+                hi: "संयोजन {0} पहले से CyrFlip के शॉर्टकट “{1}” के पास है - Windows तक यह कभी नहीं पहुँचेगा।",
+                bn: "{0} সংমিশ্রণটি ইতিমধ্যে CyrFlip-এর “{1}” শর্টকাট ব্যবহার করছে - Windows এটি কখনোই পাবে না।",
                 ur: "مجموعہ {0} پہلے ہی CyrFlip کے شارٹ کٹ «{1}» کے پاس ہے - Windows تک یہ کبھی نہیں پہنچے گا۔",
-                zh: "组合键 {0} 已被 CyrFlip 的快捷键「{1}」占用 - Windows 永远收不到它。");
+                zh: "组合键 {0} 已被 CyrFlip 的快捷键“{1}”占用 - Windows 永远收不到它。");
 
             Add("The {0} combination is already assigned to «{1}».",
                 ru: "Комбинация {0} уже назначена языку «{1}».",
-                uk: "Комбінацію {0} вже призначено мові «{1}».",
-                de: "Die Kombination {0} ist bereits der Sprache «{1}» zugewiesen.",
+                uk: "Гарячу клавішу {0} вже призначено мові «{1}».",
+                de: "Die Kombination {0} ist bereits der Sprache „{1}“ zugewiesen.",
                 it: "La combinazione {0} è già assegnata alla lingua «{1}».",
                 es: "La combinación {0} ya está asignada al idioma «{1}».",
                 fr: "La combinaison {0} est déjà attribuée à la langue «{1}».",
                 pt: "A combinação {0} já está atribuída ao idioma «{1}».",
                 ar: "التركيبة {0} معيَّنة بالفعل للغة «{1}».",
-                hi: "संयोजन {0} पहले से भाषा «{1}» को दिया गया है।",
-                bn: "{0} সংমিশ্রণটি ইতিমধ্যে «{1}» ভাষার জন্য নির্ধারিত।",
+                hi: "संयोजन {0} पहले से भाषा “{1}” को दिया गया है।",
+                bn: "{0} সংমিশ্রণটি ইতিমধ্যে “{1}” ভাষার জন্য নির্ধারিত।",
                 ur: "مجموعہ {0} پہلے ہی زبان «{1}» کو دیا گیا ہے۔",
-                zh: "组合键 {0} 已分配给语言「{1}」。");
+                zh: "组合键 {0} 已分配给语言“{1}”。");
 
             Add("Windows has no free slots left for language shortcuts.",
                 ru: "В Windows не осталось свободных слотов для языковых сочетаний.",
-                uk: "У Windows не лишилося вільних слотів для мовних сполучень.",
+                uk: "У Windows не лишилося вільних слотів для мовних гарячих клавіш.",
                 de: "In Windows sind keine freien Plätze für Sprachkürzel mehr vorhanden.",
                 it: "In Windows non restano slot liberi per le scorciatoie di lingua.",
                 es: "A Windows no le quedan huecos libres para atajos de idioma.",
@@ -358,7 +380,7 @@ namespace CyrFlip
 
             Add("Could not write the shortcut to the Windows registry.",
                 ru: "Не удалось записать сочетание в реестр Windows.",
-                uk: "Не вдалося записати сполучення до реєстру Windows.",
+                uk: "Не вдалося записати гарячу клавішу до реєстру Windows.",
                 de: "Das Kürzel konnte nicht in die Windows-Registrierung geschrieben werden.",
                 it: "Impossibile scrivere la scorciatoia nel registro di Windows.",
                 es: "No se pudo escribir el atajo en el registro de Windows.",
@@ -372,7 +394,7 @@ namespace CyrFlip
 
             Add("The shortcut has been written to the Windows settings - the system will handle it, not CyrFlip. If it does not work right away, sign out of Windows and back in.",
                 ru: "Сочетание записано в настройки Windows - обрабатывать его будет система, а не CyrFlip. Если оно не сработало сразу, выйдите из Windows и войдите снова.",
-                uk: "Сполучення записано в налаштування Windows - його оброблятиме система, а не CyrFlip. Якщо воно не спрацювало одразу, вийдіть із Windows і увійдіть знову.",
+                uk: "Гарячу клавішу записано в налаштування Windows - її оброблятиме система, а не CyrFlip. Якщо вона не спрацювала одразу, вийдіть із Windows і увійдіть знову.",
                 de: "Das Kürzel wurde in die Windows-Einstellungen geschrieben - es wird vom System verarbeitet, nicht von CyrFlip. Wirkt es nicht sofort, melden Sie sich bei Windows ab und wieder an.",
                 it: "La scorciatoia è stata scritta nelle impostazioni di Windows: la gestirà il sistema, non CyrFlip. Se non funziona subito, esci da Windows e rientra.",
                 es: "El atajo se ha escrito en la configuración de Windows: lo gestionará el sistema, no CyrFlip. Si no funciona enseguida, cierra la sesión de Windows y vuelve a iniciarla.",
@@ -385,14 +407,14 @@ namespace CyrFlip
                 zh: "快捷键已写入 Windows 设置 - 由系统处理，而不是 CyrFlip。如果没有立即生效，请注销 Windows 后重新登录。");
 
             Add("Restore shortcuts",
-                ru: "Вернуть хоткеи как было", uk: "Повернути хоткеї", de: "Kürzel zurücksetzen",
+                ru: "Вернуть хоткеи как было", uk: "Повернути гарячі клавіші", de: "Kürzel zurücksetzen",
                 it: "Ripristina le scorciatoie", es: "Restaurar los atajos", fr: "Restaurer les raccourcis",
                 pt: "Restaurar os atalhos", ar: "استعادة الاختصارات", hi: "शॉर्टकट पुनर्स्थापित करें",
                 bn: "শর্টকাট পুনরুদ্ধার করুন", ur: "شارٹ کٹس بحال کریں", zh: "还原快捷键");
 
             Add("Returns the Windows language shortcuts to the state they were in before CyrFlip first changed them.",
                 ru: "Возвращает языковые сочетания Windows в то состояние, в котором они были до первого изменения из CyrFlip.",
-                uk: "Повертає мовні сполучення Windows до стану, у якому вони були до першої зміни з CyrFlip.",
+                uk: "Повертає мовні гарячі клавіші Windows до стану, у якому вони були до першої зміни з CyrFlip.",
                 de: "Setzt die Windows-Sprachkürzel auf den Stand vor der ersten Änderung durch CyrFlip zurück.",
                 it: "Riporta le scorciatoie di lingua di Windows allo stato precedente alla prima modifica fatta da CyrFlip.",
                 es: "Devuelve los atajos de idioma de Windows al estado que tenían antes de que CyrFlip los cambiara por primera vez.",
@@ -408,16 +430,16 @@ namespace CyrFlip
             Add("This is an input method (IME) that Windows manages: removed here, it would come back at the next sign-in. Remove it in the Windows «Language & region» settings.",
                 ru: "Это метод ввода (IME), которым управляет Windows: удалённый здесь, он вернётся при следующем входе. Удалите его в параметрах Windows «Язык и регион».",
                 uk: "Це метод введення (IME), яким керує Windows: видалений тут, він повернеться під час наступного входу. Видаліть його в параметрах Windows «Мова й регіон».",
-                de: "Dies ist eine Eingabemethode (IME), die Windows verwaltet: hier entfernt, käme sie bei der nächsten Anmeldung zurück. Entfernen Sie sie in den Windows-Einstellungen «Sprache und Region».",
+                de: "Dies ist eine Eingabemethode (IME), die Windows verwaltet: hier entfernt, käme sie bei der nächsten Anmeldung zurück. Entfernen Sie sie in den Windows-Einstellungen „Sprache und Region“.",
                 it: "Questo è un metodo di input (IME) gestito da Windows: rimosso qui, tornerebbe al prossimo accesso. Rimuovilo nelle impostazioni di Windows «Lingua e area geografica».",
                 es: "Es un método de entrada (IME) que administra Windows: si se quita aquí, volvería en el próximo inicio de sesión. Quítalo en la configuración de Windows «Idioma y región».",
                 fr: "Il s'agit d'une méthode de saisie (IME) gérée par Windows : supprimée ici, elle reviendrait à la prochaine connexion. Supprimez-la dans les paramètres Windows «Langue et région».",
                 pt: "Este é um método de entrada (IME) gerido pelo Windows: removido aqui, voltaria no próximo início de sessão. Remova-o nas configurações do Windows «Idioma e região».",
                 ar: "هذا أسلوب إدخال (IME) يديره Windows: إذا أُزيل هنا فسيعود عند تسجيل الدخول التالي. أزله من إعدادات Windows «اللغة والمنطقة».",
-                hi: "यह एक इनपुट विधि (IME) है जिसे Windows संभालता है: यहाँ हटाने पर यह अगली बार साइन-इन करते ही लौट आएगी। इसे Windows की «भाषा और क्षेत्र» सेटिंग्स में हटाएँ।",
-                bn: "এটি একটি ইনপুট পদ্ধতি (IME), যা Windows পরিচালনা করে: এখানে সরালে পরের সাইন-ইনে এটি ফিরে আসবে। Windows-এর «ভাষা ও অঞ্চল» সেটিংসে এটি সরান।",
+                hi: "यह एक इनपुट विधि (IME) है जिसे Windows संभालता है: यहाँ हटाने पर यह अगली बार साइन-इन करते ही लौट आएगी। इसे Windows की “भाषा और क्षेत्र” सेटिंग्स में हटाएँ।",
+                bn: "এটি একটি ইনপুট পদ্ধতি (IME), যা Windows পরিচালনা করে: এখানে সরালে পরের সাইন-ইনে এটি ফিরে আসবে। Windows-এর “ভাষা ও অঞ্চল” সেটিংসে এটি সরান।",
                 ur: "یہ ایک ان پٹ طریقہ (IME) ہے جسے Windows چلاتا ہے: یہاں ہٹانے پر یہ اگلے سائن اِن پر واپس آ جائے گا۔ اسے Windows کی «زبان اور علاقہ» سیٹنگز میں ہٹائیں۔",
-                zh: "这是由 Windows 管理的输入法 (IME)：在这里移除，下次登录时它还会回来。请在 Windows 的「语言和区域」设置中移除它。");
+                zh: "这是由 Windows 管理的输入法 (IME)：在这里移除，下次登录时它还会回来。请在 Windows 的“语言和区域”设置中移除它。");
 
             Add("The Windows layout list could not be read in full - CyrFlip changed nothing.",
                 ru: "Список раскладок Windows не удалось прочитать полностью - CyrFlip ничего не изменил.",
@@ -454,7 +476,7 @@ namespace CyrFlip
                 it: "Non è stato possibile leggere il backup: non è stato modificato nulla.",
                 es: "No se pudo leer la copia de seguridad: no se ha cambiado nada.",
                 fr: "La sauvegarde n'a pas pu être lue - rien n'a été modifié.",
-                pt: "Não foi possível ler a cópia de segurança - nada foi alterado.",
+                pt: "Não foi possível ler o backup - nada foi alterado.",
                 ar: "تعذّرت قراءة النسخة الاحتياطية - لم يتغيّر شيء.",
                 hi: "बैकअप पढ़ा नहीं जा सका - कुछ नहीं बदला गया।",
                 bn: "ব্যাকআপ পড়া যায়নি - কিছুই বদলানো হয়নি।",
@@ -468,7 +490,7 @@ namespace CyrFlip
                 it: "Le frecce cambiano l'ordine dei layout all'interno di una lingua. L'ordine delle lingue stesse lo decide Windows, che lo ripristina all'accesso: cambialo nelle impostazioni di Windows.",
                 es: "Las flechas cambian el orden de las distribuciones dentro de un mismo idioma. El orden de los idiomas lo fija Windows y lo restablece al iniciar sesión: cámbialo en la configuración de Windows.",
                 fr: "Les flèches changent l'ordre des dispositions au sein d'une même langue. L'ordre des langues elles-mêmes est fixé par Windows, qui le rétablit à la connexion - modifiez-le dans les paramètres Windows.",
-                pt: "As setas mudam a ordem dos layouts dentro de um idioma. A ordem dos próprios idiomas é definida pelo Windows, que a repõe ao iniciar sessão - altere-a nas configurações do Windows.",
+                pt: "As setas mudam a ordem dos layouts dentro de um idioma. A ordem dos próprios idiomas é definida pelo Windows, que a restaura ao entrar - altere-a nas configurações do Windows.",
                 ar: "تغيّر الأسهم ترتيب التخطيطات داخل اللغة الواحدة. أما ترتيب اللغات نفسها فيحدده Windows ويستعيده عند تسجيل الدخول - غيّره من إعدادات Windows.",
                 hi: "तीर एक ही भाषा के भीतर लेआउट का क्रम बदलते हैं। भाषाओं का अपना क्रम Windows तय करता है और साइन-इन पर उसे वापस ले आता है - उसे Windows सेटिंग्स में बदलें।",
                 bn: "তীরগুলি একটি ভাষার ভেতরে লেআউটের ক্রম বদলায়। ভাষাগুলির নিজস্ব ক্রম Windows ঠিক করে এবং সাইন-ইনে তা ফিরিয়ে আনে - Windows সেটিংসে তা বদলান।",
@@ -477,7 +499,7 @@ namespace CyrFlip
 
             Add("Restore the Windows language shortcuts to their original state?",
                 ru: "Вернуть языковые сочетания Windows в исходное состояние?",
-                uk: "Повернути мовні сполучення Windows до початкового стану?",
+                uk: "Повернути мовні гарячі клавіші Windows до початкового стану?",
                 de: "Die Windows-Sprachkürzel in den ursprünglichen Zustand zurücksetzen?",
                 it: "Ripristinare le scorciatoie di lingua di Windows allo stato originale?",
                 es: "¿Restaurar los atajos de idioma de Windows a su estado original?",

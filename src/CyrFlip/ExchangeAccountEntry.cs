@@ -40,6 +40,11 @@ namespace CyrFlip
         public string Login { get; set; } = "";
         /// <summary>16 random bytes, base64url, 22 characters; generated before <c>enroll</c> and kept for the entry's life.</summary>
         public string DeviceId { get; set; } = "";
+        /// <summary>
+        /// This device's enrolled name as persisted locally (<c>DEVICE-EXCHANGE</c> 1.44 item JA, DN-5).
+        /// Empty for pre-upgrade entries until cached from the directory or re-enrolled; omitted from JSON when empty.
+        /// </summary>
+        public string DeviceName { get; set; } = "";
         /// <summary>The server's display name <c>n</c> from the connection string - an unverified label.</summary>
         public string DisplayName { get; set; } = "";
         /// <summary><c>member</c> or <c>guest</c>, as the server answered.</summary>
@@ -61,6 +66,22 @@ namespace CyrFlip
         /// capabilities).
         /// </summary>
         public bool CommandCapable { get; set; }
+        /// <summary>
+        /// This entry was enrolled while <c>ScheduledWorkerEnabled</c> was on, declaring <c>schedule-v1</c> beside
+        /// <c>e2e-v1</c> (DEVICE-EXCHANGE 1.15 item FQ / 1.39 item IG, CYRFLP-0268).
+        /// </summary>
+        public bool ScheduleCapable { get; set; }
+        /// <summary>
+        /// This entry was enrolled by a build that declares <c>circle-v1</c> beside <c>e2e-v1</c>
+        /// (DEVICE-EXCHANGE 1.43 section 67, CYRFLP-0601).
+        /// </summary>
+        public bool CircleCapable { get; set; }
+        /// <summary>
+        /// Non-<c>circle-v1</c> peers pinned before linking to <c>personal</c> mode (DEVICE-EXCHANGE 1.46/1.47
+        /// items <c>JG</c>/<c>JH</c>, CYRFLP-0602): <c>deviceId</c> to pinned base64url <c>kem</c>. Nothing is added
+        /// after linking; pairs are deleted on revoke, eviction, key change, or declaring <c>circle-v1</c>.
+        /// </summary>
+        public Dictionary<string, string> RetainedPeers { get; set; } = new Dictionary<string, string>(StringComparer.Ordinal);
 
         public const string KindMember = "member";
         public const string KindGuest = "guest";
@@ -80,8 +101,24 @@ namespace CyrFlip
         public bool NeedsReenroll => !NeedsSignIn && !IsGuest && !CommandCapable
             && (ServerHas(ExchangeWire.FeatureCommand) || ServerHas(ExchangeWire.FeatureNotes));
 
+        /// <summary>
+        /// Whether this entry's declared <c>schedule-v1</c> capability differs from <paramref name="scheduleEnabled"/>
+        /// on a server that supports <c>schedule</c> (DEVICE-EXCHANGE 1.15 item FQ / 1.39 item IG, CYRFLP-0397).
+        /// </summary>
+        public bool NeedsScheduleReenroll(bool scheduleEnabled)
+            => !NeedsSignIn && !IsGuest && ServerHas(ExchangeWire.FeatureSchedule) && ScheduleCapable != scheduleEnabled;
+
+        /// <summary>
+        /// Signed in and working, but missing <c>command-v1</c>/<c>notes</c> or out of sync with
+        /// <paramref name="scheduleEnabled"/> for <c>schedule-v1</c> (CYRFLP-0397).
+        /// </summary>
+        public bool NeedsReenrollFor(bool scheduleEnabled) => NeedsReenroll || NeedsScheduleReenroll(scheduleEnabled);
+
         /// <summary>The account's row offers "Sign in again": every surface that asks for it leads to a row that has it.</summary>
         public bool OffersSignIn => NeedsSignIn || NeedsReenroll;
+
+        /// <summary>The account's row offers "Sign in again", accounting for <paramref name="scheduleEnabled"/> (CYRFLP-0397).</summary>
+        public bool OffersSignInFor(bool scheduleEnabled) => NeedsSignIn || NeedsReenrollFor(scheduleEnabled);
 
         /// <summary>Whether the last <c>welcome</c> listed <paramref name="feature"/>; false before any connection.</summary>
         public bool ServerHas(string feature) => Features.Contains(feature);
@@ -140,7 +177,15 @@ namespace CyrFlip
                 };
                 // Written only when set, so an entry enrolled before the capability existed saves back unchanged
                 // (S0072: an update rewrites no stored value).
+                if (e.DeviceName.Length > 0) row["deviceName"] = e.DeviceName;
                 if (e.CommandCapable) row["command"] = true;
+                if (e.ScheduleCapable) row["schedule"] = true;
+                if (e.CircleCapable) row["circle"] = true;
+                var retained = new Dictionary<string, object>(StringComparer.Ordinal);
+                lock (e)
+                    foreach (KeyValuePair<string, string> pair in e.RetainedPeers)
+                        if (pair.Key.Length > 0 && pair.Value.Length > 0) retained[pair.Key] = pair.Value;
+                if (retained.Count > 0) row["retainedPeers"] = retained;
                 list.Add(row);
             }
             return new JavaScriptSerializer().Serialize(list);
@@ -179,6 +224,7 @@ namespace CyrFlip
                     if (entry.PinLeaf.Length == 0) entry.PinKey = "";
                     entry.Login = Text(map, "login");
                     entry.DeviceId = Text(map, "deviceId");
+                    entry.DeviceName = Text(map, "deviceName");
                     entry.DisplayName = Text(map, "name");
                     string kind = Text(map, "kind");
                     entry.AccountKind = kind == KindGuest ? KindGuest : KindMember;
@@ -195,6 +241,12 @@ namespace CyrFlip
                             if (t.Value is string kem && kem.Length > 0 && entry.TrustedKeys.Count < MaxTrustedKeys)
                                 entry.TrustedKeys[t.Key] = kem;
                     entry.CommandCapable = map.TryGetValue("command", out object? cmd) && cmd is bool capable && capable;
+                    entry.ScheduleCapable = map.TryGetValue("schedule", out object? sched) && sched is bool schedCapable && schedCapable;
+                    entry.CircleCapable = map.TryGetValue("circle", out object? circ) && circ is bool circleCapable && circleCapable;
+                    if (map.TryGetValue("retainedPeers", out object? rp) && rp is Dictionary<string, object> rpmap)
+                        foreach (KeyValuePair<string, object> r in rpmap)
+                            if (r.Key.Length > 0 && r.Value is string rkem && rkem.Length > 0 && entry.RetainedPeers.Count < MaxTrustedKeys)
+                                entry.RetainedPeers[r.Key] = rkem;
                     if (entry.Host.Length > 0) result.Add(entry);
                 }
             }

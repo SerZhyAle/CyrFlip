@@ -378,7 +378,7 @@ namespace CyrFlip.Tests
         public void TheShippedRemoteVerbsAreTheDeclaredSetConfirmedByTheGrant()
         {
             AppCommandManifest m = AppCommandManifest.Shipped;
-            Assert.Equal("1.18", m.CliVersion);
+            Assert.Equal("1.27", m.CliVersion);
             string[] remote = m.Commands.Where(c => c.RemoteConfirm != null).Select(c => c.Name).OrderBy(n => n).ToArray();
             Assert.Equal(RemoteSet.OrderBy(n => n).ToArray(), remote);
             foreach (AppCommandSpec spec in m.Commands.Where(c => c.RemoteConfirm != null))
@@ -523,7 +523,7 @@ namespace CyrFlip.Tests
         {
             string line = RemoteController.SentLine(new DateTime(2026, 12, 12, 19, 25, 18), "MARK (viewer)", "Ni7qwKuVBh7OjvnQ4rqrZw",
                 new RemoteTargetAnswer { Verb = "status", Status = "done", Exit = 0 });
-            Assert.Equal("2026-12-12 19:25 MARK (viewer) - Tell whether it is ready: done", RemoteControlWords.Display(line, s => s));
+            Assert.Equal("2026-12-12 19:25 MARK (viewer) - Tell whether CyrFlip is ready: done", RemoteControlWords.Display(line, s => s));
         }
 
         [Fact]
@@ -532,6 +532,83 @@ namespace CyrFlip.Tests
             Assert.Equal("Phone A", RemoteCommandsLog.Clean("Pho|ne\r\n A", 40));
             Assert.Equal("?", RemoteCommandsLog.Clean("\u0007", 40));
             Assert.Equal("abc", RemoteCommandsLog.Clean("abcdef", 3));
+        }
+
+        [Fact]
+        public void ProgramNameMapsFileDoWindowsKeepsExistingMappingsAndFallsBackRaw()
+        {
+            Assert.Equal("FastMediaSorter", RemoteControlWords.ProgramName("fms-android"));
+            Assert.Equal("FastMediaSorter", RemoteControlWords.ProgramName("fms-wear"));
+            Assert.Equal("Fast Media Sorter & Sharing for Windows", RemoteControlWords.ProgramName("fms-windows"));
+            Assert.Equal("FastMediaSorter for Web", RemoteControlWords.ProgramName("fms-web"));
+            Assert.Equal("StreamsPlayer", RemoteControlWords.ProgramName("streamsplayer-windows"));
+            Assert.Equal("StreamsPlayer", RemoteControlWords.ProgramName("streamsplayer-android"));
+            Assert.Equal("StreamsPlayer", RemoteControlWords.ProgramName("streamsplayer-wear"));
+            Assert.Equal("CyrFlip", RemoteControlWords.ProgramName("cyrflip-windows"));
+            Assert.Equal("FileDO Commander", RemoteControlWords.ProgramName("filedo-windows"));
+            Assert.Equal("custom-partner", RemoteControlWords.ProgramName("custom-partner"));
+            Assert.Equal("", RemoteControlWords.ProgramName(""));
+        }
+
+        [Fact]
+        public void ParenthesizedDeviceNamesAlwaysShowProgramIdentityAcrossUiModelsAndLogs()
+        {
+            string longName = new string('A', 50) + " (CyrFlip)";
+            var myDevicesView = new RemoteCommandsView
+            {
+                PersonalMode = true,
+                Entries =
+                {
+                    new RemoteCommandsEntryView
+                    {
+                        EntryId = "e1",
+                        Devices =
+                        {
+                            new RemoteCommandsDeviceView { DeviceId = "d1", Name = "MARK (CyrFlip)", Product = "cyrflip-windows", Online = true, CircleCapable = true, CircleVerified = true },
+                            new RemoteCommandsDeviceView { DeviceId = "d2", Name = "Box (Home)", Product = "filedo-windows", Online = true, CircleCapable = true, CircleVerified = true },
+                            new RemoteCommandsDeviceView { DeviceId = "d3", Name = longName, Product = "cyrflip-windows", Online = true, CircleCapable = true, CircleVerified = true },
+                        },
+                    },
+                },
+            };
+            List<MyDeviceRow> myRows = RemoteControlMyDevices.BuildRows(myDevicesView);
+            string row1 = RemoteControlMyDevices.FormatRowLabel(myRows.Single(r => r.DeviceId == "d1"), s => s);
+            string row2 = RemoteControlMyDevices.FormatRowLabel(myRows.Single(r => r.DeviceId == "d2"), s => s);
+            string row3 = RemoteControlMyDevices.FormatRowLabel(myRows.Single(r => r.DeviceId == "d3"), s => s);
+            Assert.Equal("MARK (CyrFlip) - CyrFlip - Online", row1);
+            Assert.Equal("Box (Home) - FileDO Commander - Online", row2);
+            Assert.Equal(longName + " - CyrFlip - Online", row3);
+
+            // T3 device picker keeps parenthesized names (up to 64 chars) and always shows program identity beside them.
+            List<RemoteAccessGroupSpec> groups = RemoteControlAccessTable.BuildGroups(AppCommandManifest.Shipped);
+            List<RemoteAccessDeviceEntry> targets = RemoteControlAccessTable.FlattenDevices(myDevicesView);
+            Assert.StartsWith("MARK (CyrFlip) - CyrFlip - Online - ", RemoteControlAccessTable.FormatDevicePickerLabel(targets[0], groups, s => s));
+            Assert.StartsWith("Box (Home) - FileDO Commander - Online - ", RemoteControlAccessTable.FormatDevicePickerLabel(targets[1], groups, s => s));
+            Assert.StartsWith(longName + " - CyrFlip - Online - ", RemoteControlAccessTable.FormatDevicePickerLabel(targets[2], groups, s => s));
+
+            // C1 dropdown label preserves full 60-char parenthesized name and program name.
+            Assert.Equal(longName + " - FileDO Commander", RemoteControlWords.CleanName(longName) + " - " + RemoteControlWords.ProgramName("filedo-windows"));
+
+            // T5 Display: product= field displays program beside parenthesized name without stripping (CyrFlip), including args and new-device lines.
+            string t5WithProduct = "2026-12-27 19:25:18 | MARK (CyrFlip) (Ni7qwKuV) | status | safe | done | exit 0 | product=cyrflip-windows";
+            Assert.Equal("2026-12-27 19:25 MARK (CyrFlip) - CyrFlip - Tell whether CyrFlip is ready: done", RemoteControlWords.Display(t5WithProduct, s => s));
+            string t5WithArgs = "2026-12-27 19:25:18 | Box (Home) (Ni7qwKuV) | keepawake set | safe | done | exit 0 | args: minutes | product=filedo-windows";
+            Assert.Contains("Box (Home) - FileDO Commander - Keep this PC awake: done", RemoteControlWords.Display(t5WithArgs, s => s));
+            string t5LegacyNoShortId = "2026-12-27 10:00:00 | MARK (CyrFlip) | status | safe | done | exit 0";
+            Assert.Equal("2026-12-27 10:00 MARK (CyrFlip) - Tell whether CyrFlip is ready: done", RemoteControlWords.Display(t5LegacyNoShortId, s => s));
+            string newDeviceWithProduct = "2026-12-27 19:25:18 | new-device | MARK (CyrFlip) (Ni7qwKuV) | safe | product=cyrflip-windows";
+            Assert.Contains("MARK (CyrFlip) - CyrFlip got the access set for new devices:", RemoteControlWords.Display(newDeviceWithProduct, s => s));
+            string newDeviceLegacy = "2026-12-27 10:00:00 | new-device | Phone (a1b2c3d4) | safe";
+            Assert.Contains("Phone got the access set for new devices:", RemoteControlWords.Display(newDeviceLegacy, s => s));
+
+            // C3 DisplaySent: SentLine records optional product= and preserves 60-char parenthesized names.
+            string sentLine = RemoteController.SentLine(new DateTime(2026, 12, 27, 19, 25, 18), longName, "Ni7qwKuVBh7OjvnQ4rqrZw",
+                new RemoteTargetAnswer { Verb = "status", Status = "done", Exit = 0 }, "filedo-windows");
+            Assert.Contains("| product=filedo-windows", sentLine);
+            Assert.Equal("2026-12-27 19:25 " + longName + " - FileDO Commander - Tell whether the program is ready: done",
+                RemoteControlWords.DisplaySent(sentLine, s => s));
+            string sentLegacyNoShortId = "2026-12-12 10:00:00 | MARK (CyrFlip) | quit | - | done | exit 0";
+            Assert.Equal("2026-12-12 10:00 MARK (CyrFlip) - Close the program: done", RemoteControlWords.DisplaySent(sentLegacyNoShortId, s => s));
         }
 
         // ------------------------------------------------------------------ the 0.12 normal verbs and device screenshot (CYRFLP-0158)
@@ -1392,6 +1469,177 @@ namespace CyrFlip.Tests
                 },
                 s => s);
             Assert.Equal("done - Yes", c2Answered);
+        }
+
+        [Fact]
+        public void RemoteViewAndPolicyRejectBatchFileOptionsOnTextVerbsAndKeepTextRequired()
+        {
+            Dictionary<string, object> view = AppCommandManifest.Shipped.RemoteView("en", RemoteControlGrant.Ticked("e", "c", "Phone"));
+            var commands = ((object[])view["commands"]).Cast<Dictionary<string, object>>().ToList();
+
+            foreach (string verb in new[] { "text convert", "text flip-case" })
+            {
+                Dictionary<string, object> entry = commands.Single(c => (string)c["name"] == verb);
+                Assert.False(entry.ContainsKey("oneOf"));
+                var args = ((object[])entry["args"]).Cast<Dictionary<string, object>>().ToList();
+                Assert.DoesNotContain(args, a => (string)a["name"] == "in");
+                Assert.DoesNotContain(args, a => (string)a["name"] == "out");
+                Assert.DoesNotContain(args, a => (string)a["name"] == "format");
+                Assert.DoesNotContain(args, a => (string)a["name"] == "overwrite");
+                Dictionary<string, object> textArg = args.Single(a => (string)a["name"] == "text");
+                Assert.Equal(true, textArg["required"]);
+            }
+
+            RemoteControlGrant grant = RemoteControlGrant.Ticked("e", "c", "Phone");
+            // Remote single-text calls keep working as before.
+            Assert.Equal(RemoteControlVerdictKind.Run, RemoteControlPolicy.Decide(
+                Parsed(Request("text convert", new Dictionary<string, object> { ["text"] = "ghbdtn", ["from"] = "en", ["to"] = "ru" })),
+                "", true, grant, AppCommandManifest.Shipped, Now).Kind);
+            Assert.Equal(RemoteControlVerdictKind.Run, RemoteControlPolicy.Decide(
+                Parsed(Request("text flip-case", new Dictionary<string, object> { ["text"] = "hELLO" })),
+                "", true, grant, AppCommandManifest.Shipped, Now).Kind);
+
+            // Paths and batch-only options are never taken from another device.
+            foreach (Dictionary<string, object> badArgs in new[]
+            {
+                new Dictionary<string, object> { ["in"] = @"C:\temp\a.txt", ["out"] = @"C:\temp\b.txt", ["from"] = "en", ["to"] = "ru" },
+                new Dictionary<string, object> { ["text"] = "ghbdtn", ["from"] = "en", ["to"] = "ru", ["out"] = @"C:\temp\b.txt" },
+                new Dictionary<string, object> { ["text"] = "ghbdtn", ["from"] = "en", ["to"] = "ru", ["format"] = "lines" },
+                new Dictionary<string, object> { ["text"] = "ghbdtn", ["from"] = "en", ["to"] = "ru", ["overwrite"] = true },
+            })
+            {
+                RemoteControlVerdict verdict = RemoteControlPolicy.Decide(
+                    Parsed(Request("text convert", badArgs)), "", true, grant, AppCommandManifest.Shipped, Now);
+                AssertRefused(verdict, AppCommandReasons.BadArgument, AppCommandExit.Usage);
+            }
+
+            foreach (Dictionary<string, object> badArgs in new[]
+            {
+                new Dictionary<string, object> { ["in"] = @"C:\temp\a.txt", ["out"] = @"C:\temp\b.txt" },
+                new Dictionary<string, object> { ["text"] = "hELLO", ["format"] = "json" },
+                new Dictionary<string, object> { ["text"] = "hELLO", ["overwrite"] = true },
+            })
+            {
+                RemoteControlVerdict verdict = RemoteControlPolicy.Decide(
+                    Parsed(Request("text flip-case", badArgs)), "", true, grant, AppCommandManifest.Shipped, Now);
+                AssertRefused(verdict, AppCommandReasons.BadArgument, AppCommandExit.Usage);
+            }
+        }
+
+        [Fact]
+        public void ReconnectBackoff_SessionReplacedUsesSlowScheduleAndDoesNotResetOnShortDrop()
+        {
+            var backoff = new ExchangeReconnectBackoff(() => 0.5); // 1.0x multiplier (zero jitter)
+
+            Assert.Equal(TimeSpan.FromSeconds(60), backoff.NextDelay(sessionReplaced: true, TimeSpan.Zero, 60));
+            Assert.True(backoff.IsSlowMode);
+            Assert.Equal(TimeSpan.FromSeconds(120), backoff.NextDelay(sessionReplaced: true, TimeSpan.Zero, 60));
+            Assert.Equal(TimeSpan.FromSeconds(300), backoff.NextDelay(sessionReplaced: true, TimeSpan.Zero, 60));
+            Assert.Equal(TimeSpan.FromSeconds(300), backoff.NextDelay(sessionReplaced: false, TimeSpan.FromSeconds(5), 60));
+        }
+
+        [Fact]
+        public void ReconnectBackoff_FiveShortDropsEscalateToSlowSchedule()
+        {
+            var backoff = new ExchangeReconnectBackoff(() => 0.5); // 1.0x multiplier
+
+            Assert.Equal(TimeSpan.FromSeconds(1), backoff.NextDelay(false, TimeSpan.FromSeconds(5), 60));
+            Assert.Equal(TimeSpan.FromSeconds(2), backoff.NextDelay(false, TimeSpan.FromSeconds(5), 60));
+            Assert.Equal(TimeSpan.FromSeconds(4), backoff.NextDelay(false, TimeSpan.FromSeconds(5), 60));
+            Assert.Equal(TimeSpan.FromSeconds(8), backoff.NextDelay(false, TimeSpan.FromSeconds(5), 60));
+            Assert.False(backoff.IsSlowMode);
+            // 5th consecutive short-lived drop escalates to slow schedule (60 -> 120 -> 300 s)
+            Assert.Equal(TimeSpan.FromSeconds(60), backoff.NextDelay(false, TimeSpan.FromSeconds(5), 60));
+            Assert.True(backoff.IsSlowMode);
+            Assert.Equal(TimeSpan.FromSeconds(120), backoff.NextDelay(false, TimeSpan.FromSeconds(5), 60));
+            Assert.Equal(TimeSpan.FromSeconds(300), backoff.NextDelay(false, TimeSpan.FromSeconds(5), 60));
+        }
+
+        [Fact]
+        public void ReconnectBackoff_StabilityWindowResetsBackoffAndSlowMode()
+        {
+            var backoff = new ExchangeReconnectBackoff(() => 0.5); // 1.0x multiplier
+            backoff.NextDelay(sessionReplaced: true, TimeSpan.Zero, 20);
+            Assert.True(backoff.IsSlowMode);
+
+            // Connected >= min(30, keepaliveSeconds) resets backoff
+            Assert.Equal(TimeSpan.FromSeconds(1), backoff.NextDelay(false, TimeSpan.FromSeconds(20), 20));
+            Assert.False(backoff.IsSlowMode);
+            Assert.Equal(0, backoff.ConsecutiveShortDrops);
+        }
+
+        [Fact]
+        public void ReconnectBackoff_ConnectFailuresStayOutOfSlowModeAndCapWithinWindow()
+        {
+            var backoff = new ExchangeReconnectBackoff(() => 0.5); // 1.0x multiplier
+
+            int[] expected = { 1, 2, 4, 8, 16, 16, 16, 16, 16, 16 };
+            foreach (int sec in expected)
+                Assert.Equal(TimeSpan.FromSeconds(sec), backoff.NextDelay(false, TimeSpan.Zero, 60, sessionEstablished: false));
+
+            Assert.False(backoff.IsSlowMode);
+            Assert.Equal(0, backoff.ConsecutiveShortDrops);
+
+            var maxJitter = new ExchangeReconnectBackoff(() => 1.0); // +20% jitter
+            for (int i = 0; i < 6; i++)
+                Assert.True(maxJitter.NextDelay(false, TimeSpan.Zero, 60, sessionEstablished: false) <= TimeSpan.FromSeconds(19.2));
+        }
+
+        [Fact]
+        public void ReconnectBackoff_ConnectFailuresKeepSlowModeAndShortDropCount()
+        {
+            var replaced = new ExchangeReconnectBackoff(() => 0.5);
+            Assert.Equal(TimeSpan.FromSeconds(60), replaced.NextDelay(sessionReplaced: true, TimeSpan.Zero, 60));
+            Assert.Equal(TimeSpan.FromSeconds(120), replaced.NextDelay(false, TimeSpan.Zero, 60, sessionEstablished: false));
+            Assert.Equal(TimeSpan.FromSeconds(300), replaced.NextDelay(false, TimeSpan.Zero, 60, sessionEstablished: false));
+            Assert.True(replaced.IsSlowMode);
+
+            var drops = new ExchangeReconnectBackoff(() => 0.5);
+            Assert.Equal(TimeSpan.FromSeconds(1), drops.NextDelay(false, TimeSpan.FromSeconds(5), 60, sessionEstablished: true));
+            Assert.Equal(TimeSpan.FromSeconds(2), drops.NextDelay(false, TimeSpan.FromSeconds(5), 60, sessionEstablished: true));
+            Assert.Equal(TimeSpan.FromSeconds(4), drops.NextDelay(false, TimeSpan.FromSeconds(5), 60, sessionEstablished: true));
+            Assert.Equal(TimeSpan.FromSeconds(8), drops.NextDelay(false, TimeSpan.FromSeconds(5), 60, sessionEstablished: true));
+            Assert.Equal(TimeSpan.FromSeconds(16), drops.NextDelay(false, TimeSpan.Zero, 60, sessionEstablished: false));
+            Assert.False(drops.IsSlowMode);
+            Assert.Equal(4, drops.ConsecutiveShortDrops);
+            Assert.Equal(TimeSpan.FromSeconds(60), drops.NextDelay(false, TimeSpan.FromSeconds(5), 60, sessionEstablished: true));
+            Assert.True(drops.IsSlowMode);
+        }
+
+        [Fact]
+        public void RemoteCommandsView_StateOf_ReturnsSessionReplaced()
+        {
+            var view = new RemoteCommandsView { Listening = true };
+            view.Entries.Add(new RemoteCommandsEntryView
+            {
+                EntryId = "e1",
+                ServerCommand = true,
+                State = RemoteStreamState.SessionReplaced
+            });
+
+            Assert.Equal(RemoteThisDeviceState.SessionReplaced, RemoteCommandsView.StateOf(view));
+            Assert.Equal("state-session-replaced", RemoteControlWords.ThisDeviceStateId(RemoteThisDeviceState.SessionReplaced));
+        }
+
+        [Fact]
+        public void NewDeviceTemplateIsInheritedOnceByAFirstSeenDevice()
+        {
+            var state = new RemoteControlOnboardingState();
+            var grants = new List<RemoteControlGrant>();
+            var templates = new List<RemoteControlGrant> { RemoteControlGrant.Ticked("e", RemoteControlAccessTable.NewDevicesId, "t") };
+            var peers = new List<ExchangePeer> { new ExchangePeer { DeviceId = "d1" } };
+
+            // The first directory of an entry is its baseline: nothing is inherited.
+            Assert.Empty(RemoteControlOnboardingState.InheritNewDevices(state, "e", peers, grants, templates));
+            RemoteControlOnboardingState.ReconcileDirectory(state, "e", false, peers, grants, out _, out _);
+
+            peers.Add(new ExchangePeer { DeviceId = "d2" });
+            RemoteControlGrant added = Assert.Single(RemoteControlOnboardingState.InheritNewDevices(state, "e", peers, grants, templates));
+            Assert.Equal("d2", added.DeviceId);
+
+            // Revoked or key-changed (the grant dropped), then listed again: never inherited twice.
+            grants.Clear();
+            Assert.Empty(RemoteControlOnboardingState.InheritNewDevices(state, "e", peers, grants, templates));
         }
     }
 }

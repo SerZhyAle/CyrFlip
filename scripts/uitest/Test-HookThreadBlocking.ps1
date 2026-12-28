@@ -59,13 +59,13 @@ $staged = Join-Path $scenarios ("$id.xml")
 $unreachable = '\\10.255.255.1\x\a.exe'
 "exe               : $exe"
 
-function Get-Saved([string]$Name) { (Get-ItemProperty $regPath -Name $Name -ErrorAction SilentlyContinue).$Name }
+function Get-Saved([string]$Name) { (Get-FileDoRegistryValue $regPath $Name) }
 $wasRunning = Test-FileDoProcessRunning 'CyrFlip'
 $saved = @{ EnableScenarioLauncher = Get-Saved 'EnableScenarioLauncher'; LauncherFirstEnableDone = Get-Saved 'LauncherFirstEnableDone' }
 
 function Set-StagedScenario([string]$Path) {
-    New-Item -ItemType Directory -Force -Path $scenarios | Out-Null
-    @"
+    New-FileDoDirectory -Path $scenarios -Permanent
+    $xml = @"
 <?xml version="1.0" encoding="utf-8"?>
 <AppItem xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
   <Id>$id</Id>
@@ -76,7 +76,8 @@ function Set-StagedScenario([string]$Path) {
   <RunAsAdmin>false</RunAsAdmin>
   <Order>9999</Order>
 </AppItem>
-"@ | Set-Content -Path $staged -Encoding UTF8
+"@
+    Write-FileDoText -Path $staged -Content ($xml + [Environment]::NewLine) -Bom:($PSVersionTable.PSEdition -eq 'Desktop')
 }
 
 function Get-UiWindow {
@@ -124,7 +125,7 @@ function Compare-Phase([string]$Phase, $Baseline, $Share) {
 }
 
 try {
-    New-Item -Path $regPath -Force | Out-Null
+    if (-not (Test-FileDoRegistryKey $regPath)) { New-Item -Path $regPath -Force | Out-Null }   # -Force on an existing key deletes every value and subkey in it
     Set-ItemProperty $regPath -Name EnableScenarioLauncher -Value 1 -Type DWord
     Set-ItemProperty $regPath -Name LauncherFirstEnableDone -Value 1 -Type DWord
 

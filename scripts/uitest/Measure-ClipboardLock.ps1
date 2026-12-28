@@ -34,14 +34,14 @@ $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Import-Module (Join-Path $repo 'scripts\checks\CheckVerdict.psm1') -Force
 Set-CheckSubject 'uitest/Measure-ClipboardLock'
 
-$exe = if ($ExePath) { $ExePath } else { Join-Path $repo "src\CyrFlip\bin\$Configuration\net48\CyrFlip.exe" }
-if (-not (Test-Path -LiteralPath $exe)) {
+$exe = if ($ExePath) { $ExePath } else { Join-Path $repo "src\CyrFlip\bin\$Configuration\net48\CyrFlip_x86.exe" }
+if ((Test-FileDoPaths -Path $exe)[$exe] -eq 'none') {
     Add-CheckFinding -Severity notverified -Name 'not-built' -Reason "no build at $exe"
     Complete-Check
 }
 $exe = (Resolve-Path -LiteralPath $exe).Path
-$ps51 = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-if (-not (Test-Path -LiteralPath $ps51)) {
+$ps51 = Join-Path $env:SystemRoot 'SysWOW64\WindowsPowerShell\v1.0\powershell.exe'
+if ((Test-FileDoPaths -Path $ps51)[$ps51] -eq 'none') {
     Add-CheckFinding -Severity notverified -Name 'no-windows-powershell' -Reason 'the net48 exe is loaded by Windows PowerShell 5.1, which is missing'
     Complete-Check
 }
@@ -53,7 +53,8 @@ $cpu = if ($sysInfo -and $sysInfo.processorName) { ([string]$sysInfo.processorNa
 $ramBytes = if ($sysInfo -and $sysInfo.totalPhysicalBytes) { [double]$sysInfo.totalPhysicalBytes } else { [double](Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory }
 $ramGb = [math]::Round($ramBytes / 1GB, 1)
 Write-Host "machine: $env:COMPUTERNAME | $cpu | $ramGb GB | Windows $([Environment]::OSVersion.Version)"
-Write-Host "exe:     $exe $((Get-Item $exe).VersionInfo.FileVersion)"
+$exeVersion = (Get-FileDoFileVersion -Path $exe).FileVersion
+Write-Host "exe:     $exe $exeVersion"
 
 $probe = @'
 param($Exe, $FaultStagerPath, [string]$HoldList, [string]$FileDoCliPath)
@@ -72,7 +73,7 @@ $tReaderIf  = T 'IClipboardReader'
 $tKeyStroke = T 'KeyStroke'
 
 $logFolder = Join-Path ([IO.Path]::GetTempPath()) ('CyrFlip-sc08-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
-[void](New-Item -ItemType Directory -Path $logFolder)
+New-FileDoDirectory -Path $logFolder
 $tDiagLog.GetProperty('OverrideFolder', $bf).SetValue($null, $logFolder)
 
 if (-not ('Sc08Helper' -as [type])) {
@@ -178,10 +179,10 @@ finally {
 '@
 
 $work = Join-Path ([IO.Path]::GetTempPath()) ('CyrFlip-sc08-driver-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
-New-Item -ItemType Directory -Path $work | Out-Null
+New-FileDoDirectory -Path $work -Permanent
 try {
     $probeFile = Join-Path $work 'sc08-probe.ps1'
-    Set-Content -Path $probeFile -Value $probe -Encoding UTF8
+    Write-FileDoText -Path $probeFile -Content ($probe + [Environment]::NewLine) -Bom:($PSVersionTable.PSVersion.Major -lt 6)
     $faultStager = Join-Path $PSScriptRoot 'CyrFlip.FaultStager.psm1'
     $lines = & $ps51 -sta -NoProfile -ExecutionPolicy Bypass -File $probeFile -Exe $exe -FaultStagerPath $faultStager -HoldList ($HoldMs -join ',') -FileDoCliPath $fileDoCli 2>&1
     $exitCode = $LASTEXITCODE
@@ -236,12 +237,12 @@ try {
 
     if ($OutJson) {
         $dir = Split-Path -Parent $OutJson
-        if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }
+        if ($dir) { New-FileDoDirectory -Path $dir -Permanent }
         [ordered]@{
             scene = 'SC08'; machine = $env:COMPUTERNAME; cpu = $cpu; ramGb = $ramGb
-            exe = (Get-Item $exe).VersionInfo.FileVersion; measuredAt = (Get-Date).ToUniversalTime().ToString('o')
+            exe = $exeVersion; measuredAt = (Get-Date).ToUniversalTime().ToString('o')
             rows = @($rows)
-        } | ConvertTo-Json -Depth 4 | Set-Content -Path $OutJson -Encoding UTF8
+        } | ConvertTo-Json -Depth 4 | ForEach-Object { Write-FileDoText -Path $OutJson -Content ($_ + [Environment]::NewLine) -Bom:($PSVersionTable.PSVersion.Major -lt 6) }
     }
 }
 finally {

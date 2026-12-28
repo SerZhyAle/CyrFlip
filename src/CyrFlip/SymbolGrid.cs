@@ -26,6 +26,17 @@ namespace CyrFlip
         private string _uiLanguage = "ru";
         private Font? _symbolFont;
         private Font? _labelFont;
+        private float _monitorScale = 1f;
+
+        /// <summary>The window's monitor scale: the font already follows it, the pixel floor of a cell does here.</summary>
+        internal float MonitorScale
+        {
+            set
+            {
+                _monitorScale = value;
+                ApplyProfile();
+            }
+        }
 
         public event Action<SymbolEntry>? SymbolHovered;
         public event Action<SymbolEntry>? SymbolActivated;
@@ -162,8 +173,17 @@ namespace CyrFlip
             get
             {
                 int h = Font.Height;
-                return Math.Max(34, h * 2);
+                UiMetrics metrics = UiMetrics.For(this);
+                int floor = metrics.Touch ? metrics.Device(this, metrics.Target) : (int)Math.Round(34 * _monitorScale);
+                return Math.Max(floor, h * 2);
             }
+        }
+
+        /// <summary>The input profile can change the cell edge without changing the font.</summary>
+        internal void ApplyProfile()
+        {
+            UpdateScroll();
+            Invalidate();
         }
 
         /// <summary>The edge of one cell; the window sizes itself to <see cref="Columns"/> of them.</summary>
@@ -387,27 +407,39 @@ namespace CyrFlip
             }
         }
 
+        private void VisibleEntryRange(out int startIndex, out int endIndex)
+        {
+            int viewHeight = ClientSize.Height;
+            if (_entries.Count == 0 || viewHeight <= 0)
+            {
+                startIndex = 0;
+                endIndex = 0;
+                return;
+            }
+
+            int size = CellSize;
+            int scrollY = _scrollBar.Visible ? _scrollBar.Value : 0;
+            int cols = ColumnsCount;
+            int startRow = Math.Max(0, scrollY / size);
+            int endRow = Math.Min(RowsCount, (scrollY + viewHeight - 1) / size + 1);
+
+            startIndex = Math.Min(_entries.Count, startRow * cols);
+            endIndex = Math.Min(_entries.Count, endRow * cols);
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
             Graphics g = e.Graphics;
 
             int viewHeight = ClientSize.Height;
-            int size = CellSize;
-            int scrollY = _scrollBar.Visible ? _scrollBar.Value : 0;
-            int cols = ColumnsCount;
-
-            int startRow = Math.Max(0, scrollY / size);
-            int endRow = Math.Min(RowsCount, (scrollY + viewHeight) / size + 1);
-
-            int startIndex = startRow * cols;
-            int endIndex = Math.Min(_entries.Count, endRow * cols);
+            VisibleEntryRange(out int startIndex, out int endIndex);
 
             using var hoverBrush = new SolidBrush(_palette.ControlHover);
             using var selectedBrush = new SolidBrush(_palette.SurfaceSelected);
             using var flashBrush = new SolidBrush(_palette.Accent);
             using var borderPen = new Pen(_palette.Border);
-            using var focusPen = new Pen(_palette.Accent, 2);
+            using var focusPen = new Pen(_palette.Kind == ThemeKind.HighContrast ? _palette.AccentInk : _palette.Accent, 2);
 
             for (int i = startIndex; i < endIndex; i++)
             {
@@ -443,12 +475,13 @@ namespace CyrFlip
                 }
 
                 // Drawing character
-                Color textColor = isFlash ? _palette.AccentInk : _palette.TextPrimary;
+                bool useHighlightInk = isFlash || (_palette.Kind == ThemeKind.HighContrast && isSelected);
+                Color textColor = useHighlightInk ? _palette.AccentInk : _palette.TextPrimary;
 
                 if (!string.IsNullOrEmpty(entry.Label))
                 {
                     // Invisible character: draw label
-                    Color labelColor = isFlash ? _palette.AccentInk : _palette.TextMuted;
+                    Color labelColor = useHighlightInk ? _palette.AccentInk : _palette.TextMuted;
                     TextRenderer.DrawText(
                         g,
                         entry.Label,
@@ -508,15 +541,34 @@ namespace CyrFlip
 
             public override AccessibleRole Role => AccessibleRole.Table;
 
-            public override int GetChildCount() => _owner._entries.Count;
+            public override int GetChildCount()
+            {
+                _owner.VisibleEntryRange(out int start, out int end);
+                return end - start;
+            }
 
             public override AccessibleObject? GetChild(int index)
             {
-                if (index >= 0 && index < _owner._entries.Count)
+                _owner.VisibleEntryRange(out int start, out int end);
+                if (index >= 0 && index < end - start)
                 {
-                    return new SymbolCellAccessibleObject(_owner, index);
+                    return new SymbolCellAccessibleObject(_owner, start + index);
                 }
                 return null;
+            }
+
+            public override AccessibleObject? Navigate(AccessibleNavigation navdir)
+            {
+                switch (navdir)
+                {
+                    case AccessibleNavigation.FirstChild:
+                        return GetChildCount() > 0 ? GetChild(0) : null;
+                    case AccessibleNavigation.LastChild:
+                        int count = GetChildCount();
+                        return count > 0 ? GetChild(count - 1) : null;
+                    default:
+                        return base.Navigate(navdir);
+                }
             }
         }
 
@@ -550,7 +602,8 @@ namespace CyrFlip
                 get
                 {
                     Rectangle r = _owner.CellRectangle(_index);
-                    return _owner.RectangleToScreen(r);
+                    Rectangle visible = Rectangle.Intersect(r, _owner.ClientRectangle);
+                    return visible.IsEmpty ? Rectangle.Empty : _owner.RectangleToScreen(visible);
                 }
             }
 
@@ -559,6 +612,11 @@ namespace CyrFlip
                 get
                 {
                     AccessibleStates states = AccessibleStates.Selectable;
+                    Rectangle r = _owner.CellRectangle(_index);
+                    if (r.Bottom <= 0 || r.Top >= _owner.ClientSize.Height)
+                    {
+                        states |= AccessibleStates.Offscreen;
+                    }
                     if (_index == _owner._selectedIndex)
                     {
                         states |= AccessibleStates.Selected;
@@ -569,6 +627,26 @@ namespace CyrFlip
             }
 
             public override AccessibleObject Parent => _owner.AccessibilityObject;
+
+            public override AccessibleObject? Navigate(AccessibleNavigation navdir)
+            {
+                _owner.VisibleEntryRange(out int start, out int end);
+                int count = end - start;
+                int current = _index - start;
+                switch (navdir)
+                {
+                    case AccessibleNavigation.Next:
+                        return current >= 0 && current + 1 < count
+                            ? new SymbolCellAccessibleObject(_owner, start + current + 1)
+                            : null;
+                    case AccessibleNavigation.Previous:
+                        return current > 0 && current <= count
+                            ? new SymbolCellAccessibleObject(_owner, start + current - 1)
+                            : null;
+                    default:
+                        return base.Navigate(navdir);
+                }
+            }
         }
 
         protected override void Dispose(bool disposing)

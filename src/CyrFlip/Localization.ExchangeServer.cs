@@ -258,7 +258,7 @@ namespace CyrFlip
 
             Add("Sends what the clipboard holds now to the server of every account above. Shipped without a combination: choose one.",
                 ru: "Отправляет то, что сейчас в буфере, на сервер каждого аккаунта из списка выше. Сочетание клавиш по умолчанию не задано: выберите его.",
-                uk: "Надсилає те, що зараз у буфері, на сервер кожного акаунта зі списку вище. Комбінацію клавіш за замовчуванням не задано: оберіть її.",
+                uk: "Надсилає те, що зараз у буфері, на сервер кожного акаунта зі списку вище. Гарячу клавішу за замовчуванням не задано: оберіть її.",
                 de: "Sendet den aktuellen Inhalt der Zwischenablage an den Server jedes oben aufgeführten Kontos. Standardmäßig ist kein Tastenkürzel festgelegt: Wählen Sie eines.",
                 it: "Invia ciò che è negli appunti ora al server di ogni account indicato sopra. Nessuna combinazione predefinita: sceglila tu.",
                 es: "Envía lo que hay ahora en el portapapeles al servidor de cada cuenta de arriba. Se entrega sin combinación de teclas: elige una.",
@@ -508,6 +508,62 @@ namespace CyrFlip
                 ur: "لاگ ان:",
                 zh: "用户名：");
 
+            Add("Device name:",
+                ru: "Имя устройства:",
+                uk: "Ім'я пристрою:",
+                de: "Gerätename:",
+                it: "Nome dispositivo:",
+                es: "Nombre del dispositivo:",
+                fr: "Nom de l'appareil :",
+                pt: "Nome do dispositivo:",
+                ar: "اسم الجهاز:",
+                hi: "डिवाइस का नाम:",
+                bn: "ডিভাইসের নাম:",
+                ur: "آلے کا نام:",
+                zh: "设备名称：");
+
+            Add("Sign-in method:",
+                ru: "Способ входа:",
+                uk: "Спосіб входу:",
+                de: "Anmeldemethode:",
+                it: "Metodo di accesso:",
+                es: "Método de inicio de sesión:",
+                fr: "Méthode de connexion :",
+                pt: "Método de acesso:",
+                ar: "طريقة تسجيل الدخول:",
+                hi: "साइन इन का तरीका:",
+                bn: "সাইন ইন পদ্ধতি:",
+                ur: "سائن اِن کا طریقہ:",
+                zh: "登录方式：");
+
+            Add("Password",
+                ru: "Пароль",
+                uk: "Пароль",
+                de: "Passwort",
+                it: "Password",
+                es: "Contraseña",
+                fr: "Mot de passe",
+                pt: "Senha",
+                ar: "كلمة المرور",
+                hi: "पासवर्ड",
+                bn: "পাসওয়ার্ড",
+                ur: "پاس ورڈ",
+                zh: "密码");
+
+            Add("Pairing code",
+                ru: "Код сопряжения",
+                uk: "Код сполучення",
+                de: "Kopplungscode",
+                it: "Codice di abbinamento",
+                es: "Código de vinculación",
+                fr: "Code d'association",
+                pt: "Código de pareamento",
+                ar: "رمز الاقتران",
+                hi: "पेयरिंग कोड",
+                bn: "জোড়া লাগানোর কোড",
+                ur: "جوڑا بنانے کا کوڈ",
+                zh: "配对码");
+
             Add("Password:",
                 ru: "Пароль:",
                 uk: "Пароль:",
@@ -522,6 +578,20 @@ namespace CyrFlip
                 ur: "پاس ورڈ:",
                 zh: "密码：");
 
+            Add("Pairing code:",
+                ru: "Код сопряжения:",
+                uk: "Код сполучення:",
+                de: "Kopplungscode:",
+                it: "Codice di abbinamento:",
+                es: "Código de vinculación:",
+                fr: "Code d'association :",
+                pt: "Código de pareamento:",
+                ar: "رمز الاقتران:",
+                hi: "पेयरिंग कोड:",
+                bn: "জোড়া লাগানোর কোড:",
+                ur: "جوڑا بنانے کا کوڈ:",
+                zh: "配对码：");
+
             Add("The password will go to {0}.",
                 ru: "Пароль будет отправлен на {0}.",
                 uk: "Пароль буде надіслано на {0}.",
@@ -535,6 +605,20 @@ namespace CyrFlip
                 bn: "পাসওয়ার্ড {0}-এ পাঠানো হবে।",
                 ur: "پاس ورڈ {0} کو بھیجا جائے گا۔",
                 zh: "密码将发送到 {0}。");
+
+            Add("The pairing code will go to {0}.",
+                ru: "Код сопряжения будет отправлен на {0}.",
+                uk: "Код сполучення буде надіслано на {0}.",
+                de: "Der Kopplungscode wird an {0} gesendet.",
+                it: "Il codice di abbinamento verrà inviato a {0}.",
+                es: "El código de vinculación se enviará a {0}.",
+                fr: "Le code d'association sera envoyé à {0}.",
+                pt: "O código de pareamento será enviado para {0}.",
+                ar: "سيُرسَل رمز الاقتران إلى {0}.",
+                hi: "पेयरिंग कोड {0} को भेजा जाएगा।",
+                bn: "জোড়া লাগানোর কোড {0}-এ পাঠানো হবে।",
+                ur: "جوڑا بنانے کا کوڈ {0} کو بھیجا جائے گا۔",
+                zh: "配对码将发送到 {0}。");
 
             Add("Label in the string (not verified): {0}",
                 ru: "Название в строке (не проверено): {0}",
@@ -721,16 +805,16 @@ namespace CyrFlip
             Add("Received file «{0}». Click to open its folder.",
                 ru: "Получен файл «{0}». Нажмите, чтобы открыть его папку.",
                 uk: "Отримано файл «{0}». Натисніть, щоб відкрити його теку.",
-                de: "Datei «{0}» empfangen. Klicken Sie, um den zugehörigen Ordner zu öffnen.",
+                de: "Datei „{0}“ empfangen. Klicken Sie, um den zugehörigen Ordner zu öffnen.",
                 it: "File «{0}» ricevuto. Fai clic per aprire la sua cartella.",
                 es: "Archivo «{0}» recibido. Haz clic para abrir su carpeta.",
                 fr: "Fichier «{0}» reçu. Cliquez pour ouvrir son dossier.",
                 pt: "Arquivo «{0}» recebido. Clique para abrir a pasta do arquivo.",
                 ar: "تم استلام الملف «{0}». انقر لفتح مجلده.",
-                hi: "फ़ाइल «{0}» प्राप्त हुई। उसका फ़ोल्डर खोलने के लिए क्लिक करें।",
-                bn: "ফাইল «{0}» পাওয়া গেছে। এর ফোল্ডার খুলতে ক্লিক করুন।",
+                hi: "फ़ाइल “{0}” प्राप्त हुई। उसका फ़ोल्डर खोलने के लिए क्लिक करें।",
+                bn: "ফাইল “{0}” পাওয়া গেছে। এর ফোল্ডার খুলতে ক্লিক করুন।",
                 ur: "فائل «{0}» موصول ہوئی۔ اس کا فولڈر کھولنے کے لیے کلک کریں۔",
-                zh: "已接收文件 «{0}»。点击打开其所在文件夹。");
+                zh: "已接收文件 “{0}”。点击打开其所在文件夹。");
 
             Add("Sent from {0}, {1}.",
                 ru: "Отправлен с устройства {0}, {1}.",
@@ -748,7 +832,7 @@ namespace CyrFlip
 
             Add("Set send clipboard shortcut",
                 ru: "Задать сочетание для отправки буфера",
-                uk: "Задати комбінацію для надсилання буфера",
+                uk: "Задати гарячу клавішу для надсилання буфера",
                 de: "Tastenkürzel zum Senden der Zwischenablage festlegen",
                 it: "Imposta la scorciatoia per inviare gli appunti",
                 es: "Definir atajo para enviar el portapapeles",
@@ -762,7 +846,7 @@ namespace CyrFlip
 
             Add("Set get clipboard shortcut",
                 ru: "Задать сочетание для получения буфера",
-                uk: "Задати комбінацію для отримання буфера",
+                uk: "Задати гарячу клавішу для отримання буфера",
                 de: "Tastenkürzel zum Abrufen der Zwischenablage festlegen",
                 it: "Imposta la scorciatoia per ricevere gli appunti",
                 es: "Definir atajo para obtener el portapapeles",
@@ -1546,7 +1630,7 @@ namespace CyrFlip
 
             Add("Shortcuts",
                 ru: "Сочетания клавиш и ярлыки",
-                uk: "Комбінації клавіш і ярлики",
+                uk: "Гарячі клавіші та ярлики",
                 de: "Tastenkürzel und Verknüpfungen",
                 it: "Scorciatoie e collegamenti",
                 es: "Atajos y accesos directos",
@@ -1644,7 +1728,7 @@ namespace CyrFlip
 
             Add("Off by default: while off, CyrFlip opens no connection, and the tray items, shortcuts and chords are unavailable.",
                 ru: "По умолчанию выключено: пока выключено, CyrFlip не соединяется ни с чем, а пункты в трее, ярлыки и сочетания клавиш недоступны.",
-                uk: "За замовчуванням вимкнено: поки вимкнено, CyrFlip ні з чим не з'єднується, а пункти в треї, ярлики й комбінації клавіш недоступні.",
+                uk: "За замовчуванням вимкнено: поки вимкнено, CyrFlip ні з чим не з'єднується, а пункти в треї, ярлики й гарячі клавіші недоступні.",
                 de: "Standardmäßig ausgeschaltet: Solange die Funktion aus ist, baut CyrFlip keine Verbindung auf, und Tray-Einträge, Verknüpfungen und Tastenkürzel sind nicht verfügbar.",
                 it: "Disattivato per impostazione predefinita: finché è disattivato, CyrFlip non apre alcuna connessione e le voci nella tray, i collegamenti e le combinazioni di tasti non sono disponibili.",
                 es: "Desactivado por defecto: mientras esté desactivado, CyrFlip no abre ninguna conexión, y los elementos de la bandeja, los accesos directos y las combinaciones de teclas no están disponibles.",

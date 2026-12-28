@@ -17,7 +17,7 @@ namespace CyrFlip
                 it: "Impossibile leggere il registro delle note rapide. Il salvataggio è disattivato fino al riavvio.",
                 es: "No se pudo leer el registro de notas rápidas. El guardado está desactivado hasta reiniciar.",
                 fr: "Impossible de lire le journal des notes rapides. L’enregistrement est désactivé jusqu’au redémarrage.",
-                pt: "Não foi possível ler o registo de notas rápidas. A gravação está desativada até reiniciar.",
+                pt: "Não foi possível ler o registro de notas rápidas. O salvamento está desativado até reiniciar.",
                 ar: "تعذرت قراءة سجل الملاحظات السريعة. الحفظ معطل حتى إعادة التشغيل.",
                 hi: "त्वरित नोट्स का जर्नल पढ़ा नहीं जा सका। पुनः आरंभ करने तक सहेजना बंद है।",
                 bn: "দ্রুত নোটের জার্নাল পড়া যায়নি। পুনরায় চালু করা পর্যন্ত সংরক্ষণ বন্ধ আছে।",
@@ -52,6 +52,25 @@ namespace CyrFlip
                 ur: "متن کلپ بورڈ پر کاپی نہیں ہو سکا۔ دوبارہ کوشش کریں۔",
                 zh: "无法将文本复制到剪贴板。请重试。");
 
+            Add("Clear search",
+                ru: "Сбросить поиск", uk: "Скинути пошук", de: "Suche löschen", it: "Cancella ricerca",
+                es: "Borrar búsqueda", fr: "Effacer la recherche", pt: "Limpar pesquisa",
+                ar: "مسح البحث", hi: "खोज साफ़ करें", bn: "অনুসন্ধান মুছুন", ur: "تلاش صاف کریں", zh: "清除搜索");
+
+            Add("The open note does not match the search.",
+                ru: "Открытая заметка не подходит под поиск.",
+                uk: "Відкрита нотатка не відповідає пошуку.",
+                de: "Die geöffnete Notiz passt nicht zur Suche.",
+                it: "La nota aperta non corrisponde alla ricerca.",
+                es: "La nota abierta no coincide con la búsqueda.",
+                fr: "La note ouverte ne correspond pas à la recherche.",
+                pt: "A nota aberta não corresponde à pesquisa.",
+                ar: "الملاحظة المفتوحة لا تطابق البحث.",
+                hi: "खुला नोट खोज से मेल नहीं खाता।",
+                bn: "খোলা নোটটি অনুসন্ধানের সাথে মেলে না।",
+                ur: "کھلا نوٹ تلاش سے مطابقت نہیں رکھتا۔",
+                zh: "打开的笔记与搜索内容不匹配。");
+
             Add("Quick notes",
                 ru: "Быстрые заметки", uk: "Швидкі нотатки", de: "Schnellnotizen", it: "Note rapide",
                 es: "Notas rápidas", fr: "Notes rapides", pt: "Notas rápidas",
@@ -73,7 +92,7 @@ namespace CyrFlip
                 ar: "عنصر", hi: "आइटम", bn: "আইটেম", ur: "آئٹم", zh: "条目");
 
             Add("Changed",
-                ru: "Изм", uk: "Змінено", de: "Geändert", it: "Modificata",
+                ru: "Изменена", uk: "Змінено", de: "Geändert", it: "Modificata",
                 es: "Modificada", fr: "Modifiée", pt: "Alterada",
                 ar: "عُدلت", hi: "बदली गई", bn: "পরিবর্তিত", ur: "ترمیم شدہ", zh: "修改于");
 
@@ -170,7 +189,7 @@ namespace CyrFlip
                 zh: "切换为文本后，勾选标记将无法保留。要继续吗？");
 
             Add("List items hold no line endings: the text will come back with plain newlines. Continue?",
-                ru: "Пункты списка не хранят переносы строк: текст вернётся с обычными переводами строк. Продолжить?",
+                ru: "Каждая строка станет пунктом списка; при возврате к тексту исходные концы строк Windows не сохранятся. Продолжить?",
                 uk: "Пункти списку не зберігають символи кінця рядка: текст повернеться зі звичайними переводами рядків. Продовжити?",
                 de: "Listeneinträge speichern keine Zeilenenden: Der Text kommt mit einfachen Zeilenumbrüchen zurück. Fortfahren?",
                 it: "Le voci dell'elenco non conservano i fine riga: il testo tornerà con semplici a capo. Continuare?",
@@ -188,7 +207,7 @@ namespace CyrFlip
                 uk: "Текст скопійовано. Створіть нотатку в Google Keep і вставте його.",
                 de: "Der Text ist in der Zwischenablage. Erstellen Sie eine Notiz in Google Keep und fügen Sie ihn ein.",
                 it: "Il testo è negli appunti. Crea una nota in Google Keep e incollalo.",
-                es: "El texto está en el portapapeles. Cree una nota en Google Keep y péguelo.",
+                es: "El texto está en el portapapeles. Crea una nota en Google Keep y pégalo.",
                 fr: "Le texte est dans le presse-papiers. Créez une note dans Google Keep et collez-le.",
                 pt: "O texto está na área de transferência. Crie uma nota no Google Keep e cole-o.",
                 ar: "النص في الحافظة. أنشئ ملاحظة في Google Keep والصقه فيها.",
@@ -248,7 +267,7 @@ namespace CyrFlip
                 bn: "নোট সংরক্ষিত: {0}", ur: "نوٹس محفوظ ہو گئے: {0}", zh: "笔记已保存：{0}");
 
             Add("This file is not protected by DPAPI - anyone with access to the folder can read it.",
-                ru: "Этот файл не защищён DPAPI - его прочитает любой, у кого есть доступ к папке.",
+                ru: "Этот файл не зашифрован - его прочитает любой, у кого есть доступ к папке.",
                 uk: "Цей файл не захищений DPAPI - його прочитає будь-хто, хто має доступ до теки.",
                 de: "Diese Datei ist nicht durch DPAPI geschützt - jeder mit Zugriff auf den Ordner kann sie lesen.",
                 it: "Questo file non è protetto da DPAPI: può leggerlo chiunque abbia accesso alla cartella.",
@@ -290,7 +309,7 @@ namespace CyrFlip
                 it: "Eliminare tutte le note rapide, il registro e la sua copia di riserva? Non è possibile annullare.",
                 es: "¿Eliminar todas las notas rápidas, el diario y su copia de seguridad? No se puede deshacer.",
                 fr: "Supprimer toutes les notes rapides, le journal et sa sauvegarde ? Il n'y a pas d'annulation.",
-                pt: "Excluir todas as notas rápidas, o diário e sua cópia de segurança? Não há como desfazer.",
+                pt: "Excluir todas as notas rápidas, o diário e seu backup? Não há como desfazer.",
                 ar: "هل تريد حذف كل الملاحظات السريعة والسجل ونسخته الاحتياطية؟ لا يمكن التراجع.",
                 hi: "सभी त्वरित नोट्स, जर्नल और उसका बैकअप हटाएँ? पूर्ववत करना संभव नहीं है।",
                 bn: "সব দ্রুত নোট, জার্নাল ও তার ব্যাকআপ মুছবেন? পূর্বাবস্থায় ফেরানো যাবে না।",
@@ -312,7 +331,7 @@ namespace CyrFlip
                 zh: "把选中的文本存入快速笔记");
 
             Add("Set the quick-notes shortcut",
-                ru: "Задать хоткей быстрых заметок", uk: "Задати хоткей швидких нотаток",
+                ru: "Задать комбинацию клавиш быстрых заметок", uk: "Задати гарячу клавішу швидких нотаток",
                 de: "Tastenkombination für Schnellnotizen festlegen", it: "Imposta la combinazione per le note rapide",
                 es: "Definir la combinación de las notas rápidas", fr: "Définir le raccourci des notes rapides",
                 pt: "Definir o atalho das notas rápidas", ar: "تعيين اختصار الملاحظات السريعة",
@@ -351,7 +370,7 @@ namespace CyrFlip
                 it: "Il registro delle note rapide mancava - le note sono state ripristinate dalla copia di riserva.",
                 es: "Faltaba el diario de notas rápidas - las notas se restauraron desde la copia de seguridad.",
                 fr: "Le journal des notes rapides était introuvable - les notes ont été restaurées depuis la sauvegarde.",
-                pt: "O diário de notas rápidas não foi encontrado - as notas foram restauradas da cópia de segurança.",
+                pt: "O diário de notas rápidas não foi encontrado - as notas foram restauradas do backup.",
                 ar: "سجل الملاحظات السريعة مفقود - استُعيدت الملاحظات من النسخة الاحتياطية.",
                 hi: "त्वरित नोट्स का जर्नल नहीं मिला - नोट्स बैकअप से पुनर्स्थापित किए गए।",
                 bn: "দ্রুত নোটের জার্নাল পাওয়া যায়নি - নোটগুলি ব্যাকআপ থেকে পুনরুদ্ধার করা হয়েছে।",
@@ -372,26 +391,26 @@ namespace CyrFlip
                 ur: "ناقابلِ مطالعہ فوری نوٹ ریکارڈ: {0}۔ باقی تمام نوٹس موجود ہیں۔",
                 zh: "无法读取的快速笔记记录：{0} 条。其余笔记都在。");
 
-            Add("Notes live only on this computer, in a file encrypted with the DPAPI of your Windows account. CyrFlip never sends them anywhere and indexes them with nothing.",
-                ru: "Заметки хранятся только на этом компьютере, в зашифрованном DPAPI файле вашей учётной записи Windows. CyrFlip не отправляет их в сеть и ничем их не индексирует.",
-                uk: "Нотатки зберігаються лише на цьому комп'ютері, у зашифрованому DPAPI файлі вашого облікового запису Windows. CyrFlip не надсилає їх у мережу і нічим їх не індексує.",
-                de: "Notizen liegen nur auf diesem Computer, in einer mit der DPAPI Ihres Windows-Kontos verschlüsselten Datei. CyrFlip sendet sie nirgendwohin und indiziert sie mit nichts.",
-                it: "Le note restano solo su questo computer, in un file cifrato con la DPAPI del tuo account Windows. CyrFlip non le invia da nessuna parte e non le indicizza con nulla.",
-                es: "Las notas solo están en este equipo, en un archivo cifrado con la DPAPI de su cuenta de Windows. CyrFlip no las envía a ninguna parte ni las indexa con nada.",
-                fr: "Les notes ne se trouvent que sur cet ordinateur, dans un fichier chiffré par la DPAPI de votre compte Windows. CyrFlip ne les envoie nulle part et ne les indexe avec rien.",
-                pt: "As notas ficam apenas neste computador, em um arquivo criptografado com a DPAPI da sua conta do Windows. O CyrFlip não as envia a lugar nenhum nem as indexa com nada.",
-                ar: "تبقى الملاحظات على هذا الحاسوب فقط، في ملف مشفَّر بـ DPAPI الخاص بحساب Windows لديك. لا يرسلها CyrFlip إلى أي مكان ولا يفهرسها بأي أداة.",
-                hi: "नोट्स केवल इसी कंप्यूटर पर रहते हैं, आपके Windows खाते की DPAPI से एन्क्रिप्ट की गई फ़ाइल में। CyrFlip उन्हें कहीं नहीं भेजता और किसी चीज़ से अनुक्रमित नहीं करता।",
-                bn: "নোটগুলি কেবল এই কম্পিউটারেই থাকে, আপনার Windows অ্যাকাউন্টের DPAPI দিয়ে এনক্রিপ্ট করা একটি ফাইলে। CyrFlip সেগুলি কোথাও পাঠায় না এবং কিছু দিয়েই ইনডেক্স করে না।",
-                ur: "نوٹس صرف اسی کمپیوٹر پر رہتے ہیں، آپ کے Windows اکاؤنٹ کی DPAPI سے خفیہ کردہ فائل میں۔ CyrFlip انہیں کہیں نہیں بھیجتا اور کسی چیز سے فہرست بند نہیں کرتا۔",
-                zh: "笔记只保存在这台电脑上，存于用你的 Windows 账户 DPAPI 加密的文件中。CyrFlip 不会把它们发往任何地方，也不用任何方式为它们建立索引。");
+            Add("Windows encrypts notes on this computer for your account. CyrFlip sends them to your other devices only if you turn on sync. Windows Search does not index your notes.",
+                ru: "Windows шифрует заметки на этом компьютере для вашей учётной записи. CyrFlip отправляет их на другие ваши устройства, только если вы включите синхронизацию. Поиск Windows не индексирует заметки.",
+                uk: "Windows шифрує нотатки на цьому комп'ютері для вашого облікового запису. CyrFlip надсилає їх на інші ваші пристрої, лише якщо ви ввімкнете синхронізацію. Пошук Windows не індексує нотатки.",
+                de: "Windows verschlüsselt die Notizen auf diesem Computer für Ihr Konto. CyrFlip sendet sie nur an Ihre anderen Geräte, wenn Sie den Abgleich einschalten. Die Windows-Suche indiziert Ihre Notizen nicht.",
+                it: "Windows cifra le note su questo computer per il tuo account. CyrFlip le invia agli altri tuoi dispositivi solo se attivi la sincronizzazione. Windows Search non indicizza le note.",
+                es: "Windows cifra las notas en este equipo para tu cuenta. CyrFlip solo las envía a tus otros dispositivos si activas la sincronización. Windows Search no indexa tus notas.",
+                fr: "Windows chiffre les notes sur cet ordinateur pour votre compte. CyrFlip les envoie à vos autres appareils uniquement si vous activez la synchronisation. Windows Search n’indexe pas vos notes.",
+                pt: "O Windows criptografa as notas neste computador para a sua conta. O CyrFlip só as envia aos seus outros dispositivos se você ativar a sincronização. A Pesquisa do Windows não indexa suas notas.",
+                ar: "يشفّر Windows الملاحظات على هذا الحاسوب لحسابك. لا يرسلها CyrFlip إلى أجهزتك الأخرى إلا إذا فعّلت المزامنة. لا يفهرس بحث Windows ملاحظاتك.",
+                hi: "Windows इस कंप्यूटर पर आपके खाते के लिए नोट्स एन्क्रिप्ट करता है। CyrFlip उन्हें आपके दूसरे डिवाइसों पर तभी भेजता है जब आप सिंक चालू करते हैं। Windows खोज आपके नोट्स को अनुक्रमित नहीं करती।",
+                bn: "Windows এই কম্পিউটারে আপনার অ্যাকাউন্টের জন্য নোটগুলো এনক্রিপ্ট করে। আপনি সিঙ্ক চালু করলেই CyrFlip সেগুলো আপনার অন্য ডিভাইসে পাঠায়। Windows অনুসন্ধান আপনার নোটগুলো ইনডেক্স করে না।",
+                ur: "Windows اس کمپیوٹر پر آپ کے اکاؤنٹ کے لیے نوٹس کو خفیہ کرتا ہے۔ CyrFlip انہیں آپ کے دوسرے آلات پر صرف تب بھیجتا ہے جب آپ سنک آن کرتے ہیں۔ Windows تلاش آپ کے نوٹس کی فہرست نہیں بناتی۔",
+                zh: "Windows 会在这台电脑上为你的账户加密笔记。只有开启同步后，CyrFlip 才会将笔记发送到你的其他设备。Windows 搜索不会为笔记建立索引。");
 
             Add("This is not a secret store: do not keep passwords, production tokens or private keys here.",
                 ru: "Это не хранилище секретов: не сохраняйте здесь пароли, боевые токены и приватные ключи.",
                 uk: "Це не сховище секретів: не зберігайте тут паролі, бойові токени та приватні ключі.",
                 de: "Dies ist kein Geheimnisspeicher: Bewahren Sie hier keine Passwörter, Produktionstoken oder privaten Schlüssel auf.",
                 it: "Questo non è un archivio di segreti: non conservare qui password, token di produzione o chiavi private.",
-                es: "Esto no es un almacén de secretos: no guarde aquí contraseñas, tokens de producción ni claves privadas.",
+                es: "Esto no es un almacén de secretos: no guardes aquí contraseñas, tokens de producción ni claves privadas.",
                 fr: "Ceci n'est pas un coffre à secrets : n'y conservez ni mots de passe, ni jetons de production, ni clés privées.",
                 pt: "Isto não é um cofre de segredos: não guarde aqui senhas, tokens de produção ou chaves privadas.",
                 ar: "هذا ليس مخزنًا للأسرار: لا تحفظ هنا كلمات المرور أو رموز الإنتاج أو المفاتيح الخاصة.",
@@ -401,11 +420,11 @@ namespace CyrFlip
                 zh: "这不是密钥保管库：不要在这里保存密码、生产环境令牌和私钥。");
 
             Add("Notes live only on this computer and are encrypted with DPAPI. Do not keep passwords, production tokens or private keys here.",
-                ru: "Заметки хранятся только на этом компьютере и шифруются DPAPI. Не храните здесь пароли, боевые токены и приватные ключи.",
+                ru: "Заметки хранятся только на этом компьютере и зашифрованы средствами Windows для вашей учётной записи. Не храните здесь пароли, боевые токены и приватные ключи.",
                 uk: "Нотатки зберігаються лише на цьому комп'ютері й шифруються DPAPI. Не зберігайте тут паролі, бойові токени та приватні ключі.",
                 de: "Notizen liegen nur auf diesem Computer und sind mit DPAPI verschlüsselt. Bewahren Sie hier keine Passwörter, Produktionstoken oder privaten Schlüssel auf.",
                 it: "Le note restano solo su questo computer e sono cifrate con DPAPI. Non conservare qui password, token di produzione o chiavi private.",
-                es: "Las notas solo están en este equipo y se cifran con DPAPI. No guarde aquí contraseñas, tokens de producción ni claves privadas.",
+                es: "Las notas solo están en este equipo y se cifran con DPAPI. No guardes aquí contraseñas, tokens de producción ni claves privadas.",
                 fr: "Les notes ne se trouvent que sur cet ordinateur et sont chiffrées par DPAPI. N'y conservez ni mots de passe, ni jetons de production, ni clés privées.",
                 pt: "As notas ficam apenas neste computador e são criptografadas com DPAPI. Não guarde aqui senhas, tokens de produção ou chaves privadas.",
                 ar: "تبقى الملاحظات على هذا الحاسوب فقط وتُشفَّر بـ DPAPI. لا تحفظ هنا كلمات المرور أو رموز الإنتاج أو المفاتيح الخاصة.",
@@ -418,11 +437,11 @@ namespace CyrFlip
 
             // S0060 M7: a one-sentence description; "stored exactly as typed" is the note of the editor group.
             Add("A small local notepad: open it with a chord, drop in a fragment of code or a thought, close it.",
-                ru: "Маленький локальный блокнот: по хоткею открыть, бросить фрагмент кода или мысль, закрыть.",
-                uk: "Маленький локальний блокнот: за хоткеєм відкрити, кинути фрагмент коду чи думку, закрити.",
+                ru: "Маленький локальный блокнот: открыть по комбинации клавиш, записать фрагмент кода или мысль, закрыть.",
+                uk: "Маленький локальний блокнот: гарячою клавішею відкрити, кинути фрагмент коду чи думку, закрити.",
                 de: "Ein kleiner lokaler Notizblock: per Tastenkombination öffnen, einen Codeausschnitt oder Gedanken hineinwerfen, schließen.",
                 it: "Un piccolo blocco note locale: apri con una combinazione, butta dentro un frammento di codice o un pensiero, chiudi.",
-                es: "Un pequeño bloc de notas local: ábralo con una combinación, suelte un fragmento de código o una idea, ciérrelo.",
+                es: "Un pequeño bloc de notas local: ábrelo con una combinación, suelta un fragmento de código o una idea, ciérralo.",
                 fr: "Un petit bloc-notes local : ouvrez-le par un raccourci, jetez-y un fragment de code ou une idée, refermez-le.",
                 pt: "Um pequeno bloco de notas local: abra com um atalho, jogue lá um trecho de código ou uma ideia, feche.",
                 ar: "مفكرة محلية صغيرة: افتحها باختصار، وألقِ فيها مقتطف شيفرة أو فكرة، ثم أغلقها.",
@@ -446,11 +465,11 @@ namespace CyrFlip
                 zh: "文本按输入原样保存，没有标记、语法着色或自动排版，因此代码可以不做任何改动地贴回去。");
 
             Add("A small local notepad: open it with a chord, drop in a fragment of code or a thought, close it. The text is stored exactly as it is - no markup, no highlighting, no auto-formatting - so it can be pasted back into the code without a single change.",
-                ru: "Маленький локальный блокнот: по хоткею открыть, бросить фрагмент кода или мысль, закрыть. Текст хранится как есть - без разметки, подсветки и автоформатирования, - поэтому его можно вставить обратно в код без единого изменения.",
-                uk: "Маленький локальний блокнот: за хоткеєм відкрити, кинути фрагмент коду чи думку, закрити. Текст зберігається як є - без розмітки, підсвічування й автоформатування, - тому його можна вставити назад у код без жодної зміни.",
+                ru: "Маленький локальный блокнот: открыть по комбинации клавиш, записать фрагмент кода или мысль, закрыть. Текст хранится как есть - без разметки, подсветки и автоформатирования, - поэтому его можно вставить обратно в код без единого изменения.",
+                uk: "Маленький локальний блокнот: гарячою клавішею відкрити, кинути фрагмент коду чи думку, закрити. Текст зберігається як є - без розмітки, підсвічування й автоформатування, - тому його можна вставити назад у код без жодної зміни.",
                 de: "Ein kleiner lokaler Notizblock: per Tastenkombination öffnen, einen Codeausschnitt oder Gedanken hineinwerfen, schließen. Der Text wird unverändert gespeichert - ohne Markup, Hervorhebung und Autoformatierung -, sodass er ohne eine einzige Änderung zurück in den Code eingefügt werden kann.",
                 it: "Un piccolo blocco note locale: apri con una combinazione, butta dentro un frammento di codice o un pensiero, chiudi. Il testo è conservato così com'è - senza markup, evidenziazione o formattazione automatica - quindi può essere incollato di nuovo nel codice senza una sola modifica.",
-                es: "Un pequeño bloc de notas local: ábralo con una combinación, suelte un fragmento de código o una idea, ciérrelo. El texto se guarda tal cual - sin marcado, resaltado ni formato automático -, por lo que puede pegarse de vuelta en el código sin un solo cambio.",
+                es: "Un pequeño bloc de notas local: ábrelo con una combinación, suelta un fragmento de código o una idea, ciérralo. El texto se guarda tal cual - sin marcado, resaltado ni formato automático -, por lo que puede pegarse de vuelta en el código sin un solo cambio.",
                 fr: "Un petit bloc-notes local : ouvrez-le par un raccourci, jetez-y un fragment de code ou une idée, refermez-le. Le texte est conservé tel quel - sans balisage, coloration ni mise en forme automatique - et peut donc être recollé dans le code sans la moindre modification.",
                 pt: "Um pequeno bloco de notas local: abra com um atalho, jogue lá um trecho de código ou uma ideia, feche. O texto é guardado exatamente como está - sem marcação, realce ou formatação automática -, então pode ser colado de volta no código sem uma única alteração.",
                 ar: "مفكرة محلية صغيرة: افتحها باختصار، وألقِ فيها مقتطف شيفرة أو فكرة، ثم أغلقها. يُحفظ النص كما هو تمامًا - بلا ترميز ولا تلوين ولا تنسيق تلقائي - فيمكن لصقه في الشيفرة مرة أخرى دون أي تغيير.",
@@ -467,7 +486,7 @@ namespace CyrFlip
 
             Add("While it is off, CyrFlip neither reads nor creates the notes file, the tray has no notes entry and the chord is not bound. Notes already saved stay on disk.",
                 ru: "Пока выключено, CyrFlip не читает и не создаёт файл заметок, в трее нет пункта заметок и комбинация не назначена. Уже сохранённые заметки остаются на диске.",
-                uk: "Поки вимкнено, CyrFlip не читає і не створює файл нотаток, у треї немає пункту нотаток, а комбінація не призначена. Уже збережені нотатки залишаються на диску.",
+                uk: "Поки вимкнено, CyrFlip не читає і не створює файл нотаток, у треї немає пункту нотаток, а гарячу клавішу не призначено. Уже збережені нотатки залишаються на диску.",
                 de: "Solange es aus ist, liest und erstellt CyrFlip die Notizdatei nicht, das Infobereichsmenü hat keinen Notizeintrag und die Tastenkombination ist nicht belegt. Bereits gespeicherte Notizen bleiben auf der Festplatte.",
                 it: "Finché è disattivato, CyrFlip non legge né crea il file delle note, l'area di notifica non ha la voce note e la combinazione non è assegnata. Le note già salvate restano sul disco.",
                 es: "Mientras está desactivado, CyrFlip no lee ni crea el archivo de notas, la bandeja no tiene entrada de notas y la combinación no está asignada. Las notas ya guardadas permanecen en el disco.",
@@ -486,7 +505,7 @@ namespace CyrFlip
 
             Add("Creates a new note at once and puts the caret in the body - the thought can be written down without pressing anything else. One chord cannot be given to two CyrFlip actions.",
                 ru: "Сразу создаёт новую заметку и ставит курсор в поле текста - записать мысль можно, ничего больше не нажимая. Одну комбинацию нельзя отдать двум действиям CyrFlip.",
-                uk: "Одразу створює нову нотатку й ставить курсор у поле тексту - записати думку можна, більше нічого не натискаючи. Одну комбінацію не можна віддати двом діям CyrFlip.",
+                uk: "Одразу створює нову нотатку й ставить курсор у поле тексту - записати думку можна, більше нічого не натискаючи. Одну гарячу клавішу не можна віддати двом діям CyrFlip.",
                 de: "Erstellt sofort eine neue Notiz und setzt die Schreibmarke in den Text - der Gedanke lässt sich festhalten, ohne noch etwas zu drücken. Eine Kombination kann nicht zwei CyrFlip-Aktionen gehören.",
                 it: "Crea subito una nuova nota e mette il cursore nel testo: il pensiero si annota senza premere altro. Una combinazione non può appartenere a due azioni di CyrFlip.",
                 es: "Crea al instante una nota nueva y coloca el cursor en el texto: la idea se anota sin pulsar nada más. Una combinación no puede pertenecer a dos acciones de CyrFlip.",
@@ -512,10 +531,10 @@ namespace CyrFlip
                 fr: "Comme l'entrée « Notes rapides » du menu de la zone de notification : ouvre la liste sans créer de nouvelle note.",
                 pt: "O mesmo que o item «Notas rápidas» no menu da bandeja: abre a lista sem criar uma nota nova.",
                 ar: "مثل عنصر «ملاحظات سريعة» في قائمة منطقة الإشعارات: يفتح القائمة دون إنشاء ملاحظة جديدة.",
-                hi: "ट्रे मेनू की «त्वरित नोट्स» प्रविष्टि के समान: नया नोट बनाए बिना सूची खोलता है।",
-                bn: "ট্রে মেনুর «দ্রুত নোট» এন্ট্রির মতোই: নতুন নোট না বানিয়ে তালিকা খোলে।",
+                hi: "ट्रे मेनू की “त्वरित नोट्स” प्रविष्टि के समान: नया नोट बनाए बिना सूची खोलता है।",
+                bn: "ট্রে মেনুর “দ্রুত নোট” এন্ট্রির মতোই: নতুন নোট না বানিয়ে তালিকা খোলে।",
                 ur: "ٹرے مینو کے «فوری نوٹس» اندراج جیسا: نیا نوٹ بنائے بغیر فہرست کھولتا ہے۔",
-                zh: "与托盘菜单中的「快速笔记」相同：打开列表，不新建笔记。");
+                zh: "与托盘菜单中的“快速笔记”相同：打开列表，不新建笔记。");
 
             Add("Editor",
                 ru: "Редактор", uk: "Редактор", de: "Editor", it: "Editor",
@@ -535,7 +554,7 @@ namespace CyrFlip
                 uk: "Типово вимкнено: тіло нотатки частіше код, ніж проза, а перенесений рядок коду доводиться подумки збирати назад. Увімкніть, якщо пишете тут текст.",
                 de: "Standardmäßig aus: Der Inhalt einer Notiz ist häufiger Code als Prosa, und eine umbrochene Codezeile muss man im Kopf wieder zusammensetzen. Schalten Sie es ein, wenn Sie hier Text schreiben.",
                 it: "Disattivato per impostazione predefinita: il corpo di una nota è più spesso codice che prosa, e una riga di codice mandata a capo va ricomposta a mente. Attivalo se qui scrivi testo.",
-                es: "Desactivado de forma predeterminada: el cuerpo de una nota es más a menudo código que prosa, y una línea de código ajustada hay que recomponerla mentalmente. Actívelo si aquí escribe texto.",
+                es: "Desactivado de forma predeterminada: el cuerpo de una nota es más a menudo código que prosa, y una línea de código ajustada hay que recomponerla mentalmente. Actívalo si aquí escribes texto.",
                 fr: "Désactivé par défaut : le corps d'une note est plus souvent du code que de la prose, et une ligne de code renvoyée à la ligne doit être reconstituée mentalement. Activez-le si vous écrivez du texte ici.",
                 pt: "Desligado por padrão: o corpo de uma nota é mais vezes código do que prosa, e uma linha de código quebrada precisa ser remontada mentalmente. Ligue se você escreve texto aqui.",
                 ar: "معطَّل افتراضيًا: متن الملاحظة شيفرة أكثر مما هو نثر، وسطر الشيفرة الملتف يلزم إعادة تجميعه ذهنيًا. فعِّله إن كنت تكتب هنا نصًا.",
@@ -619,7 +638,7 @@ namespace CyrFlip
                 ur: "تمام نوٹس Markdown میں برآمد کریں...", zh: "把全部笔记导出为 Markdown...");
 
             Add("One file with every note in order. The exported file is no longer protected by DPAPI - anyone with access to the folder can read it.",
-                ru: "Один файл со всеми заметками по порядку. Экспортированный файл уже не защищён DPAPI - его прочитает любой, у кого есть доступ к папке.",
+                ru: "Один файл со всеми заметками по порядку. Экспортированный файл не зашифрован - его прочитает любой, у кого есть доступ к папке.",
                 uk: "Один файл з усіма нотатками по порядку. Експортований файл уже не захищений DPAPI - його прочитає будь-хто, хто має доступ до теки.",
                 de: "Eine Datei mit allen Notizen der Reihe nach. Die exportierte Datei ist nicht mehr durch DPAPI geschützt - jeder mit Zugriff auf den Ordner kann sie lesen.",
                 it: "Un solo file con tutte le note in ordine. Il file esportato non è più protetto da DPAPI: può leggerlo chiunque abbia accesso alla cartella.",
@@ -646,26 +665,34 @@ namespace CyrFlip
                 it: "Elimina tutte le note, il registro e la sua copia di riserva. Non è possibile annullare.",
                 es: "Elimina todas las notas, el diario y su copia de seguridad. No se puede deshacer.",
                 fr: "Supprime toutes les notes, le journal et sa sauvegarde. Il n'y a pas d'annulation.",
-                pt: "Exclui todas as notas, o diário e sua cópia de segurança. Não há como desfazer.",
+                pt: "Exclui todas as notas, o diário e seu backup. Não há como desfazer.",
                 ar: "يحذف كل الملاحظات والسجل ونسخته الاحتياطية. لا يمكن التراجع.",
                 hi: "सभी नोट्स, जर्नल और उसका बैकअप हटा देता है। पूर्ववत करना संभव नहीं है।",
                 bn: "সব নোট, জার্নাল ও তার ব্যাকআপ মুছে দেয়। পূর্বাবস্থায় ফেরানো যাবে না।",
                 ur: "تمام نوٹس، جرنل اور اس کا بیک اپ حذف کر دیتا ہے۔ واپسی ممکن نہیں۔",
                 zh: "删除全部笔记、日志及其备份。无法撤销。");
 
-            Add("Notes lie only on this computer and are encrypted with Windows DPAPI for your account. CyrFlip does not send them anywhere, does not index them with Windows Search and does not turn clipboard-history entries into notes - there is a separate command for that. This is not a secret store: do not keep passwords, production tokens or private keys here.",
-                ru: "Заметки лежат только на этом компьютере и шифруются Windows DPAPI для вашей учётной записи. CyrFlip не отправляет их в сеть, не индексирует их поиском Windows и не превращает записи истории буфера в заметки - для этого есть отдельная команда. Это не хранилище секретов: не сохраняйте здесь пароли, боевые токены и приватные ключи.",
-                uk: "Нотатки лежать лише на цьому комп'ютері й шифруються Windows DPAPI для вашого облікового запису. CyrFlip не надсилає їх у мережу, не індексує їх пошуком Windows і не перетворює записи історії буфера на нотатки - для цього є окрема команда. Це не сховище секретів: не зберігайте тут паролі, бойові токени та приватні ключі.",
-                de: "Notizen liegen nur auf diesem Computer und werden mit der Windows-DPAPI für Ihr Konto verschlüsselt. CyrFlip sendet sie nirgendwohin, indiziert sie nicht mit der Windows-Suche und macht aus Einträgen des Zwischenablageverlaufs keine Notizen - dafür gibt es einen eigenen Befehl. Dies ist kein Geheimnisspeicher: Bewahren Sie hier keine Passwörter, Produktionstoken oder privaten Schlüssel auf.",
-                it: "Le note restano solo su questo computer e sono cifrate con la DPAPI di Windows per il tuo account. CyrFlip non le invia da nessuna parte, non le indicizza con la ricerca di Windows e non trasforma le voci della cronologia degli appunti in note: per questo c'è un comando a parte. Questo non è un archivio di segreti: non conservare qui password, token di produzione o chiavi private.",
-                es: "Las notas están solo en este equipo y se cifran con la DPAPI de Windows para su cuenta. CyrFlip no las envía a ninguna parte, no las indexa con la búsqueda de Windows y no convierte las entradas del historial del portapapeles en notas: para eso hay un comando aparte. Esto no es un almacén de secretos: no guarde aquí contraseñas, tokens de producción ni claves privadas.",
-                fr: "Les notes ne se trouvent que sur cet ordinateur et sont chiffrées par la DPAPI de Windows pour votre compte. CyrFlip ne les envoie nulle part, ne les indexe pas avec la recherche Windows et ne transforme pas les entrées de l'historique du presse-papiers en notes : il existe une commande distincte pour cela. Ceci n'est pas un coffre à secrets : n'y conservez ni mots de passe, ni jetons de production, ni clés privées.",
-                pt: "As notas ficam apenas neste computador e são criptografadas com a DPAPI do Windows para a sua conta. O CyrFlip não as envia a lugar nenhum, não as indexa com a pesquisa do Windows e não transforma entradas do histórico da área de transferência em notas - há um comando separado para isso. Isto não é um cofre de segredos: não guarde aqui senhas, tokens de produção ou chaves privadas.",
-                ar: "تبقى الملاحظات على هذا الحاسوب فقط وتُشفَّر بـ DPAPI في Windows لحسابك. لا يرسلها CyrFlip إلى أي مكان، ولا يفهرسها ببحث Windows، ولا يحوّل عناصر سجل الحافظة إلى ملاحظات - لذلك أمر منفصل. هذا ليس مخزنًا للأسرار: لا تحفظ هنا كلمات المرور أو رموز الإنتاج أو المفاتيح الخاصة.",
-                hi: "नोट्स केवल इसी कंप्यूटर पर रहते हैं और आपके खाते के लिए Windows DPAPI से एन्क्रिप्ट होते हैं। CyrFlip उन्हें कहीं नहीं भेजता, Windows खोज से अनुक्रमित नहीं करता और क्लिपबोर्ड इतिहास की प्रविष्टियों को नोट्स में नहीं बदलता - उसके लिए अलग आदेश है। यह गोपनीय जानकारी का भंडार नहीं है: यहाँ पासवर्ड, उत्पादन टोकन और निजी कुंजियाँ न रखें।",
-                bn: "নোটগুলি কেবল এই কম্পিউটারেই থাকে এবং আপনার অ্যাকাউন্টের জন্য Windows DPAPI দিয়ে এনক্রিপ্ট করা হয়। CyrFlip সেগুলি কোথাও পাঠায় না, Windows অনুসন্ধানে ইনডেক্স করে না এবং ক্লিপবোর্ড ইতিহাসের এন্ট্রিকে নোটে পরিণত করে না - তার জন্য আলাদা কমান্ড আছে। এটি গোপন তথ্যের ভাণ্ডার নয়: এখানে পাসওয়ার্ড, প্রোডাকশন টোকেন বা প্রাইভেট কি রাখবেন না।",
-                ur: "نوٹس صرف اسی کمپیوٹر پر رہتے ہیں اور آپ کے اکاؤنٹ کے لیے Windows DPAPI سے خفیہ کیے جاتے ہیں۔ CyrFlip انہیں کہیں نہیں بھیجتا، Windows تلاش سے فہرست بند نہیں کرتا اور کلپ بورڈ تاریخ کے اندراجات کو نوٹس میں تبدیل نہیں کرتا - اس کے لیے الگ کمانڈ ہے۔ یہ رازوں کا ذخیرہ نہیں ہے: یہاں پاس ورڈ، پروڈکشن ٹوکن اور نجی کلیدیں محفوظ نہ کریں۔",
-                zh: "笔记只存放在这台电脑上，并用你账户的 Windows DPAPI 加密。CyrFlip 不会把它们发往任何地方，不用 Windows 搜索为其建立索引，也不会把剪贴板历史条目变成笔记 - 那有单独的命令。这不是密钥保管库：不要在这里保存密码、生产环境令牌和私钥。");
+            Add("Windows encrypts notes on this computer for your account. CyrFlip sends them to your other devices only if you turn on sync. CyrFlip does not index them with Windows Search and does not turn clipboard-history entries into notes - there is a separate command for that. This is not a secret store: do not keep passwords, production tokens or private keys here.",
+                ru: "Windows шифрует заметки на этом компьютере для вашей учётной записи. CyrFlip отправляет их на другие ваши устройства, только если вы включите синхронизацию. CyrFlip не индексирует их поиском Windows и не превращает записи истории буфера в заметки - для этого есть отдельная команда. Это не хранилище секретов: не сохраняйте здесь пароли, боевые токены и приватные ключи.",
+                uk: "Windows шифрує нотатки на цьому комп'ютері для вашого облікового запису. CyrFlip надсилає їх на інші ваші пристрої, лише якщо ви ввімкнете синхронізацію. CyrFlip не індексує їх пошуком Windows і не перетворює записи історії буфера на нотатки - для цього є окрема команда. Це не сховище секретів: не зберігайте тут паролі, бойові токени та приватні ключі.",
+                de: "Windows verschlüsselt die Notizen auf diesem Computer für Ihr Konto. CyrFlip sendet sie nur an Ihre anderen Geräte, wenn Sie den Abgleich einschalten. CyrFlip indiziert sie nicht mit der Windows-Suche und macht aus Einträgen des Zwischenablageverlaufs keine Notizen - dafür gibt es einen eigenen Befehl. Dies ist kein Geheimnisspeicher: Bewahren Sie hier keine Passwörter, Produktionstoken oder privaten Schlüssel auf.",
+                it: "Windows cifra le note su questo computer per il tuo account. CyrFlip le invia agli altri tuoi dispositivi solo se attivi la sincronizzazione. CyrFlip non le indicizza con la ricerca di Windows e non trasforma le voci della cronologia degli appunti in note: per questo c'è un comando a parte. Questo non è un archivio di segreti: non conservare qui password, token di produzione o chiavi private.",
+                es: "Windows cifra las notas en este equipo para tu cuenta. CyrFlip solo las envía a tus otros dispositivos si activas la sincronización. CyrFlip no las indexa con la búsqueda de Windows y no convierte las entradas del historial del portapapeles en notas: para eso hay un comando aparte. Esto no es un almacén de secretos: no guardes aquí contraseñas, tokens de producción ni claves privadas.",
+                fr: "Windows chiffre les notes sur cet ordinateur pour votre compte. CyrFlip les envoie à vos autres appareils uniquement si vous activez la synchronisation. CyrFlip ne les indexe pas avec la recherche Windows et ne transforme pas les entrées de l'historique du presse-papiers en notes : il existe une commande distincte pour cela. Ceci n'est pas un coffre à secrets : n'y conservez ni mots de passe, ni jetons de production, ni clés privées.",
+                pt: "O Windows criptografa as notas neste computador para a sua conta. O CyrFlip só as envia aos seus outros dispositivos se você ativar a sincronização. O CyrFlip não as indexa com a pesquisa do Windows e não transforma entradas do histórico da área de transferência em notas - há um comando separado para isso. Isto não é um cofre de segredos: não guarde aqui senhas, tokens de produção ou chaves privadas.",
+                ar: "يشفّر Windows الملاحظات على هذا الحاسوب لحسابك. لا يرسلها CyrFlip إلى أجهزتك الأخرى إلا إذا فعّلت المزامنة. لا يفهرسها CyrFlip ببحث Windows، ولا يحوّل عناصر سجل الحافظة إلى ملاحظات - لذلك أمر منفصل. هذا ليس مخزنًا للأسرار: لا تحفظ هنا كلمات المرور أو رموز الإنتاج أو المفاتيح الخاصة.",
+                hi: "Windows इस कंप्यूटर पर आपके खाते के लिए नोट्स एन्क्रिप्ट करता है। CyrFlip उन्हें आपके दूसरे डिवाइसों पर तभी भेजता है जब आप सिंक चालू करते हैं। CyrFlip उन्हें Windows खोज से अनुक्रमित नहीं करता और क्लिपबोर्ड इतिहास की प्रविष्टियों को नोट्स में नहीं बदलता - उसके लिए अलग आदेश है। यह गोपनीय जानकारी का भंडार नहीं है: यहाँ पासवर्ड, उत्पादन टोकन और निजी कुंजियाँ न रखें।",
+                bn: "Windows এই কম্পিউটারে আপনার অ্যাকাউন্টের জন্য নোটগুলো এনক্রিপ্ট করে। আপনি সিঙ্ক চালু করলেই CyrFlip সেগুলো আপনার অন্য ডিভাইসে পাঠায়। CyrFlip সেগুলো Windows অনুসন্ধানে ইনডেক্স করে না এবং ক্লিপবোর্ড ইতিহাসের এন্ট্রিকে নোটে পরিণত করে না - তার জন্য আলাদা কমান্ড আছে। এটি গোপন তথ্যের ভাণ্ডার নয়: এখানে পাসওয়ার্ড, প্রোডাকশন টোকেন বা প্রাইভেট কি রাখবেন না।",
+                ur: "Windows اس کمپیوٹر پر آپ کے اکاؤنٹ کے لیے نوٹس کو خفیہ کرتا ہے۔ CyrFlip انہیں آپ کے دوسرے آلات پر صرف تب بھیجتا ہے جب آپ سنک آن کرتے ہیں۔ CyrFlip انہیں Windows تلاش سے فہرست بند نہیں کرتا اور کلپ بورڈ تاریخ کے اندراجات کو نوٹس میں تبدیل نہیں کرتا - اس کے لیے الگ کمانڈ ہے۔ یہ رازوں کا ذخیرہ نہیں ہے: یہاں پاس ورڈ، پروڈکشن ٹوکن اور نجی کلیدیں محفوظ نہ کریں۔",
+                zh: "Windows 会在这台电脑上为你的账户加密笔记。只有开启同步后，CyrFlip 才会将笔记发送到你的其他设备。CyrFlip 不用 Windows 搜索为其建立索引，也不会把剪贴板历史条目变成笔记 - 那有单独的命令。这不是密钥保管库：不要在这里保存密码、生产环境令牌和私钥。");
+
+            Add("No account configured",
+                ru: "Учётная запись не настроена", uk: "Обліковий запис не налаштовано",
+                de: "Kein Konto eingerichtet", it: "Nessun account configurato",
+                es: "Ninguna cuenta configurada", fr: "Aucun compte configuré",
+                pt: "Nenhuma conta configurada", ar: "لم يُعدّ أي حساب",
+                hi: "कोई खाता सेट नहीं है", bn: "কোনো অ্যাকাউন্ট সেট করা নেই",
+                ur: "کوئی اکاؤنٹ ترتیب نہیں دیا گیا", zh: "未配置账户");
 
             Add("No notes found.",
                 ru: "Заметок нет.",

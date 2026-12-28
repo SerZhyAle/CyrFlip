@@ -37,23 +37,23 @@ Import-Module (Join-Path $repo 'scripts\checks\CheckVerdict.psm1') -Force
 Set-CheckSubject 'uitest/Test-AuditRig'
 
 $work = Join-Path ([IO.Path]::GetTempPath()) ('CyrFlip-auditrig-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
-New-Item -ItemType Directory -Path $work | Out-Null
+New-FileDoDirectory -Path $work -Permanent
 $cmd = Join-Path $work 'cmd.txt'
 $ready = Join-Path $work 'ready.txt'
-$hostExe = (Get-Process -Id $PID).Path
+$me = Get-FileDoProcesses -Name @([Diagnostics.Process]::GetCurrentProcess().ProcessName) | Where-Object { $_.pid -eq $PID } | Select-Object -First 1
+$hostExe = if ($me -and $me.path) { $me.path } else { (Get-Process -Id $PID).Path }
 $victim = $null
 
 function Send-VictimCommand([string]$Line, [int]$TimeoutMs = 5000) {
     Set-Content -Path $cmd -Value $Line -Encoding ASCII
-    $waited = Wait-AuditCondition -Condition { -not (Test-Path $cmd) } -TimeoutMs $TimeoutMs -PollMs 5
-    if ($waited -lt 0) { throw "The victim did not take '$Line' within $TimeoutMs ms." }
+    if (-not (Wait-FileDoPath -Path $cmd -Condition 'absent' -Timeout "${TimeoutMs}ms")) { throw "The victim did not take '$Line' within $TimeoutMs ms." }
 }
 
 try {
     $victim = Start-Process -FilePath $hostExe -PassThru -WindowStyle Hidden -ArgumentList @(
         '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'AuditVictim.ps1'),
         '-CommandFile', $cmd, '-ReadyFile', $ready)
-    if ((Wait-AuditCondition -Condition { Test-Path $ready } -TimeoutMs 20000 -PollMs 50) -lt 0) {
+    if (-not (Wait-FileDoPath -Path $ready -Condition 'exists' -Timeout '20s')) {
         Add-CheckFinding -Severity notverified -Name 'victim-not-ready' -Reason 'the stand-in process did not come up within 20 s'
         Complete-Check
     }
@@ -108,8 +108,8 @@ try {
     }
 }
 finally {
-    try { if ($victim -and -not $victim.HasExited) { Set-Content -Path $cmd -Value 'exit' -Encoding ASCII; [void](Wait-FileDoPid -ProcessId $victim.Id -Timeout '2s') } } catch { }
-    try { if ($victim -and -not $victim.HasExited) { Stop-Process -Id $victim.Id -Force } } catch { }
+    try { if ($victim -and -not $victim.HasExited) { Write-FileDoText -Path $cmd -Content ('exit' + [Environment]::NewLine) -Encoding ([Text.Encoding]::ASCII); [void](Wait-FileDoPid -ProcessId $victim.Id -Timeout '2s') } } catch { }
+    Stop-FileDoChild $victim
     Remove-FileDoItem -Path $work -Permanent -IgnoreErrors
 }
 

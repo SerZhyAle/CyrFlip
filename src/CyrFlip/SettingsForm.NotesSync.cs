@@ -18,6 +18,7 @@ namespace CyrFlip
             AutoSize = true, UseMnemonic = false, MaximumSize = new Size(890, 0), ForeColor = ThemePalette.Light.TextMuted,
             Margin = new Padding(3, 4, 3, 6),
         };
+        private Button? _quickNotesSyncNow;
         private bool _quickNotesSyncFilling;
 
         /// <summary>The person pressed "Sync now".</summary>
@@ -43,7 +44,7 @@ namespace CyrFlip
                 QuickNotesSettingChanged(() => _config.QuickNotesSync = _quickNotesSync.Checked, reload: true);
             _quickNotesSyncEntry.SelectedIndexChanged += (_, _) =>
             {
-                if (_quickNotesSyncFilling || !(_quickNotesSyncEntry.SelectedItem is SyncEntryItem item)) return;
+                if (_quickNotesSyncFilling || !(_quickNotesSyncEntry.SelectedItem is SyncEntryItem item) || string.IsNullOrEmpty(item.Id)) return;
                 QuickNotesSettingChanged(() => _config.QuickNotesSyncEntry = item.Id, reload: true);
             };
 
@@ -51,15 +52,17 @@ namespace CyrFlip
             entryRow.Controls.Add(new Label { Text = "Account for the notes:", AutoSize = true, Tag = "caption", Padding = new Padding(0, 7, 0, 0) });
             entryRow.Controls.Add(_quickNotesSyncEntry);
 
-            Button syncNow = Button("Sync now", () => QuickNotesSyncNowRequested?.Invoke(this, EventArgs.Empty));
-            syncNow.Name = "setting.quick-notes-sync-now";
+            _quickNotesSyncNow = Button("Sync now", AppGlyphs.Refresh, () => QuickNotesSyncNowRequested?.Invoke(this, EventArgs.Empty));
+            _quickNotesSyncNow.Name = "setting.quick-notes-sync-now";
 
             return Group("notes/sync", "Sync with your other devices",
+                Note("Off by default. When on, the notes go through the exchange server to your other devices of the same account and come back from them. They are encrypted on this computer for your own devices: whoever runs the server sees only how many notes there are, their sizes and when they changed."),
+                Note(ExchangeMessages.HonestText),
                 Track(Setting(_quickNotesSync,
-                    "Off by default. When on, the notes go through the exchange server to your other devices of the same account and come back from them. They are encrypted on this computer for your own devices: whoever runs the server sees only how many notes there are, their sizes and when they changed. Turning it off stops the sync and deletes nothing, here or on the server.")),
+                    "Turning it off stops the sync and deletes nothing, here or on the server.")),
                 Track(Setting(entryRow,
                     "The notes sync with one account only. Add an account on the \"Exchange server\" page.")),
-                Track(Setting(syncNow,
+                Track(Setting(_quickNotesSyncNow,
                     "Sends what changed on this computer and brings what changed on your other devices. The sync also runs on its own a few seconds after you change a note.")),
                 _quickNotesSyncStatus);
         }
@@ -74,15 +77,27 @@ namespace CyrFlip
             {
                 _quickNotesSyncEntry.Items.Clear();
                 ExchangeAccountEntry? chosen = NotesSyncGate.Entry(_config);
-                foreach (ExchangeAccountEntry entry in NotesSyncGate.Candidates(_config))
+                var candidates = NotesSyncGate.Candidates(_config);
+                if (candidates.Count == 0)
                 {
-                    var item = new SyncEntryItem(entry.Id, ExchangeClipboardService.LabelOf(entry));
-                    _quickNotesSyncEntry.Items.Add(item);
-                    if (chosen != null && chosen.Id == entry.Id) _quickNotesSyncEntry.SelectedItem = item;
+                    _quickNotesSyncEntry.Items.Add(new SyncEntryItem("", Translate("No account configured")));
+                    _quickNotesSyncEntry.SelectedIndex = 0;
                 }
-                _quickNotesSyncEntry.Enabled = _config.EnableQuickNotes && _quickNotesSyncEntry.Items.Count > 1;
+                else
+                {
+                    foreach (ExchangeAccountEntry entry in candidates)
+                    {
+                        var item = new SyncEntryItem(entry.Id, ExchangeClipboardService.LabelOf(entry));
+                        _quickNotesSyncEntry.Items.Add(item);
+                        if (chosen != null && chosen.Id == entry.Id) _quickNotesSyncEntry.SelectedItem = item;
+                    }
+                }
+                _quickNotesSyncEntry.Enabled = _config.EnableQuickNotes && candidates.Count > 1;
             }
             finally { _quickNotesSyncFilling = false; }
+
+            if (_quickNotesSyncNow != null)
+                _quickNotesSyncNow.Enabled = NotesSyncGate.Live(_config);
 
             RefreshQuickNotesSyncStatus();
         }

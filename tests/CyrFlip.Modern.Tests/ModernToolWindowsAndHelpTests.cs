@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Threading.Tasks;
 using System.Windows;
 using CyrFlip.Modern.Host;
 using CyrFlip.Modern.Ui;
@@ -89,7 +90,7 @@ namespace CyrFlip.Modern.Tests
         }
 
         [Fact]
-        public void TrayMenuBuilderRespectsOptionalModuleVisibility()
+        public async Task TrayMenuBuilderRespectsOptionalModuleVisibility()
         {
             var offSnap = new TrayMenuSnapshot
             {
@@ -103,18 +104,33 @@ namespace CyrFlip.Modern.Tests
                 KeepScreenText = "Keep screen",
                 ScreenshotRegionText = "Region",
                 ScreenshotFullText = "Full",
+                HotkeysEnabledText = "Hotkeys enabled",
+                HotkeysEnabled = false,
                 HotkeysOverviewText = "Hotkeys",
                 HelpText = "Help",
                 SettingsText = "Settings...",
                 ExitText = "Exit",
             };
-            IReadOnlyList<KitCommand> offCmds = TrayMenuBuilder.BuildCommands(offSnap, new TrayMenuActions());
+            bool toggledHotkeys = false;
+            var actions = new TrayMenuActions { ToggleHotkeysEnabled = () => toggledHotkeys = true };
+            IReadOnlyList<KitCommand> offCmds = TrayMenuBuilder.BuildCommands(offSnap, actions);
+            KitCommand hotkeysEnableOff = Assert.Single(offCmds, c => c.Id == "tray.hotkeys.enable");
+            Assert.Equal("Hotkeys enabled", hotkeysEnableOff.Caption);
+            Assert.NotNull(hotkeysEnableOff.Checked);
+            Assert.False(hotkeysEnableOff.Checked!());
+            await hotkeysEnableOff.Run(new Sza.UiKit.Model.CommandContext(null!, null!, null!));
+            Assert.True(toggledHotkeys);
+            Assert.DoesNotContain(offCmds, c => c.Id == "tray.history.show");
+            Assert.Contains(offCmds, c => c.Id == "tray.history.enable");
             Assert.DoesNotContain(offCmds, c => c.Id == "tray.quicknotes");
             Assert.DoesNotContain(offCmds, c => c.Id == "tray.launcher");
             Assert.DoesNotContain(offCmds, c => c.Id == "tray.trafficlight");
             Assert.Contains(offCmds, c => c.Id == "tray.settings");
             Assert.Contains(offCmds, c => c.Id == "tray.exit");
 
+            offSnap.HotkeysEnabled = true;
+            offSnap.HistoryEnabled = true;
+            offSnap.HistoryShortcut = "Ctrl+Shift+F10";
             offSnap.QuickNotesVisible = true;
             offSnap.QuickNotesText = "Quick notes";
             offSnap.LauncherVisible = true;
@@ -125,25 +141,62 @@ namespace CyrFlip.Modern.Tests
                 new TrayMenuScenarioSnapshot { Name = "Calc", Shortcut = "Ctrl+Alt+1", Scenario = new LauncherScenario { Name = "Calc" } },
             };
             IReadOnlyList<KitCommand> onCmds = TrayMenuBuilder.BuildCommands(offSnap, new TrayMenuActions());
+            KitCommand hotkeysEnableOn = Assert.Single(onCmds, c => c.Id == "tray.hotkeys.enable");
+            Assert.True(hotkeysEnableOn.Checked!());
+            KitCommand showHistory = Assert.Single(onCmds, c => c.Id == "tray.history.show");
+            Assert.Equal("Ctrl+Shift+F10", showHistory.Shortcut);
             KitCommand launcher = Assert.Single(onCmds, c => c.Id == "tray.launcher");
             Assert.NotNull(launcher.Submenu);
-            Assert.Equal(2, launcher.Submenu!().Length);
+            KitCommand[] launcherItems = launcher.Submenu!();
+            Assert.Equal(2, launcherItems.Length);
+            Assert.Equal("Ctrl+Alt+1", launcherItems[0].Shortcut);
             Assert.Contains(onCmds, c => c.Id == "tray.quicknotes");
+        }
+
+        [Fact]
+        public void TrayMenuFoldsGroupsUntilItFitsTheWorkArea()
+        {
+            var snap = new TrayMenuSnapshot
+            {
+                HistoryEnabled = true,
+                LauncherVisible = true,
+                TranslateVisible = true,
+                QuickNotesVisible = true,
+                SymbolsVisible = true,
+                TrafficLightVisible = true,
+                ExchangeVisible = true,
+                ExchangeCancelVisible = true,
+                ScheduledVisible = true,
+                KeepAwakeTimerActive = true,
+            };
+            var actions = new TrayMenuActions();
+            Assert.DoesNotContain(TrayMenuBuilder.BuildCommands(snap, actions), c => c.Id.StartsWith("tray.group."));
+
+            snap.MaxMenuHeight = 492; // 1080p at 200%: a 984 px work area
+            IReadOnlyList<KitCommand> fitted = TrayMenuBuilder.BuildCommands(snap, actions);
+            Assert.True(TrayMenuBuilder.EstimateHeight(fitted) <= snap.MaxMenuHeight);
+            foreach (string id in new[] { "tray.help", "tray.settings", "tray.exit" })
+                Assert.Contains(fitted, c => c.Id == id);
+            KitCommand keepAwake = Assert.Single(fitted, c => c.Id == "tray.group.keepawake");
+            Assert.Contains(keepAwake.Submenu!(), c => c.Id == "tray.keepawake.timed.30m");
+            Assert.DoesNotContain(keepAwake.Submenu!(), c => c.Submenu != null);
         }
 
         [Fact]
         public void RemoteControl015ManifestAndOnboardingHold()
         {
             AppCommandManifest manifest = AppCommandManifest.Shipped;
-            Assert.Equal("1.18", manifest.CliVersion);
+            Assert.Equal("1.27", manifest.CliVersion);
             AppCommandSpec? exchangeStatus = manifest.Find("exchange status");
             Assert.NotNull(exchangeStatus);
             Assert.Equal("safe", exchangeStatus!.Risk);
             Assert.Equal(RemoteControl.ConfirmGrant, exchangeStatus.RemoteConfirm);
 
-            // Share, resource, broadcast, schedule, and device exec are omitted by CyrFlip.
-            foreach (string omitted in new[] { "share list", "broadcast list", "schedule list", "device exec" })
+            // Share, resource, broadcast, and device exec are omitted by CyrFlip.
+            foreach (string omitted in new[] { "share list", "broadcast list", "device exec" })
                 Assert.Null(manifest.Find(omitted));
+            // The schedule verbs are local commands (1.19); no other device may ask for them by this name.
+            Assert.True(string.IsNullOrEmpty(manifest.Find("schedule list")!.RemoteConfirm));
 
             foreach (string peerVerb in new[]
             {
@@ -256,6 +309,140 @@ namespace CyrFlip.Modern.Tests
             Assert.Contains("Offline since ", c1Items[0].Text);
             Assert.Equal("device.1", c1Items[0].AutomationId);
             Assert.False(c1Items[0].IsEnabled);
+        }
+
+        [Fact]
+        public void TranslationPopupColumnFillsTheWindowWithoutCommands()
+        {
+            ModernTestHelpers.RunOnSta(() =>
+            {
+                using IDisposable scope = ModernTestHelpers.IsolateRegistry(out _);
+                using var window = new TranslationResultWindow(new AppConfig { UiLanguage = "English" }, "English");
+
+                // No command offered: nothing in the grid is wide enough to stretch the column by itself.
+                window.ShowMessage("x", offerSettings: false, offerRetry: false);
+
+                var grid = window.Controls.OfType<System.Windows.Forms.TableLayoutPanel>().Single();
+                window.PerformLayout();
+                grid.PerformLayout();
+
+                Assert.Equal(grid.ClientSize.Width - grid.Padding.Horizontal, grid.GetColumnWidths().Single());
+            });
+        }
+
+        [Fact]
+        public void TranslationPopupHelpButtonSharesHeaderRowWithoutOuterGutter()
+        {
+            ModernTestHelpers.RunOnSta(() =>
+            {
+                using IDisposable scope = ModernTestHelpers.IsolateRegistry(out _);
+                foreach (string language in new[] { "English", "العربية" })
+                {
+                    using var window = new TranslationResultWindow(new AppConfig { UiLanguage = language }, language);
+                    window.CreateControl();
+                    ContextHelpUi.Attach(window);
+
+                    var grid = window.Controls.OfType<System.Windows.Forms.TableLayoutPanel>().Single();
+                    window.PerformLayout();
+                    grid.PerformLayout();
+
+                    Assert.Equal(1, grid.ColumnCount);
+                    Assert.Equal(grid.ClientSize.Width - grid.Padding.Horizontal, grid.GetColumnWidths().Single());
+
+                    var headerRow = (System.Windows.Forms.TableLayoutPanel)grid.GetControlFromPosition(0, 0)!;
+                    Assert.Equal(2, headerRow.ColumnCount);
+                    var helpButton = Assert.IsType<System.Windows.Forms.Button>(headerRow.GetControlFromPosition(1, 0));
+                    Assert.Equal("contextHelp", helpButton.Name);
+                    Assert.True(helpButton.Width >= 44 && helpButton.Height >= 44);
+                    Assert.NotNull(headerRow.GetControlFromPosition(0, 0));
+
+                    var ncActivate = System.Windows.Forms.Message.Create(window.Handle, 0x0086, IntPtr.Zero, IntPtr.Zero);
+                    var args = new object[] { ncActivate };
+                    typeof(TranslationResultWindow)
+                        .GetMethod("WndProc", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly)!
+                        .Invoke(window, args);
+                    Assert.Equal(new IntPtr(1), ((System.Windows.Forms.Message)args[0]).Result);
+                }
+            });
+        }
+
+        [Fact]
+        public void TranslationPopupNamesTextBoxesAndClearsInitialSelection()
+        {
+            ModernTestHelpers.RunOnSta(() =>
+            {
+                using IDisposable scope = ModernTestHelpers.IsolateRegistry(out _);
+                var config = new AppConfig { UiLanguage = "English", TranslateShowSource = true };
+                using var window = new TranslationResultWindow(config, "English");
+
+                var source = (System.Windows.Forms.TextBox)typeof(TranslationResultWindow)
+                    .GetField("_source", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+                    .GetValue(window)!;
+                var result = (System.Windows.Forms.TextBox)typeof(TranslationResultWindow)
+                    .GetField("_result", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+                    .GetValue(window)!;
+
+                Assert.Equal("Source", source.AccessibleName);
+                Assert.Equal("Result", result.AccessibleName);
+
+                source.Text = "Ghbdtm vbh,\r\nsecond line";
+                source.SelectAll();
+                window.ShowResult("Hello world,\r\nsecond line", "English", canPaste: true);
+                Assert.Equal(0, source.SelectionLength);
+                Assert.Equal(0, result.SelectionLength);
+
+                source.SelectAll();
+                result.SelectAll();
+                window.ShowMessage("Error message", offerSettings: false, offerRetry: false);
+                Assert.Equal(0, source.SelectionLength);
+                Assert.Equal(0, result.SelectionLength);
+
+                window.ApplyLanguage("Русский");
+                Assert.Equal("Источник", source.AccessibleName);
+                Assert.Equal("Результат", result.AccessibleName);
+            });
+        }
+
+        [Fact]
+        public void ScreenshotToolbarHelpButtonIsCompactFlatAndVerticallyCentered()
+        {
+            ModernTestHelpers.RunOnSta(() =>
+            {
+                using var toolbar = new ScreenshotToolbar(AnnotationTool.Rectangle, System.Drawing.Color.Red, s => s);
+                var row = Assert.IsType<System.Windows.Forms.FlowLayoutPanel>(toolbar.Controls[0]);
+                row.PerformLayout();
+
+                System.Windows.Forms.Button help = Assert.Single(
+                    row.Controls.OfType<System.Windows.Forms.Button>(),
+                    b => b.Name == "contextHelp");
+                System.Windows.Forms.Button ok = row.Controls.OfType<System.Windows.Forms.Button>()
+                    .Single(b => b.Text == "OK");
+
+                Assert.Equal(System.Windows.Forms.FlatStyle.Flat, help.FlatStyle);
+                Assert.False(help.UseVisualStyleBackColor);
+                Assert.Equal(ThemePalette.Light.Border, help.FlatAppearance.BorderColor);
+                Assert.Equal(ok.Margin.Top, help.Margin.Top);
+                Assert.Equal(ok.Margin.Bottom, help.Margin.Bottom);
+
+                int expectedEdge = Math.Max(26, ok.PreferredSize.Height);
+                Assert.Equal(expectedEdge, help.Height);
+                Assert.Equal(expectedEdge, help.Width);
+                Assert.True(help.Height <= Math.Max(29, ok.PreferredSize.Height), $"help height {help.Height} exceeded compact button height");
+
+                var midlines = row.Controls.Cast<System.Windows.Forms.Control>()
+                    .Select(c => c.Top + c.Height / 2.0)
+                    .ToList();
+                Assert.True(midlines.Max() - midlines.Min() <= 1.0,
+                    $"row midlines spread too wide: min={midlines.Min()}, max={midlines.Max()}");
+
+                toolbar.RaiseUiProfileApplied(new UiMetrics(touch: false, interfaceScale: 1.0, textScale: 1.0));
+                row.PerformLayout();
+                Assert.Equal(Math.Max(26, ok.PreferredSize.Height), help.Height);
+
+                toolbar.RaiseUiProfileApplied(new UiMetrics(touch: true, interfaceScale: 1.0, textScale: 1.0));
+                row.PerformLayout();
+                Assert.Equal(Math.Max(48, ok.PreferredSize.Height), help.Height);
+            });
         }
 
         [UiSweepFact]

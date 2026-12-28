@@ -13,7 +13,7 @@ Installers:
     InstallerType: zip
     NestedInstallerType: portable
     NestedInstallerFiles:
-      - RelativeFilePath: cyrflip.com
+      - RelativeFilePath: CyrFlip.exe
         PortableCommandAlias: cyrflip
     InstallerUrl: __URL__
     InstallerSha256: __SHA256__

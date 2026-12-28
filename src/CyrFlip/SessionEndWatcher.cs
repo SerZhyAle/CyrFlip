@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace CyrFlip
@@ -161,6 +162,10 @@ namespace CyrFlip
         /// <summary>6. Diagnostic lines still queued, waited for at most the given time.</summary>
         public Action<TimeSpan> FlushLogs { get; set; } = _ => { };
 
+        // Prepare on the UI thread. Only the returned work may run past WM_ENDSESSION.
+        public Func<Action?> PrepareScheduledStop { get; set; } = () => null;
+        public Func<Action?> PrepareBackup { get; set; } = () => null;
+
         /// <param name="elapsed">Time spent since WM_ENDSESSION arrived.</param>
         public void Run(Func<TimeSpan> elapsed)
         {
@@ -174,12 +179,36 @@ namespace CyrFlip
             Try(RestoreCursor);
             Try(RestoreDesktopLook);
 
+            Task stop = StartCleanup(PrepareScheduledStop, elapsed);
+            Task backup = StartCleanup(PrepareBackup, elapsed);
+
             if (elapsed() < CompactionCutoff && !Safe(CompactionRunning))
                 Try(Compact);
 
             left = Budget - elapsed();
             if (left > TimeSpan.Zero)
                 Try(() => FlushLogs(left < LogDrain ? left : LogDrain));
+
+            // Compaction and log drains may have spent the rest while both jobs were running.
+            left = Budget - elapsed();
+            if (left > TimeSpan.Zero)
+                Try(() => Task.WhenAll(stop, backup).Wait(left));
+        }
+
+        private static Task StartCleanup(Func<Action?> prepare, Func<TimeSpan> elapsed)
+        {
+            if (elapsed() >= Budget) return Task.CompletedTask;
+            try
+            {
+                Action? work = prepare();
+                if (work != null)
+                    return Task.Run(() =>
+                    {
+                        if (elapsed() < Budget) Try(work);
+                    });
+            }
+            catch { /* a failed handoff must leave the other shutdown steps available */ }
+            return Task.CompletedTask;
         }
 
         private static void Try(Action step)

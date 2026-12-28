@@ -1,7 +1,7 @@
 @@ShortDescription
 Ein Werkzeugkasten im Infobereich für Tastatur und Desktop: eine Live-Layoutmarkierung an der Schreibmarke, Korrektur per Tastendruck für Text im falschen Layout oder mit CapsLock und die Aufnahme eines Bildschirmausschnitts - dazu optional ein Auswahlmenü, ein lokaler Übersetzer, Schnellnotizen, ein Zwischenablage-Verlauf und der Schnellstart.
 @@Description
-CyrFlip ist ein Werkzeugkasten im Infobereich für Tastatur und Desktop. Ab Werk sorgt er dafür, dass Sie im richtigen Layout tippen, und korrigiert Text, der im falschen getippt wurde; alles andere ist ein optionales Modul, das Sie einschalten, wenn Sie es brauchen.
+Sehen Sie Ihr aktives Layout direkt am Textcursor und korrigieren Sie falsch getippten Text per Taste. Dieser Werkzeugkasten behebt auch CapsLock und erfasst Bildschirmbereiche; alle weiteren Module bleiben aus, bis Sie sie einschalten.
 
 Im richtigen Layout tippen. Eine Live-Layoutmarkierung sitzt direkt neben der blinkenden Schreibmarke, damit Sie immer wissen, in welchem Layout Sie gleich tippen - selbst in Browsern und im Chatfeld von VS Code, wohin die meisten Anzeigen nicht reichen. Dieselbe Markierung kann den Textcursor der Maus ersetzen und erscheint im Symbol im Infobereich. Jede der 13 kuratierten Sprachen hat ihre eigene Farbe, jedes andere Windows-Layout erhält weiterhin sein Zweibuchstaben-Kürzel, und CapsLock fügt einen dünnen Rahmen um die Markierung hinzu.
 

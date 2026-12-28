@@ -144,20 +144,31 @@ namespace CyrFlip
         /// (<c>no-access</c>, <c>ask</c>, or <c>always</c>; <c>confirm: device</c> never exceeds <c>ask</c>).
         /// </summary>
         public static string AccessLevel(AppCommandSpec spec, RemoteControlGrant? grant)
+            => AccessLevel(spec, grant, personalVerifiedMember: false);
+
+        /// <summary>
+        /// Live access level accounting for <c>personal</c> mode (REMOTE-CONTROL 0.29/0.32 rule 32):
+        /// verified circle members receive <c>always</c> across every remote verb including <c>confirm: device</c>.
+        /// </summary>
+        public static string AccessLevel(AppCommandSpec spec, RemoteControlGrant? grant, bool personalVerifiedMember)
         {
+            if (personalVerifiedMember && spec.RemoteConfirm != null) return ConsentAlways;
             if (grant == null) return ConsentNone;
             return grant.ConsentForVerb(spec) ?? ConsentNone;
         }
 
         /// <summary>
         /// Whether an option of a remote verb may be sent from another device: never a path (it names a file of this
-        /// PC), never <c>--json</c>, <c>--result</c>, or <c>--developer</c> (local caller options, rule 7).
+        /// PC), never <c>--json</c>, <c>--result</c>, <c>--developer</c>, <c>--overwrite</c>, or <c>--format</c>
+        /// (local caller or local batch-file options, rule 7).
         /// </summary>
         public static bool IsRemoteOption(AppCommandArg arg)
             => arg.Kind != "path"
                && !string.Equals(arg.Name, "json", StringComparison.Ordinal)
                && !string.Equals(arg.Name, "result", StringComparison.Ordinal)
-               && !string.Equals(arg.Name, "developer", StringComparison.Ordinal);
+               && !string.Equals(arg.Name, "developer", StringComparison.Ordinal)
+               && !string.Equals(arg.Name, "overwrite", StringComparison.Ordinal)
+               && !string.Equals(arg.Name, "format", StringComparison.Ordinal);
 
         internal static JavaScriptSerializer Json() => new JavaScriptSerializer { MaxJsonLength = 4 * 1024 * 1024 };
     }
@@ -802,23 +813,38 @@ namespace CyrFlip
         public RemotePowerGuard? Guard { get; internal set; }
         /// <summary>The controller's grant evaluated when this request was decided (used by <c>commands</c> for <c>remote.access</c>).</summary>
         public RemoteControlGrant? Grant { get; internal set; }
+        /// <summary>True when authorized as a verified circle member in <c>personal</c> mode (rule 32).</summary>
+        public bool PersonalVerifiedMember { get; internal set; }
 
         public static RemoteControlVerdict Refuse(RemoteControlAnswer answer) => new RemoteControlVerdict { Kind = RemoteControlVerdictKind.Refuse, Refusal = answer };
-        public static RemoteControlVerdict Go(RemoteControlVerdictKind kind, AppCommandSpec spec, string[] tokens)
-            => new RemoteControlVerdict { Kind = kind, Spec = spec, Tokens = tokens };
+        public static RemoteControlVerdict Go(RemoteControlVerdictKind kind, AppCommandSpec spec, string[] tokens, bool personalVerifiedMember = false)
+            => new RemoteControlVerdict { Kind = kind, Spec = spec, Tokens = tokens, PersonalVerifiedMember = personalVerifiedMember };
     }
 
-    /// <summary>The order a request is decided in, pure (rules 6 to 13).</summary>
+    /// <summary>The order a request is decided in, pure (rules 6 to 13, 32, and 35).</summary>
     internal static class RemoteControlPolicy
     {
         /// <summary>
-        /// The verdict on one opened request. <paramref name="parseReason"/> is the reason a payload did not read (then
+        /// The verdict on one opened request in <c>strict</c> mode. <paramref name="parseReason"/> is the reason a payload did not read (then
         /// <paramref name="request"/> is null). The order: the payload, the switch (rule 8 - while off nothing else is
         /// looked at), the controller's grant, the time window, the verb (a verb that is not <c>remote</c> is
         /// <c>unknown-verb</c>, so a controller cannot list hidden verbs), its arguments, the class, then the consent.
         /// </summary>
         public static RemoteControlVerdict Decide(RemoteControlRequest? request, string parseReason, bool listening,
             RemoteControlGrant? grant, AppCommandManifest manifest, DateTime nowUtc)
+            => Decide(request, parseReason, listening, grant, manifest, nowUtc,
+                personalMode: false, isVerifiedCircleMember: false, isRetainedPeer: false, peerDeclaresCircle: false);
+
+        /// <summary>
+        /// Mode-aware policy evaluation (REMOTE-CONTROL 0.29/0.32 rules 32 and 35; DEVICE-EXCHANGE 1.46/1.47 items
+        /// <c>JG</c>/<c>JH</c>). In <c>personal</c> mode: verified circle members run every remote verb (including
+        /// <c>confirm: device</c>) with zero target consent prompt and without requiring <paramref name="listening"/> or
+        /// <paramref name="grant"/>; retained non-<c>circle-v1</c> peers fall back strictly to <c>strict</c> rules;
+        /// unlinked/rogue devices without valid <c>circle.tag</c> are refused <c>not-permitted</c>.
+        /// </summary>
+        public static RemoteControlVerdict Decide(RemoteControlRequest? request, string parseReason, bool listening,
+            RemoteControlGrant? grant, AppCommandManifest manifest, DateTime nowUtc,
+            bool personalMode, bool isVerifiedCircleMember, bool isRetainedPeer, bool peerDeclaresCircle)
         {
             if (request == null)
                 return RemoteControlVerdict.Refuse(parseReason == AppCommandReasons.Schema
@@ -826,7 +852,13 @@ namespace CyrFlip
                     : parseReason == AppCommandReasons.TooLarge
                         ? RemoteControlAnswer.Refused(AppCommandReasons.TooLarge, AppCommandExit.Usage, "The request is larger than 65536 bytes.")
                         : RemoteControlAnswer.Refused(AppCommandReasons.BadArgument, AppCommandExit.Usage, "The request does not read."));
-            if (!listening || grant == null || !grant.HasAnyGrant)
+
+            bool grantAsVerifiedCircle = personalMode && isVerifiedCircleMember;
+            if (personalMode && !grantAsVerifiedCircle && (!isRetainedPeer || peerDeclaresCircle))
+                return RemoteControlVerdict.Refuse(RemoteControlAnswer.Refused(RemoteControl.NotPermitted, AppCommandExit.Permission,
+                    "This program does not take commands from this device."));
+
+            if (!grantAsVerifiedCircle && (!listening || grant == null || !grant.HasAnyGrant))
                 return RemoteControlVerdict.Refuse(RemoteControlAnswer.Refused(RemoteControl.NotPermitted, AppCommandExit.Permission,
                     "This program does not take commands from this device."));
             if (request.IsExpired(nowUtc))
@@ -846,7 +878,10 @@ namespace CyrFlip
                 return RemoteControlVerdict.Refuse(RemoteControlAnswer.Refused(AppCommandReasons.BadArgument, AppCommandExit.Usage,
                     "An argument of the command does not fit it."));
 
-            string? consent = grant.ConsentForVerb(spec);
+            if (grantAsVerifiedCircle)
+                return RemoteControlVerdict.Go(RemoteControlVerdictKind.Run, spec, tokens, personalVerifiedMember: true);
+
+            string? consent = grant!.ConsentForVerb(spec);
             if (consent == null)
                 return RemoteControlVerdict.Refuse(RemoteControlAnswer.Refused(RemoteControl.NotPermitted, AppCommandExit.Permission,
                     "This device may not ask for this command."));

@@ -17,7 +17,7 @@ namespace CyrFlip
     /// Island taskbars (COM <c>CUIAutomation</c> over <c>Shell_TrayWnd</c> and <c>TopLevelWindowForOverflowXamlIsland</c>),
     /// with zero extra runtime dependencies.
     /// </summary>
-    internal static class DesktopTrayProbe
+    internal static partial class DesktopTrayProbe
     {
         private const int MaxDialogTextChars = 4000;
         private const int MaxUiaVisited = 400;
@@ -39,6 +39,9 @@ namespace CyrFlip
         private const int UiaHelpTextPropertyId = 30013;
         private const int UiaIsOffscreenPropertyId = 30022;
         private const int UiaButtonControlTypeId = 50000;
+        private const int UiaMenuControlTypeId = 50009;
+        private const int UiaMenuItemControlTypeId = 50011;
+        private const int UiaToolTipControlTypeId = 50022;
 
         private static readonly Guid IID_IAccessible = new Guid("618736e0-3c3d-11cf-810c-00aa00389b71");
         private static readonly Guid CLSID_CUIAutomation = new Guid("ff48dba4-60ef-4201-aa87-54103eef594e");
@@ -144,7 +147,15 @@ namespace CyrFlip
 
                 int? accRole = null;
                 if (WindowKindClassifier.NeedsRoleProbe(w.ClassName, w.Title, w.Style, w.ExStyle))
+                {
                     accRole = ProbeAccessibleRole(w.Handle);
+                    if (accRole != RoleMenuPopup && accRole != RoleTooltip
+                        && accRole != RoleDialog && accRole != RoleAlert
+                        && w.ClassName.StartsWith("HwndWrapper[", StringComparison.OrdinalIgnoreCase))
+                    {
+                        accRole = ProbeWpfPopupRole(w.Handle) ?? accRole;
+                    }
+                }
 
                 string kind = WindowKindClassifier.Classify(
                     w.ClassName, w.Title, w.Style, w.ExStyle,
@@ -284,12 +295,15 @@ namespace CyrFlip
                             AddUnique(icons, seen, item);
                     }
                 }
-                if (!foundOverflowClassic && xamlOverflow != IntPtr.Zero)
+                if (!foundOverflowClassic && xamlOverflow != IntPtr.Zero && IsWindowVisible(xamlOverflow))
                 {
                     foreach (TrayIconInfo item in ReadXamlTrayIcons(xamlOverflow, hidden: true))
                         AddUnique(icons, seen, item);
                 }
             }
+
+            if (!foundVisibleClassic && !foundOverflowClassic)
+                MergeRegistered(icons, ReadRegisteredIcons());
 
             return icons;
         }
@@ -650,6 +664,18 @@ namespace CyrFlip
             IUIAutomationTray? uia = null;
             IUIAutomationElementTray? root = null;
             IUIAutomationTreeWalkerTray? walker = null;
+            var fallbackCandidates = new List<TrayChevronInfo>();
+            bool hasNotifyRect = false;
+            RECT notifyRect = default;
+            IntPtr notify = FindWindowEx(taskbar, IntPtr.Zero, "TrayNotifyWnd", null);
+            if (notify != IntPtr.Zero && GetWindowRect(notify, out notifyRect)
+                && notifyRect.Right > notifyRect.Left && notifyRect.Bottom > notifyRect.Top)
+            {
+                hasNotifyRect = true;
+            }
+            const int WsExLayoutRtl = 0x00400000;
+            bool rtl = (GetWindowLong(taskbar, GWL_EXSTYLE) & WsExLayoutRtl) != 0;
+            int? firstNotifyEdge = null;
             try
             {
                 uia = CreateUia();
@@ -685,6 +711,24 @@ namespace CyrFlip
                                 while (stack.Count > 0) ReleaseCom(stack.Pop().Key);
                                 return new TrayChevronInfo(taskbar, rx, ry, rw, rh);
                             }
+
+                            // Language-independent Windows 11 XAML fallback: on non-English locales the chevron's
+                            // accessible Name is localized, while its class/AutomationId stay SystemTray.NormalButton
+                            // + SystemTrayIcon at the leading edge of TrayNotifyWnd (ahead of NotifyItemIcon buttons).
+                            if (aid.StartsWith("NotifyItemIcon", StringComparison.OrdinalIgnoreCase)
+                                && TryUiaRect(el, out int nx, out int ny, out int nw, out int nh))
+                            {
+                                int edge = rtl ? nx + nw : nx;
+                                if (!firstNotifyEdge.HasValue || (rtl ? edge > firstNotifyEdge.Value : edge < firstNotifyEdge.Value))
+                                    firstNotifyEdge = edge;
+                            }
+                            else if (string.Equals(cls, "SystemTray.NormalButton", StringComparison.OrdinalIgnoreCase)
+                                && string.Equals(aid, "SystemTrayIcon", StringComparison.OrdinalIgnoreCase)
+                                && !UiaBool(el, UiaIsOffscreenPropertyId)
+                                && TryUiaRect(el, out int fx, out int fy, out int fw, out int fh))
+                            {
+                                fallbackCandidates.Add(new TrayChevronInfo(taskbar, fx, fy, fw, fh));
+                            }
                         }
 
                         if (item.Value < MaxUiaDepth)
@@ -696,6 +740,32 @@ namespace CyrFlip
                     }
                 }
                 while (stack.Count > 0) ReleaseCom(stack.Pop().Key);
+
+                if (fallbackCandidates.Count > 0)
+                {
+                    TrayChevronInfo? best = null;
+                    foreach (TrayChevronInfo c in fallbackCandidates)
+                    {
+                        if (hasNotifyRect)
+                        {
+                            int lead = rtl ? c.X + c.Width : c.X;
+                            int notifyLead = rtl ? notifyRect.Right : notifyRect.Left;
+                            if (c.X + c.Width <= notifyRect.Left - 4 || c.X >= notifyRect.Right + 4) continue;
+                            if (Math.Abs(lead - notifyLead) <= 4)
+                                return c;
+                        }
+                        if (firstNotifyEdge.HasValue)
+                        {
+                            bool beforeNotify = rtl
+                                ? c.X >= firstNotifyEdge.Value - 4
+                                : c.X + c.Width <= firstNotifyEdge.Value + 4;
+                            if (!beforeNotify) continue;
+                        }
+                        if (best == null || (rtl ? c.X + c.Width > best.X + best.Width : c.X < best.X))
+                            best = c;
+                    }
+                    if (best != null) return best;
+                }
             }
             catch (Exception ex) when (!(ex is OutOfMemoryException))
             {
@@ -885,6 +955,75 @@ namespace CyrFlip
             finally
             {
                 ReleaseCom(raw);
+            }
+        }
+
+#if NETFRAMEWORK
+        [HandleProcessCorruptedStateExceptions, SecurityCritical]
+#endif
+        private static int? ProbeWpfPopupRole(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero || IsHungAppWindow(hwnd)) return null;
+            IUIAutomationTray? uia = null;
+            IUIAutomationElementTray? root = null;
+            IUIAutomationTreeWalkerTray? walker = null;
+            try
+            {
+                uia = CreateUia();
+                if (uia == null) return null;
+                if (uia.ElementFromHandle(hwnd, out IntPtr pRoot) != 0 || pRoot == IntPtr.Zero) return null;
+                root = WrapCom<IUIAutomationElementTray>(pRoot);
+                if (root == null) return null;
+
+                int rootType = UiaInt(root, UiaControlTypePropertyId);
+                if (rootType == UiaMenuControlTypeId || rootType == UiaMenuItemControlTypeId) return RoleMenuPopup;
+                if (rootType == UiaToolTipControlTypeId) return RoleTooltip;
+
+                if (uia.get_ControlViewWalker(out IntPtr pWalker) != 0 || pWalker == IntPtr.Zero) return null;
+                walker = WrapCom<IUIAutomationTreeWalkerTray>(pWalker);
+                if (walker == null) return null;
+
+                var stack = new Stack<KeyValuePair<IUIAutomationElementTray, int>>();
+                PushUiaChildren(walker, root, 1, stack);
+                int visited = 0;
+                while (stack.Count > 0 && visited < 12)
+                {
+                    KeyValuePair<IUIAutomationElementTray, int> item = stack.Pop();
+                    visited++;
+                    IUIAutomationElementTray el = item.Key;
+                    try
+                    {
+                        int ct = UiaInt(el, UiaControlTypePropertyId);
+                        if (ct == UiaMenuControlTypeId || ct == UiaMenuItemControlTypeId)
+                        {
+                            while (stack.Count > 0) ReleaseCom(stack.Pop().Key);
+                            return RoleMenuPopup;
+                        }
+                        if (ct == UiaToolTipControlTypeId)
+                        {
+                            while (stack.Count > 0) ReleaseCom(stack.Pop().Key);
+                            return RoleTooltip;
+                        }
+                        if (item.Value < 3)
+                            PushUiaChildren(walker, el, item.Value + 1, stack);
+                    }
+                    finally
+                    {
+                        ReleaseCom(el);
+                    }
+                }
+                while (stack.Count > 0) ReleaseCom(stack.Pop().Key);
+                return null;
+            }
+            catch (Exception ex) when (!(ex is OutOfMemoryException))
+            {
+                return null;
+            }
+            finally
+            {
+                ReleaseCom(walker);
+                ReleaseCom(root);
+                ReleaseCom(uia);
             }
         }
 

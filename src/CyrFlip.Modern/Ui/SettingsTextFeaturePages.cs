@@ -77,13 +77,16 @@ namespace CyrFlip.Modern.Ui
             keyboardEnabled.EnabledWhen = () => s.Config.EnableContextMenu;
             keyboardEnabled.DisabledReason = OffReason;
 
-            var keyboardHotkey = new ShortcutSetting("setting.keyboard-menu-hotkey", s.T("Open the menu from the keyboard"))
+            var keyboardHotkey = new ShortcutSetting("setting.keyboard-menu-hotkey", s.T("Shortcut"))
             {
-                Description = s.T("The same menu from the keyboard: it opens at the text cursor, or at the mouse pointer where the cursor cannot be found. The arrows pick an item, Enter runs it, Esc closes the menu."),
+                Description = "",
+                Keywords = new[] { s.T("Open the menu from the keyboard") },
                 Apply = ApplyMode.AtOnce,
                 Read = () => s.Config.TextMenuHotkey,
-                Write = _ => s.Request(SettingsAreas.TextMenuHotkeyEdit, null),
+                Write = chord => s.Request(SettingsAreas.TextMenuHotkeyEdit, chord),
                 Format = HotkeySpecHelper.FormatKeyChord,
+                Check = v => HotkeySpecHelper.ValidateChord(v, s.Config.UiLanguage, allowEmpty: false),
+                CaptureChanged = HotkeySpecHelper.SetInlineCaptureSuspended,
                 Display = v => string.IsNullOrEmpty(v) ? s.T("Not assigned") : v,
                 EnabledWhen = () => s.Config.EnableContextMenu,
                 DisabledReason = OffReason,
@@ -95,7 +98,6 @@ namespace CyrFlip.Modern.Ui
                 Groups = new[]
                 {
                     s.Group("selection/mouse", "Menu over a selection",
-                        SettingsCorePages.Note(s, "selection.off-note", "Off by default: while it is off, CyrFlip does not watch the mouse."),
                         enable,
                         mouseChord),
                     s.Group("selection/keyboard", "From the keyboard",
@@ -118,13 +120,16 @@ namespace CyrFlip.Modern.Ui
             hotkeyEnabled.EnabledWhen = () => s.Config.EnableSymbols;
             hotkeyEnabled.DisabledReason = OffReason;
 
-            var hotkey = new ShortcutSetting("setting.symbols-hotkey", s.T("Symbols window"))
+            var hotkey = new ShortcutSetting("setting.symbols-hotkey", s.T("Shortcut"))
             {
-                Description = s.T("Opens the window with focus in the search box. One combination cannot belong to two CyrFlip actions."),
+                Description = "",
+                Keywords = new[] { s.T("Symbols window") },
                 Apply = ApplyMode.AtOnce,
                 Read = () => s.Config.SymbolsHotkey,
-                Write = _ => s.Request(SettingsAreas.SymbolsHotkeyEdit, null),
+                Write = chord => s.Request(SettingsAreas.SymbolsHotkeyEdit, chord),
                 Format = HotkeySpecHelper.FormatKeyChord,
+                Check = v => HotkeySpecHelper.ValidateChord(v, s.Config.UiLanguage, allowEmpty: false),
+                CaptureChanged = HotkeySpecHelper.SetInlineCaptureSuspended,
                 Display = v => string.IsNullOrEmpty(v) ? s.T("Not assigned") : v,
                 EnabledWhen = () => s.Config.EnableSymbols,
                 DisabledReason = OffReason,
@@ -200,13 +205,16 @@ namespace CyrFlip.Modern.Ui
                 DisabledReason = HotkeysOffReason,
             };
 
-            var hotkey = new ShortcutSetting("setting.history-hotkey", s.T("Clipboard history"))
+            var hotkey = new ShortcutSetting("setting.history-hotkey", s.T("Shortcut"))
             {
-                Description = s.T("Shows or hides the text-history window. Two CyrFlip actions cannot share one shortcut."),
+                Description = "",
+                Keywords = new[] { s.T("Clipboard history") },
                 Apply = ApplyMode.AtOnce,
                 Read = () => s.Config.ClipboardHistoryHotkey,
-                Write = _ => s.Request(SettingsAreas.HistoryHotkeyEdit, null),
+                Write = chord => s.Request(SettingsAreas.HistoryHotkeyEdit, chord),
                 Format = HotkeySpecHelper.FormatKeyChord,
+                Check = v => HotkeySpecHelper.ValidateChord(v, s.Config.UiLanguage, allowEmpty: false),
+                CaptureChanged = HotkeySpecHelper.SetInlineCaptureSuspended,
                 Display = v => string.IsNullOrEmpty(v) ? s.T("Not assigned") : v,
                 EnabledWhen = () => s.Config.EnableHotkeys,
                 DisabledReason = HotkeysOffReason,
@@ -250,6 +258,8 @@ namespace CyrFlip.Modern.Ui
             var search = SettingsCorePages.Button(s, "setting.history-search", "Search history", AppGlyphs.Search,
                 "Opens a separate window to search by a text fragment. Enter at least three characters to search.",
                 _ => { s.Request(SettingsAreas.HistorySearch, null); return Task.CompletedTask; });
+            search.EnabledWhen = () => s.Config.EnableClipboardHistory;
+            search.DisabledReason = HistoryOffReason;
 
             var clear = SettingsCorePages.Button(s, "setting.history-clear", "Clear all history", AppGlyphs.ClearAll,
                 "Deletes every entry from memory and the encrypted local file. This cannot be undone.",
@@ -266,6 +276,8 @@ namespace CyrFlip.Modern.Ui
                         s.Request(SettingsAreas.HistoryClear, null);
                     return Task.CompletedTask;
                 });
+            clear.EnabledWhen = () => s.Config.EnableClipboardHistory;
+            clear.DisabledReason = HistoryOffReason;
 
             return new SettingsPage
             {
@@ -357,7 +369,23 @@ namespace CyrFlip.Modern.Ui
                 Description = T("Empty means http://localhost:11434, that is Ollama on this computer. Enter another address and the selected text will be sent to that machine."),
                 Apply = ApplyMode.AtOnce,
                 LtrValue = true,
-                Placeholder = IsOpenAi() ? OllamaClient.DefaultOpenAiEndpoint : OllamaClient.DefaultEndpoint,
+                Placeholder = OllamaClient.DefaultEndpoint,
+                VisibleWhen = () => !IsOpenAi(),
+                Read = () => _s.Config.TranslateEndpoint,
+                Write = v =>
+                {
+                    _availableModels = new List<string>();
+                    _s.Commit(SettingsAreas.Translate, c => c.TranslateEndpoint = (v ?? "").Trim());
+                },
+            });
+
+            var endpointOpenAi = Gate(new TextSetting("setting.translate-endpoint-openai", T("Server address:"))
+            {
+                Description = T("Empty means http://localhost:1234, that is a server such as LM Studio on this computer. Enter another address and the selected text will be sent to that machine."),
+                Apply = ApplyMode.AtOnce,
+                LtrValue = true,
+                Placeholder = OllamaClient.DefaultOpenAiEndpoint,
+                VisibleWhen = IsOpenAi,
                 Read = () => _s.Config.TranslateEndpoint,
                 Write = v =>
                 {
@@ -390,6 +418,17 @@ namespace CyrFlip.Modern.Ui
                 Apply = ApplyMode.AtOnce,
                 LtrValue = true,
                 Placeholder = TranslationService.RecommendedModels[0],
+                VisibleWhen = () => !IsOpenAi(),
+                Read = () => _s.Config.TranslateModel,
+                Write = v => _s.Commit(SettingsAreas.Translate, c => c.TranslateModel = (v ?? "").Trim()),
+            });
+
+            var modelOpenAi = Gate(new TextSetting("setting.translate-model-openai", T("Model:"))
+            {
+                Description = T("The name of a model loaded on your server - press \"Test\" to list them. If the name is not found, CyrFlip uses one of the loaded models."),
+                Apply = ApplyMode.AtOnce,
+                LtrValue = true,
+                VisibleWhen = IsOpenAi,
                 Read = () => _s.Config.TranslateModel,
                 Write = v => _s.Commit(SettingsAreas.Translate, c => c.TranslateModel = (v ?? "").Trim()),
             });
@@ -511,15 +550,18 @@ namespace CyrFlip.Modern.Ui
                 Write = v => _s.Commit(SettingsAreas.Translate, c => c.TranslateWindowTimeout = SettingsTextFeaturePages.Clamp(v, 0, 600)),
             });
 
+            SettingGroup serverGroup = _s.Group("translate/ollama", "Ollama",
+                serverMode, ollamaNote, openAiNote, endpoint, endpointOpenAi, remoteWarning, accessKey,
+                model, modelOpenAi, modelPicker, actions, openAiActions, status, autoStart, keepAlive, timeout);
+            serverGroup.DynamicCaption = () => IsOpenAi() ? T("OpenAI-compatible") : T("Ollama");
+
             return new SettingsPage
             {
                 Commands = _s.PageGuideCommands(SettingsPageKey.Translate),
                 Groups = new[]
                 {
                     _s.Group("translate/switches", "Main switches", master),
-                    _s.Group("translate/ollama", "Ollama",
-                        serverMode, ollamaNote, openAiNote, endpoint, remoteWarning, accessKey,
-                        model, modelPicker, actions, openAiActions, status, autoStart, keepAlive, timeout),
+                    serverGroup,
                     directions,
                     _s.Group("translate/result", "Result", copyResult, pasteResult, showSource, windowTimeout),
                 },
@@ -877,13 +919,16 @@ namespace CyrFlip.Modern.Ui
                 "Creates a new note at once and puts the caret in the body - the thought can be written down without pressing anything else. One chord cannot be given to two CyrFlip actions.",
                 SettingsAreas.QuickNotes, c => c.EnableQuickNotesHotkey, (c, v) => c.EnableQuickNotesHotkey = v));
 
-            var hotkey = Gate(new ShortcutSetting("setting.quick-notes-hotkey", T("Quick notes"))
+            var hotkey = Gate(new ShortcutSetting("setting.quick-notes-hotkey", T("Shortcut"))
             {
-                Description = T("Creates a new note at once and puts the caret in the body - the thought can be written down without pressing anything else. One chord cannot be given to two CyrFlip actions."),
+                Description = "",
+                Keywords = new[] { T("Quick notes") },
                 Apply = ApplyMode.AtOnce,
                 Read = () => _s.Config.QuickNotesHotkey,
-                Write = _ => _s.Request(SettingsAreas.QuickNotesHotkeyEdit, null),
+                Write = chord => _s.Request(SettingsAreas.QuickNotesHotkeyEdit, chord),
                 Format = HotkeySpecHelper.FormatKeyChord,
+                Check = v => HotkeySpecHelper.ValidateChord(v, _s.Config.UiLanguage, allowEmpty: false),
+                CaptureChanged = HotkeySpecHelper.SetInlineCaptureSuspended,
                 Display = v => string.IsNullOrEmpty(v) ? T("Not assigned") : v,
             });
 
@@ -922,7 +967,7 @@ namespace CyrFlip.Modern.Ui
 
             var syncEnabled = Gate(_s.Option("setting.quick-notes-sync",
                 "Sync the notes with my other devices",
-                "Off by default. When on, the notes go through the exchange server to your other devices of the same account and come back from them. They are encrypted on this computer for your own devices: whoever runs the server sees only how many notes there are, their sizes and when they changed. Turning it off stops the sync and deletes nothing, here or on the server.",
+                "Turning it off stops the sync and deletes nothing, here or on the server.",
                 SettingsAreas.QuickNotes, c => c.QuickNotesSync, (c, v) => c.QuickNotesSync = v));
 
             var syncEntry = new ChoiceSetting("setting.quick-notes-sync-entry", T("Account for the notes:"))
@@ -930,21 +975,44 @@ namespace CyrFlip.Modern.Ui
                 Description = T("The notes sync with one account only. Add an account on the \"Exchange server\" page."),
                 Style = ChoiceStyle.DropDown,
                 Apply = ApplyMode.AtOnce,
-                Choices = () => NotesSyncGate.Candidates(_s.Config).Select(e => new ChoiceItem(e.Id, ExchangeClipboardService.LabelOf(e))).ToArray(),
+                Choices = () =>
+                {
+                    var candidates = NotesSyncGate.Candidates(_s.Config);
+                    return candidates.Count > 0
+                        ? candidates.Select(e => new ChoiceItem(e.Id, ExchangeClipboardService.LabelOf(e))).ToArray()
+                        : new[] { new ChoiceItem("", T("No account configured")) };
+                },
                 Read = () => NotesSyncGate.Entry(_s.Config)?.Id ?? "",
                 Write = id => { if (!string.IsNullOrEmpty(id)) _s.Commit(SettingsAreas.QuickNotes, c => c.QuickNotesSyncEntry = id); },
                 EnabledWhen = () => _s.Config.EnableQuickNotes && NotesSyncGate.Candidates(_s.Config).Count > 1,
                 DisabledReason = () => _s.Config.EnableQuickNotes ? "" : OffReason(),
             };
 
-            var syncNow = Gate(SettingsCorePages.Button(_s, "setting.quick-notes-sync-now", "Sync now", "",
-                "Sends what changed on this computer and brings what changed on your other devices. The sync also runs on its own a few seconds after you change a note.",
-                ctx =>
-                {
-                    _s.Request(SettingsAreas.QuickNotesSyncNow, null);
-                    return ctx.Session != null ? ctx.Session.RefreshAsync() : Task.CompletedTask;
-                },
-                () => _s.Config.EnableQuickNotes));
+            string SyncNowDisabledReason()
+            {
+                if (!_s.Config.EnableQuickNotes) return OffReason();
+                if (!_s.Config.QuickNotesSync)
+                    return SettingsDependencies.WhileOff(_s, false, "Sync the notes with my other devices");
+                if (!_s.Config.EnableExchangeClipboard)
+                    return T("The exchange server is turned off. Turn it on on the \"Exchange server\" page.");
+                if (NotesSyncGate.Candidates(_s.Config).Count == 0)
+                    return T("There is no account on an exchange server yet. Add one on the \"Exchange server\" page.");
+                if (NotesSyncGate.Entry(_s.Config) == null)
+                    return T("Choose the account for the notes.");
+                return "";
+            }
+
+            var syncNow = SettingsDependencies.Gate(
+                SettingsCorePages.Button(_s, "setting.quick-notes-sync-now", "Sync now", AppGlyphs.Refresh,
+                    "Sends what changed on this computer and brings what changed on your other devices. The sync also runs on its own a few seconds after you change a note.",
+                    ctx =>
+                    {
+                        _s.Request(SettingsAreas.QuickNotesSyncNow, null);
+                        return ctx.Session != null ? ctx.Session.RefreshAsync() : Task.CompletedTask;
+                    },
+                    () => NotesSyncGate.Live(_s.Config)),
+                () => NotesSyncGate.Live(_s.Config),
+                SyncNowDisabledReason);
 
             var syncStatus = new InfoSetting("notes.sync-status", "")
             {
@@ -965,9 +1033,13 @@ namespace CyrFlip.Modern.Ui
                         wrap, lineNumbers),
                     _s.Group("notes/storage", "Export and storage",
                         SettingsCorePages.Note(_s, "notes.privacy-note",
-                            "Notes lie only on this computer and are encrypted with Windows DPAPI for your account. CyrFlip does not send them anywhere, does not index them with Windows Search and does not turn clipboard-history entries into notes - there is a separate command for that. This is not a secret store: do not keep passwords, production tokens or private keys here."),
+                            "Windows encrypts notes on this computer for your account. CyrFlip sends them to your other devices only if you turn on sync. CyrFlip does not index them with Windows Search and does not turn clipboard-history entries into notes - there is a separate command for that. This is not a secret store: do not keep passwords, production tokens or private keys here."),
                         exportMeta, exportButton, clearButton),
-                    _s.Group("notes/sync", "Sync with your other devices", syncEnabled, syncEntry, syncNow, syncStatus),
+                    _s.Group("notes/sync", "Sync with your other devices",
+                        SettingsCorePages.Note(_s, "notes.sync-privacy",
+                            "Off by default. When on, the notes go through the exchange server to your other devices of the same account and come back from them. They are encrypted on this computer for your own devices: whoever runs the server sees only how many notes there are, their sizes and when they changed."),
+                        SettingsCorePages.Note(_s, "notes.sync-server", ExchangeMessages.HonestText),
+                        syncEnabled, syncEntry, syncNow, syncStatus),
                     SettingsTextFeaturePages.ExchangeTransferGroup(_s, "notes/transfer", "group.notes-transfer"),
                 },
             };

@@ -40,6 +40,10 @@ namespace CyrFlip.Tests
             ChordOverviewRow clash = Row();
             clash.ClashWith = "Clipboard history";
             Assert.False(SettingsForm.SameOverview(baseline, new List<ChordOverviewRow> { clash }));
+            ChordOverviewRow clashWinner = Row();
+            clashWinner.ClashWith = "Clipboard history";
+            clashWinner.ClashOutcome = ClashOutcome.ThisRuns;
+            Assert.False(SettingsForm.SameOverview(new List<ChordOverviewRow> { clash }, new List<ChordOverviewRow> { clashWinner }));
         }
 
         [Fact]

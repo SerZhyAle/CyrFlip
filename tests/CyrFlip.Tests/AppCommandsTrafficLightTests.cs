@@ -165,6 +165,41 @@ namespace CyrFlip.Tests
         }
 
         [Fact]
+        public void SummaryAnswersTheCountsAndTheWorstStateWithoutAnyLabel()
+        {
+            var host = new FakeHost();
+            host.Tiles.Add(Tile("a", Address, state: TrafficState.Down, checkedAt: At(5)));
+            host.Tiles.Add(Tile("b", "NAS", stale: true, checkedAt: At(6)));
+            host.Tiles.Add(Tile("c", "Off", enabled: false, state: TrafficState.Degraded));
+
+            AppCommandResponse response = Status(host, "--summary");
+
+            Assert.Equal(0, response.ExitCode);
+            Assert.Equal("down", response.Data!["state"]);
+            Assert.Equal(2, (int)response.Data["total"]);
+            Assert.Equal(1, (int)response.Data["ok"]);
+            Assert.Equal(1, (int)response.Data["down"]);
+            Assert.Equal(0, (int)response.Data["degraded"]);
+            Assert.Equal(1, (int)response.Data["off"]);
+            Assert.Equal(true, response.Data["stale"]);
+            Assert.Equal("2026-11-17T10:06:30Z", response.Data["lastCheckedUtc"]);
+            string all = Everything(response);
+            Assert.DoesNotContain("192.168", all);
+            Assert.DoesNotContain("NAS", all);
+            Assert.Empty(host.Requested);
+        }
+
+        [Fact]
+        public void SummaryNeverSaysOkForAnEmptyOrSwitchedOffBoard()
+        {
+            var host = new FakeHost();
+            Assert.Equal("none", Status(host, "--summary").Data!["state"]);
+            host.Tiles.Add(Tile("a", "One", enabled: false));
+            Assert.Equal("off", Status(host, "--summary").Data!["state"]);
+            Assert.Equal(10, Status(host, "--summary", "--target", "One").ExitCode);
+        }
+
+        [Fact]
         public void StatusStartsNoCheckAndReadsTheSameModelTheBoardDraws()
         {
             var host = new FakeHost();
@@ -420,6 +455,30 @@ namespace CyrFlip.Tests
             Assert.Equal(AppCommandReasons.LabelUnsafe, response.Reason);
             Assert.Null(response.Data);
             Assert.DoesNotContain(SecretHost, Everything(response));
+        }
+
+        [Fact]
+        public async Task CheckAllSummaryChecksUnsafeLabelsAndNamesNothing()
+        {
+            var host = new FakeHost();
+            host.Tiles.Add(Tile("a", SecretHost, "ping", SecretHost));
+            host.Tiles.Add(Tile("b", "Parked", enabled: false));
+            host.Ticketer = id => id == "a"
+                ? TrafficCheckTicket.Taken(Task.FromResult(TrafficCheckOutcome.Completed), () => { })
+                : TrafficCheckTicket.NotTaken(TrafficCheckStart.Disabled);
+
+            AppCommandResponse response = await Check(host, "--all", "--summary");
+
+            Assert.Equal(0, response.ExitCode);
+            Assert.Equal(new[] { "a", "b" }, host.Requested.ToArray());
+            Assert.Equal("ok", response.Data!["state"]);
+            Assert.Equal(1, (int)response.Data["total"]);
+            Assert.Equal(1, (int)response.Data["notChecked"]);
+            Assert.False(response.Data.ContainsKey("tiles"));
+            string all = Everything(response);
+            Assert.DoesNotContain(SecretHost, all);
+            Assert.DoesNotContain("Parked", all);
+            Assert.Equal(10, (await Check(host, "--summary", "--target", "Parked")).ExitCode);
         }
 
         [Fact]

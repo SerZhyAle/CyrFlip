@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "libraryId": "Sza.ClipboardGuard",
+  "version": "26.1228.1512",
+  "sourceCommit": "67a667ac32e2823ae475cfde5bbcfd7c27ef38fa",
+  "contracts": [
+    {
+      "id": "CLIPBOARD-GUARD",
+      "version": "0.12"
+    }
+  ]
+}

@@ -64,6 +64,7 @@ namespace CyrFlip
                 case ChordKind.Symbols:
                 case ChordKind.TrafficLight:
                 case ChordKind.ExchangeSend:
+                case ChordKind.Scheduled:
                 case ChordKind.ExchangeGet:
                 case ChordKind.Screenshot:
                 case ChordKind.ScreenshotFull:
@@ -75,6 +76,14 @@ namespace CyrFlip
                 default: return ChordGroup.Fixed;
             }
         }
+    }
+
+    /// <summary>When two CyrFlip actions share one chord, which of the two <see cref="KeyboardHook"/> runs when pressed.</summary>
+    internal enum ClashOutcome
+    {
+        None,
+        ThisRuns,
+        OtherRuns,
     }
 
     /// <summary>One line of the overview: a binding, its chord and why it does or does not fire.</summary>
@@ -98,6 +107,8 @@ namespace CyrFlip
         public ChordBindingState State { get; set; }
         /// <summary>The other CyrFlip action that owns the same chord, switched on or not; null when none.</summary>
         public string? ClashWith { get; set; }
+        /// <summary>When <see cref="ClashWith"/> is set and at least one sharing row is live, which one wins when pressed.</summary>
+        public ClashOutcome ClashOutcome { get; set; }
         /// <summary>The row has a switch of its own (a scenario, the mouse chord and Windows' chords have none).</summary>
         public bool HasSwitch { get; set; }
         public bool SwitchOn { get; set; }
@@ -144,7 +155,10 @@ namespace CyrFlip
             }
             if (ClashWith != null)
             {
-                string clash = Localization.Format(translate, "same as: {0}", ClashWith);
+                string key = ClashOutcome == ClashOutcome.ThisRuns ? "same as: {0} (this one runs)"
+                    : ClashOutcome == ClashOutcome.OtherRuns ? "same as: {0} (the other runs)"
+                    : "same as: {0}";
+                string clash = Localization.Format(translate, key, ClashWith);
                 text = text.Length == 0 ? clash : text + "; " + clash;
             }
             return text;
@@ -178,7 +192,7 @@ namespace CyrFlip
             AddFixed(rows, config, registry, uiLanguage, layoutName, ChordKind.Case,
                 config.CaseHotkey, config.EnableCaseHotkey, true, SettingsPageKey.Conversions);
             AddFixed(rows, config, registry, uiLanguage, layoutName, ChordKind.History,
-                config.ClipboardHistoryHotkey, config.EnableHistoryHotkey, true, SettingsPageKey.Clipboard);
+                config.ClipboardHistoryHotkey, config.EnableHistoryHotkey, config.EnableClipboardHistory, SettingsPageKey.Clipboard);
             AddFixed(rows, config, registry, uiLanguage, layoutName, ChordKind.QuickNotes,
                 config.QuickNotesHotkey, config.EnableQuickNotesHotkey, config.EnableQuickNotes, SettingsPageKey.QuickNotes);
             AddFixed(rows, config, registry, uiLanguage, layoutName, ChordKind.Symbols,
@@ -204,6 +218,11 @@ namespace CyrFlip
                 config.ExchangeClipboardSendHotkey, config.EnableExchangeClipboardSendHotkey, config.EnableExchangeClipboard, SettingsPageKey.ExchangeServer);
             AddFixed(rows, config, registry, uiLanguage, layoutName, ChordKind.ExchangeGet,
                 config.ExchangeClipboardGetHotkey, config.EnableExchangeClipboardGetHotkey, config.EnableExchangeClipboard, SettingsPageKey.ExchangeServer);
+#if !NETFRAMEWORK
+            // The scheduled operations exist in the x64 edition only (CYRFLP-0254); their switches are on "Quick launch".
+            AddFixed(rows, config, registry, uiLanguage, layoutName, ChordKind.Scheduled,
+                config.ScheduledManagerHotkey, config.EnableScheduledManagerHotkey, config.ScheduledWorkerEnabled, SettingsPageKey.Launcher);
+#endif
 
             // --- the text menu's mouse chord ---------------------------------------------------------
             MouseChord mouse = MouseChord.Parse(config.ContextMenuChord);
@@ -314,11 +333,10 @@ namespace CyrFlip
             // The clash is not asked of Evaluate (it would hide why the chord does not fire): it is its own fact.
             ChordBinding binding = ChordBinding.Evaluate(config, kind, id, stored, rowOn, moduleOn, registry: null, source, usable);
             string? clash = null;
+            ClashOutcome clashOutcome = ClashOutcome.None;
             if (binding.ParsedChord.HasValue)
-            {
-                ChordOwner? other = registry.CyrFlipOwnerOf(binding.ParsedChord.Value, kind, id);
-                if (other != null) clash = ChordRegistry.Label(other, uiLanguage, layoutName);
-            }
+                (clash, clashOutcome) = ResolveClash(config, registry, binding.ParsedChord.Value, kind, id,
+                    binding.State == ChordBindingState.Active, uiLanguage, layoutName);
             return new ChordOverviewRow
             {
                 Group = group, Kind = kind, Id = id,
@@ -327,9 +345,117 @@ namespace CyrFlip
                 ChordText = binding.ParsedChord.HasValue ? binding.ParsedChord.Value.Display : (stored ?? ""),
                 State = binding.State,
                 ClashWith = clash,
+                ClashOutcome = clashOutcome,
                 ModulePage = modulePage,
                 Source = source,
             };
+        }
+
+        /// <summary>
+        /// Match precedence in <see cref="KeyboardHook.Decide"/>. Conversion, then Launcher, then Translation
+        /// (note <see cref="ChordRegistry.Build"/> appends Translation before Launcher).
+        /// </summary>
+        private static int HookPriority(ChordKind kind)
+        {
+            switch (kind)
+            {
+                case ChordKind.Case: return 0;
+                case ChordKind.History: return 1;
+                case ChordKind.QuickNotes: return 2;
+                case ChordKind.Screenshot: return 3;
+                case ChordKind.ScreenshotFull: return 4;
+                case ChordKind.ScreenshotAnnotateArea: return 5;
+                case ChordKind.ScreenshotFullAnnotate: return 6;
+                case ChordKind.ScreenshotFolder: return 7;
+                case ChordKind.TextMenu: return 8;
+                case ChordKind.Symbols: return 9;
+                case ChordKind.TrafficLight: return 10;
+                case ChordKind.ExchangeSend: return 11;
+                case ChordKind.ExchangeGet: return 12;
+                case ChordKind.Scheduled: return 13;
+                case ChordKind.Conversion: return 14;
+                case ChordKind.Launcher: return 15;
+                case ChordKind.Translation: return 16;
+                default: return int.MaxValue;
+            }
+        }
+
+        private static bool IsOwnerLive(AppConfig config, ChordOwner owner)
+        {
+            switch (owner.Kind)
+            {
+                case ChordKind.Case: return ChordBinding.IsCaseActive(config);
+                case ChordKind.History: return ChordBinding.IsHistoryActive(config);
+                case ChordKind.QuickNotes: return ChordBinding.IsQuickNotesActive(config);
+                case ChordKind.Screenshot: return ChordBinding.IsScreenshotActive(config);
+                case ChordKind.ScreenshotFull: return ChordBinding.IsScreenshotFullActive(config);
+                case ChordKind.ScreenshotAnnotateArea: return ChordBinding.IsScreenshotAnnotateAreaActive(config);
+                case ChordKind.ScreenshotFullAnnotate: return ChordBinding.IsScreenshotFullAnnotateActive(config);
+                case ChordKind.ScreenshotFolder: return ChordBinding.IsScreenshotFolderActive(config);
+                case ChordKind.TextMenu: return ChordBinding.IsTextMenuActive(config);
+                case ChordKind.Symbols: return ChordBinding.IsSymbolsActive(config);
+                case ChordKind.TrafficLight: return ChordBinding.IsTrafficLightActive(config);
+                case ChordKind.ExchangeSend: return ChordBinding.IsExchangeSendActive(config);
+                case ChordKind.ExchangeGet: return ChordBinding.IsExchangeGetActive(config);
+                case ChordKind.Scheduled: return ChordBinding.IsScheduledActive(config);
+                case ChordKind.Conversion: return owner.Source is LayoutConversionProfile c && ChordBinding.IsConversionActive(config, c);
+                case ChordKind.Launcher: return owner.Source is LauncherScenario s && ChordBinding.IsLauncherActive(config, s);
+                case ChordKind.Translation: return owner.Source is TranslationProfile t && ChordBinding.IsTranslationActive(config, t);
+                default: return false;
+            }
+        }
+
+        private static (string? Label, ClashOutcome Outcome) ResolveClash(AppConfig config, ChordRegistry registry,
+            Hotkey parsed, ChordKind kind, string id, bool thisIsLive, string uiLanguage, Func<string, string> layoutName)
+        {
+            ChordOwner? self = null;
+            ChordOwner? liveWinner = null;
+            int liveWinnerPriority = int.MaxValue;
+            int liveWinnerOrder = int.MaxValue;
+            ChordOwner? firstOther = null;
+            ChordOwner? firstLiveOther = null;
+            int order = 0;
+
+            foreach (ChordOwner owner in registry.Owners)
+            {
+                int currentOrder = order++;
+                if (owner.IsWindows || !owner.Chord.SameChord(parsed)) continue;
+                bool isSelf = owner.Kind == kind && owner.Id == id;
+                if (isSelf)
+                {
+                    self = owner;
+                    if (thisIsLive)
+                    {
+                        int priority = HookPriority(owner.Kind);
+                        if (priority < liveWinnerPriority || (priority == liveWinnerPriority && currentOrder < liveWinnerOrder))
+                        {
+                            liveWinner = owner;
+                            liveWinnerPriority = priority;
+                            liveWinnerOrder = currentOrder;
+                        }
+                    }
+                    continue;
+                }
+                firstOther ??= owner;
+                if (IsOwnerLive(config, owner))
+                {
+                    firstLiveOther ??= owner;
+                    int priority = HookPriority(owner.Kind);
+                    if (priority < liveWinnerPriority || (priority == liveWinnerPriority && currentOrder < liveWinnerOrder))
+                    {
+                        liveWinner = owner;
+                        liveWinnerPriority = priority;
+                        liveWinnerOrder = currentOrder;
+                    }
+                }
+            }
+
+            if (firstOther == null) return (null, ClashOutcome.None);
+            if (liveWinner == null)
+                return (ChordRegistry.Label(firstOther, uiLanguage, layoutName), ClashOutcome.None);
+            if (self != null && ReferenceEquals(liveWinner, self))
+                return (ChordRegistry.Label(firstLiveOther ?? firstOther, uiLanguage, layoutName), ClashOutcome.ThisRuns);
+            return (ChordRegistry.Label(liveWinner, uiLanguage, layoutName), ClashOutcome.OtherRuns);
         }
     }
 
@@ -357,6 +483,7 @@ namespace CyrFlip
                 case ChordKind.TrafficLight: return config.TrafficLightHotkey;
                 case ChordKind.ExchangeSend: return config.ExchangeClipboardSendHotkey;
                 case ChordKind.ExchangeGet: return config.ExchangeClipboardGetHotkey;
+                case ChordKind.Scheduled: return config.ScheduledManagerHotkey;
                 default: throw new ArgumentOutOfRangeException(nameof(kind), kind, "not a fixed chord");
             }
         }
@@ -378,6 +505,7 @@ namespace CyrFlip
                 case ChordKind.TrafficLight: config.TrafficLightHotkey = token; break;
                 case ChordKind.ExchangeSend: config.ExchangeClipboardSendHotkey = token; break;
                 case ChordKind.ExchangeGet: config.ExchangeClipboardGetHotkey = token; break;
+                case ChordKind.Scheduled: config.ScheduledManagerHotkey = token; break;
                 default: throw new ArgumentOutOfRangeException(nameof(kind), kind, "not a fixed chord");
             }
         }
@@ -399,6 +527,7 @@ namespace CyrFlip
                 case ChordKind.TrafficLight: return config.EnableTrafficLightHotkey;
                 case ChordKind.ExchangeSend: return config.EnableExchangeClipboardSendHotkey;
                 case ChordKind.ExchangeGet: return config.EnableExchangeClipboardGetHotkey;
+                case ChordKind.Scheduled: return config.EnableScheduledManagerHotkey;
                 default: throw new ArgumentOutOfRangeException(nameof(kind), kind, "not a fixed chord");
             }
         }
@@ -420,6 +549,7 @@ namespace CyrFlip
                 case ChordKind.TrafficLight: config.EnableTrafficLightHotkey = on; break;
                 case ChordKind.ExchangeSend: config.EnableExchangeClipboardSendHotkey = on; break;
                 case ChordKind.ExchangeGet: config.EnableExchangeClipboardGetHotkey = on; break;
+                case ChordKind.Scheduled: config.EnableScheduledManagerHotkey = on; break;
                 default: throw new ArgumentOutOfRangeException(nameof(kind), kind, "not a fixed chord");
             }
         }

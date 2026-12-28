@@ -37,13 +37,23 @@ param(
     [string]$Endpoint = 'http://127.0.0.1:11434'
 )
 
+if ([Environment]::Is64BitProcess) {
+    # CyrFlip_x86.exe is a 32-bit assembly: only a 32-bit host can load it.
+    $forward = @(foreach ($p in $PSBoundParameters.GetEnumerator()) { "-$($p.Key)"; "$($p.Value)" })
+    & "$env:SystemRoot\SysWOW64\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -STA -ExecutionPolicy Bypass -File $PSCommandPath @forward
+    exit $LASTEXITCODE
+}
+
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path (Split-Path $PSScriptRoot -Parent) 'checks\CheckVerdict.psm1') -Force
 Set-CheckSubject 'translate-cancel'
 
 $root = Resolve-Path (Join-Path $PSScriptRoot '..\..')
-$exe = @('Release', 'Debug') | ForEach-Object { Join-Path $root "src\CyrFlip\bin\$_\net48\CyrFlip.exe" } |
-    Where-Object { Test-Path $_ } | Sort-Object { (Get-Item $_).LastWriteTimeUtc } -Descending | Select-Object -First 1
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'FileDoCli.ps1')
+$candidates = @('Release', 'Debug' | ForEach-Object { Join-Path $root "src\CyrFlip\bin\$_\net48\CyrFlip_x86.exe" })
+$seen = Get-FileDoPathInfo -Path $candidates
+$exe = $candidates |
+    Where-Object { $seen[$_].kind -ne 'none' } | Sort-Object { $seen[$_].modifiedUtc } -Descending | Select-Object -First 1
 if (-not $exe) {
     Add-CheckFinding -Severity notverified -Name 'exe-missing' -Reason 'CyrFlip.exe not built - run dotnet build first.'
     Complete-Check

@@ -337,6 +337,31 @@ namespace CyrFlip.Tests
             Assert.Contains("partial", response.Message, StringComparison.Ordinal);
         }
 
+        [Fact]
+        public async Task APartialAnswerFromADroppedConnectionReportsTheDropAndNotARefusal()
+        {
+            var result = new TranslationResult
+            {
+                Status = TranslationStatus.Ok,
+                Text = "PartialAnswer",
+                Model = "test:1b",
+                Partial = true,
+                ConnectionDropped = true,
+            };
+            FakeTranslateHost host = new FakeTranslateHost { Result = result };
+
+            AppCommandResponse response = await Run(Inv("translate", "text", "--text", "hello", "--to", "ru"), host);
+
+            Assert.Equal("done", response.Status);
+            Assert.Equal(0, response.ExitCode);
+            Assert.Equal("PartialAnswer", response.Data!["text"]);
+            Assert.Equal(true, response.Data!["partial"]);
+            Assert.Contains("connection", response.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("refused", response.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal("command result: Ok (partial - connection dropped), model test:1b, 13 chars back",
+                AppCommandsTranslate.ResultLine(result));
+        }
+
         // ------------------------------------------------------------------ the service seam (P1)
 
         [Fact]

@@ -23,6 +23,8 @@ namespace CyrFlip
         public bool DeletedLocally { get; set; }
         /// <summary>The record at <see cref="Revision"/> has a format this build does not read (item FH, assumption A6).</summary>
         public bool Unsupported { get; set; }
+        /// <summary>The record at <see cref="Revision"/> could not be opened or decoded on this device; the local copy stays untouched and unsent until a readable revision arrives.</summary>
+        public bool Unreadable { get; set; }
         /// <summary>The payload is above the limit of item FH; the note stays on this device (assumption A4).</summary>
         public bool TooLarge { get; set; }
         /// <summary>The devices the stored box addresses (its <c>keys[].to</c> and <c>from</c>) - what decides a reseal (item FJ).</summary>
@@ -87,9 +89,11 @@ namespace CyrFlip
         QuickNote? Find(Guid id);
         /// <summary>
         /// Creates the note, or replaces the content of the note with its id. Never marks it changed. False when the
-        /// local copy is being edited right now (an unsaved edit, a mark not yet seen by the sync): nothing changed.
+        /// local copy is being edited right now (an unsaved edit, a mark not yet seen by the sync), or was deleted
+        /// this session unless <paramref name="restoreDeleted"/> is true (a live remote edit beating a local delete
+        /// on <c>note-conflict</c>, item FJ): nothing changed.
         /// </summary>
-        bool ApplyRemote(QuickNote note);
+        bool ApplyRemote(QuickNote note, bool restoreDeleted = false);
         /// <summary>
         /// Removes the note because the account deleted it. Never marks it deleted. False, and nothing removed, while
         /// the note is being edited - unless <paramref name="evenIfEdited"/>: a re-key whose text already lives on.
@@ -137,12 +141,17 @@ namespace CyrFlip
         private readonly ExchangeClient _client;
         private readonly Action _saveAccounts;
         private readonly Func<DateTime> _utcNow;
+        private readonly Func<bool>? _isPersonalMode;
+        private readonly IExchangeCircleSecretStore _circleStore;
 
-        public ExchangeNotesSync(ExchangeClient client, Action saveAccounts, Func<DateTime>? utcNow = null)
+        public ExchangeNotesSync(ExchangeClient client, Action saveAccounts, Func<DateTime>? utcNow = null,
+            Func<bool>? isPersonalMode = null, IExchangeCircleSecretStore? circleStore = null)
         {
             _client = client;
             _saveAccounts = saveAccounts;
             _utcNow = utcNow ?? (() => DateTime.UtcNow);
+            _isPersonalMode = isPersonalMode;
+            _circleStore = circleStore ?? ExchangeCircleSecrets.Current;
         }
 
         /// <summary>The checks the <c>welcome</c> alone answers (items AO, FI, FK): a guest, no <c>sealed</c>, no <c>notes</c>.</summary>
@@ -182,15 +191,46 @@ namespace CyrFlip
                     ExchangeOutcome<List<ExchangePeer>> listed = await _client.ListAsync(session, ct).ConfigureAwait(false);
                     if (!listed.Ok) { report.Code = listed.Code; return report; }
                     List<ExchangePeer> peers = listed.Value!;
+                    bool personalMode = _isPersonalMode?.Invoke() == true;
+                    HashSet<string>? verifiedCircleIds = null;
                     bool learned;
-                    lock (entry) learned = ExchangeRecipients.Learn(entry.DeviceId, peers, entry.TrustedKeys);
-                    if (learned) _saveAccounts();
+                    bool cachedName;
+                    string storedDeviceName;
+                    if (personalMode)
+                    {
+                        ExchangeCircleSecret? circleState = _circleStore.Load(entry.Id);
+                        byte[] scope = ExchangeCircleWorkflow.ScopeBytesOf(entry, session.Welcome);
+                        verifiedCircleIds = ExchangePersonalMode.VerifyCirclePeerIds(entry, peers, circleState, scope, out _);
+                        lock (entry)
+                        {
+                            learned = ExchangePersonalMode.LearnVerified(entry.DeviceId, peers, entry.TrustedKeys, verifiedCircleIds);
+                            cachedName = ExchangeDeviceName.CacheSelfName(entry, peers);
+                            storedDeviceName = entry.DeviceName;
+                        }
+                    }
+                    else
+                    {
+                        lock (entry)
+                        {
+                            learned = ExchangeRecipients.Learn(entry.DeviceId, peers, entry.TrustedKeys);
+                            cachedName = ExchangeDeviceName.CacheSelfName(entry, peers);
+                            storedDeviceName = entry.DeviceName;
+                        }
+                    }
+                    if (learned || cachedName) _saveAccounts();
 
                     ExchangePeer? self = peers.FirstOrDefault(p => p.DeviceId == entry.DeviceId);
                     if (self == null || !self.HasRole(ExchangeWire.RoleNotes)) { report.Code = ReasonRoleMissing; return report; }
 
-                    var pass = new Pass(this, session, entry, key, local, state, report, Recipients(entry, peers),
-                        self.Name.Length > 0 ? ExchangeRecipients.NameOf(self) : Environment.MachineName);
+                    List<ExchangeE2eRecipient> recipients = personalMode
+                        ? ExchangePersonalMode.SelectNoteRecipients(entry, peers, verifiedCircleIds!, ExchangeNotes.MaxRecipients)
+                        : Recipients(entry, peers);
+                    string selfName = self.Name.Length > 0
+                        ? ExchangeRecipients.NameOf(self)
+                        : (storedDeviceName.Length > 0 ? storedDeviceName : Environment.MachineName);
+                    var pass = new Pass(this, session, entry, key, local, state, report, recipients,
+                        selfName,
+                        personalMode, verifiedCircleIds);
 
                     string code = await pass.PullAsync(ct).ConfigureAwait(false);
                     if (code.Length == 0) code = await pass.PushAsync(ct).ConfigureAwait(false);
@@ -266,14 +306,19 @@ namespace CyrFlip
             private readonly List<ExchangeE2eRecipient> _recipients;
             private readonly List<string> _recipientIds;
             private readonly string _deviceName;
+            private readonly bool _personalMode;
+            private readonly HashSet<string>? _verifiedCircleIds;
             /// <summary>New notes made during the pass (a conflict's surviving version): put before the pass ends.</summary>
             private readonly Queue<Guid> _created = new Queue<Guid>();
+            /// <summary>Notes already counted in <see cref="ExchangeNotesSyncReport.Unreadable"/> during this pass.</summary>
+            private readonly HashSet<Guid> _unreadableReported = new HashSet<Guid>();
             /// <summary>Smallest create box refused with <c>limit-reached</c> in this pass; equal or larger creates cannot fit (items FL, FZ).</summary>
             private int _smallestRefusedCreateBox = int.MaxValue;
 
             public Pass(ExchangeNotesSync owner, ExchangeSession session, ExchangeAccountEntry entry, ExchangeDeviceKey key,
                 IExchangeNotesLocal local, ExchangeNotesSyncState state, ExchangeNotesSyncReport report,
-                List<ExchangeE2eRecipient> recipients, string deviceName)
+                List<ExchangeE2eRecipient> recipients, string deviceName,
+                bool personalMode = false, HashSet<string>? verifiedCircleIds = null)
             {
                 _owner = owner;
                 _session = session;
@@ -285,6 +330,8 @@ namespace CyrFlip
                 _recipients = recipients;
                 _recipientIds = recipients.Select(r => r.DeviceId).ToList();
                 _deviceName = deviceName;
+                _personalMode = personalMode;
+                _verifiedCircleIds = verifiedCircleIds;
             }
 
             // ============ pull ============
@@ -338,27 +385,59 @@ namespace CyrFlip
             {
                 bool known = _state.Notes.TryGetValue(id, out ExchangeNoteSyncState? st);
                 if (known && record.Revision <= st!.Revision) return;
-                if (known && (st!.Changed || st.DeletedLocally)) return;
+                if (known && !st!.Unreadable && (st.Changed || st.DeletedLocally)) return;
+                if (known && st!.DeletedLocally) return;
 
                 QuickNote? mine = _local.Find(id);
-                if (!known && mine != null)
+                if ((!known || st!.Unreadable) && mine != null)
                 {
-                    // a note this device holds without a state (a lost state file): never overwritten unseen
-                    if (!record.Deleted && TryRead(record, id, out QuickNote? stored, out _) && ExchangeNotePayload.SameContent(stored!, mine))
+                    if (record.Deleted)
+                    {
+                        if (known && st!.Unreadable)
+                        {
+                            // Never delete a local note whose server twin was never readable here.
+                            st.Revision = record.Revision;
+                            st.Recipients.Clear();
+                            return;
+                        }
+                        _state.Of(id).Changed = true; // the put meets the tombstone and keeps the local note as a new note (item FJ)
+                        return;
+                    }
+                    // a note this device holds without a readable state (a lost state file or a pre-join record): never overwritten or duplicated unseen
+                    if (!TryRead(record, id, out QuickNote? stored, out string failure))
+                    {
+                        HoldUnreadable(id, record, failure, changed: known && st!.Changed);
+                        return;
+                    }
+                    if (ExchangeNotePayload.SameContent(stored!, mine))
                     {
                         ExchangeNoteSyncState adopted = _state.Of(id);
                         adopted.Revision = record.Revision;
+                        adopted.Unreadable = false;
+                        adopted.Unsupported = false;
+                        adopted.TooLarge = false;
+                        adopted.Changed = false;
                         adopted.Recipients = RecipientsOf(record.BoxJson);
                         return;
                     }
-                    _state.Of(id).Changed = true; // the put conflicts with this record and keeps both versions
+                    ExchangeNoteSyncState conflict = _state.Of(id);
+                    if (conflict.Unreadable)
+                    {
+                        // A readable revision arrived for a note previously held unreadable, with different content:
+                        // keep both versions via the normal item FJ conflict.
+                        conflict.Unreadable = false;
+                        conflict.Changed = true;
+                        Resolve(record, mine, changed: true);
+                        return;
+                    }
+                    conflict.Changed = true; // the put conflicts with this record and keeps both versions
                     return;
                 }
                 Apply(record, id);
             }
 
             /// <summary>The server's record wins here: the local copy did not change since the last pass.</summary>
-            private void Apply(ExchangeNoteRecord record, Guid id)
+            private void Apply(ExchangeNoteRecord record, Guid id, bool holdUnreadable = false, bool restoreDeleted = false)
             {
                 if (record.Deleted)
                 {
@@ -374,23 +453,48 @@ namespace CyrFlip
                 ExchangeNoteSyncState st = _state.Of(id);
                 if (!TryRead(record, id, out QuickNote? note, out string failure))
                 {
-                    if (failure == ExchangeCodes.FormatUnsupported)
-                    {
-                        st.Unsupported = true; // the local note stays as it is (item FH)
-                        st.Revision = record.Revision;
-                        st.Changed = false;
-                        _report.Unsupported++;
-                    }
-                    else _report.Unreadable++; // its revision stays: the next readable record of the note is taken
+                    if (holdUnreadable || failure == ExchangeCodes.FormatUnsupported)
+                        HoldUnreadable(id, record, failure, changed: false);
+                    else
+                        CountUnreadable(id); // its revision stays: the next readable record of the note is taken
                     return;
                 }
-                if (!_local.ApplyRemote(note!)) { st.Changed = true; return; } // edited meanwhile: the put keeps both
+                if (!_local.ApplyRemote(note!, restoreDeleted)) { st.Changed = true; return; } // edited meanwhile: the put keeps both
                 st.Revision = record.Revision;
                 st.Changed = false;
                 st.Unsupported = false;
+                st.Unreadable = false;
                 st.TooLarge = false;
                 st.Recipients = RecipientsOf(record.BoxJson);
                 _report.Received++;
+            }
+
+            /// <summary>
+            /// Records a server version this device cannot open or decode without deleting, overwriting, or duplicating
+            /// the local note across devices.
+            /// </summary>
+            private void HoldUnreadable(Guid id, ExchangeNoteRecord record, string failure, bool changed)
+            {
+                ExchangeNoteSyncState st = _state.Of(id);
+                st.Revision = record.Revision;
+                st.Recipients = RecipientsOf(record.BoxJson);
+                if (failure == ExchangeCodes.FormatUnsupported)
+                {
+                    st.Unsupported = true; // the local note stays as it is (item FH)
+                    st.Unreadable = false;
+                    st.Changed = false;
+                    _report.Unsupported++;
+                    return;
+                }
+                st.Unreadable = true;
+                st.Unsupported = false;
+                st.Changed = changed;
+                CountUnreadable(id);
+            }
+
+            private void CountUnreadable(Guid id)
+            {
+                if (_unreadableReported.Add(id)) _report.Unreadable++;
             }
 
             /// <summary>
@@ -401,7 +505,7 @@ namespace CyrFlip
             {
                 foreach (KeyValuePair<Guid, ExchangeNoteSyncState> pair in _state.Notes.ToList())
                 {
-                    if (seen.Contains(pair.Key) || pair.Value.Revision == 0) continue;
+                    if (seen.Contains(pair.Key) || pair.Value.Revision == 0 || pair.Value.Unreadable) continue;
                     QuickNote? mine = _local.Find(pair.Key);
                     _state.Notes.Remove(pair.Key);
                     if (mine == null || pair.Value.DeletedLocally) continue;
@@ -451,6 +555,7 @@ namespace CyrFlip
             {
                 _state.Notes.TryGetValue(note.Id, out ExchangeNoteSyncState? st);
                 if (st != null && (st.Unsupported || st.DeletedLocally)) return "";
+                if (st != null && st.Unreadable) { CountUnreadable(note.Id); return ""; }
                 if (st != null && st.TooLarge) { _report.TooLarge++; return ""; } // item FX: do not send the same too-large box again
                 bool create = st == null || st.Revision == 0;
                 bool changed = create || st!.Changed;
@@ -527,8 +632,7 @@ namespace CyrFlip
                 if (!changed)
                 {
                     // a reseal (or an unchanged note) met a newer record: take it, send nothing
-                    _state.Of(id).Recipients.Clear();
-                    Apply(current, id);
+                    Apply(current, id, holdUnreadable: true);
                     return;
                 }
                 if (current.Deleted)
@@ -540,21 +644,8 @@ namespace CyrFlip
                 }
                 if (!TryRead(current, id, out QuickNote? stored, out string failure))
                 {
-                    _report.Conflicts++;
-                    ExchangeNoteSyncState st = _state.Of(id);
-                    if (failure == ExchangeCodes.FormatUnsupported)
-                    {
-                        st.Unsupported = true; // the local note stays, unsent (item FH)
-                        st.Revision = current.Revision;
-                        st.Changed = false;
-                        _report.Unsupported++;
-                        return;
-                    }
-                    // a version this device cannot read keeps the noteId; the local text lives on as a new note
-                    st.Revision = current.Revision;
-                    st.Changed = false;
-                    _report.Unreadable++;
-                    SurviveAsNew(mine, ConflictTitle(mine, _deviceName), id);
+                    if (failure == ExchangeCodes.FormatUnsupported) _report.Conflicts++;
+                    HoldUnreadable(id, current, failure, changed: true);
                     return;
                 }
                 ExchangeNoteSyncState kept = _state.Of(id);
@@ -594,7 +685,7 @@ namespace CyrFlip
                 _report.Conflicts++;
                 st.DeletedLocally = false;
                 st.Changed = false;
-                Apply(result.Conflict!, id);
+                Apply(result.Conflict!, id, restoreDeleted: true);
                 return "";
             }
 
@@ -625,9 +716,12 @@ namespace CyrFlip
                 failure = ExchangeCodes.SealedFailed;
                 if (record.BoxJson.Length == 0) return false;
                 bool opened = ExchangeE2e.TryOpenBox(ExchangeNotes.BoxContext(id), record.BoxJson, _entry.DeviceId, _key,
-                    from => from == _entry.DeviceId
-                        ? ExchangeClipboardService.DecodeKem(_entry.DeviceKem)
-                        : ExchangeRecipients.TrustedKemOf(_entry.TrustedKeys, from, ExchangeClipboardService.DecodeKem),
+                    from =>
+                    {
+                        if (from == _entry.DeviceId) return ExchangeClipboardService.DecodeKem(_entry.DeviceKem);
+                        if (_personalMode && (_verifiedCircleIds == null || !_verifiedCircleIds.Contains(from))) return null;
+                        lock (_entry) return ExchangeRecipients.TrustedKemOf(_entry.TrustedKeys, from, ExchangeClipboardService.DecodeKem);
+                    },
                     out byte[]? payload, out byte[]? contentKey, out _);
                 ExchangeE2e.Wipe(contentKey);
                 if (!opened || payload == null) return false;

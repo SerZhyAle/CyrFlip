@@ -74,17 +74,17 @@ Import-Module (Join-Path $repo 'scripts\checks\CheckVerdict.psm1') -Force
 Set-CheckSubject "uitest/Measure-HeapDiff $Scene"
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 if (-not $OutDir) { $OutDir = Join-Path $repo "dist\audit\S0061\heapdiff-$Scene-$stamp" }
-New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+New-FileDoDirectory -Path $OutDir -Permanent
 Enable-UiTestDpi
 
 function Find-Cdb {
-    if ($CdbPath) { if (Test-Path $CdbPath) { return (Resolve-Path $CdbPath).Path }; return $null }
+    if ($CdbPath) { if ((Test-FileDoPaths -Path $CdbPath)[$CdbPath] -ne 'none') { return (Resolve-Path $CdbPath).Path }; return $null }
     $cmd = Get-Command cdb.exe -ErrorAction SilentlyContinue
     if ($cmd) { return $cmd.Source }
     foreach ($root in @(${env:ProgramFiles(x86)}, $env:ProgramFiles)) {
         if (-not $root) { continue }
         $candidate = Join-Path $root 'Windows Kits\10\Debuggers\x64\cdb.exe'
-        if (Test-Path $candidate) { return $candidate }
+        if ((Test-FileDoPaths -Path $candidate)[$candidate] -ne 'none') { return $candidate }
     }
     $null
 }
@@ -94,17 +94,17 @@ function Invoke-Cdb([string]$Cdb, [string[]]$Target, [string[]]$Commands, [strin
     # (memory note "CyrFlip crash-dump analysis").
     $script = Join-Path $OutDir "$Name.cdb"
     $log = Join-Path $OutDir "$Name.log"
-    Set-Content -Path $script -Value $Commands -Encoding ascii
+    Write-FileDoText -Path $script -Content (@($Commands | ForEach-Object { $_ + [Environment]::NewLine }) -join '') -Encoding ([Text.Encoding]::ASCII)
     $cdbArgs = @($Target) + @('-cf', $script, '-logo', $log)
     & $Cdb @cdbArgs 2>&1 | Out-Null
     $code = $LASTEXITCODE
     Remove-FileDoItem -Path $script -Permanent -IgnoreErrors
-    [pscustomobject]@{ ExitCode = $code; Log = $log; Text = if (Test-Path $log) { Get-Content $log -Raw } else { '' } }
+    [pscustomobject]@{ ExitCode = $code; Log = $log; Text = if ((Test-FileDoPaths -Path $log)[$log] -ne 'none') { (Read-FileDoFiles -Path $log -As Raw)[$log] } else { '' } }
 }
 
 function New-Dump([string]$Cdb, [int]$ProcessId, [string]$Path) {
     $r = Invoke-Cdb $Cdb @('-pv', '-p', "$ProcessId") @(".dump /ma /o `"$Path`"", 'qd') ([IO.Path]::GetFileNameWithoutExtension($Path) + '-take')
-    if (-not (Test-Path $Path) -or (Get-Item $Path).Length -lt 1MB) {
+    if ((Get-FileDoPathInfo -Path $Path)[$Path].sizeBytes -lt 1MB) {
         throw "cdb did not write the dump $Path (exit $($r.ExitCode); log $($r.Log))"
     }
 }
@@ -180,7 +180,7 @@ try {
     $profile = Enter-AuditProfile -Values $values -Configuration $Configuration -ExePath $ExePath
     $inst = Start-AuditInstance -Profile $profile
     $layout = Join-Path $profile.DataFolder 'layout.txt'
-    if ((Wait-AuditCondition -TimeoutMs 20000 -PollMs 30 -Condition { Test-Path $layout }) -lt 0) {
+    if (-not (Wait-FileDoPath -Path $layout -Condition exists -Timeout '20s')) {
         throw 'the staged copy never published a layout within 20 s'
     }
     Start-Sleep -Seconds 2
@@ -216,7 +216,7 @@ try {
     $dump1 = Join-Path $OutDir 'before.dmp'
     $dumps += $dump1
     New-Dump $cdb $procId $dump1
-    Write-Host ("Dump 1: {0:N1} MB" -f ((Get-Item $dump1).Length / 1MB))
+    Write-Host ("Dump 1: {0:N1} MB" -f ((Get-FileDoPathInfo -Path $dump1)[$dump1].sizeBytes / 1MB))
 
     Write-Host "Measured: $Iterations iterations of $Scene"
     $watch = [Diagnostics.Stopwatch]::StartNew()
@@ -228,18 +228,18 @@ try {
     $dump2 = Join-Path $OutDir 'after.dmp'
     $dumps += $dump2
     New-Dump $cdb $procId $dump2
-    Write-Host ("Dump 2: {0:N1} MB after {1:N0} s" -f ((Get-Item $dump2).Length / 1MB), $watch.Elapsed.TotalSeconds)
+    Write-Host ("Dump 2: {0:N1} MB after {1:N0} s" -f ((Get-FileDoPathInfo -Path $dump2)[$dump2].sizeBytes / 1MB), $watch.Elapsed.TotalSeconds)
 }
 catch {
     Add-CheckFinding -Severity notverified -Name 'scene' -Reason ("{0} (script line {1})" -f $_.Exception.Message, $_.InvocationInfo.ScriptLineNumber)
 }
 finally {
     if ($Scene -eq 'SC17' -and $null -ne $capsWas) { try { [void](Set-CapsLockState -On $capsWas) } catch { } }
-    if ($target) { Stop-Process -Id $target.Process.Id -Force -ErrorAction SilentlyContinue }
+    if ($target) { Stop-FileDoChild $target.Process }
     Exit-AuditProfile -Profile $profile
 }
 
-if ($dumps.Count -eq 2 -and (Test-Path $dumps[0]) -and (Test-Path $dumps[1])) {
+if ($dumps.Count -eq 2 -and @((Test-FileDoPaths -Path ([string[]]$dumps)).Values) -notcontains 'none') {
     try {
         $before = Read-Dump $cdb $dumps[0]
         $after = Read-Dump $cdb $dumps[1]
@@ -248,7 +248,7 @@ if ($dumps.Count -eq 2 -and (Test-Path $dumps[0]) -and (Test-Path $dumps[1])) {
         $all = @($managed) + @($kernel)
         $csv = Join-Path $OutDir 'heapdiff.csv'
         $all | Sort-Object -Property @{ Expression = 'Kind' }, @{ Expression = { [Math]::Abs($_.SizeDelta) }; Descending = $true }, @{ Expression = { [Math]::Abs($_.CountDelta) }; Descending = $true } |
-            Export-Csv -Path $csv -NoTypeInformation -Encoding utf8
+            ConvertTo-Csv -NoTypeInformation | ForEach-Object -Begin { $csvLines = @() } -Process { $csvLines += $_ + [Environment]::NewLine } -End { Write-FileDoText -Path $csv -Content ($csvLines -join '') -Bom:($PSVersionTable.PSVersion.Major -lt 6) }
 
         $line = $MinPerIteration * $Iterations
         $grown = @($all | Where-Object { $_.CountDelta -ge $line })
@@ -267,7 +267,7 @@ if ($dumps.Count -eq 2 -and (Test-Path $dumps[0]) -and (Test-Path $dumps[1])) {
             machine = Get-AuditMachine; before = $s1; after = $s2
             grown = @($grown | Select-Object Kind, Type, CountDelta, SizeDelta, PerIteration)
         }
-        $summary | ConvertTo-Json -Depth 6 | Set-Content -Path (Join-Path $OutDir 'heapdiff.json') -Encoding utf8
+        Write-FileDoText -Path (Join-Path $OutDir 'heapdiff.json') -Content (($summary | ConvertTo-Json -Depth 6) + [Environment]::NewLine) -Bom:($PSVersionTable.PSVersion.Major -lt 6)
         foreach ($g in $grown) {
             Add-CheckFinding -Severity fail -Name "growth-$($g.Kind)" -Reason ("{0} {1}: +{2} objects over {3} iterations ({4} per iteration), {5} bytes" -f $Scene, $g.Type, $g.CountDelta, $Iterations, $g.PerIteration, $g.SizeDelta)
         }

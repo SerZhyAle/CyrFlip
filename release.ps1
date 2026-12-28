@@ -90,7 +90,7 @@ function Write-PreflightVerdictFile {
     if ($VerifiedPreflight) { return }
     try {
         $evidenceDir = Join-Path $RepoRoot 'dist'
-        New-Item -ItemType Directory -Force -Path $evidenceDir | Out-Null
+        New-FileDoDirectory -Path $evidenceDir -Permanent
         $verdictObj = [ordered]@{
             version          = $ReleaseVersion
             head             = $HeadCommit
@@ -100,7 +100,7 @@ function Write-PreflightVerdictFile {
             requireFreshHelp = [bool]$RequireFreshHelp
         }
         $verdictFile = Join-Path $evidenceDir "preflight-verdict-v$ReleaseVersion.json"
-        [IO.File]::WriteAllText($verdictFile, ($verdictObj | ConvertTo-Json -Compress), [Text.UTF8Encoding]::new($false))
+        Write-FileDoText -Path $verdictFile -Content ($verdictObj | ConvertTo-Json -Compress)
     }
     catch {
         Write-Host "Preflight verdict file could not be written: $($_.Exception.Message)" -ForegroundColor Yellow
@@ -193,7 +193,8 @@ if ($dirty.Count -gt 0) {
 # This script runs from disk, but every gate and project below runs from a detached copy of HEAD. One that
 # exists only on disk can never pass, so stop here - before the tray app is closed and the copy is made -
 # and name it, instead of dying half-way on "The term '..' is not recognized".
-$neededInHead = @([regex]::Matches((Get-Content -LiteralPath $PSCommandPath -Raw), 'Join-Path \$preflightRoot ''([^'']+\.ps1)''') |
+$selfText = (Read-FileDoFiles -Path $PSCommandPath -As Raw -Encoding ([Text.Encoding]::Default))[$PSCommandPath]
+$neededInHead = @([regex]::Matches($selfText,'Join-Path \$preflightRoot ''([^'']+\.ps1)''') |
     ForEach-Object { $_.Groups[1].Value }) + 'src\CyrFlip.Modern\CyrFlip.Modern.csproj', 'src\CyrFlip.Cli\CyrFlip.Cli.csproj' |
     ForEach-Object { $_.Replace('\', '/') } | Sort-Object -Unique
 $presentInHead = @(git ls-tree -r --name-only HEAD -- $neededInHead)
@@ -285,12 +286,12 @@ $skipWorktreePreflight = $false
 if ($Push -and $VerifiedPreflight) {
     $currentHead = (git rev-parse HEAD).Trim()
     $verdictPath = Join-Path $RepoRoot "dist\preflight-verdict-v$Version.json"
-    if (-not (Test-Path -LiteralPath $verdictPath -PathType Leaf)) {
+    if ((Test-FileDoPaths -Path $verdictPath)[$verdictPath] -ne 'file') {
         $preflightFails.Add("Preflight verdict file not found: $verdictPath. Run .\release.ps1 -Version $Version first.")
     }
     else {
         try {
-            $vObj = Get-Content -LiteralPath $verdictPath -Raw | ConvertFrom-Json -ErrorAction Stop
+            $vObj = (Read-FileDoFiles -Path $verdictPath -As Raw -Encoding ([Text.Encoding]::Default))[$verdictPath] | ConvertFrom-Json -ErrorAction Stop
             if ($vObj.version -cne $Version -or $vObj.head -cne $currentHead -or
                 $vObj.verdict -notin @('PASS', 'PASS WITH ADVISORIES') -or
                 [bool]$vObj.skipTests -ne [bool]$SkipTests -or
@@ -316,7 +317,7 @@ if (-not $skipWorktreePreflight) {
 Step 'Local build + test'
 # Build and test a detached worktree of HEAD. A dirty index or working tree is expressly allowed
 # above, but neither can be evidence for the tree that the tag and GitHub will actually ship.
-$running = @(Get-Process -Name 'CyrFlip' -ErrorAction SilentlyContinue)
+$running = @(Get-FileDoProcesses -Name @('CyrFlip'))
 $restartPath = $null
 $preflightRoot = Join-Path ([IO.Path]::GetTempPath()) ("CyrFlip-release-" + [Guid]::NewGuid().ToString('N'))
 $worktreeAdded = $false
@@ -325,17 +326,18 @@ try {
         Write-Host 'Requesting that running CyrFlip exits..' -ForegroundColor Cyan
         foreach ($process in $running) {
             try {
-                if (-not $restartPath -and $process.Path) { $restartPath = $process.Path }
-                if ($process.Path) { & $process.Path /exit | Out-Null }
+                if (-not $restartPath -and $process.path) { $restartPath = $process.path }
+                if ($process.path) { & $process.path /exit | Out-Null }
             }
             catch { }
         }
     }
     foreach ($process in $running) {
-        try { Wait-FileDoPid -ProcessId $process.Id -Timeout '5s' | Out-Null } catch { }
-        if (Get-Process -Id $process.Id -ErrorAction SilentlyContinue) {
-            Write-Host "CyrFlip pid $($process.Id) did not exit in 5 seconds; forcing it." -ForegroundColor Yellow
-            try { Stop-Process -Id $process.Id -Force -ErrorAction Stop } catch { }
+        $exited = $false
+        try { $exited = [bool](Wait-FileDoPid -ProcessId $process.pid -Timeout '5s') } catch { $exited = $false }
+        if (-not $exited -and @(Get-FileDoProcesses -Name @('CyrFlip') | Where-Object { $_.pid -eq $process.pid }).Count -gt 0) {
+            Write-Host "CyrFlip pid $($process.pid) did not exit in 5 seconds; forcing it." -ForegroundColor Yellow
+            try { Stop-FileDoProcess -Id $process.pid -Name $process.name } catch { }
         }
     }
 
@@ -386,15 +388,17 @@ try {
         if ($acceptStale -and $helpGateExit -eq 0 -and (@($helpOut | Where-Object { "$_" -match 'ACCEPTED BY THE OWNER' }).Count -gt 0)) {
             try {
                 $evidenceDir = Join-Path $RepoRoot 'dist'
-                New-Item -ItemType Directory -Force -Path $evidenceDir | Out-Null
+                New-FileDoDirectory -Path $evidenceDir -Permanent
                 $record = [ordered]@{ utc = [DateTime]::UtcNow.ToString('o'); version = $Version; waived = 'capture-stale'; decision = 'owner, 2026-11-19 / CYRFLP-0243: release without regenerating the help captures' } | ConvertTo-Json -Compress
-                Add-Content -LiteralPath (Join-Path $evidenceDir 'help-stale-accepted.jsonl') -Value $record -Encoding utf8
+                # -Bom as Add-Content -Encoding utf8 writes it into a new file under Windows PowerShell 5.1.
+                Write-FileDoText -Path (Join-Path $evidenceDir 'help-stale-accepted.jsonl') -Content ($record + [Environment]::NewLine) -Mode Append -Bom:($PSVersionTable.PSVersion.Major -lt 6)
             } catch { Write-Host "help-stale evidence line could not be written: $($_.Exception.Message)" -ForegroundColor Yellow }
             Write-Host 'NOTE: stale help captures accepted by default (pass -RequireFreshHelp to require fresh captures).' -ForegroundColor Yellow
         }
-        $LASTEXITCODE = $helpGateExit
-        if ($LASTEXITCODE -eq 1) { $preflightFails.Add('Context help inventory, pages, links or capture freshness failed. Run scripts\help\Test-ContextHelp.ps1 -Release.') }
-        elseif ($LASTEXITCODE -ne 0) { $preflightUnverified.Add("Context help could not be verified (exit $LASTEXITCODE).") }
+        # Never assign $LASTEXITCODE here: run as .\release.ps1, the script would get a local copy that shadows the
+        # real exit code, and every later gate would read the help gate's 0.
+        if ($helpGateExit -eq 1) { $preflightFails.Add('Context help inventory, pages, links or capture freshness failed. Run scripts\help\Test-ContextHelp.ps1 -Release.') }
+        elseif ($helpGateExit -ne 0) { $preflightUnverified.Add("Context help could not be verified (exit $helpGateExit).") }
 
         # POSITIONING.md (S0058): frozen anchors, retired leads and the descriptor on every public surface.
         Step 'Positioning'
@@ -413,7 +417,7 @@ try {
         # change - and the preflight fails until they are reviewed and committed.
         Step 'Release facts'
         $factsScript = Join-Path $preflightRoot 'scripts\site\Render-ReleaseFacts.ps1'
-        if (-not (Test-Path $factsScript)) {
+        if ((Test-FileDoPaths -Path $factsScript)[$factsScript] -eq 'none') {
             $preflightUnverified.Add('scripts\site\Render-ReleaseFacts.ps1 is not in HEAD, so the release facts could not be checked.')
         }
         else {
@@ -449,11 +453,11 @@ try {
             # fails before the tag exists. The SDK normalizes HHmm's leading zero in FileVersion.
             foreach ($binRel in @('publish\x64\CyrFlip.exe', 'src\CyrFlip\bin\Release\net48\CyrFlip_x86.exe', 'src\CyrFlip.Cli\bin\Release\net48\cyrflip.com')) {
                 $binPath = Join-Path $preflightRoot $binRel
-                if (-not (Test-Path $binPath)) {
+                if ((Test-FileDoPaths -Path $binPath)[$binPath] -eq 'none') {
                     $preflightFails.Add("Expected release binary missing: $binRel")
                     continue
                 }
-                $exeInfo = (Get-Item $binPath).VersionInfo
+                $exeInfo = Get-FileDoFileVersion -Path $binPath
                 if ([version]$exeInfo.FileVersion -ne [version]$Version) {
                     $preflightFails.Add("$binRel FileVersion '$($exeInfo.FileVersion)' does not read back as '$Version'")
                 }
@@ -464,9 +468,9 @@ try {
 
             if ($SkipTests) {
                 $evidenceDir = Join-Path $RepoRoot 'dist'
-                New-Item -ItemType Directory -Force -Path $evidenceDir | Out-Null
+                New-FileDoDirectory -Path $evidenceDir -Permanent
                 $record = [ordered]@{ utc = [DateTime]::UtcNow.ToString('o'); version = $Version; waived = 'tests'; head = (git rev-parse HEAD).Trim() } | ConvertTo-Json -Compress
-                Add-Content -LiteralPath (Join-Path $evidenceDir 'tests-waived.jsonl') -Value $record -Encoding utf8
+                Write-FileDoText -Path (Join-Path $evidenceDir 'tests-waived.jsonl') -Content ($record + [Environment]::NewLine) -Mode Append -Bom:($PSVersionTable.PSVersion.Major -lt 6)
                 Write-Host 'NOTE: the tests were NOT run (-SkipTests, the owner''s waiver for this release).' -ForegroundColor Yellow
             }
             else {
@@ -556,7 +560,7 @@ try {
 
         Step 'Release notes'
         $notesScript = Join-Path $preflightRoot 'scripts\release\Render-ReleaseNotes.ps1'
-        if (-not (Test-Path $notesScript)) {
+        if ((Test-FileDoPaths -Path $notesScript)[$notesScript] -eq 'none') {
             $preflightUnverified.Add('scripts\release\Render-ReleaseNotes.ps1 is not in HEAD, so release notes could not be checked.')
         }
         else {
@@ -605,7 +609,7 @@ finally {
 
     # A preflight should not leave the user's tray app closed. Restart the deployed copy that was
     # actually running, never bin\Release (which would overwrite the autostart target and lock builds).
-    if ($restartPath -and (Test-Path $restartPath)) {
+    if ($restartPath -and ((Test-FileDoPaths -Path $restartPath)[$restartPath] -ne 'none')) {
         Write-Host "Restarting CyrFlip: $restartPath" -ForegroundColor Cyan
         Start-Process $restartPath | Out-Null
     }

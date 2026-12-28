@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
+using Sza.ClipboardGuard;
 using static CyrFlip.WindowInterop;
 
 namespace CyrFlip
@@ -25,23 +26,26 @@ namespace CyrFlip
         IntPtr ForegroundWindow();
         bool IsTerminalTarget(IntPtr foreground);
         bool IsReadOnlyTarget(IntPtr foreground);
-        void SelectPreviousWord();
+        void SelectToLineStart();
+        void SelectBackward(int characters);
         void CollapseSelectionToCaret(IntPtr expectedForeground);
-        ClipboardHandler.CaptureResult CaptureWordSelection(int maxChars, out Win32Clipboard.CaptureRead read, out IntPtr captureForeground);
+        ClipboardHandler.CaptureResult CaptureWordSelection(int maxChars, out ClipboardCaptureRead read, out IntPtr captureForeground);
         void Sleep(int ms);
         void Log(string message);
     }
 
     /// <summary>
     /// Opt-in fallback for layout conversion and case fix (CYRFLP-0202): when nothing is manually
-    /// selected, selects only the single word immediately before the caret via <c>Ctrl+Shift+Left</c>,
-    /// verifies that it is a non-empty word ending in a letter/digit (with optional combining marks)
-    /// rather than spaces or trailing punctuation, and collapses any unwanted fallback selection back
-    /// to the caret if the candidate is rejected.
+    /// selected, reads the line before the caret via <c>Shift+Home</c>, takes everything after its last
+    /// whitespace (not Windows' word boundary: comma, period, bracket and quote keys carry letters in
+    /// other layouts, CYRFLP-0315), verifies that it ends in a letter/digit (with optional combining
+    /// marks), re-selects exactly that and checks what got selected. Any unwanted fallback selection is
+    /// collapsed back to the caret.
     /// </summary>
     internal static class LastWordFallback
     {
         internal const int MaxWordChars = 256;
+        internal const int MaxLineChars = 64 * 1024;
         internal const int SelectSettleMs = 25;
         internal const int CollapseSettleMs = 20;
         internal const int ES_READONLY = 0x0800;
@@ -185,15 +189,25 @@ namespace CyrFlip
             return cat == UnicodeCategory.NonSpacingMark || cat == UnicodeCategory.SpacingCombiningMark;
         }
 
+        /// <summary>Everything after the last whitespace of <paramref name="line"/>; empty when it ends in one.</summary>
+        internal static string LastToken(string line)
+        {
+            int start = line.Length;
+            while (start > 0 && !char.IsWhiteSpace(line[start - 1]))
+                start--;
+            return line.Substring(start);
+        }
+
         /// <summary>
         /// Selects and captures the word immediately before the caret when no manual selection existed.
-        /// Any unwanted selection created by the probe (too long or ending on whitespace/punctuation) is
-        /// collapsed back to the caret so the user's text is left undisturbed.
+        /// Any unwanted selection created by the probe (too long, ending on whitespace/punctuation, or not
+        /// matching the word read from the line) is collapsed back to the caret, so a word is converted
+        /// whole or not at all.
         /// </summary>
         internal static ClipboardHandler.CaptureResult TryCapture(
             IntPtr expectedForeground,
             ILastWordFallbackHost host,
-            out Win32Clipboard.CaptureRead read,
+            out ClipboardCaptureRead read,
             out bool selectionCreated,
             out LastWordSkipReason skipReason)
         {
@@ -222,7 +236,7 @@ namespace CyrFlip
                 return ClipboardHandler.CaptureResult.NoSelection;
             }
 
-            host.SelectPreviousWord();
+            host.SelectToLineStart();
             host.Sleep(SelectSettleMs);
 
             if (host.ForegroundWindow() != expectedForeground)
@@ -232,7 +246,7 @@ namespace CyrFlip
             }
 
             ClipboardHandler.CaptureResult captured = host.CaptureWordSelection(
-                MaxWordChars, out read, out IntPtr captureForeground);
+                MaxLineChars, out read, out IntPtr captureForeground);
 
             if (captured == ClipboardHandler.CaptureResult.Cancelled
                 || (captureForeground != IntPtr.Zero && captureForeground != expectedForeground))
@@ -257,18 +271,62 @@ namespace CyrFlip
                 return captured;
             }
 
-            if (!IsEligibleWord(read.Text))
+            string word = LastToken(read.Text);
+            if (!IsEligibleWord(word))
             {
+                skipReason = word.Length > MaxWordChars ? LastWordSkipReason.TooLong : LastWordSkipReason.NotEligibleWord;
+                return Reject(expectedForeground, host, "last-word fallback skipped: not an eligible word", out read);
+            }
+
+            if (word.Length != read.Text.Length)
+            {
+                // The line holds more than the word: go back to the caret and select the word alone.
                 host.CollapseSelectionToCaret(expectedForeground);
-                host.Log("last-word fallback skipped: not an eligible word");
-                skipReason = LastWordSkipReason.NotEligibleWord;
-                read = default;
-                read.Text = string.Empty;
-                return ClipboardHandler.CaptureResult.NoSelection;
+                if (host.ForegroundWindow() != expectedForeground)
+                {
+                    skipReason = LastWordSkipReason.FocusChanged;
+                    return ClipboardHandler.CaptureResult.Cancelled;
+                }
+
+                host.SelectBackward(new StringInfo(word).LengthInTextElements);
+                host.Sleep(SelectSettleMs);
+                captured = host.CaptureWordSelection(MaxWordChars, out read, out captureForeground);
+
+                if (captured == ClipboardHandler.CaptureResult.Cancelled
+                    || host.ForegroundWindow() != expectedForeground
+                    || (captureForeground != IntPtr.Zero && captureForeground != expectedForeground))
+                {
+                    skipReason = LastWordSkipReason.FocusChanged;
+                    return ClipboardHandler.CaptureResult.Cancelled;
+                }
+
+                if (captured != ClipboardHandler.CaptureResult.Captured
+                    && captured != ClipboardHandler.CaptureResult.TooLarge)
+                {
+                    skipReason = LastWordSkipReason.NoWordSelected;
+                    return captured;
+                }
+
+                if (captured == ClipboardHandler.CaptureResult.TooLarge
+                    || !string.Equals(read.Text, word, StringComparison.Ordinal))
+                {
+                    skipReason = LastWordSkipReason.NotEligibleWord;
+                    return Reject(expectedForeground, host, "last-word fallback skipped: the selection is not the word read", out read);
+                }
             }
 
             selectionCreated = true;
             return ClipboardHandler.CaptureResult.Captured;
+        }
+
+        private static ClipboardHandler.CaptureResult Reject(
+            IntPtr expectedForeground, ILastWordFallbackHost host, string message, out ClipboardCaptureRead read)
+        {
+            host.CollapseSelectionToCaret(expectedForeground);
+            host.Log(message);
+            read = default;
+            read.Text = string.Empty;
+            return ClipboardHandler.CaptureResult.NoSelection;
         }
 
         private static IntPtr ResolveFocusedWindow(IntPtr foreground)

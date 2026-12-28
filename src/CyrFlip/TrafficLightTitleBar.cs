@@ -103,13 +103,33 @@ namespace CyrFlip
 
         // ---- metrics: measured from the font, never pixel constants ----
 
+        /// <summary>The monitor's DPI over the DPI the fonts are rendered at (CYRFLP-0526).</summary>
+        internal float MonitorScale
+        {
+            get => _monitorScale;
+            set { if (_monitorScale != value) { _monitorScale = value; Invalidate(); } }
+        }
+        private float _monitorScale = 1f;
+
         /// <summary>The bar's height and the side of every button zone.</summary>
-        public int Side => Math.Max(Font.Height + 8, 44);
+        public int Side => Math.Max(Font.Height + 8, (int)Math.Round(44 * _monitorScale));
 
         private int GlyphSize => Math.Max(14, Font.Height + 2);
 
-        /// <summary>The narrowest the bar may be: the four buttons and a sliver of title to hold on to.</summary>
-        public int MinimumContentWidth => Order.Length * Side + Side / 2;
+        /// <summary>The narrowest the bar may be: the buttons plus room for the title when it is shown.</summary>
+        public int MinimumContentWidth
+        {
+            get
+            {
+                int buttons = Order.Length * Side;
+                int baseWidth = buttons + Side / 2;
+                if (!_showTitle || _title.Length == 0) return baseWidth;
+                int gap = Math.Max(4, Side / 4);
+                int measured = TextRenderer.MeasureText(_title, Font, new Size(int.MaxValue, int.MaxValue),
+                    TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width;
+                return Math.Max(baseWidth, buttons + 2 * gap + measured);
+            }
+        }
 
         public override Size GetPreferredSize(Size proposedSize) => new Size(MinimumContentWidth, Side);
 

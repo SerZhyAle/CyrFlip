@@ -18,6 +18,7 @@ namespace CyrFlip
         /// <summary>BITMAPINFOHEADER's size - the whole header of a BI_RGB DIB.</summary>
         internal const int HeaderSize = 40;
         private const int BI_RGB = 0;
+        private static readonly byte[] PngSignature = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
 
         /// <summary>The image as a PNG file's bytes - the same bytes the saved file gets (CAPTURE-OUTPUT rule 4).</summary>
         public static byte[] EncodePng(Bitmap image)
@@ -109,6 +110,68 @@ namespace CyrFlip
             }
         }
 
+        /// <summary>
+        /// Whether <paramref name="png"/> holds a complete, decodable PNG image within <see cref="MaxPixels"/>.
+        /// Checks signature, IHDR dimensions, chunk framing through <c>IEND</c> (allowing trailing zero padding
+        /// from Win32 <c>GlobalSize</c>), and GDI+ pixel validation.
+        /// </summary>
+        public static bool IsValidPng(byte[]? png)
+        {
+            if (png == null || png.Length < 33) return false;
+            for (int i = 0; i < PngSignature.Length; i++)
+                if (png[i] != PngSignature[i]) return false;
+
+            if (ReadUInt32BE(png, 8) != 13
+                || png[12] != (byte)'I' || png[13] != (byte)'H'
+                || png[14] != (byte)'D' || png[15] != (byte)'R')
+                return false;
+
+            uint width = ReadUInt32BE(png, 16);
+            uint height = ReadUInt32BE(png, 20);
+            if (width == 0 || height == 0 || width > int.MaxValue || height > int.MaxValue
+                || (long)width * height > MaxPixels)
+                return false;
+
+            int offset = 8;
+            bool hasIdat = false;
+            bool hasIend = false;
+            while (offset <= png.Length - 12)
+            {
+                uint length = ReadUInt32BE(png, offset);
+                if (length > (ulong)(png.Length - offset - 12)) return false;
+                if (png[offset + 4] == (byte)'I' && png[offset + 5] == (byte)'D'
+                    && png[offset + 6] == (byte)'A' && png[offset + 7] == (byte)'T')
+                {
+                    hasIdat = true;
+                }
+                else if (png[offset + 4] == (byte)'I' && png[offset + 5] == (byte)'E'
+                    && png[offset + 6] == (byte)'N' && png[offset + 7] == (byte)'D')
+                {
+                    if (length != 0) return false;
+                    hasIend = true;
+                    offset += 12;
+                    break;
+                }
+                offset += 12 + (int)length;
+            }
+            if (!hasIdat || !hasIend) return false;
+
+            try
+            {
+                using (var source = new MemoryStream(png, 0, offset, writable: false))
+                using (Image image = Image.FromStream(source, useEmbeddedColorManagement: false, validateImageData: true))
+                {
+                    if (!ImageFormat.Png.Equals(image.RawFormat)) return false;
+                    if (image.Width <= 0 || image.Height <= 0 || (long)image.Width * image.Height > MaxPixels) return false;
+                    return true;
+                }
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is ExternalException || ex is OutOfMemoryException || ex is OverflowException)
+            {
+                return false;
+            }
+        }
+
         /// <summary>A PNG file's bytes as a packed 32bpp DIB of the same pixels, or null when they are not a picture.</summary>
         public static byte[]? PngToDib(byte[] png)
         {
@@ -140,5 +203,11 @@ namespace CyrFlip
             buffer[offset] = (byte)value;
             buffer[offset + 1] = (byte)(value >> 8);
         }
+
+        private static uint ReadUInt32BE(byte[] buffer, int offset)
+            => ((uint)buffer[offset] << 24)
+             | ((uint)buffer[offset + 1] << 16)
+             | ((uint)buffer[offset + 2] << 8)
+             | buffer[offset + 3];
     }
 }

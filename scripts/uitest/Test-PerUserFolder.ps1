@@ -58,21 +58,22 @@ $seen = Join-Path $folder "gate-seen-$tag.txt"
 try {
     # 1. explicit path from inside
     Invoke-InPackage "mkdir `"$folder`" 2>nul & echo explicit>`"$explicit`""
-    Check 'explicit LocalCache path is not redirected again' (Test-Path $explicit) "not found at $explicit"
+    Check 'explicit LocalCache path is not redirected again' ((Test-FileDoPaths -Path $explicit)[$explicit] -ne 'none') "not found at $explicit"
 
     # 2. virtualized %LOCALAPPDATA% from inside lands in the same folder
     Invoke-InPackage "mkdir `"%LOCALAPPDATA%\CyrFlip`" 2>nul & echo virtual>`"%LOCALAPPDATA%\CyrFlip\$virtual`""
     $landed = Join-Path $folder $virtual
     $plain = Join-Path $realLocal "CyrFlip\$virtual"
-    Check 'the package''s own %LOCALAPPDATA% writes land in that folder' (Test-Path $landed) `
-        ("not at $landed" + $(if (Test-Path $plain) { "; found at the unvirtualized $plain instead" } else { '' }))
+    $step2Paths = Test-FileDoPaths -Path @($landed, $plain)
+    Check 'the package''s own %LOCALAPPDATA% writes land in that folder' ($step2Paths[$landed] -ne 'none') `
+        ("not at $landed" + $(if ($step2Paths[$plain] -ne 'none') { "; found at the unvirtualized $plain instead" } else { '' }))
 
     # 3. unpackaged write, packaged read
-    New-Item -ItemType Directory -Force $folder | Out-Null
-    Set-Content -LiteralPath $outside -Value 'from-outside' -Encoding ascii
+    New-FileDoDirectory -Path $folder -Permanent
+    Write-FileDoText -Path $outside -Content ('from-outside' + [Environment]::NewLine) -Encoding ([Text.Encoding]::ASCII)
     Invoke-InPackage "type `"$outside`">`"$seen`""
     Check 'a file an unpackaged process writes there is visible inside the package' `
-        ((Test-Path $seen) -and ((Get-Content -LiteralPath $seen -Raw) -match 'from-outside')) "the package could not read $outside"
+        (((Test-FileDoPaths -Path $seen)[$seen] -ne 'none') -and ((Read-FileDoFiles -Path $seen -As Raw -Encoding ([Text.Encoding]::Default))[$seen] -match 'from-outside')) "the package could not read $outside"
 }
 finally {
     foreach ($f in @($explicit, (Join-Path $folder $virtual), (Join-Path $realLocal "CyrFlip\$virtual"), $outside, $seen)) {
@@ -83,26 +84,36 @@ finally {
 # 4. the live app
 $running = Get-FileDoProcesses -Name @('CyrFlip') | Where-Object { $_.path -like "*WindowsApps*$($package.Name)*" }
 if ($running) {
-    Check 'layout.txt in the per-user folder' (Test-Path (Join-Path $folder 'layout.txt')) "missing in $folder"
-    Check 'layout-klid.txt in the per-user folder' (Test-Path (Join-Path $folder 'layout-klid.txt')) "missing in $folder"
     $legacy = Join-Path $env:ProgramData 'CyrFlip'
-    Check 'mirror layout.txt in %ProgramData%\CyrFlip (LAYOUT-SIGNAL 1.1)' (Test-Path (Join-Path $legacy 'layout.txt')) `
+    $layoutFile = Join-Path $folder 'layout.txt'
+    $layoutKlidFile = Join-Path $folder 'layout-klid.txt'
+    $legacyLayout = Join-Path $legacy 'layout.txt'
+    $reportsPath = Join-Path $folder 'reports'
+    $leftoverCandidates = @('quick-notes.log', 'launcher.log', 'translate.log', 'context-menu.log', 'caret-diagnostics.txt',
+        'quick-notes-diagnostics.log', 'clipboard-history-diagnostics.log', 'clipboard-flip.log') |
+        ForEach-Object { Join-Path $legacy $_ }
+    $liveState = Test-FileDoPaths -Path (@($layoutFile, $layoutKlidFile, $legacyLayout, $reportsPath) + $leftoverCandidates)
+    Check 'layout.txt in the per-user folder' ($liveState[$layoutFile] -ne 'none') "missing in $folder"
+    Check 'layout-klid.txt in the per-user folder' ($liveState[$layoutKlidFile] -ne 'none') "missing in $folder"
+    Check 'mirror layout.txt in %ProgramData%\CyrFlip (LAYOUT-SIGNAL 1.1)' ($liveState[$legacyLayout] -ne 'none') `
         'missing - expected unless another account owns the mirror'
     $me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
-    $leftovers = @('quick-notes.log', 'launcher.log', 'translate.log', 'context-menu.log', 'caret-diagnostics.txt',
-        'quick-notes-diagnostics.log', 'clipboard-history-diagnostics.log', 'clipboard-flip.log') |
-        ForEach-Object { Join-Path $legacy $_ } | Where-Object { Test-Path $_ } |
-        Where-Object { (Get-Acl $_).GetOwner([System.Security.Principal.SecurityIdentifier]) -eq $me }
+    $leftovers = $leftoverCandidates | Where-Object { $liveState[$_] -ne 'none' } |
+        Where-Object { (Get-FileDoAccess -Path $_).OwnerSid -eq $me.Value }
     Check 'no file of this user left in %ProgramData%\CyrFlip after the migration' (-not $leftovers) ($leftovers -join ', ')
 
     # S0035 QN2-5: a moved file carries its new folder's ACL, not the Users-read ACE of %ProgramData%.
     $users = New-Object System.Security.Principal.SecurityIdentifier([System.Security.Principal.WellKnownSidType]::BuiltinUsersSid, $null)
-    $moved = @(Join-Path $folder 'quick-notes.log') + @(Get-ChildItem (Join-Path $folder 'reports') -File -ErrorAction SilentlyContinue |
-        ForEach-Object FullName) | Where-Object { Test-Path $_ }
+    $reportFiles = if ($liveState[$reportsPath] -eq 'dir') {
+        @(Get-FileDoList -Path $reportsPath -Type file | ForEach-Object { $_.fullPath })
+    } else { @() }
+    $movedCandidates = @(Join-Path $folder 'quick-notes.log') + $reportFiles
+    $movedState = Test-FileDoPaths -Path $movedCandidates
+    $moved = $movedCandidates | Where-Object { $movedState[$_] -ne 'none' }
     foreach ($file in $moved) {
-        $usersAce = (Get-Acl $file).Access | Where-Object {
-            $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]) -eq $users }
-        Check "no BUILTIN\Users ACE on $(Split-Path $file -Leaf) (QN2-5)" (-not $usersAce) (icacls $file | Out-String)
+        $access = Get-FileDoAccess -Path $file
+        $usersAce = $access.Entries | Where-Object Sid -EQ $users.Value
+        Check "no BUILTIN\Users ACE on $(Split-Path $file -Leaf) (QN2-5)" (-not $usersAce) ($access.Entries | ForEach-Object { "$($_.Type) $($_.Sid)" } | Out-String)
     }
 }
 else {

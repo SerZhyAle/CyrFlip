@@ -48,6 +48,7 @@ namespace CyrFlip.Tests
 
         // ---- The five *ChordLive properties of CyrFlipContext, before ticket S0056 ----
 
+        private static bool OldHistoryLive(AppConfig c) => c.EnableClipboardHistory && c.EnableHistoryHotkey;
         private static bool OldSymbolsLive(AppConfig c) => c.EnableSymbols && c.EnableSymbolsHotkey;
         private static bool OldScreenshotLive(AppConfig c) => c.EnableScreenshotHotkey;
         private static bool OldScreenshotFullLive(AppConfig c) => c.EnableScreenshotFullHotkey;
@@ -62,7 +63,7 @@ namespace CyrFlip.Tests
         private static bool OldIsActive(ChordKind kind, AppConfig c) => kind switch
         {
             ChordKind.Case => c.EnableHotkeys && c.EnableCaseHotkey && Hotkey.TryParse(c.CaseHotkey, out _),
-            ChordKind.History => c.EnableHotkeys && c.EnableHistoryHotkey && Hotkey.TryParse(c.ClipboardHistoryHotkey, out _),
+            ChordKind.History => c.EnableHotkeys && c.EnableClipboardHistory && c.EnableHistoryHotkey && Hotkey.TryParse(c.ClipboardHistoryHotkey, out _),
             ChordKind.QuickNotes => c.EnableHotkeys && c.EnableQuickNotes && c.EnableQuickNotesHotkey && Hotkey.TryParse(c.QuickNotesHotkey, out _),
             ChordKind.Symbols => c.EnableHotkeys && c.EnableSymbols && c.EnableSymbolsHotkey && Hotkey.TryParse(c.SymbolsHotkey, out _),
             ChordKind.Screenshot => c.EnableHotkeys && c.EnableScreenshotHotkey && Hotkey.TryParse(c.ScreenshotHotkey, out _),
@@ -91,7 +92,7 @@ namespace CyrFlip.Tests
 
         /// <summary>The module switch as the kind's predicate reads it; a kind with no module switch always has one.</summary>
         private static bool ModuleOf(ChordKind kind, (bool Master, bool Module, bool Row, string Chord) m)
-            => kind is ChordKind.QuickNotes or ChordKind.Symbols or ChordKind.ScreenshotFolder or ChordKind.TextMenu
+            => kind is ChordKind.History or ChordKind.QuickNotes or ChordKind.Symbols or ChordKind.ScreenshotFolder or ChordKind.TextMenu
                 or ChordKind.ScreenshotAnnotateArea or ChordKind.ScreenshotFullAnnotate
                 ? m.Module
                 : true;
@@ -103,7 +104,7 @@ namespace CyrFlip.Tests
             switch (kind)
             {
                 case ChordKind.Case: c.EnableCaseHotkey = m.Row; c.CaseHotkey = m.Chord; break;
-                case ChordKind.History: c.EnableHistoryHotkey = m.Row; c.ClipboardHistoryHotkey = m.Chord; break;
+                case ChordKind.History: c.EnableClipboardHistory = m.Module; c.EnableHistoryHotkey = m.Row; c.ClipboardHistoryHotkey = m.Chord; break;
                 case ChordKind.QuickNotes: c.EnableQuickNotes = m.Module; c.EnableQuickNotesHotkey = m.Row; c.QuickNotesHotkey = m.Chord; break;
                 case ChordKind.Symbols: c.EnableSymbols = m.Module; c.EnableSymbolsHotkey = m.Row; c.SymbolsHotkey = m.Chord; break;
                 case ChordKind.Screenshot: c.EnableScreenshotHotkey = m.Row; c.ScreenshotHotkey = m.Chord; break;
@@ -122,7 +123,9 @@ namespace CyrFlip.Tests
         {
             foreach (var m in Matrix())
             {
-                var c = Config(ChordKind.Symbols, m);
+                var c = Config(ChordKind.History, m);
+                Assert.Equal(OldHistoryLive(c), ChordBinding.HistoryLive(c));
+                c = Config(ChordKind.Symbols, m);
                 Assert.Equal(OldSymbolsLive(c), ChordBinding.SymbolsLive(c));
                 c = Config(ChordKind.Screenshot, m);
                 Assert.Equal(OldScreenshotLive(c), ChordBinding.ScreenshotLive(c));

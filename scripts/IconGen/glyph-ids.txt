@@ -71,3 +71,11 @@ nav.menu
 nav.more
 nav.open-external
 status.locked
+action.unarchive
+content.devices
+media.play
+source.recent
+source.resource
+system.internet
+# Glyphs Sza.ScheduledKit asks for (manager page node, empty states).
+app.schedule

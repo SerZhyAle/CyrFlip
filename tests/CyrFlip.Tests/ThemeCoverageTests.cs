@@ -288,6 +288,8 @@ namespace CyrFlip.Tests
             yield return ("BackupRestoreDialog", () => new BackupRestoreDialog(language, "2026-10-15"));
             yield return ("ExchangeAccountDialog", () => new ExchangeAccountDialog(language, new List<ExchangeAccountEntry>()));
             yield return ("ExternalControlWindow", () => new ExternalControlWindow(config, language, () => new RemoteCommandsView()));
+            yield return ("LinkDeviceWindow", () => new LinkDeviceWindow(language, new CircleLinkStateMachine(hasLinkedCircle: false, hasCircleCapableAccount: false)));
+            yield return ("CircleActionNotice", () => new CircleActionNotice(language, "notice-same-pc-joined", "CyrFlip on this device joined your devices.", "notice-same-pc-undo", "Undo", () => { }));
             yield return ("RemoteConsentPrompt", () => new RemoteConsentPrompt(language,
                 new RemoteConsentPending { DeviceName = "Phone", Verb = "status", DeadlineUtc = DateTime.UtcNow.AddSeconds(60) }, "Phone asks CyrFlip", "status"));
         }

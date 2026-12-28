@@ -50,6 +50,7 @@
 {"kind":"keyboard","in":"Ctrl+Shift+NumpadSubtract","canonical":"Ctrl+Shift+NumpadSubtract"}
 {"kind":"keyboard","in":"Ctrl+Shift+NumpadDecimal","canonical":"Ctrl+Shift+NumpadDecimal"}
 {"kind":"keyboard","in":"Ctrl+Shift+NumpadDivide","canonical":"Ctrl+Shift+NumpadDivide"}
+{"kind":"keyboard","in":"Ctrl+Shift+NumpadEnter","canonical":"Ctrl+Shift+NumpadEnter"}
 {"kind":"keyboard","in":"Ctrl+Shift+BracketLeft","canonical":"Ctrl+Shift+BracketLeft"}
 {"kind":"keyboard","in":"Ctrl+Shift+BracketRight","canonical":"Ctrl+Shift+BracketRight"}
 {"kind":"keyboard","in":"Ctrl+Shift+Period","canonical":"Ctrl+Shift+Period"}
@@ -57,6 +58,8 @@
 {"kind":"keyboard","in":"Ctrl+Shift+Equal","canonical":"Ctrl+Shift+Equal"}
 {"kind":"keyboard","in":"Ctrl+Shift+Minus","canonical":"Ctrl+Shift+Minus"}
 {"kind":"keyboard","in":"Ctrl+Shift+Backslash","canonical":"Ctrl+Shift+Backslash"}
+{"kind":"keyboard","in":"Ctrl+Shift+Backquote","canonical":"Ctrl+Shift+Backquote"}
+{"kind":"keyboard","in":"Ctrl+Shift+IntlBackslash","canonical":"Ctrl+Shift+IntlBackslash"}
 {"kind":"keyboard","in":"Ctrl+Shift+MediaPlayPause","canonical":"Ctrl+Shift+MediaPlayPause"}
 {"kind":"keyboard","in":"Ctrl+Shift+MediaTrackNext","canonical":"Ctrl+Shift+MediaTrackNext"}
 {"kind":"keyboard","in":"Ctrl+Shift+MediaTrackPrevious","canonical":"Ctrl+Shift+MediaTrackPrevious"}

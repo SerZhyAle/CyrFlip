@@ -69,6 +69,8 @@ namespace CyrFlip
             public Padding BasePadding;
             /// <summary>Takes the shared command metric (<see cref="UseCommandMetric"/>): minimum height and side gaps.</summary>
             public bool CommandMetric;
+            public bool Hovered;
+            public bool Pressed;
         }
 
         private static readonly ConditionalWeakTable<Button, Spec> Specs = new ConditionalWeakTable<Button, Spec>();
@@ -94,6 +96,10 @@ namespace CyrFlip
             button.FontChanged += (_, _) => ReservePadding(button, spec);
             button.VisibleChanged += (_, _) => ReservePadding(button, spec);
             button.DpiChangedAfterParent += (_, _) => Restyle(button, spec);
+            button.MouseEnter += (_, _) => SetHighlightState(button, spec, hovered: true, spec.Pressed);
+            button.MouseLeave += (_, _) => SetHighlightState(button, spec, hovered: false, pressed: false);
+            button.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) SetHighlightState(button, spec, spec.Hovered, pressed: true); };
+            button.MouseUp += (_, _) => SetHighlightState(button, spec, spec.Hovered, pressed: false);
             Restyle(button, spec);
         }
 
@@ -167,15 +173,33 @@ namespace CyrFlip
 
         /// <summary>The glyph's colour: the hue of its answer, the danger face's ink, or the text role.</summary>
         public static Color InkFor(ButtonLook look, ThemePalette palette, bool enabled)
+            => InkFor(look, palette, enabled, highlighted: false);
+
+        /// <summary>
+        /// The glyph's colour for the button's current interaction state. Under high contrast, Windows paints
+        /// a hovered or pressed <see cref="FlatStyle.Standard"/> button with <c>Highlight</c>, so the glyph
+        /// must switch to <c>HighlightText</c> (<see cref="ThemePalette.AccentInk"/>) to stay readable.
+        /// </summary>
+        internal static Color InkFor(ButtonLook look, ThemePalette palette, bool enabled, bool highlighted)
         {
             if (!enabled) return palette.TextDisabled;               // muted together with the caption, no hue
-            if (palette.Kind == ThemeKind.HighContrast) return palette.TextPrimary;
+            if (palette.Kind == ThemeKind.HighContrast)
+                return highlighted ? palette.AccentInk : palette.TextPrimary;
             switch (look)
             {
                 case ButtonLook.Affirmative: return ThemePalette.AnswerInk.For(AnswerHue.Ok, palette);
                 case ButtonLook.Acting: return palette.AccentInk;
                 default: return palette.TextPrimary;
             }
+        }
+
+        private static void SetHighlightState(Button button, Spec spec, bool hovered, bool pressed)
+        {
+            if (spec.Hovered == hovered && spec.Pressed == pressed) return;
+            spec.Hovered = hovered;
+            spec.Pressed = pressed;
+            if ((ThemeApply.PaletteOf(button) ?? PaletteFor(button)).Kind == ThemeKind.HighContrast)
+                button.Invalidate();
         }
 
         /// <summary>Answer faces no longer have a semantic tint (BUTTONS 2.0 section 3.5).</summary>
@@ -348,7 +372,7 @@ namespace CyrFlip
         {
             if (!Specs.TryGetValue(button, out Spec? spec)) return;
             Rectangle box = GlyphBox(button, g);
-            GlyphRenderer.Draw(g, spec.Glyph, box, InkFor(spec.Look, palette, button.Enabled), button.RightToLeft == RightToLeft.Yes);
+            GlyphRenderer.Draw(g, spec.Glyph, box, InkFor(spec.Look, palette, button.Enabled, spec.Hovered || spec.Pressed), button.RightToLeft == RightToLeft.Yes);
         }
 
         /// <summary>

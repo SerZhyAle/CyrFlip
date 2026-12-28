@@ -254,6 +254,7 @@ namespace CyrFlip.Tests
             Assert.Contains("State: Available", tip);
             Assert.Contains("Latency: 4 ms", tip);
             Assert.Contains("Next check:", tip);
+            Assert.Contains("Click to check now.", tip);
         }
 
         [Fact]
@@ -278,6 +279,7 @@ namespace CyrFlip.Tests
             string offline = Tip(Tile(TrafficState.Ok, "ok", t => { t.Stale = true; t.PausedOffline = true; }));
             Assert.Contains("This computer is offline - checking is paused.", offline);
             Assert.DoesNotContain("The result is out of date.", offline);
+            Assert.DoesNotContain("Click to check now.", offline);
         }
 
         [Fact]
@@ -289,6 +291,7 @@ namespace CyrFlip.Tests
             string off = Tip(Tile(TrafficState.Ok, "ok", t => t.Target.Enabled = false));
             Assert.Contains("State: Off", off);
             Assert.DoesNotContain("Checked:", off);
+            Assert.DoesNotContain("Click to check now.", off);
         }
 
         [Fact]
@@ -301,6 +304,18 @@ namespace CyrFlip.Tests
             Assert.Equal("all available: 12", TrafficLightText.SummaryLine(new TrafficLightSummary { Total = 12 }, same));
             Assert.Equal("this computer is offline", TrafficLightText.SummaryLine(new TrafficLightSummary { Total = 12, Offline = true }, same));
             Assert.Null(TrafficLightText.SummaryLine(new TrafficLightSummary(), same));
+
+            string okTray = TrafficLightText.TrayText(new TrafficLightSummary { Total = 12 }, same);
+            string downTray = TrafficLightText.TrayText(new TrafficLightSummary { Total = 12, Down = 1 }, same);
+            string offlineTray = TrafficLightText.TrayText(new TrafficLightSummary { Total = 12, Offline = true }, same);
+            Assert.Equal("Availability traffic light (all available: 12)", okTray);
+            Assert.Equal("Availability traffic light (unavailable: 1 of 12)", downTray);
+            Assert.Equal("Availability traffic light (this computer is offline)", offlineTray);
+            Assert.Equal("Availability traffic light", TrafficLightText.TrayText(new TrafficLightSummary(), same));
+            Assert.Equal("Availability traffic light", TrafficLightText.TrayText(null, same));
+            Assert.Equal(1, okTray.Count(c => c == ':'));
+            Assert.Equal(1, downTray.Count(c => c == ':'));
+            Assert.Equal(0, offlineTray.Count(c => c == ':'));
         }
     }
 }

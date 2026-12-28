@@ -28,6 +28,7 @@ $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path (Split-Path $PSScriptRoot -Parent) 'checks\CheckVerdict.psm1') -Force
 Set-CheckSubject 'audit-thread-profile'
 Import-Module (Join-Path $PSScriptRoot 'CyrFlip.AuditRig.psm1') -Force
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'FileDoCli.ps1')
 
 $values = @{}
 foreach ($pair in $Set) {
@@ -39,38 +40,60 @@ $profile = Enter-AuditProfile -Values $values -Configuration $Configuration
 try {
     $inst = Start-AuditInstance -Profile $profile
     $layout = Join-Path $profile.DataFolder 'layout.txt'
-    if ((Wait-AuditCondition -TimeoutMs 20000 -Condition { Test-Path $layout }) -lt 0) { throw 'the app never published a layout' }
+    if (-not (Wait-FileDoPath -Path $layout -Condition exists -Timeout '20s')) { throw 'the app never published a layout' }
     Start-Sleep -Seconds $WarmSeconds
 
-    $proc = Get-Process -Id $inst.Id
-    $cpuBefore = @{}
-    foreach ($t in $proc.Threads) { try { $cpuBefore[$t.Id] = $t.TotalProcessorTime.TotalMilliseconds } catch { } }
-
-    $category = New-Object System.Diagnostics.PerformanceCounterCategory 'Thread'
-    $counters = @()
-    foreach ($instance in $category.GetInstanceNames() | Where-Object { $_ -like 'CyrFlip/*' -or $_ -like 'CyrFlip#*/*' }) {
-        $ctx = New-Object System.Diagnostics.PerformanceCounter 'Thread', 'Context Switches/sec', $instance, $true
-        $tid = New-Object System.Diagnostics.PerformanceCounter 'Thread', 'ID Thread', $instance, $true
-        [void]$ctx.NextValue()
-        $counters += [pscustomobject]@{ Ctx = $ctx; Tid = $tid; Sum = 0.0; Samples = 0; Id = 0 }
-    }
-    for ($s = 0; $s -lt $Seconds; $s++) {
-        Start-Sleep -Seconds 1
-        foreach ($c in $counters) {
-            try { $c.Sum += $c.Ctx.NextValue(); $c.Samples++; $c.Id = [int]$c.Tid.NextValue() } catch { }
+    $fileDoBefore = Get-FileDoThreads -Id $inst.Id
+    if ($null -ne $fileDoBefore) {
+        # FileDO's CPU time and context switches count from the thread's start: two readings give both.
+        $before = @{}
+        foreach ($t in $fileDoBefore) { $before[[int]$t.id] = $t }
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        Start-Sleep -Seconds $Seconds
+        $fileDoAfter = Get-FileDoThreads -Id $inst.Id
+        if ($null -eq $fileDoAfter) { throw 'the second thread reading failed' }
+        $elapsed = $clock.Elapsed.TotalSeconds
+        $rows = foreach ($t in $fileDoAfter) {
+            $was = $before[[int]$t.id]
+            [pscustomobject]@{
+                Thread = [int]$t.id
+                CpuMs = [Math]::Round(1000 * ($t.cpuSeconds - $(if ($was) { $was.cpuSeconds } else { 0 })), 1)
+                CtxPerSec = [Math]::Round(($t.contextSwitches - $(if ($was) { $was.contextSwitches } else { 0 })) / $elapsed, 1)
+                State = $t.state; Wait = $t.waitReason; Start = $t.startAddress
+            }
         }
     }
+    else {
+        $proc = Get-Process -Id $inst.Id
+        $cpuBefore = @{}
+        foreach ($t in $proc.Threads) { try { $cpuBefore[$t.Id] = $t.TotalProcessorTime.TotalMilliseconds } catch { } }
 
-    $proc.Refresh()
-    $rows = foreach ($t in $proc.Threads) {
-        $cpu = 0.0
-        try { $cpu = $t.TotalProcessorTime.TotalMilliseconds - $(if ($cpuBefore.ContainsKey($t.Id)) { $cpuBefore[$t.Id] } else { 0 }) } catch { }
-        $c = $counters | Where-Object { $_.Id -eq $t.Id } | Select-Object -First 1
-        [pscustomobject]@{
-            Thread = $t.Id; CpuMs = [Math]::Round($cpu, 1)
-            CtxPerSec = if ($c -and $c.Samples) { [Math]::Round($c.Sum / $c.Samples, 1) } else { 0 }
-            State = $t.ThreadState; Wait = $(try { $t.WaitReason } catch { '' })
-            Start = '0x{0:X}' -f $t.StartAddress.ToInt64()
+        $category = New-Object System.Diagnostics.PerformanceCounterCategory 'Thread'
+        $counters = @()
+        foreach ($instance in $category.GetInstanceNames() | Where-Object { $_ -like 'CyrFlip/*' -or $_ -like 'CyrFlip#*/*' }) {
+            $ctx = New-Object System.Diagnostics.PerformanceCounter 'Thread', 'Context Switches/sec', $instance, $true
+            $tid = New-Object System.Diagnostics.PerformanceCounter 'Thread', 'ID Thread', $instance, $true
+            [void]$ctx.NextValue()
+            $counters += [pscustomobject]@{ Ctx = $ctx; Tid = $tid; Sum = 0.0; Samples = 0; Id = 0 }
+        }
+        for ($s = 0; $s -lt $Seconds; $s++) {
+            Start-Sleep -Seconds 1
+            foreach ($c in $counters) {
+                try { $c.Sum += $c.Ctx.NextValue(); $c.Samples++; $c.Id = [int]$c.Tid.NextValue() } catch { }
+            }
+        }
+
+        $proc.Refresh()
+        $rows = foreach ($t in $proc.Threads) {
+            $cpu = 0.0
+            try { $cpu = $t.TotalProcessorTime.TotalMilliseconds - $(if ($cpuBefore.ContainsKey($t.Id)) { $cpuBefore[$t.Id] } else { 0 }) } catch { }
+            $c = $counters | Where-Object { $_.Id -eq $t.Id } | Select-Object -First 1
+            [pscustomobject]@{
+                Thread = $t.Id; CpuMs = [Math]::Round($cpu, 1)
+                CtxPerSec = if ($c -and $c.Samples) { [Math]::Round($c.Sum / $c.Samples, 1) } else { 0 }
+                State = $t.ThreadState; Wait = $(try { $t.WaitReason } catch { '' })
+                Start = '0x{0:X}' -f $t.StartAddress.ToInt64()
+            }
         }
     }
     "idle thread profile over $Seconds s after $WarmSeconds s of settling (registry overrides: $($Set -join ', '))"

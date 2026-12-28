@@ -99,7 +99,7 @@ namespace CyrFlip
 
             panel.Controls.Add(Group("graphics/annotate", "Draw on screen captures",
                 Setting(_screenshotAnnotateEnabled,
-                    "After the capture the frozen picture stays on the screen, ready for your ovals, rectangles, lines and arrows."),
+                    "Draw on the frozen capture: shapes and arrows, pen, highlighter, mosaic or blur to hide details, text callouts and numbered step badges."),
                 annotateAreaRow,
                 annotateFullRow,
                 annotateAreaButton,
@@ -122,7 +122,7 @@ namespace CyrFlip
         private Control ScreenshotFolderRow()
         {
             // The setting names itself and says what it does (APP-SETTINGS rule 3: caption, control and hint).
-            var folderCaption = new Label { Text = "Folder for screen region captures", AutoSize = true, Tag = "caption" };
+            var folderCaption = new Label { Text = "Folder for screenshots", AutoSize = true, Tag = "caption" };
             var buttons = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Margin = Padding.Empty };
             Button choose = Button("Choose folder...", AppGlyphs.ChooseFolder, ChooseScreenshotFolder);
             Button open = Button("Open folder", AppGlyphs.Folder, OpenScreenshotFolder);
@@ -168,7 +168,7 @@ namespace CyrFlip
             // APP-STYLE rule 5: a Windows common dialog, drawn by Windows outside the app theme (declared exception).
             using var dialog = new FolderBrowserDialog
             {
-                Description = Translate("Folder for screen region captures"),
+                Description = Translate("Folder for screenshots"),
                 SelectedPath = ScreenshotFolderShown(),
                 ShowNewFolderButton = true,
             };

@@ -28,8 +28,8 @@ try {
     $env:CYRFLIP_SHOTS_MONITORS = if ($Monitors) { '1' } else { '' }
     foreach ($edition in $editions.Keys) {
         $folder = Join-Path $Output $edition
-        New-Item -ItemType Directory -Force -Path $folder | Out-Null
-        foreach ($png in Get-ChildItem -LiteralPath $folder -Filter *.png) { Remove-FileDoItem -Path $png.FullName -Permanent }
+        New-FileDoDirectory -Path $folder -Permanent
+        foreach ($png in @(Get-FileDoList -Path $folder -Name '*.png' -Type file)) { Remove-FileDoItem -Path $png.fullPath -Permanent }
         $env:CYRFLIP_SHOTS_DIR = $folder
         $arguments = @('test', (Join-Path $repo $editions[$edition]), '-c', $Configuration, '--nologo', '-v', 'q',
             '--filter', 'FullyQualifiedName=CyrFlip.Tests.Shared.HandDrawnWindowShotsEntry.SaveFromEnvironment')
@@ -42,14 +42,17 @@ finally { foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable
 
 Add-Type -AssemblyName System.Drawing
 $failed = 0; $pairs = 0
-foreach ($picture in Get-ChildItem -LiteralPath (Join-Path $Output 'x86') -Filter *.png | Sort-Object Name) {
+$pictures = @(Get-FileDoList -Path (Join-Path $Output 'x86') -Name '*.png' -Type file | Sort-Object name)
+$others = @{}
+if ($pictures.Count) { $others = Test-FileDoPaths -Path @($pictures | ForEach-Object { Join-Path $Output "x64\$($_.name)" }) }
+foreach ($picture in $pictures) {
     $pairs++
-    $other = Join-Path $Output "x64\$($picture.Name)"
-    if (-not (Test-Path -LiteralPath $other)) { $failed++; Write-Host "MISSING $($picture.Name): no 64-bit picture"; continue }
-    $a = [System.Drawing.Bitmap]::new($picture.FullName); $b = [System.Drawing.Bitmap]::new($other)
+    $other = Join-Path $Output "x64\$($picture.name)"
+    if ($others[$other] -eq 'none') { $failed++; Write-Host "MISSING $($picture.name): no 64-bit picture"; continue }
+    $a = [System.Drawing.Bitmap]::new($picture.fullPath); $b = [System.Drawing.Bitmap]::new($other)
     try {
         if ($a.Size -ne $b.Size) {
-            $failed++; Write-Host ("SIZE    {0}: x86 {1}x{2}, x64 {3}x{4}" -f $picture.Name, $a.Width, $a.Height, $b.Width, $b.Height); continue
+            $failed++; Write-Host ("SIZE    {0}: x86 {1}x{2}, x64 {3}x{4}" -f $picture.name, $a.Width, $a.Height, $b.Width, $b.Height); continue
         }
         $area = [System.Drawing.Rectangle]::new(0, 0, $a.Width, $a.Height)
         $format = [System.Drawing.Imaging.PixelFormat]::Format32bppArgb
@@ -66,7 +69,7 @@ foreach ($picture in Get-ChildItem -LiteralPath (Join-Path $Output 'x86') -Filte
         }
         $share = 100.0 * $different / ($a.Width * $a.Height)
         $verdict = if ($share -le $Tolerance) { 'EQUAL  ' } else { $failed++; 'DIFFERS' }
-        Write-Host ("{0} {1}: {2}x{3}, {4} pixels ({5:0.00} %)" -f $verdict, $picture.Name, $a.Width, $a.Height, $different, $share)
+        Write-Host ("{0} {1}: {2}x{3}, {4} pixels ({5:0.00} %)" -f $verdict, $picture.name, $a.Width, $a.Height, $different, $share)
     }
     finally { $a.Dispose(); $b.Dispose() }
 }

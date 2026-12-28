@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net48;net8.0-windows;net10.0-windows</TargetFrameworks>
+    <OutputType>Library</OutputType>
+    <RootNamespace>Sza.ClipboardGuard</RootNamespace>
+    <AssemblyName>Sza.ClipboardGuard</AssemblyName>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+
+    <Version>26.1228.1512</Version>
+    <PackageId>Sza.ClipboardGuard</PackageId>
+    <Authors>Serhii Zhyhunenko (SZA)</Authors>
+    <Company>SerZhyAle</Company>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <Description>Standalone Win32 clipboard guard for SZA Windows apps (CLIPBOARD-GUARD 0.12).</Description>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Sza.ClipboardGuard.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="sza-library.json" Pack="true" PackagePath="sza-library.json" />
+    <None Include="CHANGELOG.md" Pack="true" PackagePath="CHANGELOG.md" />
+    <None Include="LICENSE.txt" Pack="true" PackagePath="LICENSE.txt" />
+  </ItemGroup>
+
+</Project>

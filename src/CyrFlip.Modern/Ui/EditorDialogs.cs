@@ -3,9 +3,16 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Threading;
 using Sza.UiKit.Dialogs;
+using Sza.UiKit.Glyphs;
 using Sza.UiKit.Model;
 using CyrFlip.Modern.Host;
 
@@ -13,12 +20,58 @@ namespace CyrFlip.Modern.Ui
 {
     internal static class HotkeySpecHelper
     {
+        private static int _capturingDialogs;
+
         public static T Current<T>(DraftValues draft, string id, T initial)
             => draft.IsChanged(id) ? draft.Get<T>(id) : initial;
 
+        public static void SetInlineCaptureSuspended(bool capturing)
+        {
+            if (capturing)
+            {
+                if (Interlocked.Increment(ref _capturingDialogs) > 0)
+                    KeyboardHook.SuspendChords = true;
+                return;
+            }
+            while (true)
+            {
+                int current = Volatile.Read(ref _capturingDialogs);
+                if (current <= 0)
+                {
+                    KeyboardHook.SuspendChords = false;
+                    return;
+                }
+                if (Interlocked.CompareExchange(ref _capturingDialogs, current - 1, current) == current)
+                {
+                    if (current - 1 <= 0)
+                        KeyboardHook.SuspendChords = false;
+                    return;
+                }
+            }
+        }
+
+        public static IDisposable SuspendChordsScope()
+        {
+            SetInlineCaptureSuspended(true);
+            return new ChordSuspensionScope();
+        }
+
+        private sealed class ChordSuspensionScope : IDisposable
+        {
+            private int _disposed;
+
+            public void Dispose()
+            {
+                if (Interlocked.Exchange(ref _disposed, 1) != 0)
+                    return;
+                SetInlineCaptureSuspended(false);
+            }
+        }
+
         public static string FormatKeyChord(KeyChord chord)
         {
-            if (!HotkeyDialog.TryGetKeyName(chord.VirtualKey, out string keyName))
+            int vk = Hotkey.TriggerVk(chord.VirtualKey, chord.Extended);
+            if (!HotkeyDialog.TryGetKeyName(vk, out string keyName))
                 return "";
             var parts = new List<string>(4);
             if (chord.Control) parts.Add("Ctrl");
@@ -32,7 +85,7 @@ namespace CyrFlip.Modern.Ui
         {
             string raw = (chordText ?? "").Trim();
             if (raw.Length == 0)
-                return allowEmpty ? "" : Localization.Translate(uiLanguage, "New shortcut (a modifier is required):");
+                return allowEmpty ? "" : Localization.Translate(uiLanguage, "Set a shortcut first.");
             if (!Hotkey.TryParse(raw, out Hotkey chord))
                 return Localization.Format(uiLanguage, "The shortcut \"{0}\" was not recognized.", raw);
             return HotkeyRules.Describe(HotkeyRules.Check(chord), uiLanguage);
@@ -41,9 +94,13 @@ namespace CyrFlip.Modern.Ui
 
     internal static class HotkeyDialogSpec
     {
-        private static int _capturingDialogs;
+        internal const string DialogId = "hotkey-dialog";
 
-        public static string? Show(IntPtr ownerHandle, string currentHotkey, string title, string uiLanguage)
+        internal static EditorDialog Build(
+            string currentHotkey,
+            string title,
+            string uiLanguage,
+            Action<string>? onSaved = null)
         {
             string T(string en) => Localization.Translate(uiLanguage, en);
             var draft = new DraftValues();
@@ -58,23 +115,26 @@ namespace CyrFlip.Modern.Ui
                 Display = s => string.IsNullOrEmpty(s) ? T("Not assigned") : s,
             };
 
-            var group = new SettingGroup("hotkey.capture", title)
+            var group = new SettingGroup("hotkey.capture", "")
             {
+                Collapsible = false,
+                ShowRowCount = false,
                 Rows = new SettingBase[] { shortcut },
             };
 
-            string? captured = null;
-            var dialog = new EditorDialog("hotkey-dialog", title, new[] { group }, (values, _) =>
+            return new EditorDialog(DialogId, title, new[] { group }, (values, _) =>
             {
                 string raw = (HotkeySpecHelper.Current(values, "chord", initial) ?? "").Trim();
                 string err = HotkeySpecHelper.ValidateChord(raw, uiLanguage, allowEmpty: false);
                 if (err.Length > 0)
                     return Task.FromResult(DraftResult.Refused(err, "chord"));
-                captured = raw;
+                onSaved?.Invoke(raw);
                 return Task.FromResult(DraftResult.Applied);
             })
             {
-                HelpSurface = "hotkey-dialog",
+                HelpSurface = DialogId,
+                // The label, the key caps and "Assign.." share one row; the default width clips the button.
+                Width = DialogWidth.Wide,
                 SaveCaption = T("OK"),
                 InitialFocus = "chord",
                 Draft = draft,
@@ -85,30 +145,48 @@ namespace CyrFlip.Modern.Ui
                     return err.Length > 0 ? DraftResult.Refused(err, "chord") : DraftResult.Applied;
                 },
             };
+        }
+
+        public static string? Show(IntPtr ownerHandle, string currentHotkey, string title, string uiLanguage)
+        {
+            string? captured = null;
+            EditorDialog dialog = Build(currentHotkey, title, uiLanguage, raw => captured = raw);
 
             KitBootstrap.Ensure(language: uiLanguage);
-            if (Interlocked.Increment(ref _capturingDialogs) > 0)
-                KeyboardHook.SuspendChords = true;
-            try
+            using (HotkeySpecHelper.SuspendChordsScope())
             {
                 DialogOutcome outcome = KitDialogs.Show(ownerHandle, dialog);
                 return outcome.IsAffirmative ? captured : null;
-            }
-            finally
-            {
-                if (Interlocked.Decrement(ref _capturingDialogs) <= 0)
-                    KeyboardHook.SuspendChords = false;
             }
         }
     }
 
     internal static class LayoutConversionDialogSpec
     {
-        public static LayoutConversionProfile? Show(
-            IntPtr ownerHandle,
+        internal const string DialogId = "layout-conversion-dialog";
+
+        internal static (string SourceKlid, string TargetKlid) ResolveInitialPair(
+            IReadOnlyList<ChoiceItem> items,
+            LayoutConversionProfile? existing)
+        {
+            string first = items.Count > 0 ? items[0].Id : "";
+            string? FirstDifferent(string other)
+                => items.FirstOrDefault(i => !string.Equals(i.Id, other, StringComparison.OrdinalIgnoreCase))?.Id;
+
+            string source = !string.IsNullOrEmpty(existing?.SourceKlid)
+                ? existing!.SourceKlid
+                : (!string.IsNullOrEmpty(existing?.TargetKlid) ? FirstDifferent(existing!.TargetKlid) ?? first : first);
+            string target = !string.IsNullOrEmpty(existing?.TargetKlid)
+                ? existing!.TargetKlid
+                : FirstDifferent(source) ?? source;
+            return (source, target);
+        }
+
+        internal static EditorDialog Build(
             List<InputLayouts.Installed> layouts,
             LayoutConversionProfile? existing,
-            string uiLanguage)
+            string uiLanguage,
+            Action<LayoutConversionProfile?>? onSaved = null)
         {
             string T(string en) => Localization.Translate(uiLanguage, en);
             var items = new List<ChoiceItem>();
@@ -125,7 +203,7 @@ namespace CyrFlip.Modern.Ui
             {
                 if (string.IsNullOrEmpty(klid) || known.Contains(klid!)) return;
                 string code = WorldLayouts.CodeForKlid(klid!);
-                string label = (code.Length > 0 ? code : klid!) + " " + T("(not installed)") + "  (" + klid + ")";
+                string label = Localization.IsolateName(uiLanguage, code.Length > 0 ? code : klid!) + " " + T("(not installed)") + "  (" + klid + ")";
                 items.Add(new ChoiceItem(klid!, label));
                 known.Add(klid!);
             }
@@ -133,9 +211,7 @@ namespace CyrFlip.Modern.Ui
             AddMissing(existing?.SourceKlid);
             AddMissing(existing?.TargetKlid);
 
-            string defaultKlid = items.Count > 0 ? items[0].Id : "";
-            string initSource = !string.IsNullOrEmpty(existing?.SourceKlid) ? existing!.SourceKlid : defaultKlid;
-            string initTarget = !string.IsNullOrEmpty(existing?.TargetKlid) ? existing!.TargetKlid : defaultKlid;
+            (string initSource, string initTarget) = ResolveInitialPair(items, existing);
             string initHotkey = existing?.Hotkey ?? "";
 
             var draft = new DraftValues();
@@ -165,8 +241,10 @@ namespace CyrFlip.Modern.Ui
             };
 
             string title = T(existing == null ? "New layout conversion" : "Edit layout conversion");
-            var group = new SettingGroup("conv.edit", title)
+            var group = new SettingGroup("conv.edit", "")
             {
+                Collapsible = false,
+                ShowRowCount = false,
                 Rows = new SettingBase[] { sourceRow, targetRow, hotkeyRow },
             };
 
@@ -186,8 +264,7 @@ namespace CyrFlip.Modern.Ui
                 return DraftResult.Applied;
             }
 
-            LayoutConversionProfile? result = null;
-            var dialog = new EditorDialog("layout-conversion-dialog", title, new[] { group }, (values, _) =>
+            return new EditorDialog(DialogId, title, new[] { group }, (values, _) =>
             {
                 DraftResult check = ValidateValues(values);
                 if (!ReferenceEquals(check, DraftResult.Applied))
@@ -195,38 +272,51 @@ namespace CyrFlip.Modern.Ui
                 string src = HotkeySpecHelper.Current(values, "source", initSource) ?? "";
                 string dst = HotkeySpecHelper.Current(values, "target", initTarget) ?? "";
                 string chord = (HotkeySpecHelper.Current(values, "chord", initHotkey) ?? "").Trim();
-                result = new LayoutConversionProfile
+                onSaved?.Invoke(new LayoutConversionProfile
                 {
                     Id = existing?.Id ?? Guid.NewGuid().ToString("N"),
                     SourceKlid = src,
                     TargetKlid = dst,
                     Hotkey = chord,
                     Enabled = existing?.Enabled ?? true,
-                };
+                });
                 return Task.FromResult(DraftResult.Applied);
             })
             {
-                HelpSurface = "layout-conversion-dialog",
-                Width = DialogWidth.Medium,
+                HelpSurface = DialogId,
+                Width = DialogWidth.Wide,
                 SaveCaption = T("OK"),
                 Draft = draft,
                 Validate = ValidateValues,
             };
+        }
+
+        public static LayoutConversionProfile? Show(
+            IntPtr ownerHandle,
+            List<InputLayouts.Installed> layouts,
+            LayoutConversionProfile? existing,
+            string uiLanguage)
+        {
+            LayoutConversionProfile? result = null;
+            EditorDialog dialog = Build(layouts, existing, uiLanguage, p => result = p);
 
             KitBootstrap.Ensure(language: uiLanguage);
-            DialogOutcome outcome = KitDialogs.Show(ownerHandle, dialog);
-            return outcome.IsAffirmative ? result : null;
+            using (HotkeySpecHelper.SuspendChordsScope())
+            {
+                DialogOutcome outcome = KitDialogs.Show(ownerHandle, dialog);
+                return outcome.IsAffirmative ? result : null;
+            }
         }
     }
 
     internal static class TranslationDialogSpec
     {
-        public static TranslationProfile? Show(
-            IntPtr ownerHandle,
+        internal static EditorDialog Build(
             TranslationProfile? existing,
             string uiLanguage,
             string? model,
-            bool isOpenAi = false)
+            bool isOpenAi = false,
+            Action<TranslationProfile?>? onSaved = null)
         {
             string T(string en) => Localization.Translate(uiLanguage, en);
             var items = new List<ChoiceItem>
@@ -326,13 +416,14 @@ namespace CyrFlip.Modern.Ui
             };
 
             string title = T(existing == null ? "New translation direction" : "Edit the translation direction");
-            var group = new SettingGroup("tr.edit", title)
+            var group = new SettingGroup("tr.edit", "")
             {
+                Collapsible = false,
+                ShowRowCount = false,
                 Rows = new SettingBase[] { actionRow, targetRow, coverageRow, presetRow, labelRow, promptRow, hotkeyRow },
             };
 
-            TranslationProfile? result = null;
-            var dialog = new EditorDialog("translation-dialog", title, new[] { group }, (values, ct) =>
+            return new EditorDialog("translation-dialog", title, new[] { group }, (values, ct) =>
             {
                 bool isPrompt = TranslateActionKinds.IsPrompt(HotkeySpecHelper.Current(values, "action", initAction));
                 string chord = (HotkeySpecHelper.Current(values, "chord", initHotkey) ?? "").Trim();
@@ -356,7 +447,7 @@ namespace CyrFlip.Modern.Ui
                     if (promptText.Length == 0 && !TranslationPromptPresets.TryGet(presetKey, out _))
                         return Task.FromResult(DraftResult.Refused(T("Enter an instruction for this prompt."), "prompt"));
 
-                    result = new TranslationProfile
+                    onSaved?.Invoke(new TranslationProfile
                     {
                         Id = existing?.Id ?? Guid.NewGuid().ToString("N"),
                         TargetLang = existing?.TargetLang ?? TranslationLanguages.UiToken,
@@ -366,12 +457,12 @@ namespace CyrFlip.Modern.Ui
                         CustomPrompt = promptText,
                         Hotkey = chord,
                         Enabled = existing?.Enabled ?? true,
-                    };
+                    });
                     return Task.FromResult(DraftResult.Applied);
                 }
 
                 string targetLang = HotkeySpecHelper.Current(values, "target", initCode) ?? TranslationLanguages.UiToken;
-                result = new TranslationProfile
+                onSaved?.Invoke(new TranslationProfile
                 {
                     Id = existing?.Id ?? Guid.NewGuid().ToString("N"),
                     TargetLang = targetLang,
@@ -381,29 +472,45 @@ namespace CyrFlip.Modern.Ui
                     CustomPrompt = "",
                     Hotkey = chord,
                     Enabled = existing?.Enabled ?? true,
-                };
+                });
                 return Task.FromResult(DraftResult.Applied);
             })
             {
                 HelpSurface = "translation-dialog",
-                Width = DialogWidth.Medium,
+                Width = DialogWidth.Wide,
                 SaveCaption = T("OK"),
                 Draft = draft,
             };
+        }
+
+        public static TranslationProfile? Show(
+            IntPtr ownerHandle,
+            TranslationProfile? existing,
+            string uiLanguage,
+            string? model,
+            bool isOpenAi = false)
+        {
+            TranslationProfile? result = null;
+            EditorDialog dialog = Build(existing, uiLanguage, model, isOpenAi, p => result = p);
 
             KitBootstrap.Ensure(language: uiLanguage);
-            DialogOutcome outcome = KitDialogs.Show(ownerHandle, dialog);
-            return outcome.IsAffirmative ? result : null;
+            using (HotkeySpecHelper.SuspendChordsScope())
+            {
+                DialogOutcome outcome = KitDialogs.Show(ownerHandle, dialog);
+                return outcome.IsAffirmative ? result : null;
+            }
         }
     }
 
     internal static class LauncherScenarioDialogSpec
     {
-        public static LauncherScenario? Show(
-            IntPtr ownerHandle,
+        internal const string DialogId = "launcher-scenario-dialog";
+
+        internal static EditorDialog Build(
             LauncherScenario? existing,
             string uiLanguage,
-            Func<Hotkey, bool>? chordIsFree)
+            Func<Hotkey, bool>? chordIsFree,
+            Action<LauncherScenario?>? onSaved = null)
         {
             string T(string en) => Localization.Translate(uiLanguage, en);
             LauncherScenario edited = existing?.Clone() ?? new LauncherScenario();
@@ -422,6 +529,9 @@ namespace CyrFlip.Modern.Ui
 
             var generalGroup = new SettingGroup("launcher.general", T("General"))
             {
+                InitiallyOpen = true,
+                ShowRowCount = false,
+                Flow = GroupFlow.OneColumn,
                 Rows = new SettingBase[]
                 {
                     new ChoiceSetting("type", T("Type:"))
@@ -445,6 +555,9 @@ namespace CyrFlip.Modern.Ui
 
             var execGroup = new SettingGroup("launcher.exec", T("Program or script"))
             {
+                InitiallyOpen = true,
+                ShowRowCount = false,
+                Flow = GroupFlow.OneColumn,
                 VisibleWhen = () => !IsYtDlp(),
                 Rows = new SettingBase[]
                 {
@@ -477,6 +590,9 @@ namespace CyrFlip.Modern.Ui
 
             var ytGroup = new SettingGroup("launcher.ytdlp", T("yt-dlp: download a link"))
             {
+                InitiallyOpen = true,
+                ShowRowCount = false,
+                Flow = GroupFlow.OneColumn,
                 VisibleWhen = IsYtDlp,
                 Rows = new SettingBase[]
                 {
@@ -511,11 +627,14 @@ namespace CyrFlip.Modern.Ui
                 },
             };
 
-            var hotkeyGroup = new SettingGroup("launcher.hotkey", T("Hotkey:"))
+            var hotkeyGroup = new SettingGroup("launcher.hotkey", T("Shortcut"))
             {
+                InitiallyOpen = true,
+                ShowRowCount = false,
+                Flow = GroupFlow.OneColumn,
                 Rows = new SettingBase[]
                 {
-                    new ShortcutSetting("chord", T("Hotkey:"))
+                    new ShortcutSetting("chord", "")
                     {
                         Read = () => initHotkey,
                         Write = _ => { },
@@ -528,9 +647,8 @@ namespace CyrFlip.Modern.Ui
             };
 
             string title = T(existing == null ? "New scenario" : "Edit scenario");
-            LauncherScenario? result = null;
 
-            var dialog = new EditorDialog("launcher-scenario-dialog", title,
+            return new EditorDialog(DialogId, title,
                 new[] { generalGroup, execGroup, ytGroup, hotkeyGroup },
                 (values, _) =>
                 {
@@ -570,40 +688,52 @@ namespace CyrFlip.Modern.Ui
                         edited.YtDlpFormat = string.Empty;
                     }
 
-                    result = edited;
+                    onSaved?.Invoke(edited);
                     return Task.FromResult(DraftResult.Applied);
                 })
             {
-                HelpSurface = "launcher-scenario-dialog",
-                Width = DialogWidth.Medium,
+                HelpSurface = DialogId,
+                Width = DialogWidth.Wide,
+                Flow = GroupFlow.OneColumn,
                 SaveCaption = T("OK"),
                 Draft = draft,
             };
+        }
+
+        public static LauncherScenario? Show(
+            IntPtr ownerHandle,
+            LauncherScenario? existing,
+            string uiLanguage,
+            Func<Hotkey, bool>? chordIsFree)
+        {
+            LauncherScenario? result = null;
+            EditorDialog dialog = Build(existing, uiLanguage, chordIsFree, s => result = s);
 
             KitBootstrap.Ensure(language: uiLanguage);
-            DialogOutcome outcome = KitDialogs.Show(ownerHandle, dialog);
-            return outcome.IsAffirmative ? result : null;
+            using (HotkeySpecHelper.SuspendChordsScope())
+            {
+                DialogOutcome outcome = KitDialogs.Show(ownerHandle, dialog);
+                return outcome.IsAffirmative ? result : null;
+            }
         }
     }
 
     internal static class ExchangeExportDialogSpec
     {
-        public static bool Show(
-            IntPtr ownerHandle,
+        internal const string DialogId = "exchange-export-dialog";
+
+        internal static EditorDialog Build(
             string language,
             bool notesAvailable,
             bool notesWarningOff,
-            out bool includeNotes,
-            out bool includePinned,
-            out bool includeRest,
-            out ExchangeHistoryScope scope,
-            out bool outNotesWarningOff)
+            DraftValues? draft = null,
+            bool historyEnabled = true)
         {
             string T(string en) => Localization.Translate(language, en);
-            var draft = new DraftValues();
+            draft ??= new DraftValues();
 
             bool initNotes = notesAvailable;
-            bool initPinned = true;
+            bool initPinned = historyEnabled;
             bool initRest = false;
             string initScope = "0";
             bool initNoWarn = notesWarningOff;
@@ -614,8 +744,11 @@ namespace CyrFlip.Modern.Ui
             bool AnyHistory() => CurrentPinned() || CurrentRest();
             bool AnySelected() => CurrentNotes() || AnyHistory();
 
-            var group = new SettingGroup("export.options", T("Export to exchange file"))
+            var group = new SettingGroup("export.options", "")
             {
+                Collapsible = false,
+                ShowRowCount = false,
+                Flow = GroupFlow.OneColumn,
                 Rows = new SettingBase[]
                 {
                     new InfoSetting("intro", "")
@@ -667,57 +800,95 @@ namespace CyrFlip.Modern.Ui
                 },
             };
 
-            var dialog = new EditorDialog("exchange-export-dialog", T("Export to exchange file"), new[] { group }, (_, _) =>
+            return new EditorDialog(DialogId, T("Export to exchange file"), new[] { group }, (_, _) =>
             {
                 if (!AnySelected())
                     return Task.FromResult(DraftResult.Refused(T("Nothing selected"), "notes"));
                 return Task.FromResult(DraftResult.Applied);
             })
             {
-                HelpSurface = "exchange-export-dialog",
+                HelpSurface = DialogId,
                 Width = DialogWidth.Medium,
+                Flow = GroupFlow.OneColumn,
                 SaveCaption = T("Export..."),
                 Draft = draft,
                 Validate = _ => AnySelected()
                     ? DraftResult.Applied
                     : DraftResult.Refused(T("Nothing selected"), "notes"),
             };
+        }
+
+        public static bool Show(
+            IntPtr ownerHandle,
+            string language,
+            bool notesAvailable,
+            bool notesWarningOff,
+            out bool includeNotes,
+            out bool includePinned,
+            out bool includeRest,
+            out ExchangeHistoryScope scope,
+            out bool outNotesWarningOff,
+            bool historyEnabled = true)
+        {
+            var draft = new DraftValues();
+            EditorDialog dialog = Build(language, notesAvailable, notesWarningOff, draft, historyEnabled);
 
             KitBootstrap.Ensure(language: language);
             DialogOutcome outcome = KitDialogs.Show(ownerHandle, dialog);
 
-            includeNotes = CurrentNotes();
-            includePinned = CurrentPinned();
-            includeRest = CurrentRest();
-            int scopeIdx = int.TryParse(HotkeySpecHelper.Current(draft, "scope", initScope), NumberStyles.Integer,
+            includeNotes = notesAvailable && HotkeySpecHelper.Current(draft, "notes", notesAvailable);
+            includePinned = HotkeySpecHelper.Current(draft, "pinned", historyEnabled);
+            includeRest = HotkeySpecHelper.Current(draft, "rest", false);
+            int scopeIdx = int.TryParse(HotkeySpecHelper.Current(draft, "scope", "0"), NumberStyles.Integer,
                 CultureInfo.InvariantCulture, out int parsed) ? Math.Max(0, Math.Min(3, parsed)) : 0;
             scope = (ExchangeHistoryScope)scopeIdx;
-            outNotesWarningOff = HotkeySpecHelper.Current(draft, "nowarn", initNoWarn);
+            outNotesWarningOff = HotkeySpecHelper.Current(draft, "nowarn", notesWarningOff);
             return outcome.IsAffirmative;
         }
     }
 
     internal static class ExchangeAccountDialogSpec
     {
-        public static ExchangeAccountEntry? Show(
+        internal static EditorDialog Build(
             IntPtr ownerHandle,
             string uiLanguage,
             IReadOnlyList<ExchangeAccountEntry> others,
-            ExchangeAccountEntry? existing)
+            ExchangeAccountEntry? existing,
+            bool declareSchedule = false,
+            Action<ExchangeAccountEntry?>? onSaved = null,
+            IExchangeTransport? transport = null)
         {
+            const string MethodPassword = "password";
+            const string MethodPairingCode = "code";
             string T(string s) => Localization.Translate(uiLanguage, s);
             var draft = new DraftValues();
+            string initialDeviceName = ExchangeDeviceName.ResolveForEnroll("", existing, Environment.MachineName);
+            bool IsPairingCode(DraftValues values) =>
+                string.Equals(HotkeySpecHelper.Current(values, "method", MethodPassword), MethodPairingCode, StringComparison.Ordinal);
 
             ExchangeConnectionParse? parsed = null;
             ExchangePin acceptedPin = ExchangePin.None;
             bool pinDecided = false;
             string lastConn = "";
+            string lastMethod = MethodPassword;
             string destinationText = "";
             string labelHintText = "";
             string problemText = "";
             string detailsText = "";
             IReadOnlyList<string> ladder = Array.Empty<string>();
             int ladderAt = 0;
+
+            void UpdateDestination()
+            {
+                if (parsed == null || !parsed.Ok)
+                {
+                    destinationText = "";
+                    return;
+                }
+                string key = IsPairingCode(draft) ? "The pairing code will go to {0}." : "The password will go to {0}.";
+                destinationText = Localization.Format(T, key,
+                    TrafficLightAddress.JoinHostPort(parsed.Host, parsed.Port));
+            }
 
             string ReasonText(ExchangeConnectionParse parse)
             {
@@ -749,42 +920,67 @@ namespace CyrFlip.Modern.Ui
                 }
             }
 
-            if (existing == null)
+            draft.Changed += (_, _) =>
             {
-                draft.Changed += (_, _) =>
+                string currentMethod = IsPairingCode(draft) ? MethodPairingCode : MethodPassword;
+                bool methodChanged = !string.Equals(currentMethod, lastMethod, StringComparison.Ordinal);
+                if (methodChanged)
+                {
+                    lastMethod = currentMethod;
+                    if (existing != null || parsed == null || parsed.Ok)
+                        SetProblem(null);
+                }
+
+                bool connChanged = false;
+                if (existing == null)
                 {
                     string raw = HotkeySpecHelper.Current(draft, "conn", "") ?? "";
-                    if (string.Equals(raw, lastConn, StringComparison.Ordinal)) return;
-                    lastConn = raw;
-                    pinDecided = false;
-                    acceptedPin = ExchangePin.None;
-                    SetProblem(null);
+                    if (!string.Equals(raw, lastConn, StringComparison.Ordinal))
+                    {
+                        connChanged = true;
+                        lastConn = raw;
+                        pinDecided = false;
+                        acceptedPin = ExchangePin.None;
+                        SetProblem(null);
 
-                    if (raw.Trim().Length == 0)
-                    {
-                        parsed = null;
-                        destinationText = "";
-                        labelHintText = "";
-                        return;
+                        if (raw.Trim().Length == 0)
+                        {
+                            parsed = null;
+                            destinationText = "";
+                            labelHintText = "";
+                        }
+                        else
+                        {
+                            parsed = ExchangeConnectionString.Parse(raw, keepLoginHint: true);
+                            if (!parsed.Ok)
+                            {
+                                destinationText = "";
+                                labelHintText = "";
+                                problemText = ReasonText(parsed);
+                                detailsText = "";
+                            }
+                            else
+                            {
+                                UpdateDestination();
+                                labelHintText = parsed.Name.Length > 0
+                                    ? Localization.Format(T, "Label in the string (not verified): {0}", parsed.Name)
+                                    : "";
+                                if (parsed.LoginHint.Length > 0 && string.IsNullOrEmpty(HotkeySpecHelper.Current(draft, "login", "")))
+                                {
+                                    draft.SetValue("login", parsed.LoginHint);
+                                    RefreshEditorView(draft);
+                                }
+                            }
+                        }
                     }
-                    parsed = ExchangeConnectionString.Parse(raw, keepLoginHint: true);
-                    if (!parsed.Ok)
-                    {
-                        destinationText = "";
-                        labelHintText = "";
-                        problemText = ReasonText(parsed);
-                        detailsText = "";
-                        return;
-                    }
-                    destinationText = Localization.Format(T, "The password will go to {0}.",
-                        TrafficLightAddress.JoinHostPort(parsed.Host, parsed.Port));
-                    labelHintText = parsed.Name.Length > 0
-                        ? Localization.Format(T, "Label in the string (not verified): {0}", parsed.Name)
-                        : "";
-                    if (parsed.LoginHint.Length > 0 && string.IsNullOrEmpty(HotkeySpecHelper.Current(draft, "login", "")))
-                        draft.SetValue("login", parsed.LoginHint);
-                };
-            }
+                }
+
+                if (methodChanged)
+                {
+                    if (existing == null && !connChanged) UpdateDestination();
+                    RefreshEditorView(draft);
+                }
+            };
 
             string introText = existing != null
                 ? T("Type the password of this account. CyrFlip keeps no password, only a key from the server.")
@@ -793,7 +989,16 @@ namespace CyrFlip.Modern.Ui
 
             var rows = new List<SettingBase>
             {
-                new InfoSetting("intro", "") { Value = () => introText },
+                new CustomSetting("intro", "")
+                {
+                    Create = () =>
+                    {
+                        FrameworkElement intro = BuildIntro(introText, T(ExchangeMark.TermKey));
+                        if (existing == null)
+                            CommitConnectionAsTyped(intro, draft);
+                        return intro;
+                    },
+                },
             };
 
             if (existing == null)
@@ -823,7 +1028,7 @@ namespace CyrFlip.Modern.Ui
             }
             else
             {
-                ExchangeMessage reason = ExchangeMessages.SignInReason(existing, T);
+                ExchangeMessage reason = ExchangeMessages.SignInReason(existing, T, declareSchedule);
                 rows.Add(new InfoSetting("server", T("Server:"))
                 {
                     Value = () => existing.Address,
@@ -842,11 +1047,36 @@ namespace CyrFlip.Modern.Ui
                 });
             }
 
+            rows.Add(new TextSetting("deviceName", T("Device name:"))
+            {
+                MaxLength = ExchangeClient.MaxDeviceNameChars,
+                Read = () => initialDeviceName,
+                Write = _ => { },
+            });
+            rows.Add(new ChoiceSetting("method", T("Sign-in method:"))
+            {
+                Style = ChoiceStyle.DropDown,
+                Choices = () => new[]
+                {
+                    new ChoiceItem(MethodPassword, T("Password")),
+                    new ChoiceItem(MethodPairingCode, T("Pairing code")),
+                },
+                Read = () => MethodPassword,
+                Write = _ => { },
+            });
             rows.Add(new SecretSetting("password", T("Password:"))
             {
                 HasValue = () => false,
                 Write = _ => { },
                 Clear = () => { },
+                VisibleWhen = () => !IsPairingCode(draft),
+            });
+            rows.Add(new SecretSetting("pairingCode", T("Pairing code:"))
+            {
+                HasValue = () => false,
+                Write = _ => { },
+                Clear = () => { },
+                VisibleWhen = () => IsPairingCode(draft),
             });
             rows.Add(new InfoSetting("problem", "")
             {
@@ -859,10 +1089,32 @@ namespace CyrFlip.Modern.Ui
                 Value = () => detailsText,
                 VisibleWhen = () => detailsText.Length > 0,
             });
+            // Shown only after a failure that has further steps to walk (CYRFLP-0448).
+            rows.Add(new ActionSetting("next-step", "")
+            {
+                VisibleWhen = () => ladder.Count >= 2,
+                Commands = new[]
+                {
+                    new KitCommand("next-step", T("Another thing to try"), _ =>
+                    {
+                        if (ladder.Count >= 2)
+                        {
+                            ladderAt = (ladderAt + 1) % ladder.Count;
+                            int cut = problemText.IndexOf('\n');
+                            string head = cut >= 0 ? problemText.Substring(0, cut) : problemText;
+                            problemText = head + "\n" + T(ExchangeMessages.StepText(ladder[ladderAt]));
+                            RefreshEditorView(draft);
+                        }
+                        return Task.CompletedTask;
+                    }),
+                },
+            });
 
             string title = T(existing != null ? "Sign in again" : "Add an account on an exchange server");
-            var group = new SettingGroup("exchange.account", title)
+            var group = new SettingGroup("exchange.account", "")
             {
+                Collapsible = false,
+                ShowRowCount = false,
                 Rows = rows.ToArray(),
             };
 
@@ -874,12 +1126,15 @@ namespace CyrFlip.Modern.Ui
                 return ConfirmDialogSpec.Show(ownerHandle, uiLanguage, msg, 4, 48, danger: true) == "yes";
             }
 
-            ExchangeAccountEntry? resultEntry = null;
-            var dialog = new EditorDialog("exchange-account-dialog", title, new[] { group }, async (values, ct) =>
+            return new EditorDialog("exchange-account-dialog", title, new[] { group }, async (values, ct) =>
             {
                 SetProblem(null);
                 string login = existing != null ? existing.Login : (HotkeySpecHelper.Current(values, "login", "") ?? "").Trim();
-                string password = KitBootstrap.UnprotectSecret(values.TakeSecret("password"));
+                bool usePairingCode = IsPairingCode(values);
+                string secretRowId = usePairingCode ? "pairingCode" : "password";
+                string password = usePairingCode ? "" : KitBootstrap.UnprotectSecret(values.TakeSecret("password"));
+                string pairingCode = usePairingCode ? KitBootstrap.UnprotectSecret(values.TakeSecret("pairingCode")).Trim() : "";
+                values.TakeSecret(usePairingCode ? "password" : "pairingCode")?.Dispose();
                 try
                 {
                     if (existing == null && (parsed == null || !parsed.Ok))
@@ -890,15 +1145,15 @@ namespace CyrFlip.Modern.Ui
                         detailsText = "";
                         return DraftResult.Refused(problemText, "conn");
                     }
-                    if (login.Length == 0 || password.Length == 0)
+                    if (login.Length == 0 || (usePairingCode ? pairingCode.Length == 0 : password.Length == 0))
                     {
                         SetProblem(ExchangeCodes.EmptyCredential);
-                        return DraftResult.Refused(problemText, login.Length == 0 && existing == null ? "login" : "password");
+                        return DraftResult.Refused(problemText, login.Length == 0 && existing == null ? "login" : secretRowId);
                     }
 
                     string host = existing != null ? existing.Host : parsed!.Host;
                     int port = existing != null ? existing.Port : parsed!.Port;
-                    var client = new ExchangeClient();
+                    var client = new ExchangeClient(transport);
 
                     ExchangePin pin = existing != null
                         ? existing.Pin
@@ -947,8 +1202,11 @@ namespace CyrFlip.Modern.Ui
                         Pin = pin,
                         Login = login,
                         Password = password,
+                        PairingCode = pairingCode,
                         DisplayName = parsed?.Name ?? "",
-                        DeviceName = Environment.MachineName,
+                        DeviceName = ExchangeDeviceName.NormalizeUserName(
+                            HotkeySpecHelper.Current(values, "deviceName", initialDeviceName)),
+                        DeclareSchedule = declareSchedule,
                     }, same, ct).ConfigureAwait(true);
 
                     if (!joined.Ok)
@@ -962,53 +1220,115 @@ namespace CyrFlip.Modern.Ui
                         }
                         else
                             SetProblem(joined.Code, host);
-                        return DraftResult.Refused(problemText, "password");
+                        return DraftResult.Refused(problemText, secretRowId);
                     }
 
-                    resultEntry = joined.Value;
+                    onSaved?.Invoke(joined.Value);
                     return DraftResult.Applied;
                 }
                 catch (OperationCanceledException)
                 {
-                    return DraftResult.Refused(T("Cancel"), "password");
+                    return DraftResult.Refused(T("Cancel"), secretRowId);
                 }
                 catch (Exception ex) when (!(ex is OutOfMemoryException))
                 {
                     ExchangeClipboardLog.Fault("enroll-failed", ex);
                     SetProblem(ExchangeCodes.Unanswered);
-                    return DraftResult.Refused(problemText, "password");
+                    return DraftResult.Refused(problemText, secretRowId);
                 }
                 finally
                 {
                     password = string.Empty;
+                    pairingCode = string.Empty;
                 }
             })
             {
                 HelpSurface = "exchange-account-dialog",
                 Width = DialogWidth.Medium,
-                HeaderMark = "CyrFlip.exchange-mark.mark-32.png",
                 SaveCaption = T(existing != null ? "Sign in" : "Add"),
                 InitialFocus = existing != null ? "password" : "conn",
                 Draft = draft,
-                Commands = new[]
-                {
-                    new EditorCommand("next-step", T("Another thing to try"), session =>
-                    {
-                        if (ladder.Count >= 2)
-                        {
-                            ladderAt = (ladderAt + 1) % ladder.Count;
-                            int cut = problemText.IndexOf('\n');
-                            string head = cut >= 0 ? problemText.Substring(0, cut) : problemText;
-                            problemText = head + "\n" + T(ExchangeMessages.StepText(ladder[ladderAt]));
-                            session.Refresh();
-                        }
-                        return Task.CompletedTask;
-                    })
-                    {
-                        DisabledReason = _ => ladder.Count < 2 ? T("Details") : "",
-                    },
-                },
             };
+        }
+
+        // The server's mark stands at the top of the body, beside the intro (EXCHANGE-MARK rule 8 (a)). The kit's
+        // HeaderMark would draw it in a header band that repeats the window caption as a heading (CYRFLP-0448).
+        private static FrameworkElement BuildIntro(string text, string markName)
+        {
+            var mark = new KitGlyph
+            {
+                GlyphId = "CyrFlip.exchange-mark.mark-32.png",
+                Side = 32,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, 0, 10, 0),
+            };
+            mark.SetResourceReference(KitGlyph.InkProperty, "Theme.TextPrimary");
+            AutomationProperties.SetName(mark, markName);
+            var body = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap };
+            body.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextPrimary");
+
+            var panel = new DockPanel();
+            DockPanel.SetDock(mark, Dock.Left);
+            panel.Children.Add(mark);
+            panel.Children.Add(body);
+            return panel;
+        }
+
+        // The kit commits a text row on Enter or focus loss only, so a pasted connection string would name no
+        // destination until the field is left (CYRFLP-0448). Commit it through the row's own path on every change.
+        private static void CommitConnectionAsTyped(FrameworkElement anchor, DraftValues draft)
+        {
+            TextChangedEventHandler changed = (_, e) =>
+            {
+                if (e.OriginalSource is not TextBox box || AutomationProperties.GetAutomationId(box) != "conn")
+                    return;
+                box.Dispatcher.BeginInvoke(DispatcherPriority.DataBind, new Action(() =>
+                {
+                    object? row = box.DataContext;
+                    row?.GetType().GetMethod("CommitEdit", Type.EmptyTypes)?.Invoke(row, null);
+                    RefreshEditorView(draft);
+                }));
+            };
+            anchor.Loaded += (_, _) =>
+            {
+                Window? window = Window.GetWindow(anchor);
+                window?.RemoveHandler(TextBoxBase.TextChangedEvent, changed);
+                window?.AddHandler(TextBoxBase.TextChangedEvent, changed);
+            };
+        }
+
+        private static void RefreshEditorView(DraftValues draft)
+        {
+            // Sza.UiKit's EditorView.OnDraftChanged updates answers/commands but does not refresh TextRowModel
+            // after programmatic draft.SetValue calls, so refresh once Commit finishes (CYRFLP-0444).
+            Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.DataBind, new Action(() =>
+            {
+                if (typeof(DraftValues)
+                        .GetField("ChangedEvent", BindingFlags.Instance | BindingFlags.NonPublic)
+                        ?.GetValue(draft) is not Delegate changed)
+                    return;
+                foreach (Delegate handler in changed.GetInvocationList())
+                {
+                    object? target = handler.Target;
+                    if (target == null || target.GetType().FullName != "Sza.UiKit.Dialogs.EditorView")
+                        continue;
+                    target.GetType()
+                        .GetMethod("RefreshRows", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+                        ?.Invoke(target, null);
+                    return;
+                }
+            }));
+        }
+
+        public static ExchangeAccountEntry? Show(
+            IntPtr ownerHandle,
+            string uiLanguage,
+            IReadOnlyList<ExchangeAccountEntry> others,
+            ExchangeAccountEntry? existing,
+            bool declareSchedule = false)
+        {
+            ExchangeAccountEntry? resultEntry = null;
+            EditorDialog dialog = Build(ownerHandle, uiLanguage, others, existing, declareSchedule, e => resultEntry = e);
 
             KitBootstrap.Ensure(language: uiLanguage);
             DialogOutcome outcome = KitDialogs.Show(ownerHandle, dialog);
@@ -1018,13 +1338,13 @@ namespace CyrFlip.Modern.Ui
 
     internal static class TrafficLightQuickAddDialogSpec
     {
-        public static List<TrafficLightTarget>? Show(
-            IntPtr ownerHandle,
+        internal static EditorDialog Build(
             string uiLanguage,
             Func<IReadOnlyCollection<TrafficLightTarget>> existing,
             TrafficLightProbeSet probes,
             string address,
-            string label)
+            string label,
+            Action<List<TrafficLightTarget>?>? onSaved = null)
         {
             string T(string en) => Localization.Translate(uiLanguage, en);
             var draft = new DraftValues();
@@ -1054,8 +1374,10 @@ namespace CyrFlip.Modern.Ui
                 return TrafficLightQuickAdd.Evaluate(addr, lbl, existing(), T);
             }
 
-            var group = new SettingGroup("tl.quickadd", T("New target"))
+            var group = new SettingGroup("tl.quickadd", "")
             {
+                Collapsible = false,
+                ShowRowCount = false,
                 Rows = new SettingBase[]
                 {
                     new InfoSetting("hint", "")
@@ -1085,8 +1407,7 @@ namespace CyrFlip.Modern.Ui
                 },
             };
 
-            List<TrafficLightTarget>? result = null;
-            var dialog = new EditorDialog("traffic-light-quick-add-dialog", T("New target"), new[] { group }, async (values, ct) =>
+            return new EditorDialog("traffic-light-quick-add-dialog", T("New target"), new[] { group }, async (values, ct) =>
             {
                 QuickAddEvaluation eval = EvaluateCurrent(values);
                 if (eval.Verdict != QuickAddVerdict.Ready)
@@ -1113,7 +1434,7 @@ namespace CyrFlip.Modern.Ui
                         // Skipped: keep recognized ping target.
                     }
                 }
-                result = new List<TrafficLightTarget>(plan.Targets);
+                onSaved?.Invoke(new List<TrafficLightTarget>(plan.Targets));
                 return DraftResult.Applied;
             })
             {
@@ -1130,6 +1451,18 @@ namespace CyrFlip.Modern.Ui
                         : DraftResult.Refused(StatusText(eval), "address");
                 },
             };
+        }
+
+        public static List<TrafficLightTarget>? Show(
+            IntPtr ownerHandle,
+            string uiLanguage,
+            Func<IReadOnlyCollection<TrafficLightTarget>> existing,
+            TrafficLightProbeSet probes,
+            string address,
+            string label)
+        {
+            List<TrafficLightTarget>? result = null;
+            EditorDialog dialog = Build(uiLanguage, existing, probes, address, label, list => result = list);
 
             KitBootstrap.Ensure(language: uiLanguage);
             DialogOutcome outcome = KitDialogs.Show(ownerHandle, dialog);
@@ -1142,13 +1475,13 @@ namespace CyrFlip.Modern.Ui
         private static int DefaultPort(string kind)
             => kind == TrafficLightKinds.Exchange ? 22022 : kind == TrafficLightKinds.Tcp ? 445 : 22;
 
-        public static TrafficLightTarget? Show(
-            IntPtr ownerHandle,
+        internal static EditorDialog Build(
             TrafficLightTarget target,
             IEnumerable<string> groups,
             string uiLanguage,
             Func<TrafficLightTarget, CancellationToken, Task<ProbeOutcome>> check,
-            bool isNew)
+            bool isNew,
+            Action<TrafficLightTarget?>? onSaved = null)
         {
             string T(string en) => Localization.Translate(uiLanguage, en);
             var draft = new DraftValues();
@@ -1274,8 +1607,11 @@ namespace CyrFlip.Modern.Ui
                 .Select(k => new ChoiceItem(k, TrafficLightText.KindWord(k, T)))
                 .ToArray();
 
-            var mainGroup = new SettingGroup("target.main", T(isNew ? "New target" : "Edit target"))
+            var mainGroup = new SettingGroup("target.main", "")
             {
+                Collapsible = false,
+                ShowRowCount = false,
+                Flow = GroupFlow.OneColumn,
                 Rows = new SettingBase[]
                 {
                     new ChoiceSetting("kind", T("Type: (target kind)"))
@@ -1365,6 +1701,8 @@ namespace CyrFlip.Modern.Ui
             {
                 Collapsible = true,
                 InitiallyOpen = false,
+                ShowRowCount = false,
+                Flow = GroupFlow.OneColumn,
                 Rows = new SettingBase[]
                 {
                     new NumberSetting("interval", T("Check every (s):"))
@@ -1424,9 +1762,8 @@ namespace CyrFlip.Modern.Ui
                 },
             };
 
-            TrafficLightTarget? result = null;
             string title = T(isNew ? "New target" : "Edit target");
-            var dialog = new EditorDialog("traffic-light-target-dialog", title, new[] { mainGroup, advancedGroup }, (values, _) =>
+            return new EditorDialog("traffic-light-target-dialog", title, new[] { mainGroup, advancedGroup }, (values, _) =>
             {
                 TrafficLightTarget candidate = Compose(values);
                 AddressIssue issue = TrafficLightAddress.Validate(candidate);
@@ -1434,12 +1771,13 @@ namespace CyrFlip.Modern.Ui
                     return Task.FromResult(DraftResult.Refused(ProblemText(issue), "address"));
                 if (candidate.Label.Length == 0)
                     candidate.Label = TargetRecognizer.SuggestLabel(candidate.Kind, candidate.Address);
-                result = candidate;
+                onSaved?.Invoke(candidate);
                 return Task.FromResult(DraftResult.Applied);
             })
             {
                 HelpSurface = "traffic-light-target-dialog",
                 Width = DialogWidth.Wide,
+                Flow = GroupFlow.OneColumn,
                 SaveCaption = T("OK"),
                 Draft = draft,
                 Validate = values =>
@@ -1495,6 +1833,18 @@ namespace CyrFlip.Modern.Ui
                     },
                 },
             };
+        }
+
+        public static TrafficLightTarget? Show(
+            IntPtr ownerHandle,
+            TrafficLightTarget target,
+            IEnumerable<string> groups,
+            string uiLanguage,
+            Func<TrafficLightTarget, CancellationToken, Task<ProbeOutcome>> check,
+            bool isNew)
+        {
+            TrafficLightTarget? result = null;
+            EditorDialog dialog = Build(target, groups, uiLanguage, check, isNew, t => result = t);
 
             KitBootstrap.Ensure(language: uiLanguage);
             DialogOutcome outcome = KitDialogs.Show(ownerHandle, dialog);

@@ -37,6 +37,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'FileDoCli.ps1')
 $ScriptDir = $PSScriptRoot
 if (-not $Root) { $Root = Split-Path -Parent (Split-Path -Parent $ScriptDir) }
 $Root = [IO.Path]::GetFullPath($Root)
@@ -45,7 +46,9 @@ if (-not $AllowList) { $AllowList = Join-Path $ScriptDir 'ui-standard-allow.json
 Import-Module (Join-Path $ScriptDir 'CheckVerdict.psm1') -Force
 Set-CheckSubject 'ui-standard'
 
-if (-not (Test-Path -LiteralPath $AllowList -PathType Leaf)) {
+$uiDir = Join-Path $Root 'src\CyrFlip.Modern\Ui'
+$guardPaths = Test-FileDoPaths -Path @($AllowList, $uiDir)
+if ($guardPaths[$AllowList] -ne 'file') {
     Add-CheckFinding -Severity notverified -Name 'missing-allow-list' -Reason "Allow-list not found: $AllowList"
     Complete-Check
 }
@@ -61,7 +64,7 @@ $allowByKey = @{}
 $allowAll = [Collections.Generic.List[object]]::new()
 $seenAllow = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 $lineNo = 0
-foreach ($raw in [IO.File]::ReadAllLines($AllowList)) {
+foreach ($raw in (Read-FileDoFiles -Path @($AllowList) -As Lines)[$AllowList]) {
     $lineNo++
     $trimmed = $raw.Trim()
     if (-not $trimmed -or $trimmed.StartsWith('#')) { continue }
@@ -147,8 +150,7 @@ function Test-Allowed([string]$relPath, [string]$rule, [string]$targetLine) {
 }
 
 # --- Enumerate target files -------------------------------------------------------------------
-$uiDir = Join-Path $Root 'src\CyrFlip.Modern\Ui'
-if (-not (Test-Path -LiteralPath $uiDir -PathType Container)) {
+if ($guardPaths[$uiDir] -ne 'dir') {
     Add-CheckFinding -Severity notverified -Name 'missing-ui-dir' -Reason 'src/CyrFlip.Modern/Ui does not exist'
     Complete-Check
 }
@@ -157,7 +159,8 @@ $rootPrefixLen = $Root.TrimEnd('\', '/').Length + 1
 $csFiles = [Collections.Generic.List[object]]::new()
 $xamlFiles = [Collections.Generic.List[string]]::new()
 
-foreach ($f in [IO.Directory]::EnumerateFiles($uiDir, '*', [IO.SearchOption]::AllDirectories)) {
+foreach ($entry in @(Get-FileDoList -Path $uiDir -Type file -Recurse -Force)) {
+    $f = $entry.fullPath
     $rel = $f.Substring($rootPrefixLen).Replace('\', '/')
     if ($rel -match '(?i)(^|/)(bin|obj)/') { continue }
     $ext = [IO.Path]::GetExtension($f)
@@ -347,8 +350,9 @@ function Strip-CsComments([string]$source) {
 }
 
 # --- Scan C# files ----------------------------------------------------------------------------
+$csTexts = if ($csFiles.Count -gt 0) { Read-FileDoFiles -Path @($csFiles | ForEach-Object { $_.Full }) -As Text } else { @{} }
 foreach ($item in $csFiles) {
-    $rawText = [IO.File]::ReadAllText($item.Full)
+    $rawText = $csTexts[$item.Full]
     $cleanText = Strip-CsComments $rawText
     if (-not $preFilterRx.IsMatch($cleanText)) { continue }
 

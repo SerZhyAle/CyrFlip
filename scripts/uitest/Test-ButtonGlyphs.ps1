@@ -28,7 +28,7 @@ held by the unit tests (ButtonGlyphTests, DialogLayoutTests). It runs at the DPI
 150 or 200 percent, change Windows' scaling and run it again.
 
 .PARAMETER ExePath
-The built CyrFlip.exe. Default: src\CyrFlip\bin\Release\net48\CyrFlip.exe of this repository.
+The built CyrFlip.exe. Default: src\CyrFlip\bin\Release\net48\CyrFlip_x86.exe of this repository.
 
 .PARAMETER OutDir
 Where the PNGs and measurements.csv go. Default: a new folder under %TEMP%.
@@ -42,7 +42,7 @@ powershell -sta -NoProfile -ExecutionPolicy Bypass -File scripts\uitest\Test-But
 #>
 [CmdletBinding()]
 param(
-    [string]$ExePath = (Join-Path $PSScriptRoot '..\..\src\CyrFlip\bin\Release\net48\CyrFlip.exe'),
+    [string]$ExePath = (Join-Path $PSScriptRoot '..\..\src\CyrFlip\bin\Release\net48\CyrFlip_x86.exe'),
     [string]$OutDir = (Join-Path ([IO.Path]::GetTempPath()) ('cyrflip-buttons-' + (Get-Date -Format 'yyMMdd_HHmmss'))),
     [string[]]$Languages = @('English', 'Deutsch'),
     [string]$LanguagesFile
@@ -51,21 +51,24 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-if (-not (Test-Path -LiteralPath $ExePath)) { Write-Error "Not built: $ExePath"; exit 2 }
-$csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-if (-not (Test-Path -LiteralPath $csc)) { Write-Error 'csc.exe of .NET Framework 4 not found.'; exit 2 }
-New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'FileDoCli.ps1')
+
+$csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
+$found = Test-FileDoPaths -Path $ExePath, $csc
+if ($found[$ExePath] -eq 'none') { Write-Error "Not built: $ExePath"; exit 2 }
+if ($found[$csc] -eq 'none') { Write-Error 'csc.exe of .NET Framework 4 not found.'; exit 2 }
+New-FileDoDirectory -Path $OutDir -Permanent
 
 $source = Join-Path $PSScriptRoot 'ButtonGlyphHarness.cs'
 $manifest = Join-Path $PSScriptRoot '..\..\src\CyrFlip\app.manifest'
 $harness = Join-Path $OutDir 'ButtonGlyphHarness.exe'
-& $csc /nologo /target:exe "/out:$harness" "/win32manifest:$manifest" /r:System.Windows.Forms.dll /r:System.Drawing.dll $source
+& $csc /nologo /target:exe /platform:x86 "/out:$harness" "/win32manifest:$manifest" /r:System.Windows.Forms.dll /r:System.Drawing.dll $source
 if ($LASTEXITCODE -ne 0) { Write-Error 'The harness did not compile.'; exit 2 }
 # The same startup record the application ships: WinForms switches its 4.7+ per-monitor behaviour on only
 # for a process that says it targets 4.8.
-[IO.File]::WriteAllText("$harness.config", '<?xml version="1.0" encoding="utf-8"?><configuration><startup><supportedRuntime version="v4.0" sku=".NETFramework,Version=v4.8" /></startup></configuration>')
+Write-FileDoText -Path "$harness.config" -Content '<?xml version="1.0" encoding="utf-8"?><configuration><startup><supportedRuntime version="v4.0" sku=".NETFramework,Version=v4.8" /></startup></configuration>'
 
-if ($LanguagesFile) { $Languages = @(Get-Content -LiteralPath $LanguagesFile -Encoding UTF8 | Where-Object { $_ }) }
+if ($LanguagesFile) { $Languages = @((Read-FileDoFiles -Path $LanguagesFile -As ContentLines)[$LanguagesFile] | Where-Object { $_ }) }
 $exe = (Resolve-Path -LiteralPath $ExePath).Path
 # The harness must sit beside nothing it does not need; the assembly under test is loaded by path.
 & $harness -exe $exe -out $OutDir -languages ($Languages -join '|')

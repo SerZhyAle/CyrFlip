@@ -58,7 +58,7 @@ namespace CyrFlip
             bool pinned, rest;
             ExchangeHistoryScope scope;
             bool includeNotes;
-            using (var dialog = new ExchangeExportDialog(_config.UiLanguage, notes != null, _config.ExchangeNotesWarningOff))
+            using (var dialog = new ExchangeExportDialog(_config.UiLanguage, notes != null, _config.ExchangeNotesWarningOff, _config.EnableClipboardHistory))
             {
                 if (Show(dialog, owner) != DialogResult.OK) return;
                 if (dialog.NotesWarningOff != _config.ExchangeNotesWarningOff)

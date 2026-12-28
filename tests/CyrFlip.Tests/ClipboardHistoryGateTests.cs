@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Threading;
 using CyrFlip;
+using Sza.ClipboardGuard;
 using Xunit;
 
 namespace CyrFlip.Tests

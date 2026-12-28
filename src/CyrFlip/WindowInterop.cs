@@ -521,20 +521,6 @@ namespace CyrFlip
         [DllImport("kernel32.dll")]
         public static extern EXECUTION_STATE SetThreadExecutionState(EXECUTION_STATE esFlags);
 
-        // ---- MSIX package identity (PackageInfo.cs) ----
-        // Returned by GetCurrentPackageFullName when the process has no package identity
-        // (i.e. a plain unpackaged exe). Any other return value => running inside an MSIX package.
-        public const int APPMODEL_ERROR_NO_PACKAGE = 15700;
-
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
-        public static extern int GetCurrentPackageFullName(ref int packageFullNameLength, System.Text.StringBuilder? packageFullName);
-
-        // The family name ("SZA.CyrFlip_fdk7e19xt9z9j") is the key Windows files the package's own
-        // state under - including the startupTask state Autostart reads.
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
-        public static extern int GetCurrentPackageFamilyName(ref int packageFamilyNameLength, System.Text.StringBuilder? packageFamilyName);
-
-        public const int ERROR_INSUFFICIENT_BUFFER = 122;
 
         // ---- Simple MAPI: hand the log archive to the user's mail client (MailSender.cs) ----
         // Why MAPI at all: mailto: cannot carry an attachment - RFC 2368 has no such field and the
@@ -1263,6 +1249,18 @@ namespace CyrFlip
             out ulong lpFreeBytesAvailable, out ulong lpTotalNumberOfBytes, out ulong lpTotalNumberOfFreeBytes);
 
         // ---- Full window tree, dialog text, and Windows 10/11 tray discovery (DesktopTrayProbe.cs, ticket CYRFLP-0230) ----
+        [StructLayout(LayoutKind.Sequential)]
+        public struct NOTIFYICONIDENTIFIER
+        {
+            public int cbSize;
+            public IntPtr hWnd;
+            public uint uID;
+            public Guid guidItem;
+        }
+
+        [DllImport("shell32.dll")]
+        public static extern int Shell_NotifyIconGetRect(ref NOTIFYICONIDENTIFIER identifier, out RECT iconLocation);
+
         public const int WS_POPUP = unchecked((int)0x80000000);
         public const int WS_CHILD = 0x40000000;
         public const int WS_CAPTION = 0x00C00000;

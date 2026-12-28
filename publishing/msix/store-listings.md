@@ -28,7 +28,7 @@ the CSV and in [listing/](listing/) only.
 
 **Description**
 ```
-CyrFlip is a tray toolkit for your keyboard and desktop. Out of the box it keeps you in the right layout and fixes text typed in the wrong one; everything else is an optional module you switch on when you need it.
+See your active keyboard layout right at the text caret and fix wrong-layout text with one hotkey. This tray toolkit also fixes CapsLock and captures screen regions; all other modules stay off until you switch them on.
 
 Type in the right layout. A live layout marker sits next to the blinking text caret, so you always know which layout you are about to type in - even in browsers and the VS Code chat box, where most indicators can't reach. The same marker can replace the I-beam mouse cursor and is shown on the tray icon. Each of the 13 curated languages has its own colour, any other Windows layout still gets its two-letter code, and CapsLock adds a thin frame around the marker.
 
@@ -77,16 +77,16 @@ Open source - no telemetry and no data collection; the only network use is your 
 
 **What's new in this version**
 ```
-This release moves CyrFlip to .NET 10 with the updated settings interface and adds major improvements since 26.1127:
+What is new since 26.12.16:
 
-- External control (off by default): control CyrFlip from your other devices through your exchange server in both directions, plus the new External control panel to send commands and view answers.
-- Screenshots: redaction blocks, callouts, numbered markers and redo in the annotation editor.
-- Window video recording: record a window or screen region to MP4 or GIF from commands.
-- Clipboard history: direct paste into the active window and filters in the history window.
-- Translator: custom local endpoints and direction presets.
-- Fixing the last typed word: convert just the last word without selecting it first.
-- Timed keep-awake: keep the PC or display awake for a chosen duration.
-- New CLI commands for scripts and agents: read windows, operate controls, arrange windows, send keys and pointer input, and check pictures or layout.
+- Scheduled file operations (64-bit edition, off by default): copy, move, delete, archive and back up folders on a schedule, with a history of every run.
+- My devices: link your devices once with a QR picture, a link file or a 6-digit code. Linked devices share the clipboard and quick notes and accept commands from each other without asking each time.
+- Quick notes changed on another device now arrive by themselves, and you can sign in to an exchange server with a one-time pairing code.
+- Safer text fixing: a very large picture on the clipboard is no longer lost, and a conversion stops if you switch to another window.
+- Fixing the last typed word takes the whole word, back to the previous space. New installs also switch the layout and CapsLock after a fix.
+- Pause all hotkeys from the tray menu, and use the keypad Enter in shortcuts.
+- Windows stay readable and on screen at large scale, with touch and in High Contrast.
+- For scripts: convert a whole file of lines, manage schedules and read the traffic light.
 ```
 
 ---
@@ -98,7 +98,7 @@ This release moves CyrFlip to .NET 10 with the updated settings interface and ad
 
 **Описание**
 ```
-CyrFlip - набор инструментов в трее для клавиатуры и рабочего стола. Сразу после запуска он следит, чтобы вы печатали в нужной раскладке, и исправляет текст, набранный в неверной; всё остальное - необязательные модули, которые вы включаете, когда они нужны.
+Следите за раскладкой прямо у курсора и исправляйте текст в неверной раскладке одной клавишей. Этот набор инструментов также исправляет CapsLock и делает снимок области экрана; остальные модули выключены, пока вы сами их не включите.
 
 Печатать в нужной раскладке. Живой маркер раскладки стоит рядом с мигающей кареткой, поэтому вы всегда знаете, в какой раскладке сейчас начнёте печатать, - даже в браузерах и в поле чата VS Code, куда большинство индикаторов не дотягивается. Тот же маркер может заменить текстовый курсор мыши (I-beam) и показывается на значке в трее. У каждого из 13 популярных языков свой цвет, любая другая раскладка Windows всё равно получает свой двухбуквенный код, а при включённом CapsLock вокруг маркера появляется тонкая рамка.
 
@@ -147,16 +147,16 @@ CyrFlip - набор инструментов в трее для клавиат�
 
 **Что нового в этой версии**
 ```
-Этот релиз переводит CyrFlip на .NET 10 с обновлённым интерфейсом настроек и добавляет крупные изменения со времени 26.1127:
+Что нового после 26.12.16:
 
-- Внешнее управление (по умолчанию выключено): двустороннее управление CyrFlip с других ваших устройств через сервер обмена и новая панель внешнего управления для отправки команд и просмотра ответов.
-- Снимки экрана: замазывание, выноски, нумерованные маркеры и повтор действия (redo) в редакторе разметки.
-- Запись видео окна: запись окна или области экрана в MP4 или GIF по команде.
-- История буфера: прямая вставка в активное окно и фильтры в окне истории.
-- Переводчик: собственные локальные адреса и пресеты направлений.
-- Исправление последнего слова: преобразование последнего набранного слова без выделения.
-- Бодрствование по таймеру: удержание ПК или экрана активным на заданное время.
-- Новые CLI-команды для скриптов и агентов: чтение окон, управление элементами, размещение окон, ввод с клавиатуры и мыши, проверка изображений и раскладки.
+- Файловые операции по расписанию (64-разрядная версия, по умолчанию выключены): копирование, перемещение, удаление, архивирование и резервное копирование папок с историей каждого запуска.
+- Мои устройства: свяжите устройства один раз QR-кодом, файлом связи или кодом из 6 цифр. Связанные устройства делят буфер и быстрые заметки и принимают команды друг друга без вопросов каждый раз.
+- Быстрые заметки, изменённые на другом устройстве, приходят сами, а войти на сервер обмена можно по одноразовому коду сопряжения.
+- Исправлять текст безопаснее: очень большая картинка в буфере больше не теряется, а преобразование останавливается, если вы перешли в другое окно.
+- Исправление последнего слова берёт слово целиком, до предыдущего пробела. В новых установках после исправления переключаются и раскладка, и CapsLock.
+- Все горячие клавиши можно приостановить из меню трея, а Enter цифрового блока - использовать в сочетаниях.
+- Окна остаются читаемыми и не выходят за экран при крупном масштабе, касании и высокой контрастности.
+- Для скриптов: преобразование целого файла строк, управление расписаниями и чтение светофора.
 ```
 
 ---
@@ -168,7 +168,7 @@ CyrFlip - набор инструментов в трее для клавиат�
 
 **Опис**
 ```
-CyrFlip - набір інструментів у треї для клавіатури та робочого столу. Одразу після запуску він стежить, щоб ви друкували в потрібній розкладці, і виправляє текст, набраний у хибній; усе інше - необов'язкові модулі, які ви вмикаєте, коли вони потрібні.
+Стежте за розкладкою прямо біля курсора й виправляйте текст у хибній розкладці однією клавішею. Цей набір інструментів також виправляє CapsLock і робить знімок області екрана; решта модулів вимкнена, доки ви їх не ввімкнете.
 
 Друкувати в потрібній розкладці. Живий маркер розкладки стоїть поруч із миготливою кареткою, тож ви завжди знаєте, якою розкладкою зараз почнете друкувати, - навіть у браузерах і в полі чату VS Code, куди більшість індикаторів не дотягується. Той самий маркер може замінити текстовий курсор миші (I-beam) і показується на значку в треї. Кожна з 13 популярних мов має власний колір, будь-яка інша розкладка Windows однаково отримує свій дволітерний код, а за увімкненого CapsLock навколо маркера з'являється тонка рамка.
 
@@ -215,16 +215,16 @@ CyrFlip - набір інструментів у треї для клавіат�
 
 **Що нового в цій версії**
 ```
-Цей реліз переводить CyrFlip на .NET 10 з оновленим інтерфейсом налаштувань і додає великі зміни з часу 26.1127:
+Що нового після 26.12.16:
 
-- Зовнішнє керування (типово вимкнено): двостороннє керування CyrFlip з інших ваших пристроїв через сервер обміну та нова панель зовнішнього керування для надсилання команд і перегляду відповідей.
-- Знімки екрана: приховування, виноски, нумеровані маркери та повтор дії (redo) у редакторі розмітки.
-- Запис відео вікна: запис вікна або області екрана в MP4 чи GIF за командою.
-- Історія буфера: пряма вставка в активне вікно й фільтри у вікні історії.
-- Перекладач: власні локальні адреси та набори напрямків.
-- Виправлення останнього слова: перетворення останнього набраного слова без виділення.
-- Бадьорість за таймером: утримання ПК чи екрана активним на заданий час.
-- Нові CLI-команди для скриптів і агентів: читання вікон, керування елементами, розташування вікон, введення з клавіатури та миші, перевірка зображень і розкладки.
+- Файлові операції за розкладом (64-розрядна версія, типово вимкнені): копіювання, переміщення, видалення, архівування та резервне копіювання тек з історією кожного запуску.
+- Мої пристрої: пов'яжіть пристрої один раз QR-кодом, файлом зв'язку або кодом із 6 цифр. Пов'язані пристрої ділять буфер і швидкі нотатки та приймають команди один одного без запитань щоразу.
+- Швидкі нотатки, змінені на іншому пристрої, приходять самі, а увійти на сервер обміну можна за одноразовим кодом сполучення.
+- Виправляти текст безпечніше: дуже велике зображення в буфері більше не губиться, а перетворення зупиняється, якщо ви перейшли в інше вікно.
+- Виправлення останнього слова бере слово цілком, до попереднього пробілу. У нових встановленнях після виправлення перемикаються і розкладка, і CapsLock.
+- Усі гарячі клавіші можна призупинити з меню трея, а Enter цифрового блока - використовувати в сполученнях.
+- Вікна лишаються читабельними й не виходять за екран за великого масштабу, дотику та високої контрастності.
+- Для скриптів: перетворення цілого файлу рядків, керування розкладами та читання світлофора.
 ```
 
 ---

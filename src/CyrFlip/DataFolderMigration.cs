@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Security.AccessControl;
 using System.Security.Principal;
+using Sza.AtomicFile;
 
 namespace CyrFlip
 {
@@ -201,12 +202,13 @@ namespace CyrFlip
                 }
                 if (result.Failures == failures)
                 {
-                    File.WriteAllText(kept + MergedMarker, "");
+                    AtomicFile.WriteAllBytes(kept + MergedMarker, Array.Empty<byte>());
                     result.MergedJournal = kept;
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                QuickNotesLog.Log("data folder migration: merge failed: " + ex.GetType().Name);
                 result.Failures++;
             }
         }
@@ -225,7 +227,7 @@ namespace CyrFlip
                 }
                 try
                 {
-                    File.Delete(path);
+                    CarriedFileOps.DeleteFile(path);
                     result.LogsDeleted++;
                 }
                 catch
@@ -269,7 +271,7 @@ namespace CyrFlip
             try
             {
                 if (Directory.GetFileSystemEntries(source).Length == 0)
-                    Directory.Delete(source);
+                    CarriedFileOps.DeleteDirectory(source, recursive: false);
             }
             catch
             {
@@ -293,7 +295,7 @@ namespace CyrFlip
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                File.Move(source, destination);
+                CarriedFileOps.MoveFile(source, destination, overwrite: false);
             }
             catch
             {

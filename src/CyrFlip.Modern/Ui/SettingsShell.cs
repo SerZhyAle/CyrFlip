@@ -58,6 +58,8 @@ namespace CyrFlip.Modern.Ui
 
         internal AppConfig Config { get; }
         internal LauncherScenarioStore? LauncherStore { get; }
+        internal Action<string, bool, IPageSession?>? TrafficLightAddSubmit { get; set; }
+        internal Func<bool>? TrafficLightAddCancel { get; set; }
 
         /// <summary>
         /// A change the page does not write into the config itself (autostart, keep-awake, the UI language, a chord
@@ -76,14 +78,14 @@ namespace CyrFlip.Modern.Ui
         /// <summary>The launcher scenarios, for the chord registry (a chord owned by a scenario is not free).</summary>
         internal IEnumerable<LauncherScenario> LauncherScenarios() => _scenarios();
 
-        /// <summary>Display name of a KLID: the installed layout's name, or its code with "(not installed)".</summary>
+        /// <summary>Display name of a KLID: the installed layout's name, or its code with "(not installed)" and the KLID, so two missing layouts of one language stay apart.</summary>
         internal string LayoutName(string klid)
         {
             foreach (InputLayouts.Installed layout in InputLayouts.ListInstalled())
                 if (string.Equals(layout.Klid, klid, StringComparison.OrdinalIgnoreCase))
                     return layout.LanguageName + (layout.DisplayName.Length > 0 ? " - " + layout.DisplayName : "");
             string code = WorldLayouts.CodeForKlid(klid);
-            return (code.Length > 0 ? code : klid) + " " + T("(not installed)");
+            return Localization.IsolateName(Config.UiLanguage, code.Length > 0 ? code : klid) + " " + T("(not installed)") + "  (" + klid + ")";
         }
 
         internal string T(string english) => Localization.Translate(Config.UiLanguage, english);
@@ -185,9 +187,9 @@ namespace CyrFlip.Modern.Ui
                 [SettingsPageKey.Symbols] = new SettingsShellPage(SettingsPageKey.Symbols, "Symbols", 12,
                     "A palette of rare characters: clicking copies the character to the clipboard; everything stays on this computer."),
                 [SettingsPageKey.Translate] = new SettingsShellPage(SettingsPageKey.Translate, "Translation", 9,
-                    "Translate the selected text with a local Ollama model; the text goes only to the server below."),
+                    "Translate the selected text with a local model; the text goes only to the server below."),
                 [SettingsPageKey.Clipboard] = new SettingsShellPage(SettingsPageKey.Clipboard, "Clipboard", 3,
-                    "History is stored locally only and encrypted with Windows DPAPI for your account."),
+                    "History is stored locally only and encrypted by Windows for your user account."),
                 [SettingsPageKey.QuickNotes] = new SettingsShellPage(SettingsPageKey.QuickNotes, "Quick notes", 10,
                     "A small local notepad: open it with a chord, drop in a fragment of code or a thought, close it."),
                 [SettingsPageKey.Graphics] = new SettingsShellPage(SettingsPageKey.Graphics, "Screenshots", 11,
@@ -236,7 +238,7 @@ namespace CyrFlip.Modern.Ui
                 {
                     Purpose = string.IsNullOrEmpty(p.Purpose) ? "" : session.T(p.Purpose),
                     HelpId = p.HelpSurface,
-                    Content = () => Builders[p.Key](session),
+                    Content = () => SettingsDependencies.SayOncePerGroup(Builders[p.Key](session)),
                 }).ToArray();
                 // No caption: one heading over every page only repeated the window title and folded the whole list away.
                 return new NavTree { Sections = new[] { new NavSection("pages", "") { Entries = nodes } } };
@@ -260,8 +262,18 @@ namespace CyrFlip.Modern.Ui
         {
             CyrFlipKitHost host = KitBootstrap.Ensure(config);
             var session = new SettingsShellSession(config, changed, request, scenarios, query, launcherStore);
+            host.BindSettingsGroups(config); // before the window: it loads its navigation state while being built
             var window = new KitWindow(Spec(session), host);
+            ToolWindowHostBridge.AttachHideGroupRowCounts(window);
+            ToolWindowHostBridge.AttachTextRowSubmit(
+                window,
+                "setting.traffic-light-add",
+                (text, details, pageSession) => session.TrafficLightAddSubmit?.Invoke(text, details, pageSession),
+                () => session.TrafficLightAddCancel?.Invoke() ?? false);
+            SettingsSearchEnhancements.Attach(window);
+            LauncherListEnhancements.Attach(window);
             host.EnableModelessKeyboard(window);
+            WorkAreaFit.Attach(window);
             window.Closed += (_, _) => Remember(config, window.CurrentPageId);
             window.Show();
             if (page != null && IsRegistered(page.Value)) window.Navigate(page.Value.ToString(), null!);

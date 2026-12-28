@@ -217,5 +217,55 @@ namespace CyrFlip.Tests
                 Assert.Equal(ordinary, form.Font.SizeInPoints, 1);
             });
         }
+
+        [Fact]
+        public void TranslationPopupScalesSizeTargetsAndLanguageComboWithProfile()
+        {
+            Sta(() =>
+            {
+                var config = new AppConfig { UiLanguage = "Deutsch" };
+                UiProfileManager.Initialize(config);
+                using var popup = new TranslationResultWindow(config, "Deutsch");
+                popup.CreateControl();
+                var copy = (Button)typeof(TranslationResultWindow).GetField("_copy", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(popup)!;
+                var language = (ComboBox)typeof(TranslationResultWindow).GetField("_language", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(popup)!;
+                popup.ShowResult("Hallo", "Deutsch");
+                popup.PerformLayout();
+                int ordinaryW = popup.Width;
+                int ordinaryH = popup.Height;
+                int ordinaryComboW = language.Width;
+                int ordinaryComboH = language.Height;
+
+                // Compact (75/100 pointer) shrinks below the fixed 700x460 default.
+                UiProfileManager.Set(UiInput.Pointer, 75, 100);
+                Assert.True(popup.Width < ordinaryW, $"expected compact width < {ordinaryW}, got {popup.Width}");
+                Assert.True(popup.Height < ordinaryH, $"expected compact height < {ordinaryH}, got {popup.Height}");
+
+                // Touch (100/100 touch) gives buttons and the language dropdown the touch target floor.
+                UiProfileManager.Set(UiInput.Touch, 100, 100);
+                int touchTarget = UiProfiles.Metrics(UiInput.Touch, 100, 100).Target;
+                Assert.True(copy.Height >= touchTarget, $"expected copy button >= {touchTarget}, got {copy.Height}");
+                Assert.True(language.Height >= touchTarget, $"expected language combo >= {touchTarget}, got {language.Height}");
+
+                // Returning to pointer restores the natural dropdown height.
+                UiProfileManager.Set(UiInput.Pointer, 100, 100);
+                Assert.Equal(ordinaryComboH, language.Height);
+
+                // Large (200/200 pointer) grows popup, minimum size, and combo width for the scaled font.
+                UiProfileManager.Set(UiInput.Pointer, 200, 200);
+                Assert.True(popup.Width > ordinaryW, $"expected large width > {ordinaryW}, got {popup.Width}");
+                Assert.True(popup.Height > ordinaryH, $"expected large height > {ordinaryH}, got {popup.Height}");
+                Assert.True(language.Width > ordinaryComboW, $"expected large combo width > {ordinaryComboW}, got {language.Width}");
+                int widest = 0;
+                foreach (object item in language.Items)
+                    widest = Math.Max(widest, TextRenderer.MeasureText(item.ToString() ?? "", language.Font).Width);
+                Assert.True(language.Width >= widest + SystemInformation.VerticalScrollBarWidth,
+                    $"combo clipped: width={language.Width}, widest={widest}, scrollbar={SystemInformation.VerticalScrollBarWidth}");
+
+                // Profile scaling must not overwrite the untouched stored default size.
+                Assert.Equal(AppConfig.DefaultTranslateWindowWidth, config.TranslateWindowWidth);
+                Assert.Equal(AppConfig.DefaultTranslateWindowHeight, config.TranslateWindowHeight);
+            });
+        }
     }
 }

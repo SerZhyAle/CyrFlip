@@ -61,7 +61,7 @@ $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Import-Module (Join-Path $repo 'scripts\checks\CheckVerdict.psm1') -Force
 Set-CheckSubject ('uitest/Measure-AuditScenes ' + ($Scene -join ','))
 if (-not $OutDir) { $OutDir = Join-Path $repo 'dist\audit\S0061' }
-New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+New-FileDoDirectory -Path $OutDir -Permanent
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 Enable-UiTestDpi
 
@@ -83,7 +83,7 @@ function Get-StatsObject($Stats) {
 function Save-SceneResult([string]$Id, $Machine, $Body) {
     $result = [ordered]@{ scene = $Id; machine = $Machine; loadPercent = $LoadPercent; registryOverrides = @($Set); result = $Body }
     $path = Join-Path $OutDir "$Id-$stamp.json"
-    $result | ConvertTo-Json -Depth 10 | Set-Content -Path $path -Encoding UTF8
+    Write-FileDoText -Path $path -Content (($result | ConvertTo-Json -Depth 10) + [Environment]::NewLine) -Bom:($PSVersionTable.PSVersion.Major -lt 6)
     Write-Host "  -> $path" -ForegroundColor DarkGray
 }
 
@@ -93,7 +93,10 @@ function Wait-InstanceReady($Profile, [int]$TimeoutMs) {
     # that just exited, so an MSAA look-up reports an icon ~20 ms after a launch (the first SC02 run sent
     # /exit into a pipe that did not exist yet and read it as "exit does not work").
     $layout = Join-Path $Profile.DataFolder 'layout.txt'
-    Wait-AuditCondition -TimeoutMs $TimeoutMs -PollMs 30 -Condition { Test-Path $layout }
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $timeoutSec = [Math]::Max(1, [int][Math]::Ceiling($TimeoutMs / 1000.0))
+    if (Wait-FileDoPath -Path $layout -Condition exists -Timeout "${timeoutSec}s") { return [Math]::Round($sw.Elapsed.TotalMilliseconds, 0) }
+    return -1
 }
 
 function Add-BudgetAdvisory([string]$Name, [string]$Text) { Add-CheckFinding -Severity advisory -Name $Name -Reason $Text }
@@ -240,12 +243,13 @@ foreach ($id in $Scene) {
                     $tray = Wait-InstanceReady $profile 20000
                     Start-Sleep -Milliseconds 300   # the pipe's listener thread is a beat behind the first layout
                     $signal = Join-Path $profile.DataFolder 'layout.txt'
-                    $hadSignal = Test-Path $signal
+                    $hadSignal = (Test-FileDoPaths -Path $signal)[$signal] -ne 'none'
                     $exitMs = Stop-AuditInstance -Profile $profile
                     Start-Sleep -Milliseconds 200
-                    $left = @(Get-ChildItem $profile.DataFolder -Filter '*.tmp' -ErrorAction SilentlyContinue)
+                    $seen = Test-FileDoPaths -Path @($profile.DataFolder, $signal)
+                    $left = @(if ($seen[$profile.DataFolder] -eq 'dir') { Get-FileDoList -Path $profile.DataFolder -Name '*.tmp' -Type file })
                     $row = [ordered]@{
-                        run = $r; trayMs = $tray; exitMs = $exitMs; signalRetracted = ($hadSignal -and -not (Test-Path $signal))
+                        run = $r; trayMs = $tray; exitMs = $exitMs; signalRetracted = ($hadSignal -and $seen[$signal] -eq 'none')
                         tmpLeft = $left.Count; processGone = (Wait-FileDoPid -ProcessId $inst.Id -Timeout '100ms')
                     }
                     $cycles.Add($row)
@@ -312,9 +316,9 @@ foreach ($id in $Scene) {
                     }
                     if ($id -eq 'SC21') {
                         $journal = Join-Path $profile.DataFolder 'clipboard-history.log'
-                        if (Test-Path $journal) {
-                            $extra.journalBytes = (Get-Item $journal).Length
-                            $extra.journalLines = @([IO.File]::ReadLines($journal) | Where-Object { $_ }).Count
+                        if ((Test-FileDoPaths -Path $journal)[$journal] -ne 'none') {
+                            $extra.journalBytes = (Get-FileDoPathInfo -Path $journal)[$journal].sizeBytes
+                            $extra.journalLines = @((Read-FileDoFiles -Path $journal -As Lines)[$journal] | Where-Object { $_ }).Count
                         }
                         $extra.copiesSent = $Rounds * $per
                     }
@@ -329,7 +333,7 @@ foreach ($id in $Scene) {
                 }
                 finally {
                     if ($id -eq 'SC17' -and $null -ne $capsWas) { [void](Set-CapsLockState -On $capsWas) }
-                    if ($target) { Stop-Process -Id $target.Process.Id -Force -ErrorAction SilentlyContinue }
+                    if ($target) { Stop-FileDoChild $target.Process }
                 }
                 $uiStats = Stop-AuditProbe $ui (Join-Path $OutDir "$id-$stamp-ui.csv")
                 $keyStats = Stop-AuditProbe $key (Join-Path $OutDir "$id-$stamp-key.csv")

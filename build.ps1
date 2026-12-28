@@ -47,7 +47,7 @@ param(
     [switch] $Tests,
     # The between-release tier: the static gates only, each 5 s or less (S0081).
     [switch] $Fast,
-    [ValidateSet('placement', 'help', 'positioning', 'site', 'listing', 'cli', 'uikit', 'store', 'filedo', 'release')]
+    [ValidateSet('placement', 'help', 'positioning', 'site', 'listing', 'cli', 'uikit', 'scripts', 'store', 'filedo', 'release')]
     [string[]] $Area
 )
 $ErrorActionPreference = 'Stop'
@@ -98,6 +98,8 @@ if ($Fast) {
         cli         = @('scripts\cli\Render-CliDoc.ps1 -Check')
         # Sza.UiKit package consumption and UI standard guards (CYRFLP-0164).
         uikit       = @('scripts\checks\Test-UiKitConsumption.ps1', 'scripts\checks\Test-UiStandard.ps1')
+        # Native file/process/registry steps in repository scripts (CYRFLP-0582 / CYRFLP-0624).
+        scripts     = @('scripts\checks\Test-ScriptFileDo.ps1')
         # The release's read-only Store channel preflight, against a stub msstore: no network, no credential (S0100).
         store       = @('scripts\checks\Test-StoreChannelPreflight.ps1')
         # Shared FileDO CLI helper self-test (live CLI + FILEDO_CLI_DISABLE=1 fallback, CYRFLP-0218).
@@ -105,7 +107,7 @@ if ($Fast) {
         # Release speed-up suite (CYRFLP-0243): release notes, chain, nightly, Store write stub, contract lag, release skill parity.
         release     = @('scripts\checks\Test-ReleaseAutomation.ps1')
     }
-    # 'store', 'filedo', and 'release' are asked for via -Area so the default set stays under 5 s.
+    # 'store', 'filedo', and 'release' are asked for via -Area to keep the default -Fast set lean.
     $selected = if ($Area) { $Area } else { @($gates.Keys | Where-Object { $_ -notin 'store', 'filedo', 'release' }) }
     $failed = 0; $unverified = 0; $advisories = 0
     $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -163,24 +165,25 @@ $Destinations = @(
 # fast test loop, so ask the single-instance tray app to exit first and start the deployed copy afterwards.
 # CyrFlip deliberately has a unique process name, therefore this also covers a copy launched from
 # one of the local sync folders.
-$running = @(Get-Process -Name 'CyrFlip', 'CyrFlip_x86' -ErrorAction SilentlyContinue)
+$running = @(Get-FileDoProcesses -Name @('CyrFlip', 'CyrFlip_x86'))
 # Where the stopped copy ran from: a build or a test that fails leaves the user without it otherwise -
 # indicator, hotkeys and keep-awake all off until the next green build (S0038 RP-5).
-$stoppedPaths = @($running | ForEach-Object { try { $_.Path } catch { $null } } | Where-Object { $_ } | Select-Object -Unique)
+$stoppedPaths = @($running | ForEach-Object { try { $_.path } catch { $null } } | Where-Object { $_ } | Select-Object -Unique)
 $restartStopped = $false
 if ($running.Count -gt 0) {
     Write-Host 'Stopping running CyrFlip..' -ForegroundColor Cyan
     foreach ($process in $running) {
         try {
-            if ($process.Path) { & $process.Path /exit | Out-Null }
+            if ($process.path) { & $process.path /exit | Out-Null }
         }
         catch { }
     }
     foreach ($process in $running) {
-        try { Wait-FileDoPid -ProcessId $process.Id -Timeout '5s' | Out-Null } catch { }
-        if (Get-Process -Id $process.Id -ErrorAction SilentlyContinue) {
-            Write-Host "CyrFlip pid $($process.Id) did not exit in 5 seconds; forcing it." -ForegroundColor Yellow
-            try { Stop-Process -Id $process.Id -Force -ErrorAction Stop } catch { }
+        $exited = $false
+        try { $exited = [bool](Wait-FileDoPid -ProcessId $process.pid -Timeout '5s') } catch { $exited = $false }
+        if (-not $exited -and @(Get-FileDoProcesses -Name @('CyrFlip', 'CyrFlip_x86') | Where-Object { $_.pid -eq $process.pid }).Count -gt 0) {
+            Write-Host "CyrFlip pid $($process.pid) did not exit in 5 seconds; forcing it." -ForegroundColor Yellow
+            try { Stop-FileDoProcess -Id $process.pid -Name $process.name } catch { }
         }
     }
 }
@@ -228,9 +231,9 @@ if (-not $NoDebugTrace -and $buildFails.Count -eq 0) {
     else {
         $DebugExePath = Join-Path $DebugOutDir $ExeName
         $DebugPdbPath = Join-Path $DebugOutDir $PdbName
-        if (-not (Test-Path $DebugExePath)) { $buildFails.Add("DebugTrace output not found: $DebugExePath") }
+        if ((Test-FileDoPaths -Path $DebugExePath)[$DebugExePath] -eq 'none') { $buildFails.Add("DebugTrace output not found: $DebugExePath") }
         else {
-            $debugProductVer = (Get-Item $DebugExePath).VersionInfo.ProductVersion
+            $debugProductVer = (Get-FileDoFileVersion -Path $DebugExePath).ProductVersion
             if ($debugProductVer -notmatch 'debug-trace') {
                 $buildFails.Add("DebugTrace build '$DebugExePath' does not carry debug-trace in ProductVersion ('$debugProductVer').")
             }
@@ -282,35 +285,40 @@ elseif (-not $Tests) { Write-Host 'Skipping tests and static checks (fast path -
 
 if ($buildFails.Count -eq 0 -and $buildUnverified.Count -eq 0) {
 $ExePath = Join-Path $OutDir $ExeName
-if (-not (Test-Path $ExePath)) { $buildFails.Add("Output not found: $ExePath") }
 $LegacyExePath = Join-Path $LegacyOutDir $LegacyExeName
-if (-not (Test-Path $LegacyExePath)) { $buildFails.Add("Legacy x86 output not found: $LegacyExePath") }
 $CliExePath = Join-Path $CliOutDir $CliExeName
 $CliComPath = Join-Path $CliOutDir $CliComName
-if (-not (Test-Path $CliComPath)) { $buildFails.Add("CLI launcher output not found: $CliComPath") }
+$outputs = Test-FileDoPaths -Path $ExePath, $LegacyExePath, $CliComPath
+if ($outputs[$ExePath] -eq 'none') { $buildFails.Add("Output not found: $ExePath") }
+if ($outputs[$LegacyExePath] -eq 'none') { $buildFails.Add("Legacy x86 output not found: $LegacyExePath") }
+if ($outputs[$CliComPath] -eq 'none') { $buildFails.Add("CLI launcher output not found: $CliComPath") }
 }
 
 if ($buildFails.Count -eq 0 -and $buildUnverified.Count -eq 0) {
-$version = (Get-Item $ExePath).VersionInfo.FileVersion
+$version = (Get-FileDoFileVersion -Path $ExePath).FileVersion
 Write-Host "Built CyrFlip $version" -ForegroundColor Green
 
 # Optional Authenticode signing. Set CYRFLIP_SIGN_PFX (path to .pfx) and CYRFLIP_SIGN_PASSWORD
 # to sign locally; reduces antivirus heuristic false positives (IDP.Generic & friends).
 # Without the env vars this is a no-op, so unsigned dev builds still work.
-if ($env:CYRFLIP_SIGN_PFX -and (Test-Path $env:CYRFLIP_SIGN_PFX)) {
-    $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe' -ErrorAction SilentlyContinue |
-        Sort-Object FullName -Descending | Select-Object -First 1
+if ($env:CYRFLIP_SIGN_PFX -and ((Test-FileDoPaths -Path $env:CYRFLIP_SIGN_PFX)[$env:CYRFLIP_SIGN_PFX] -ne 'none')) {
+    $kitsBin = 'C:\Program Files (x86)\Windows Kits\10\bin'
+    $signtool = if ((Test-FileDoPaths -Path $kitsBin)[$kitsBin] -eq 'dir') {
+        Find-FileDoFile -Root $kitsBin -Name 'signtool.exe' |
+            Where-Object { $_ -match '[\\/]10[\\/]bin[\\/][^\\/]+[\\/]x64[\\/]signtool\.exe$' } |
+            Sort-Object -Descending | Select-Object -First 1
+    } else { $null }
     if (-not $signtool) {
         $buildUnverified.Add('signtool.exe not found (install the Windows 10/11 SDK).')
     }
     else {
         Write-Host 'Signing CyrFlip.exe and cyrflip.com..' -ForegroundColor Cyan
         foreach ($signTarget in @($ExePath, $CliExePath)) {
-            & $signtool.FullName sign /f $env:CYRFLIP_SIGN_PFX /p $env:CYRFLIP_SIGN_PASSWORD `
+            & $signtool sign /f $env:CYRFLIP_SIGN_PFX /p $env:CYRFLIP_SIGN_PASSWORD `
                 /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 `
                 /d 'CyrFlip' /du 'https://github.com/SerZhyAle/CyrFlip' $signTarget
             if ($LASTEXITCODE -ne 0) { $buildFails.Add("signtool failed for $signTarget (exit $LASTEXITCODE)."); break }
-            & $signtool.FullName verify /pa $signTarget | Out-Null
+            & $signtool verify /pa $signTarget | Out-Null
             if ($LASTEXITCODE -ne 0) { $buildFails.Add("signtool verify failed for $signTarget (exit $LASTEXITCODE)."); break }
         }
         if ($buildFails.Count -eq 0) {
@@ -325,64 +333,84 @@ if ($env:CYRFLIP_SIGN_PFX -and (Test-Path $env:CYRFLIP_SIGN_PFX)) {
 
 if ($buildFails.Count -eq 0 -and $buildUnverified.Count -eq 0) {
 # Stage the distributables. config.json belongs only to legacy users, not new payloads (S0055).
-New-Item -ItemType Directory -Path $SingleDir -Force | Out-Null
+New-FileDoDirectory -Path $SingleDir -Permanent
 Copy-FileDoItem -Source $ExePath -Destination (Join-Path $SingleDir $ExeName) -Replace -Permanent
 Copy-FileDoItem -Source $CliComPath -Destination (Join-Path $SingleDir $CliComName) -Replace -Permanent
+# Carried x64 FileDO (CYRFLP-0262, canon "Carried FileDO"): x64 only, never net48 x86.
+$StageFileDoScript = Join-Path $SolutionDir 'scripts\Stage-FileDo.ps1'
+& $StageFileDoScript -Destination (Join-Path $SingleDir 'filedo') -AllowLocalBuild
+if ($LASTEXITCODE -ne 0) { throw "Failed to stage carried FileDO into $SingleDir\filedo (exit $LASTEXITCODE)." }
 Write-Host "Staged single-file x64 build at: $SingleDir"
 
-New-Item -ItemType Directory -Path $LegacySingleDir -Force | Out-Null
+New-FileDoDirectory -Path $LegacySingleDir -Permanent
 Copy-FileDoItem -Source $LegacyExePath -Destination (Join-Path $LegacySingleDir $LegacyExeName) -Replace -Permanent
 Copy-FileDoItem -Source $CliComPath -Destination (Join-Path $LegacySingleDir $CliComName) -Replace -Permanent
+# CYRFLP-0593: the shared clipboard guard travels beside the x86 exe (release.yml copies the whole output dir).
+Copy-FileDoItem -Source (Join-Path $LegacyOutDir 'Sza.ClipboardGuard.dll') -Destination (Join-Path $LegacySingleDir 'Sza.ClipboardGuard.dll') -Replace -Permanent
+# CYRFLP-0588: the shared atomic-file helper travels beside the x86 exe (release.yml copies the whole output dir).
+Copy-FileDoItem -Source (Join-Path $LegacyOutDir 'Sza.AtomicFile.dll') -Destination (Join-Path $LegacySingleDir 'Sza.AtomicFile.dll') -Replace -Permanent
+# CYRFLP-0589: the shared activation library travels beside the x86 exe (release.yml copies the whole output dir).
+Copy-FileDoItem -Source (Join-Path $LegacyOutDir 'Sza.ActivationKit.dll') -Destination (Join-Path $LegacySingleDir 'Sza.ActivationKit.dll') -Replace -Permanent
+# CYRFLP-0597: the shared sibling-invocation library travels beside the x86 exe (release.yml copies the whole output dir).
+Copy-FileDoItem -Source (Join-Path $LegacyOutDir 'Sza.FileEngineKit.dll') -Destination (Join-Path $LegacySingleDir 'Sza.FileEngineKit.dll') -Replace -Permanent
+# CYRFLP-0586: the shared diagnostics library travels beside the x86 exe (release.yml copies the whole output dir).
+Copy-FileDoItem -Source (Join-Path $LegacyOutDir 'Sza.DiagnosticsKit.dll') -Destination (Join-Path $LegacySingleDir 'Sza.DiagnosticsKit.dll') -Replace -Permanent
 Write-Host "Staged legacy x86 build at: $LegacySingleDir"
 
 if ($DebugExePath) {
-    New-Item -ItemType Directory -Path $DebugSingleDir -Force | Out-Null
+    New-FileDoDirectory -Path $DebugSingleDir -Permanent
     Copy-FileDoItem -Source $DebugExePath -Destination (Join-Path $DebugSingleDir $ExeName) -Replace -Permanent
     Copy-FileDoItem -Source $CliComPath -Destination (Join-Path $DebugSingleDir $CliComName) -Replace -Permanent
-    if (Test-Path $DebugPdbPath) { Copy-FileDoItem -Source $DebugPdbPath -Destination (Join-Path $DebugSingleDir $PdbName) -Replace -Permanent }
+    if ((Test-FileDoPaths -Path $DebugPdbPath)[$DebugPdbPath] -ne 'none') { Copy-FileDoItem -Source $DebugPdbPath -Destination (Join-Path $DebugSingleDir $PdbName) -Replace -Permanent }
+    & $StageFileDoScript -Destination (Join-Path $DebugSingleDir 'filedo') -LocalExe (Join-Path $SingleDir 'filedo\filedo.exe')
+    if ($LASTEXITCODE -ne 0) { throw "Failed to stage carried FileDO into $DebugSingleDir\filedo (exit $LASTEXITCODE)." }
     Write-Host "Staged DebugTrace build at: $DebugSingleDir"
 
-    if (-not (Test-Path $DebugDeployDir)) {
-        New-Item -ItemType Directory -Path $DebugDeployDir -Force | Out-Null
-    }
+    New-FileDoDirectory -Path $DebugDeployDir -Permanent
     Copy-FileDoItem -Source (Join-Path $DebugSingleDir $ExeName) -Destination (Join-Path $DebugDeployDir $ExeName) -Replace -Permanent
     Copy-FileDoItem -Source (Join-Path $DebugSingleDir $CliComName) -Destination (Join-Path $DebugDeployDir $CliComName) -Replace -Permanent
-    if (Test-Path (Join-Path $DebugSingleDir $PdbName)) {
+    $debugPdbStaged = Join-Path $DebugSingleDir $PdbName
+    if ((Test-FileDoPaths -Path $debugPdbStaged)[$debugPdbStaged] -ne 'none') {
         Copy-FileDoItem -Source (Join-Path $DebugSingleDir $PdbName) -Destination (Join-Path $DebugDeployDir $PdbName) -Replace -Permanent
     }
+    & $StageFileDoScript -Destination (Join-Path $DebugDeployDir 'filedo') -LocalExe (Join-Path $SingleDir 'filedo\filedo.exe')
+    if ($LASTEXITCODE -ne 0) { throw "Failed to deploy carried FileDO into $DebugDeployDir\filedo (exit $LASTEXITCODE)." }
     Write-Host "Deployed DebugTrace -> $DebugDeployDir$ExeName"
 }
 
 # Deploy to local sync folders.
 if ($DeployDebug) {
     foreach ($Destination in $Destinations) {
-        if (-not (Test-Path $Destination)) {
-            New-Item -ItemType Directory -Path $Destination -Force | Out-Null
-        }
+        New-FileDoDirectory -Path $Destination -Permanent
     }
     Copy-FileDoItem -Source (Join-Path $DebugSingleDir $ExeName) -Destination (Join-Path $Destinations[0] $ExeName) -Replace -Permanent
     Copy-FileDoItem -Source (Join-Path $DebugSingleDir $CliComName) -Destination (Join-Path $Destinations[0] $CliComName) -Replace -Permanent
-    if (Test-Path (Join-Path $DebugSingleDir $PdbName)) {
+    $debugPdbStaged = Join-Path $DebugSingleDir $PdbName
+    if ((Test-FileDoPaths -Path $debugPdbStaged)[$debugPdbStaged] -ne 'none') {
         Copy-FileDoItem -Source (Join-Path $DebugSingleDir $PdbName) -Destination (Join-Path $Destinations[0] $PdbName) -Replace -Permanent
     }
+    & $StageFileDoScript -Destination (Join-Path $Destinations[0] 'filedo') -LocalExe (Join-Path $SingleDir 'filedo\filedo.exe')
+    if ($LASTEXITCODE -ne 0) { throw "Failed to deploy carried FileDO into $($Destinations[0])filedo (exit $LASTEXITCODE)." }
     Write-Host "Deployed DebugTrace -> $($Destinations[0])$ExeName" -ForegroundColor Yellow
     Write-Host "NOTE: $($Destinations[0])$ExeName is the local DebugTrace build writing %LOCALAPPDATA%\CyrFlip\debug-trace.log. Run .\build.ps1 to restore normal Release." -ForegroundColor Yellow
 
     Copy-FileDoItem -Source (Join-Path $SingleDir $ExeName) -Destination (Join-Path $Destinations[1] $ExeName) -Replace -Permanent
     Copy-FileDoItem -Source (Join-Path $SingleDir $CliComName) -Destination (Join-Path $Destinations[1] $CliComName) -Replace -Permanent
+    & $StageFileDoScript -Destination (Join-Path $Destinations[1] 'filedo') -LocalExe (Join-Path $SingleDir 'filedo\filedo.exe')
+    if ($LASTEXITCODE -ne 0) { throw "Failed to deploy carried FileDO into $($Destinations[1])filedo (exit $LASTEXITCODE)." }
     Write-Host "Deployed Release -> $($Destinations[1])$ExeName"
 }
 else {
     foreach ($Destination in $Destinations) {
-        if (-not (Test-Path $Destination)) {
-            New-Item -ItemType Directory -Path $Destination -Force | Out-Null
-        }
+        New-FileDoDirectory -Path $Destination -Permanent
         Copy-FileDoItem -Source (Join-Path $SingleDir $ExeName) -Destination (Join-Path $Destination $ExeName) -Replace -Permanent
         Copy-FileDoItem -Source (Join-Path $SingleDir $CliComName) -Destination (Join-Path $Destination $CliComName) -Replace -Permanent
+        & $StageFileDoScript -Destination (Join-Path $Destination 'filedo') -LocalExe (Join-Path $SingleDir 'filedo\filedo.exe')
+        if ($LASTEXITCODE -ne 0) { throw "Failed to deploy carried FileDO into ${Destination}filedo (exit $LASTEXITCODE)." }
         Write-Host "Deployed -> $Destination$ExeName"
     }
     $stalePdb = Join-Path $Destinations[0] $PdbName
-    if (Test-Path $stalePdb) { Remove-FileDoItem -Path $stalePdb -Permanent -IgnoreErrors }
+    Remove-FileDoItem -Path $stalePdb -Permanent -IgnoreErrors
 }
 
 if (-not $NoRun) {
@@ -401,7 +429,7 @@ finally {
     if ($restartStopped) {
         # The previous copy, from where it ran - the deployed one is not overwritten before the tests pass.
         $previous = $stoppedPaths[0]
-        if (Test-Path $previous) {
+        if ((Test-FileDoPaths -Path $previous)[$previous] -ne 'none') {
             Write-Host "Build did not finish - restarting the previous CyrFlip: $previous" -ForegroundColor Yellow
             try { Start-Process -FilePath $previous -WorkingDirectory (Split-Path $previous -Parent) }
             catch { Write-Host "Could not restart it: $($_.Exception.Message)" -ForegroundColor Yellow }

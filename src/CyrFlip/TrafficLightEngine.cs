@@ -493,27 +493,58 @@ namespace CyrFlip
 
         // ---- scheduling ----
 
+        private struct DueItem
+        {
+            public readonly TrafficLightTarget Target;
+            public readonly int Index;
+            public readonly bool ForceDue;
+            public readonly DateTime CheckedAtUtc;
+
+            public DueItem(Entry entry, int index)
+            {
+                Target = entry.Target;
+                Index = index;
+                ForceDue = entry.ForceDue;
+                CheckedAtUtc = entry.CheckedAtUtc ?? DateTime.MinValue;
+            }
+        }
+
         /// <summary>
-        /// The targets to check now, in <c>ordinal</c> order (section 5): enabled, valid, not already running and
-        /// - while offline - not needing the network. A target is due when it was never checked, when a check was
-        /// requested, or when its interval has run from the <b>completion</b> of the previous one (so checks never
-        /// overlap); an open failure streak shortens the wait to <c>min(interval, 10 s)</c> (D2). A manual-only
-        /// target is due only at start and on request.
+        /// The targets to check now, ordered fairly so high-ordinal targets are not starved when demand exceeds the
+        /// scheduler's in-flight cap (CYRFLP-0479): explicitly requested checks (<c>ForceDue</c>) first, then
+        /// never-checked targets, then oldest <see cref="Entry.CheckedAtUtc"/> first, with ties broken by board
+        /// <c>ordinal</c> order. A target must be enabled, valid, not already running and - while offline - not needing
+        /// the network. It is due when it was never checked, when a check was requested, or when its interval has run
+        /// from the <b>completion</b> of the previous one (so checks never overlap); an open failure streak shortens the
+        /// wait to <c>min(interval, 10 s)</c> (D2). A manual-only target is due only at start and on request.
         /// </summary>
         public List<TrafficLightTarget> CollectDue()
         {
             DateTime now = _utcNow();
-            var due = new List<TrafficLightTarget>();
+            var candidates = new List<DueItem>();
             lock (_gate)
             {
-                foreach (Entry e in _entries)
+                for (int i = 0; i < _entries.Count; i++)
                 {
+                    Entry e = _entries[i];
                     if (!e.Target.Enabled || e.InFlight) continue;
                     if (TrafficLightAddress.Validate(e.Target) != AddressIssue.None) continue;
                     if (_offline && e.Target.NeedsNetwork(_isRemotePath)) continue;
-                    if (IsDue(e, now)) due.Add(e.Target);
+                    if (IsDue(e, now)) candidates.Add(new DueItem(e, i));
                 }
             }
+            if (candidates.Count > 1)
+            {
+                candidates.Sort((a, b) =>
+                {
+                    if (a.ForceDue != b.ForceDue) return a.ForceDue ? -1 : 1;
+                    int byTime = a.CheckedAtUtc.CompareTo(b.CheckedAtUtc);
+                    if (byTime != 0) return byTime;
+                    return a.Index.CompareTo(b.Index);
+                });
+            }
+            var due = new List<TrafficLightTarget>(candidates.Count);
+            for (int i = 0; i < candidates.Count; i++) due.Add(candidates[i].Target);
             return due;
         }
 

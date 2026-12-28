@@ -86,6 +86,7 @@ namespace CyrFlip
                 if (st.Changed) n["changed"] = true;
                 if (st.DeletedLocally) n["deleted"] = true;
                 if (st.Unsupported) n["unsupported"] = true;
+                if (st.Unreadable) n["unreadable"] = true;
                 if (st.TooLarge) n["tooLarge"] = true;
                 if (st.Recipients.Count > 0) n["to"] = st.Recipients.ToArray();
                 notes.Add(n);
@@ -125,6 +126,7 @@ namespace CyrFlip
                         Changed = FlagOf(n, "changed"),
                         DeletedLocally = FlagOf(n, "deleted"),
                         Unsupported = FlagOf(n, "unsupported"),
+                        Unreadable = FlagOf(n, "unreadable"),
                         TooLarge = FlagOf(n, "tooLarge"),
                     };
                     if (n.TryGetValue("to", out object? to) && to is object[] ids)

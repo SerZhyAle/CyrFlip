@@ -40,32 +40,56 @@ if ($args.Count -lt 1 -or [string]::IsNullOrWhiteSpace([string]$args[0])) {
     exit 2
 }
 
+$passThrough = @($args | ForEach-Object { [string]$_ })
+$fileDoCli = Join-Path $PSScriptRoot 'FileDoCli.ps1'
+if (Test-Path -LiteralPath $fileDoCli -PathType Leaf) { . $fileDoCli }
+
+function Test-LedgerPaths([string[]]$Paths) {
+    $clean = @($Paths | Where-Object { $_ })
+    if ($clean.Count -eq 0) { return @{} }
+    if (Get-Command Test-FileDoPaths -ErrorAction SilentlyContinue) {
+        return (Test-FileDoPaths -Path $clean)
+    }
+    $map = @{}
+    foreach ($p in $clean) {
+        $map[$p] = if (Test-Path -LiteralPath $p -PathType Leaf) { 'file' } elseif (Test-Path -LiteralPath $p) { 'dir' } else { 'none' }
+    }
+    return $map
+}
+
 function Get-WriterCandidates {
     if ($env:SZA_HARNESS_ROOT) { Join-Path $env:SZA_HARNESS_ROOT 'releases\release-ledger.ps1' }
     if ($env:CLAUDE_PLUGIN_ROOT) { Join-Path $env:CLAUDE_PLUGIN_ROOT 'tools\harness\releases\release-ledger.ps1' }
     $home_ = if ($env:USERPROFILE) { $env:USERPROFILE } else { $env:HOME }
     if (-not $home_) { return }
     $cache = Join-Path $home_ '.claude\plugins\cache\sza-unified-rules\sza'
-    if (-not (Test-Path -LiteralPath $cache)) { return }
-    Get-ChildItem -LiteralPath $cache -Directory -ErrorAction SilentlyContinue |
+    if ((Test-LedgerPaths -Paths @($cache))[$cache] -notin @('file', 'dir')) { return }
+    $dirs = if (Get-Command Get-FileDoList -ErrorAction SilentlyContinue) {
+        @(Get-FileDoList -Path $cache -Type dir)
+    } else {
+        @(Get-ChildItem -LiteralPath $cache -Directory -ErrorAction SilentlyContinue |
+            ForEach-Object { [pscustomobject]@{ name = $_.Name; fullPath = $_.FullName } })
+    }
+    $dirs |
         ForEach-Object {
             $v = $null
-            [pscustomobject]@{ Dir = $_.FullName; IsVersion = [version]::TryParse($_.Name, [ref]$v); Version = $v }
+            [pscustomobject]@{ Dir = $_.fullPath; IsVersion = [version]::TryParse($_.name, [ref]$v); Version = $v }
         } |
         Sort-Object -Property @{ Expression = 'IsVersion'; Descending = $true }, @{ Expression = 'Version'; Descending = $true } |
         ForEach-Object { Join-Path $_.Dir 'tools\harness\releases\release-ledger.ps1' }
 }
 
+$candidates = @(Get-WriterCandidates)
+$candidateState = Test-LedgerPaths -Paths $candidates
 $writer = $null
-foreach ($candidate in @(Get-WriterCandidates)) {
-    if (Test-Path -LiteralPath $candidate -PathType Leaf) { $writer = $candidate; break }
+foreach ($candidate in $candidates) {
+    if ($candidate -and $candidateState[$candidate] -eq 'file') { $writer = $candidate; break }
 }
 if (-not $writer) {
     Write-Host 'release-ledger: the writer (tools/harness/releases/release-ledger.ps1) is not in the installed sza plugin; update the plugin, or set SZA_HARNESS_ROOT to <canon checkout>\tools\harness. Nothing was recorded.'
     exit 2
 }
 
-$passThrough = @($args | ForEach-Object { [string]$_ })
 if ($passThrough -cnotcontains '-RepoRoot') { $passThrough += @('-RepoRoot', $repoRoot) }
 & pwsh -NoProfile -File $writer @passThrough
 exit $LASTEXITCODE

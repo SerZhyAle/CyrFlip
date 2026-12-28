@@ -73,6 +73,8 @@ namespace CyrFlip
             ["translation-result-window"] = "settings",
             ["launcher-scenario-dialog"] = "settings",
             ["yt-dlp-link-dialog"] = "settings",
+            ["scheduled-operations-window"] = "settings",
+            ["scheduled-journal-window"] = "settings",
             ["welcome-dialog"] = "install",
             ["welcome.0"] = "install",
             ["welcome.1"] = "install",

@@ -17,6 +17,7 @@ namespace CyrFlip
     internal sealed partial class CyrFlipContext
     {
         private KitWindow? _wpfSettings;
+        private bool _cursorNoticePending;
 
         private sealed class HwndOwner : System.Windows.Forms.IWin32Window
         {
@@ -49,7 +50,7 @@ namespace CyrFlip
 
         private void ShowWpfSettings(SettingsPageKey? page)
         {
-            if (_welcomePending || _welcome != null)
+            if (_backupOfferPending || _welcomePending || _welcome != null)
             {
                 _settingsQueued = true;
                 if (page.HasValue) _queuedSettingsPage = page;
@@ -209,6 +210,26 @@ namespace CyrFlip
             switch (area)
             {
                 case SettingsAreas.Cursor:
+                    // Let CommitPipeline finish ReadValue and paint the ticked box before opening the modal notice.
+                    if (_config.EnableCursorChange && !_config.CursorNoticeShown && _wpfSettings is { IsVisible: true } settingsWindow)
+                    {
+                        if (!_cursorNoticePending && !_cursorNoticeOpen)
+                        {
+                            _cursorNoticePending = true;
+                            _ = settingsWindow.Dispatcher.BeginInvoke(new Action(() =>
+                            {
+                                _cursorNoticePending = false;
+                                if (_disposed || _cursorNoticeOpen || !_config.EnableCursorChange) return;
+                                if (!settingsWindow.IsVisible)
+                                {
+                                    _config.EnableCursorChange = false;
+                                    return;
+                                }
+                                if (!_cursorItem.Checked) _cursorItem.Checked = true;
+                            }), DispatcherPriority.Background);
+                        }
+                        break;
+                    }
                     _cursorItem.Checked = _config.EnableCursorChange;
                     break;
                 case SettingsAreas.Caret:
@@ -236,6 +257,8 @@ namespace CyrFlip
                 case SettingsAreas.UiProfile:
                 case SettingsAreas.SystemState:
                     _config.Save();
+                    // Refresh open settings pages so Restore buttons enable immediately once a backup is recorded.
+                    _ = _wpfSettings?.Dispatcher.BeginInvoke(new Action(RefreshSettingsState), DispatcherPriority.Background);
                     break;
                 case SettingsAreas.HistoryDirectPaste:
                     _config.Save();
@@ -251,7 +274,12 @@ namespace CyrFlip
                     OnSymbolsChanged();
                     break;
                 case SettingsAreas.Translate:
+                    int directions = _config.TranslateProfiles.Count;
                     OnTranslationChanged();
+                    // The first enable seeds a starter row; the open page rebuilds its rows only on a refresh.
+                    // Posted, so the commit that brought us here finishes reading the ticked box first.
+                    if (_config.TranslateProfiles.Count != directions)
+                        _ = _wpfSettings?.Dispatcher.BeginInvoke(new Action(RefreshSettingsState), DispatcherPriority.Background);
                     break;
                 case SettingsAreas.QuickNotes:
                     OnQuickNotesChanged();
@@ -264,6 +292,9 @@ namespace CyrFlip
                     break;
                 case SettingsAreas.ExchangeClipboard:
                     OnExchangeClipboardChanged();
+                    break;
+                case SettingsAreas.Scheduled:
+                    OnScheduledChanged();
                     break;
             }
         }
@@ -306,13 +337,13 @@ namespace CyrFlip
                     RefreshSettingsState();
                     break;
                 case SettingsAreas.CaseHotkeyEdit:
-                    OnSetCaseHotkey(null, EventArgs.Empty);
+                    OnSetCaseHotkey(value as string);
                     break;
                 case SettingsAreas.TextMenuHotkeyEdit:
-                    OnSetTextMenuHotkey();
+                    OnSetTextMenuHotkey(value as string);
                     break;
                 case SettingsAreas.SymbolsHotkeyEdit:
-                    OnSetSymbolsHotkey();
+                    OnSetSymbolsHotkey(value as string);
                     break;
                 case SettingsAreas.SymbolsOpen:
                     ToggleSymbols();
@@ -335,7 +366,7 @@ namespace CyrFlip
                     RefreshSettingsState();
                     break;
                 case SettingsAreas.HistoryHotkeyEdit:
-                    OnSetHistoryHotkey(null, EventArgs.Empty);
+                    OnSetHistoryHotkey(value as string);
                     break;
                 case SettingsAreas.HistorySearch:
                     ShowHistorySearch();
@@ -347,7 +378,7 @@ namespace CyrFlip
                     if (value is bool isImport) RunExchange(SettingsOwner(), isImport);
                     break;
                 case SettingsAreas.QuickNotesHotkeyEdit:
-                    OnSetQuickNotesHotkey();
+                    OnSetQuickNotesHotkey(value as string);
                     break;
                 case SettingsAreas.QuickNotesOpen:
                     ShowQuickNotes(startNew: false);
@@ -362,19 +393,19 @@ namespace CyrFlip
                     if (value is string noticeText && noticeText.Length > 0) ShowInfoBalloon(6000, noticeText);
                     break;
                 case SettingsAreas.ScreenshotHotkeyEdit:
-                    OnSetScreenshotHotkey();
+                    OnSetScreenshotHotkey(value as string);
                     break;
                 case SettingsAreas.ScreenshotFullHotkeyEdit:
-                    OnSetScreenshotFullHotkey();
+                    OnSetScreenshotFullHotkey(value as string);
                     break;
                 case SettingsAreas.ScreenshotAnnotateAreaHotkeyEdit:
-                    OnSetScreenshotAnnotateAreaHotkey();
+                    OnSetScreenshotAnnotateAreaHotkey(value as string);
                     break;
                 case SettingsAreas.ScreenshotFullAnnotateHotkeyEdit:
-                    OnSetScreenshotFullAnnotateHotkey();
+                    OnSetScreenshotFullAnnotateHotkey(value as string);
                     break;
                 case SettingsAreas.ScreenshotFolderHotkeyEdit:
-                    OnSetScreenshotFolderHotkey();
+                    OnSetScreenshotFolderHotkey(value as string);
                     break;
                 case SettingsAreas.ScreenshotFolderOpen:
                     OpenScreenshotFolder();
@@ -400,13 +431,28 @@ namespace CyrFlip
                     _backup?.NotifyChanged();
                     break;
                 case SettingsAreas.TrafficLightHotkeyEdit:
-                    OnSetTrafficLightHotkey();
+                    OnSetTrafficLightHotkey(value as string);
                     break;
                 case SettingsAreas.TrafficLightTargets:
                     OnTrafficLightTargetsChanged();
                     break;
                 case SettingsAreas.TrafficLightResult:
                     ShowTrafficLightResult();
+                    break;
+                case SettingsAreas.ScheduledHotkeyEdit:
+                    OnSetScheduledHotkey(value as string);
+                    break;
+                case SettingsAreas.ScheduledServiceState:
+                    RefreshSettingsState();
+                    break;
+                case SettingsAreas.ScheduledManagerOpen:
+                    ShowScheduledManager();
+                    break;
+                case SettingsAreas.ScheduledJournalOpen:
+                    ShowScheduledJournal();
+                    break;
+                case SettingsAreas.ScheduledRemoteOpen:
+                    ShowScheduledRemote();
                     break;
                 case SettingsAreas.TrafficLightOpen:
                     ShowTrafficLight(takeFocus: true);
@@ -418,10 +464,10 @@ namespace CyrFlip
                     if (value is string historyAction) OnTrafficLightHistoryRequested(historyAction);
                     break;
                 case SettingsAreas.ExchangeSendHotkeyEdit:
-                    OnSetExchangeSendHotkey();
+                    OnSetExchangeSendHotkey(value as string);
                     break;
                 case SettingsAreas.ExchangeGetHotkeyEdit:
-                    OnSetExchangeGetHotkey();
+                    OnSetExchangeGetHotkey(value as string);
                     break;
                 case SettingsAreas.ExchangeFolderOpen:
                     break;
@@ -431,6 +477,10 @@ namespace CyrFlip
                     break;
                 case SettingsAreas.RemoteCommandsListen:
                     if (value is bool listen) SetRemoteListening(listen, fromSettings: true);
+                    RefreshSettingsState();
+                    break;
+                case SettingsAreas.RemoteAccessMode:
+                    if (value is string mode) SetRemoteAccessMode(mode);
                     RefreshSettingsState();
                     break;
                 case SettingsAreas.ExchangeAccountSignedIn:

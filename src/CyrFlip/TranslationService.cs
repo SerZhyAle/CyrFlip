@@ -39,10 +39,16 @@ namespace CyrFlip
         public bool Truncated { get; set; }
         public int SourceLength { get; set; }
         /// <summary>
-        /// The model stopped answering - or wrote past the ceiling - after writing <see cref="Text"/>:
-        /// shown with a note rather than thrown away (S0010 TD-2), and never pasted automatically.
+        /// The model stopped answering - or wrote past the ceiling, or the connection dropped - after
+        /// writing <see cref="Text"/>: shown with a note rather than thrown away (S0010 TD-2), and
+        /// never pasted automatically.
         /// </summary>
         public bool Partial { get; set; }
+        /// <summary>
+        /// True when <see cref="Partial"/> came from the connection dropping mid-stream rather than
+        /// a timeout or answer ceiling.
+        /// </summary>
+        public bool ConnectionDropped { get; set; }
         /// <summary>The server's host, for the <see cref="TranslationStatus.Unreachable"/> message.</summary>
         public string Server { get; set; } = "";
     }
@@ -242,6 +248,7 @@ namespace CyrFlip
 
             answer = answer.Trim();
             bool partial = client.LastStoppedEarly;
+            bool connectionDropped = client.LastConnectionDropped;
             // A cut-short answer is not retried: the deadline that cut it would only cut the retry too.
             if (!partial && NeedsRetry(source, answer) && !IsAcceptedEcho(source, answer, targetCode))
             {
@@ -269,8 +276,8 @@ namespace CyrFlip
                 second = (second ?? "").Trim();
                 // Prefer a usable retry; otherwise keep whatever the first attempt produced, since a
                 // slightly odd translation still beats an empty window.
-                if (IsUsableRetry(source, second, targetCode)) { answer = second; partial = client.LastStoppedEarly; }
-                else if (answer.Length == 0) { answer = second; partial = client.LastStoppedEarly; }
+                if (IsUsableRetry(source, second, targetCode)) { answer = second; partial = client.LastStoppedEarly; connectionDropped = client.LastConnectionDropped; }
+                else if (answer.Length == 0) { answer = second; partial = client.LastStoppedEarly; connectionDropped = client.LastConnectionDropped; }
             }
 
             if (answer.Length == 0)
@@ -281,6 +288,7 @@ namespace CyrFlip
 
             result.Text = answer;
             result.Partial = partial;
+            result.ConnectionDropped = connectionDropped;
             result.Status = TranslationStatus.Ok;
             return result;
         }
@@ -363,6 +371,7 @@ namespace CyrFlip
 
             answer = answer.Trim();
             bool partial = client.LastStoppedEarly;
+            bool connectionDropped = client.LastConnectionDropped;
             // For custom actions (e.g. grammar fix on already-correct text), an unchanged answer is valid;
             // only a completely empty non-partial answer gets a single retry.
             if (!partial && answer.Length == 0)
@@ -382,6 +391,7 @@ namespace CyrFlip
                 }
                 answer = (second ?? "").Trim();
                 partial = client.LastStoppedEarly;
+                connectionDropped = client.LastConnectionDropped;
             }
 
             if (answer.Length == 0)
@@ -392,6 +402,7 @@ namespace CyrFlip
 
             result.Text = answer;
             result.Partial = partial;
+            result.ConnectionDropped = connectionDropped;
             result.Status = TranslationStatus.Ok;
             return result;
         }
@@ -405,9 +416,11 @@ namespace CyrFlip
             if (await client.ProbeAsync(ct).ConfigureAwait(false)) return TranslationStatus.Ok;
             // OpenAI-compatible servers are started externally by the user, never auto-started as Ollama.
             if (client.IsOpenAi) return TranslationStatus.Unreachable;
-            // Only this machine's server is ours to start (S0010 TD-6). Starting the local Ollama for
-            // a remote address that does not answer cost eight seconds and then blamed a local install.
-            if (!OllamaClient.IsLoopback(client.BaseUrl)) return TranslationStatus.Unreachable;
+            // Only this machine's default Ollama endpoint (HTTP on port 11434) is ours to check or
+            // start (S0010 TD-6). Checking local install or starting Ollama for a remote address or
+            // a custom loopback port blames a missing install or wastes eight seconds instead of
+            // naming the host:port that did not answer.
+            if (!OllamaClient.IsDefaultLocalEndpoint(client.BaseUrl)) return TranslationStatus.Unreachable;
             if (!_isInstalled()) return TranslationStatus.NotInstalled;
             if (!_config.TranslateAutoStartServer) return TranslationStatus.NotRunning;
             if (!_startServer()) return TranslationStatus.StartFailed;
@@ -466,7 +479,12 @@ namespace CyrFlip
         internal static string Truncate(string text, int max, out bool truncated)
         {
             truncated = text.Length > max;
-            return truncated ? text.Substring(0, max) : text;
+            if (!truncated) return text;
+
+            // Never cut between the two halves of a surrogate pair: a lone half is not a character.
+            int cut = max;
+            if (cut > 0 && char.IsHighSurrogate(text[cut - 1]) && char.IsLowSurrogate(text[cut])) cut--;
+            return text.Substring(0, cut);
         }
 
         /// <summary>

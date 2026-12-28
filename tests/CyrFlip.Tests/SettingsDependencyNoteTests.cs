@@ -33,7 +33,7 @@ namespace CyrFlip.Tests
     [Collection(SharedGdiCollection.Name)]
     public class SettingsDependencyNoteTests
     {
-        private const string Template = "Unavailable while «{0}» is off - turn that switch on first.";
+        private const string Template = "Unavailable while \"{0}\" is off - turn that switch on first.";
         private const string NothingToRestore = "Nothing to restore yet: CyrFlip saves the original state just before the first change.";
 
         private static Control Field(object form, string name)
@@ -84,7 +84,7 @@ namespace CyrFlip.Tests
         {
             new Module { Name = "clipboard history", Caption = "Enable clipboard history",
                 Off = c => c.EnableClipboardHistory = false, On = c => c.EnableClipboardHistory = true,
-                Fields = new[] { "_pause", "_historyStartup", "_opacity" } },
+                Fields = new[] { "_pause", "_historyStartup", "_opacity", "_historySearch", "_historyClear" } },
             new Module { Name = "hotkeys master", Caption = "Listen for global hotkeys",
                 Off = c => c.EnableHotkeys = false, On = c => c.EnableHotkeys = true,
                 Fields = new[] { "_caseEnabled", "_historyEnabled" } },

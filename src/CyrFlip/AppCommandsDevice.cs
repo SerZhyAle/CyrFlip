@@ -133,26 +133,53 @@ namespace CyrFlip
         {
             DeviceInterop.Battery(out int battery, out bool charging);
             bool volumeRead = DeviceInterop.TryGetVolume(out int volume, out bool muted);
+            return FormatStatus(battery, charging, DeviceInterop.UptimeSeconds(), DeviceInterop.IdleSeconds(),
+                DeviceInterop.ScreenOn(), DeviceInterop.SessionLocked(), volumeRead, volume, muted,
+                KeepAwake.KeepSystemAwake || KeepAwake.KeepScreenOn, T);
+        }
+
+        /// <summary>Formats the <c>device status</c> answer so every read part is visible even when audio is unavailable.</summary>
+        internal static AppCommandResponse FormatStatus(int battery, bool charging, long uptimeSeconds, int idleSeconds,
+            bool screenOn, bool locked, bool volumeRead, int volume, bool muted, bool keepAwake, Func<string, string> T)
+        {
             var data = new Dictionary<string, object>
             {
                 ["batteryPercent"] = battery,
                 ["charging"] = charging,
-                ["uptimeSeconds"] = DeviceInterop.UptimeSeconds(),
-                ["idleSeconds"] = DeviceInterop.IdleSeconds(),
-                ["screenOn"] = DeviceInterop.ScreenOn(),
-                ["locked"] = DeviceInterop.SessionLocked(),
+                ["uptimeSeconds"] = uptimeSeconds,
+                ["idleSeconds"] = idleSeconds,
+                ["screenOn"] = screenOn,
+                ["locked"] = locked,
                 ["volume"] = volumeRead ? volume : -1,
                 ["muted"] = muted,
-                ["keepAwake"] = KeepAwake.KeepSystemAwake || KeepAwake.KeepScreenOn,
+                ["keepAwake"] = keepAwake,
             };
+            var parts = new List<string>(7)
+            {
+                battery < 0
+                    ? T("No battery")
+                    : charging
+                        ? Localization.Format(T, "Battery {0}% (charging)", battery.ToString(CultureInfo.InvariantCulture))
+                        : Localization.Format(T, "Battery {0}%", battery.ToString(CultureInfo.InvariantCulture)),
+                Localization.Format(T, "Uptime {0}s", uptimeSeconds.ToString(CultureInfo.InvariantCulture)),
+                Localization.Format(T, "Idle {0}s", idleSeconds.ToString(CultureInfo.InvariantCulture)),
+                T(screenOn ? "Screen on" : "Screen off"),
+                T(locked ? "Locked" : "Unlocked"),
+                T(keepAwake ? "Keep-awake on" : "Keep-awake off"),
+                !volumeRead
+                    ? T("Volume unknown (audio endpoint could not be read)")
+                    : muted
+                        ? Localization.Format(T, "Volume {0}% (muted)", volume.ToString(CultureInfo.InvariantCulture))
+                        : Localization.Format(T, "Volume {0}%", volume.ToString(CultureInfo.InvariantCulture)),
+            };
+            string message = string.Join("; ", parts);
             if (!volumeRead)
             {
-                AppCommandResponse partial = AppCommandResponse.Failed(AppCommandReasons.Error, AppCommandExit.Failed,
-                    T("The audio endpoint could not be read, so the volume in this answer is not known."));
+                AppCommandResponse partial = AppCommandResponse.Failed(AppCommandReasons.Error, AppCommandExit.Failed, message);
                 partial.Data = data;
                 return partial;
             }
-            return AppCommandResponse.Done(T("Done."), data);
+            return AppCommandResponse.Done(message, data);
         }
 
         /// <summary><c>device volume-get</c>: the master volume and mute, through Core Audio's endpoint, no elevation.</summary>
@@ -210,7 +237,8 @@ namespace CyrFlip
                 DateTime expiresUtc = host.KeepAwake.BeginKeepAwakeSession(enabled, enabled, minutes.Value);
                 return AppCommandResponse.Done(T("Done."), KeepAwakeData(expiresUtc));
             }
-            host.KeepAwake.SetKeepAwakeSwitches(enabled, enabled);
+            if (!host.KeepAwake.SetKeepAwakeSwitches(enabled, enabled))
+                return AppCommandsStateSwitches.NotSaved(T);
             return AppCommandResponse.Done(T("Done."), KeepAwakeData(null));
         }
 

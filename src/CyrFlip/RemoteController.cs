@@ -432,8 +432,12 @@ namespace CyrFlip
             {
                 if (!_targets.TryGetValue(target.DeviceId, out RemoteTargetDevice? device))
                 {
-                    device = new RemoteTargetDevice { DeviceId = target.DeviceId, Name = ExchangeRecipients.NameOf(target) };
+                    device = new RemoteTargetDevice { DeviceId = target.DeviceId, Name = ExchangeRecipients.NameOf(target), Product = target.Product };
                     _targets[target.DeviceId] = device;
+                }
+                else if (string.IsNullOrEmpty(device.Product) && !string.IsNullOrEmpty(target.Product))
+                {
+                    device.Product = target.Product;
                 }
                 device.LastAnswer = answer;
                 if (answer.Verb == "commands" && answer.Status == "done" && answer.Data != null)
@@ -466,7 +470,7 @@ namespace CyrFlip
                 }
                 if (recordInHistory)
                 {
-                    _sent.Add(SentLine(DateTime.Now, device.Name, device.DeviceId, answer));
+                    _sent.Add(SentLine(DateTime.Now, device.Name, device.DeviceId, answer, device.Product));
                     while (_sent.Count > RemoteCommandsLog.RecentLines) _sent.RemoveAt(0);
                 }
             }
@@ -614,9 +618,13 @@ namespace CyrFlip
         /// C3's line in the shape of <see cref="RemoteCommandsLog.Request"/>: local time, and the short id after the name,
         /// which <see cref="RemoteControlWords.Display"/> takes off - without it a name ending in brackets loses them.
         /// </summary>
-        internal static string SentLine(DateTime at, string deviceName, string deviceId, RemoteTargetAnswer answer)
-            => at.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " | " + RemoteControlWords.CleanName(deviceName)
+        internal static string SentLine(DateTime at, string deviceName, string deviceId, RemoteTargetAnswer answer, string product = "")
+        {
+            string safeProduct = RemoteCommandsLog.CleanProduct(product);
+            return at.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " | " + RemoteControlWords.CleanName(deviceName)
                 + " (" + RemoteCommandsLog.Short(deviceId) + ") | " + RemoteCommandsLog.Clean(answer.Verb, 40)
-                + " | - | " + answer.Outcome + " | exit " + answer.Exit.ToString(CultureInfo.InvariantCulture);
+                + " | - | " + answer.Outcome + " | exit " + answer.Exit.ToString(CultureInfo.InvariantCulture)
+                + (safeProduct.Length > 0 ? " | product=" + safeProduct : "");
+        }
     }
 }

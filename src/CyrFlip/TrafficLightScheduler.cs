@@ -11,7 +11,7 @@ namespace CyrFlip
     /// <summary>
     /// The runtime of the traffic light (ticket S0069 sections 5 and 8): <b>one</b> timer for the whole feature,
     /// a bounded set of workers, and nothing per target. A 1-second tick asks the engine which targets are due
-    /// and dispatches them in <c>ordinal</c> order:
+    /// and dispatches them in the engine's fair due order:
     /// <list type="bullet">
     /// <item><description>network probes are asynchronous and capped at <see cref="MaxAsyncInFlight"/> in flight -
     /// a due target beyond the cap simply waits for the next tick, which is what staggers a cold start;</description></item>

@@ -25,7 +25,7 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path (Split-Path $PSScriptRoot -Parent) 'FileDoCli.ps1')
 $OriginalSettings = (Resolve-Path -LiteralPath $OriginalSettings).Path
-$original = Get-Content -LiteralPath $OriginalSettings -Raw -Encoding UTF8 | ConvertFrom-Json
+$original = (Read-FileDoFiles -Path $OriginalSettings -As Raw)[$OriginalSettings] | ConvertFrom-Json
 if ($original.format -ne 'CyrFlip Settings') { throw 'Export the original profile before running this script.' }
 if ($Channel -eq 'Unpackaged') {
     $ExePath = (Resolve-Path -LiteralPath $ExePath).Path
@@ -36,28 +36,28 @@ if ($Channel -eq 'Unpackaged') {
     if (-not $PackageName) { throw 'PackageName must be the exact package identity name.' }
 }
 $OutputDirectory = Join-Path ([IO.Path]::GetFullPath($OutputDirectory)) (Get-Date -Format 'yyyyMMdd-HHmmss')
-[void][IO.Directory]::CreateDirectory($OutputDirectory)
-Copy-FileDoItem -Source $OriginalSettings -Destination (Join-Path $OutputDirectory 'original.json')
+New-FileDoDirectory -Path $OutputDirectory -Permanent
+Copy-FileDoItem -Source $OriginalSettings -Destination (Join-Path $OutputDirectory 'original.json') -Permanent
 $backupFolder = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'CyrFlip/Backups'
 $scenarioFolder = Join-Path $env:APPDATA 'CyrFlip/Scenarios'
 $profileCaptured = $false
 function Save-FolderFiles([string]$source, [string]$destination, [string]$filter) {
-    [void][IO.Directory]::CreateDirectory($destination)
-    if (Test-Path -LiteralPath $source) {
-        Get-ChildItem -LiteralPath $source -Filter $filter -File | ForEach-Object {
-            Copy-FileDoItem -Source $_.FullName -Destination (Join-Path $destination $_.Name)
+    New-FileDoDirectory -Path $destination -Permanent
+    if ((Test-FileDoPaths -Path $source)[$source] -ne 'none') {
+        Get-FileDoList -Path $source -Name $filter -Type file | ForEach-Object {
+            Copy-FileDoItem -Source $_.fullPath -Destination (Join-Path $destination $_.name) -Permanent
         }
     }
 }
 function Restore-FolderFiles([string]$source, [string]$destination, [string]$filter) {
     $target = [IO.Path]::GetFullPath($destination).TrimEnd('\','/')
-    [void][IO.Directory]::CreateDirectory($target)
-    Get-ChildItem -LiteralPath $target -Filter $filter -File | ForEach-Object {
-        if ([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($_.FullName)) -ne $target) { throw 'Restore escaped its named folder.' }
-        Remove-FileDoItem -Path $_.FullName -Permanent
+    New-FileDoDirectory -Path $target -Permanent
+    Get-FileDoList -Path $target -Name $filter -Type file | ForEach-Object {
+        if ([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($_.fullPath)) -ne $target) { throw 'Restore escaped its named folder.' }
+        Remove-FileDoItem -Path $_.fullPath -Permanent
     }
-    Get-ChildItem -LiteralPath $source -Filter $filter -File | ForEach-Object {
-        Copy-FileDoItem -Source $_.FullName -Destination (Join-Path $target $_.Name)
+    Get-FileDoList -Path $source -Name $filter -Type file | ForEach-Object {
+        Copy-FileDoItem -Source $_.fullPath -Destination (Join-Path $target $_.name)
     }
 }
 function Checkpoint([string]$instruction) {
@@ -65,10 +65,10 @@ function Checkpoint([string]$instruction) {
     [void](Read-Host 'Complete this step, then press Enter')
 }
 function LatestBackup {
-    $file = Get-ChildItem -LiteralPath $backupFolder -Filter 'CyrFlip-settings-*.json' -File |
-        Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+    $file = Get-FileDoList -Path $backupFolder -Name 'CyrFlip-settings-*.json' -Type file |
+        Sort-Object modifiedUtc -Descending | Select-Object -First 1
     if (-not $file) { throw 'No Documents backup found. Enable backups and close CyrFlip cleanly.' }
-    $doc = Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
+    $doc = (Read-FileDoFiles -Path $file.fullPath -As Raw)[$file.fullPath] | ConvertFrom-Json
     if ($doc.schemaVersion -ne 2) { throw 'Expected a v2 backup.' }
     return @{ File=$file; Document=$doc }
 }
@@ -82,36 +82,36 @@ function Signals($doc) {
 }
 function Evidence([string]$stage, $expected) {
     $backup = LatestBackup
-    if ($backup.File.LastWriteTimeUtc -le $script:lastBackupWrite) { throw "$stage did not produce a new backup after clean exit." }
-    $script:lastBackupWrite = $backup.File.LastWriteTimeUtc
+    if ($backup.File.modifiedUtc -le $script:lastBackupWrite) { throw "$stage did not produce a new backup after clean exit." }
+    $script:lastBackupWrite = $backup.File.modifiedUtc
     $actual = Signals $backup.Document
-    Copy-FileDoItem -Source $backup.File.FullName -Destination (Join-Path $OutputDirectory ($stage+'.json'))
+    Copy-FileDoItem -Source $backup.File.fullPath -Destination (Join-Path $OutputDirectory ($stage+'.json')) -Permanent
     if ($actual -cne $expected) { throw "$stage changed the chord, targets or scenarios." }
-    "$Channel $stage PASS: CaseHotkey, TrafficLightTargets, scenarios; backup=$($backup.File.Name)" |
-        Tee-Object -FilePath (Join-Path $OutputDirectory 'evidence.txt') -Append | Write-Host
+    $evidenceLine = "$Channel $stage PASS: CaseHotkey, TrafficLightTargets, scenarios; backup=$($backup.File.name)"
+    $evidenceEnc = if ($PSVersionTable.PSEdition -eq 'Desktop') { [Text.Encoding]::Unicode } else { [Text.UTF8Encoding]::new($false) }
+    Write-FileDoText -Path (Join-Path $OutputDirectory 'evidence.txt') -Content ($evidenceLine + [Environment]::NewLine) -Mode Append -Encoding $evidenceEnc
+    Write-Host $evidenceLine
     if ($Channel -eq 'Unpackaged') {
-        Get-ItemProperty -LiteralPath 'HKCU:\Software\CyrFlip' |
-            Select-Object CaseHotkey,TrafficLightTargets | Export-Clixml -LiteralPath (Join-Path $OutputDirectory ($stage+'-registry.xml'))
-        Get-ChildItem -LiteralPath (Join-Path $env:APPDATA 'CyrFlip/Scenarios') -Filter '*.xml' |
-            Select-Object Name,Length | Export-Clixml -LiteralPath (Join-Path $OutputDirectory ($stage+'-scenario-files.xml'))
+        $values = Get-FileDoRegistryValues -Key 'HKCU:\Software\CyrFlip'
+        [pscustomobject]@{
+            CaseHotkey          = if ($values -and $values.ContainsKey('CaseHotkey')) { $values['CaseHotkey'].Value } else { $null }
+            TrafficLightTargets = if ($values -and $values.ContainsKey('TrafficLightTargets')) { $values['TrafficLightTargets'].Value } else { $null }
+        } | Export-Clixml -LiteralPath (Join-Path $OutputDirectory ($stage+'-registry.xml'))
+        @(Get-FileDoList -Path (Join-Path $env:APPDATA 'CyrFlip/Scenarios') -Name '*.xml' -Type file |
+            ForEach-Object { [pscustomobject]@{ Name = $_.name; Length = $_.sizeBytes } }) |
+            Export-Clixml -LiteralPath (Join-Path $OutputDirectory ($stage+'-scenario-files.xml'))
     }
 }
 try {
     Checkpoint 'Use a disposable test account. Confirm its original profile is exported and no recorded content needs preserving.'
     if ($Channel -eq 'Unpackaged') {
         Checkpoint 'Close every CyrFlip instance before the backup-first profile capture.'
-        $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\CyrFlip')
-        if (-not $key) { throw 'Expected the existing profile you exported in OriginalSettings.' }
-        $registryBefore = @{}
-        try {
-            foreach ($name in $key.GetValueNames()) {
-                $registryBefore[$name] = @{ Value=$key.GetValue($name); Kind=$key.GetValueKind($name) }
-            }
-        } finally { $key.Dispose() }
+        $registryBefore = Get-FileDoRegistryValues -Key 'HKCU:\Software\CyrFlip'
+        if ($null -eq $registryBefore) { throw 'Expected the existing profile you exported in OriginalSettings.' }
         $registryBefore | Export-Clixml -LiteralPath (Join-Path $OutputDirectory 'registry-before.xml')
         Save-FolderFiles $scenarioFolder (Join-Path $OutputDirectory 'scenarios-before') '*.xml'
         Save-FolderFiles $backupFolder (Join-Path $OutputDirectory 'backups-before') 'CyrFlip-settings-*.json'
-        Copy-FileDoItem -Source $ExePath -Destination (Join-Path $OutputDirectory 'CyrFlip-before.exe')
+        Copy-FileDoItem -Source $ExePath -Destination (Join-Path $OutputDirectory 'CyrFlip-before.exe') -Permanent
         $profileCaptured = $true
     }
     if ($Channel -eq 'Packaged') {
@@ -123,8 +123,8 @@ try {
     if (-not $baseline.Document.settings.CaseHotkey -or -not $baseline.Document.tables.TrafficLightTargets.Count -or -not $baseline.Document.tables.scenarios.Count) {
         throw 'The baseline must contain a chord, target and scenario.'
     }
-    Copy-FileDoItem -Source $baseline.File.FullName -Destination (Join-Path $OutputDirectory 'baseline.json')
-    $script:lastBackupWrite = $baseline.File.LastWriteTimeUtc
+    Copy-FileDoItem -Source $baseline.File.fullPath -Destination (Join-Path $OutputDirectory 'baseline.json') -Permanent
+    $script:lastBackupWrite = $baseline.File.modifiedUtc
     $expected = Signals $baseline.Document
     if ($Channel -eq 'Unpackaged') {
         Copy-FileDoItem -Source $ReplacementExe -Destination $ExePath -Replace
@@ -138,7 +138,7 @@ try {
         $package = @(Get-AppxPackage -Name $PackageName)
         if ($package.Count -ne 1) { throw 'Expected exactly one package with the supplied identity.' }
         Remove-AppxPackage -Package $package[0].PackageFullName
-        if (-not (Test-Path -LiteralPath $baseline.File.FullName)) { throw 'Documents backup disappeared on removal.' }
+        if ((Test-FileDoPaths -Path $baseline.File.fullPath)[$baseline.File.fullPath] -eq 'none') { throw 'Documents backup disappeared on removal.' }
         Add-AppxPackage -Path $UpdatePackage
         Checkpoint 'Launch the reinstalled package. After the welcome tour choose Not now. Close and restart: confirm the restore offer returns, then choose Restore and Apply in the preview. Inspect all three settings and close cleanly.'
         Evidence 'uninstall-restore' $expected

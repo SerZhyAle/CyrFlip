@@ -38,7 +38,7 @@ namespace CyrFlip
             FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
             Margin = new Padding(6, 0, 6, 6),
         };
-        private readonly CollapsibleGroup _t1, _t2, _t3, _t4, _t5, _c1, _c2, _c3;
+        private readonly CollapsibleGroup _t1, _t2, _myDevices, _t3, _t4, _t5, _myDevicesLog, _c1, _c2, _c3;
         private readonly FlowLayoutPanel _viewBar = new FlowLayoutPanel
         {
             FlowDirection = FlowDirection.LeftToRight, WrapContents = false, AutoSize = true, Margin = new Padding(3, 2, 3, 6),
@@ -47,10 +47,13 @@ namespace CyrFlip
         private readonly Button _viewThisBtn = new Button { AutoSize = true, FlatStyle = FlatStyle.Flat, Margin = new Padding(0, 0, 0, 0) };
         private readonly CheckBox _listen = new BooleanOptionCheckBox { AutoSize = true, Margin = new Padding(3, 6, 3, 2) };
         private readonly Label _state = MutedLabel();
+        /// <summary>T1's line repeated under the view switch of "Control others".</summary>
+        private readonly Label _viewState = MutedLabel(name: "view-state");
         private readonly Button _stateAction = new Button { AutoSize = true, Margin = new Padding(3, 3, 3, 6), Visible = false };
         private readonly FlowLayoutPanel _refusalOffer = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Margin = new Padding(3, 4, 3, 6), Visible = false };
         private readonly Label _refusalOfferLabel = new Label { AutoSize = true, UseMnemonic = false, Margin = new Padding(3, 2, 3, 4) };
         private readonly Label _log = new Label { AutoSize = true, UseMnemonic = false, Margin = new Padding(3, 4, 3, 4) };
+        private readonly Label _logPersonal = new Label { AutoSize = true, UseMnemonic = false, Margin = new Padding(3, 4, 3, 4) };
         private readonly Button _close = new Button { AutoSize = true, Margin = new Padding(6) };
         private static readonly IReadOnlyList<RemoteAccessGroupSpec> T3Groups =
             RemoteControlAccessTable.BuildGroups(AppCommandManifest.Shipped);
@@ -64,7 +67,10 @@ namespace CyrFlip
         // A handler of a control in a section is running: a refresh then waits one turn, since it replaces that control.
         private int _handling;
         private bool _placed;
-        private string _t1Shown = "", _t2Shown = "", _t3Shown = "", _t5Shown = "", _c1Shown = "", _c2Shown = "", _c3Shown = "";
+        private string _t1Shown = "", _t2Shown = "", _myDevicesShown = "", _t3Shown = "", _t5Shown = "", _c1Shown = "", _c2Shown = "", _c3Shown = "";
+        private bool _lastPersonalMode;
+        private bool _lastShowUpgrade;
+        private bool _t2HasPending;
         private string _activeView;
         private string _openFormVerb = "";
         private string _formError = "";
@@ -98,9 +104,11 @@ namespace CyrFlip
 
             _t1 = new CollapsibleGroup("external-control/t1", T("This device"), "t1");
             _t2 = new CollapsibleGroup("external-control/t2", T("Waiting for your answer"), "t2");
+            _myDevices = new CollapsibleGroup("external-control/my-devices", T("My devices"), RemoteControlMyDevices.MyDevicesId);
             _t3 = new CollapsibleGroup("external-control/t3", T("Who can control this device"), "t3");
             _t4 = new CollapsibleGroup("external-control/t4", T("Commands this program accepts"), "t4");
             _t5 = new CollapsibleGroup("external-control/t5", T("Recent requests"), "t5");
+            _myDevicesLog = new CollapsibleGroup("external-control/my-devices-log", T("Recent requests"), RemoteControlMyDevices.LogId);
             // Controller half ("Control others") first, then target half ("Who controls this one").
             _c1 = new CollapsibleGroup("external-control/c1", T("Devices you can control"), "c1");
             _c2 = new CollapsibleGroup("external-control/c2", T("Commands"), "c2");
@@ -170,15 +178,29 @@ namespace CyrFlip
         /// </summary>
         public Func<string, string, string, Dictionary<string, string>, bool>? SendToTarget { get; set; }
 
-        /// <summary>Switches to "Who controls this one" and opens T3 (<c>WINDOW.md</c> 0.20 section 2 item 5).</summary>
+        /// <summary>One-act removal of a member from <c>my-devices</c> (<c>WINDOW.md</c> 0.29 section 4a, P14).</summary>
+        public Action<string, string>? RemoveDevice { get; set; }
+
+        /// <summary>Opens the single-act link screen from <c>my-devices-add</c> or <c>my-devices-upgrade-offer</c> (CYRFLP-0604).</summary>
+        public Action? OpenLinkScreen { get; set; }
+
+        /// <summary>Switches to "Who controls this one" and opens T3 (or My devices in personal mode).</summary>
         public void ShowDevices()
         {
             _activeView = "this";
             _config.ExternalControlView = "this";
             _config.SaveExternalControlWindow();
             ApplyViewVisibility();
-            _t3.Expanded = true;
-            _scroll.ScrollControlIntoView(_t3);
+            if (_lastPersonalMode)
+            {
+                _myDevices.Expanded = true;
+                _scroll.ScrollControlIntoView(_myDevices);
+            }
+            else
+            {
+                _t3.Expanded = true;
+                _scroll.ScrollControlIntoView(_t3);
+            }
         }
 
         private void SwitchView(string view)
@@ -191,11 +213,27 @@ namespace CyrFlip
             if (view == "control") RefreshFromSourceLater();
         }
 
-        private void ApplyViewVisibility()
+        private void ApplyViewVisibility(RemoteCommandsView? view = null)
         {
             bool isControl = _activeView == "control";
+            if (view != null)
+            {
+                _lastPersonalMode = view.PersonalMode;
+                _lastShowUpgrade = RemoteControlMyDevices.ShowUpgradeOffer(view);
+                _t2HasPending = view.Pending.Count > 0;
+            }
+            bool personal = _lastPersonalMode;
+            bool showUpgrade = _lastShowUpgrade;
+
             foreach (CollapsibleGroup g in new[] { _c1, _c2, _c3 }) g.Visible = isControl;
-            foreach (CollapsibleGroup g in new[] { _t1, _t3, _t4, _t5 }) g.Visible = !isControl;
+            _t1.Visible = !isControl;
+            _t2.Visible = !personal && _t2HasPending;
+            _myDevices.Visible = !isControl && (personal || showUpgrade);
+            _t3.Visible = !isControl && !personal;
+            _t4.Visible = !isControl;
+            _t5.Visible = !isControl && !personal;
+            _myDevicesLog.Visible = !isControl && personal;
+            _viewState.Visible = isControl;
 
             StyleViewButton(_viewControlBtn, isControl);
             StyleViewButton(_viewThisBtn, !isControl);
@@ -248,9 +286,14 @@ namespace CyrFlip
             openLog.Click += (_, _) => OpenLog();
             _t5.Body.Controls.Add(_log);
             _t5.Body.Controls.Add(openLog);
+            var openLogPersonal = new Button { Text = T("Open the full log"), AutoSize = true, Name = "open-log", Margin = new Padding(3, 4, 3, 6) };
+            openLogPersonal.Click += (_, _) => OpenLog();
+            _myDevicesLog.Body.Controls.Add(_logPersonal);
+            _myDevicesLog.Body.Controls.Add(openLogPersonal);
             _sections.Controls.Add(_t2);
             _sections.Controls.Add(_viewBar);
-            foreach (CollapsibleGroup g in new[] { _c1, _c2, _c3, _t1, _t3, _t4, _t5 }) _sections.Controls.Add(g);
+            _sections.Controls.Add(_viewState);
+            foreach (CollapsibleGroup g in new[] { _c1, _c2, _c3, _t1, _myDevices, _t3, _t4, _t5, _myDevicesLog }) _sections.Controls.Add(g);
             ApplyViewVisibility();
             BuildT4();
         }
@@ -258,11 +301,15 @@ namespace CyrFlip
         /// <summary>T4: one read-only line per verb this program answers remotely (rule 7).</summary>
         private void BuildT4()
         {
-            foreach (AppCommandSpec spec in RemoteControlWords.RemoteVerbs(AppCommandManifest.Shipped))
+            foreach (IGrouping<string, AppCommandSpec> group in RemoteControlWords.RemoteVerbsByClass(AppCommandManifest.Shipped))
             {
-                string line = Summary(spec.Name) + " - " + T(RemoteControlWords.ClassCaption(spec.Risk));
-                if (spec.RemoteConfirm == RemoteControl.ConfirmDevice) line += " - " + T("Asks on this device every time");
-                _t4.Body.Controls.Add(new Label { Text = line, AutoSize = true, UseMnemonic = false, Margin = new Padding(3, 2, 3, 2) });
+                _t4.Body.Controls.Add(MutedLabel(T(RemoteControlWords.ClassCaption(group.Key)), "accepted-class." + group.Key));
+                foreach (AppCommandSpec spec in group)
+                {
+                    string line = Summary(spec.Name);
+                    if (spec.RemoteConfirm == RemoteControl.ConfirmDevice) line += " - " + T("Asks on this device every time");
+                    _t4.Body.Controls.Add(new Label { Text = line, AutoSize = true, UseMnemonic = false, Margin = new Padding(15, 2, 3, 2) });
+                }
             }
         }
 
@@ -285,10 +332,11 @@ namespace CyrFlip
             try
             {
                 AutoPickIfNeeded(view);
-                ApplyViewVisibility();
+                ApplyViewVisibility(view);
                 _listen.Checked = view.Listening;
                 RefreshT1(view);
                 RefreshT2(view);
+                RefreshMyDevices(view);
                 RefreshT3(view);
                 RefreshT5(view);
                 RefreshController(view);
@@ -308,13 +356,13 @@ namespace CyrFlip
             if (signature == _t1Shown) return;
             _t1Shown = signature;
             _state.Name = RemoteControlWords.ThisDeviceStateId(state);
+            string line = RemoteControlWords.ThisDeviceStateLine(state);
+            _viewState.Text = T(line);
             switch (state)
             {
-                case RemoteThisDeviceState.Off: SetState("Off. Commands from other devices are not accepted.", null, null); break;
-                case RemoteThisDeviceState.NoServer: SetState("No connected exchange server carries commands.", "Open exchange settings", () => OpenExchangeSettings?.Invoke()); break;
-                case RemoteThisDeviceState.SignIn: SetState("Sign in to this account again to accept commands.", "Sign in again", () => SignInAgain?.Invoke()); break;
-                case RemoteThisDeviceState.Offline: SetState("On. The exchange server cannot be reached right now.", null, null); break;
-                default: SetState("On. The devices you allow can send commands now.", null, null); break;
+                case RemoteThisDeviceState.NoServer: SetState(line, "Open exchange settings", () => OpenExchangeSettings?.Invoke()); break;
+                case RemoteThisDeviceState.SignIn: SetState(line, "Sign in again", () => SignInAgain?.Invoke()); break;
+                default: SetState(line, null, null); break;
             }
             _refusalOffer.Visible = view.OfferFirstSignInAfterRefusal;
         }
@@ -331,7 +379,7 @@ namespace CyrFlip
         private void RefreshT2(RemoteCommandsView view)
         {
             string signature = string.Join(",", view.Pending.Select(p => p.Id.ToString(CultureInfo.InvariantCulture)));
-            _t2.Visible = view.Pending.Count > 0; // shown only while a confirmation is open (section 4 T2)
+            _t2.Visible = RemoteControlMyDevices.ShowT2(view); // hidden in personal mode; shown in strict mode only while open (section 4 T2)
             if (signature == _t2Shown) return;
             _t2Shown = signature;
             ClearBody(_t2);
@@ -364,10 +412,140 @@ namespace CyrFlip
                 if (!pair.Key.IsDisposed) pair.Key.Text = Countdown(pair.Value);
         }
 
+        private void RefreshMyDevices(RemoteCommandsView view)
+        {
+            bool showUpgrade = RemoteControlMyDevices.ShowUpgradeOffer(view);
+            bool showServerUpdate = RemoteControlMyDevices.ShowServerUpdate(view);
+            List<MyDeviceRow> rows = view.PersonalMode ? RemoteControlMyDevices.BuildRows(view) : new List<MyDeviceRow>();
+            var sb = new StringBuilder(view.PersonalMode ? "personal" : "strict");
+            sb.Append('|').Append(showUpgrade).Append('|').Append(showServerUpdate);
+            foreach (MyDeviceRow r in rows)
+            {
+                sb.Append(';').Append(r.EntryId).Append(',').Append(r.DeviceId).Append(',').Append(r.Name)
+                  .Append(',').Append(r.Product).Append(',').Append(r.Online).Append(',').Append(r.LastSeenUtcTicks)
+                  .Append(',').Append(r.CommandCapable).Append(',').Append(r.CircleCapable).Append(',').Append(r.CircleVerified);
+            }
+            string signature = sb.ToString();
+            if (signature == _myDevicesShown) return;
+            _myDevicesShown = signature;
+
+            ClearBody(_myDevices);
+            if (!view.PersonalMode)
+            {
+                if (!showUpgrade) return;
+                var upgrade = new Button
+                {
+                    Text = T("Make your devices work together without questions"),
+                    Name = RemoteControlMyDevices.UpgradeOfferId,
+                    AutoSize = true,
+                    Margin = new Padding(3, 4, 3, 4),
+                };
+                upgrade.Click += (_, _) => OpenLinkScreen?.Invoke();
+                _myDevices.Body.Controls.Add(upgrade);
+                return;
+            }
+
+            var add = new Button
+            {
+                Text = T("Add device"),
+                Name = RemoteControlMyDevices.AddId,
+                AutoSize = true,
+                Margin = new Padding(3, 4, 3, 6),
+            };
+            add.Click += (_, _) => OpenLinkScreen?.Invoke();
+            _myDevices.Body.Controls.Add(add);
+
+            if (showServerUpdate)
+            {
+                var serverNote = MutedLabel(
+                    T("This server needs an update for personal mode. The program keeps working as before."),
+                    RemoteControlMyDevices.ServerUpdateId);
+                serverNote.ForeColor = ThemePalette.Light.Warning;
+                _myDevices.Body.Controls.Add(serverNote);
+            }
+
+            if (rows.Count == 0)
+            {
+                _myDevices.Body.Controls.Add(MutedLabel(
+                    T("No linked devices yet. Add a device to open its files and control it."),
+                    RemoteControlMyDevices.EmptyId));
+                return;
+            }
+
+            if (rows.Any(r => r.NeedsUpdateDevice))
+            {
+                var updateNote = MutedLabel(
+                    T("Update the program on this device to link it"),
+                    RemoteControlMyDevices.UpdateDeviceId);
+                updateNote.ForeColor = ThemePalette.Light.Warning;
+                _myDevices.Body.Controls.Add(updateNote);
+            }
+
+            foreach (MyDeviceRow item in rows)
+            {
+                MyDeviceRow captured = item;
+                var rowPanel = new FlowLayoutPanel
+                {
+                    Name = captured.ElementId,
+                    FlowDirection = FlowDirection.LeftToRight,
+                    WrapContents = true,
+                    AutoSize = true,
+                    Margin = new Padding(3, 3, 3, 4),
+                    Tag = "t3-wrap",
+                };
+                var label = new Label
+                {
+                    Text = RemoteControlMyDevices.FormatRowLabel(captured, T),
+                    AutoSize = true,
+                    UseMnemonic = false,
+                    ForeColor = captured.NeedsUpdateDevice ? ThemePalette.Light.Warning : ThemePalette.Light.TextPrimary,
+                    Margin = new Padding(0, 6, 8, 2),
+                };
+                rowPanel.Controls.Add(label);
+                if (!captured.NeedsUpdateDevice)
+                {
+                    var controlBtn = new Button
+                    {
+                        Text = T("Control"),
+                        Name = captured.ControlElementId,
+                        AutoSize = true,
+                        Enabled = captured.CanControl,
+                        Margin = new Padding(0, 2, 6, 2),
+                    };
+                    controlBtn.Click += (_, _) =>
+                    {
+                        _activeView = "control";
+                        _config.ExternalControlView = "control";
+                        _config.SaveExternalControlWindow();
+                        ApplyViewVisibility();
+                        _openFormVerb = "";
+                        _formError = "";
+                        _showOptionalArgs = false;
+                        _handling++;
+                        try { PickTarget?.Invoke(captured.EntryId, captured.DeviceId); }
+                        finally { _handling--; }
+                        RefreshFromSourceLater(force: true);
+                    };
+                    rowPanel.Controls.Add(controlBtn);
+                }
+                var removeBtn = new Button
+                {
+                    Text = T("Remove"),
+                    Name = captured.RemoveElementId,
+                    AutoSize = true,
+                    Margin = new Padding(0, 2, 3, 2),
+                };
+                removeBtn.Click += (_, _) => BeginInvoke(new Action(() => RemoveDevice?.Invoke(captured.EntryId, captured.DeviceId)));
+                rowPanel.Controls.Add(removeBtn);
+                _myDevices.Body.Controls.Add(rowPanel);
+            }
+        }
+
         private void RefreshT3(RemoteCommandsView view)
         {
             List<RemoteAccessDeviceEntry> devices = RemoteControlAccessTable.FlattenDevices(view);
-            string selectedKey = view.Listening ? RemoteControlAccessTable.ResolveSelection(_t3SelectedDevice, devices) : "";
+            List<RemoteAccessDeviceEntry> all = RemoteControlAccessTable.FlattenTargets(view);
+            string selectedKey = view.Listening ? RemoteControlAccessTable.ResolveSelection(_t3SelectedDevice, all) : "";
             var sb = new StringBuilder(view.Listening ? "on" : "off");
             sb.Append("|sel:").Append(selectedKey).Append("|undo:").Append(_t3Undo?.ChangedCount ?? -1).Append("|fail:").Append(_t3SaveFailed);
             foreach (RemoteNewDevicePending offer in view.PendingNewDevices)
@@ -375,6 +553,9 @@ namespace CyrFlip
             foreach (RemoteCommandsEntryView e in view.Entries)
             {
                 sb.Append('|').Append(e.EntryId).Append(':').Append(e.Label);
+                if (e.NewDevices != null)
+                    foreach (KeyValuePair<string, string> v in e.NewDevices.Verbs.OrderBy(v => v.Key, StringComparer.Ordinal))
+                        sb.Append(',').Append(v.Key).Append('=').Append(v.Value);
                 foreach (RemoteCommandsDeviceView d in e.Devices)
                 {
                     sb.Append(';').Append(d.DeviceId).Append(',').Append(d.Name).Append(',').Append(d.Product).Append(',').Append(d.Online)
@@ -421,7 +602,7 @@ namespace CyrFlip
             _t3SelectedDevice = selectedKey;
             List<RemoteAccessDeviceEntry> targets = string.Equals(selectedKey, RemoteControlAccessTable.AllDevicesKey, StringComparison.Ordinal)
                 ? devices
-                : devices.Where(d => string.Equals(d.Key, selectedKey, StringComparison.Ordinal)).ToList();
+                : all.Where(d => string.Equals(d.Key, selectedKey, StringComparison.Ordinal)).ToList();
 
             var pickerBar = new FlowLayoutPanel
             {
@@ -438,6 +619,12 @@ namespace CyrFlip
                 (RemoteControlAccessTable.AllDevicesKey, "all-devices",
                     Localization.Format(T, "All devices ({0})", devices.Count.ToString(CultureInfo.InvariantCulture)), true),
             };
+            int templates = 0;
+            foreach (RemoteAccessDeviceEntry template in all.Where(t => t.IsTemplate))
+            {
+                choices.Add((template.Key, ++templates == 1 ? "new-devices" : "new-devices." + templates.ToString(CultureInfo.InvariantCulture),
+                    RemoteControlAccessTable.FormatDevicePickerLabel(template, T3Groups, T), true));
+            }
             for (int i = 0; i < devices.Count; i++)
             {
                 RemoteAccessDeviceEntry entry = devices[i];
@@ -460,12 +647,13 @@ namespace CyrFlip
                 FlowDirection = FlowDirection.LeftToRight, WrapContents = true, AutoSize = true,
                 Margin = new Padding(3, 2, 3, 4), Tag = "t3-wrap",
             };
-            AddBulkButton(bulkBar, "bulk-none", T("Deny everything"), RemoteBulkOp.None, devices, selectedKey);
-            AddBulkButton(bulkBar, "bulk-safe", T("Safe only"), RemoteBulkOp.Safe, devices, selectedKey);
-            AddBulkButton(bulkBar, "bulk-ask", T("Ask about everything"), RemoteBulkOp.Ask, devices, selectedKey);
-            AddBulkButton(bulkBar, "bulk-always", T("Allow everything"), RemoteBulkOp.Always, devices, selectedKey);
-            if (!string.Equals(selectedKey, RemoteControlAccessTable.AllDevicesKey, StringComparison.Ordinal) && devices.Count > 1)
-                AddBulkButton(bulkBar, "bulk-copy", T("Same for all devices"), RemoteBulkOp.CopyToAll, devices, selectedKey);
+            AddBulkButton(bulkBar, "bulk-none", T("Deny everything"), RemoteBulkOp.None, all, selectedKey);
+            AddBulkButton(bulkBar, "bulk-safe", T("Safe only"), RemoteBulkOp.Safe, all, selectedKey);
+            AddBulkButton(bulkBar, "bulk-ask", T("Ask about everything"), RemoteBulkOp.Ask, all, selectedKey);
+            AddBulkButton(bulkBar, "bulk-always", T("Allow everything"), RemoteBulkOp.Always, all, selectedKey);
+            if (!string.Equals(selectedKey, RemoteControlAccessTable.AllDevicesKey, StringComparison.Ordinal) && devices.Any(d => d.Key == selectedKey) && devices.Count > 1)
+                AddBulkButton(bulkBar, "bulk-copy", T("Same for all devices"), RemoteBulkOp.CopyToAll, all, selectedKey);
+            AddBulkButton(bulkBar, "bulk-all-to-all", T("Allow everything to all devices"), RemoteBulkOp.AllToAll, all, selectedKey);
             _t3.Body.Controls.Add(bulkBar);
 
             if (_t3Undo != null)
@@ -487,7 +675,7 @@ namespace CyrFlip
                     Text = T("Put it back"), AutoSize = true, Name = "undo",
                     Margin = new Padding(0, 2, 3, 2),
                 };
-                undoBtn.Click += (_, _) => UndoT3Change(devices);
+                undoBtn.Click += (_, _) => UndoT3Change(all);
                 undoBar.Controls.Add(undoBtn);
                 _t3.Body.Controls.Add(undoBar);
             }
@@ -511,9 +699,9 @@ namespace CyrFlip
             table.Controls.Add(BuildT3HeaderRow(tableWidth, colWidth));
             foreach (RemoteAccessGroupSpec g in T3Groups)
             {
-                table.Controls.Add(BuildT3GroupRow(g, targets, devices, selectedKey, tableWidth, colWidth));
+                table.Controls.Add(BuildT3GroupRow(g, targets, all, selectedKey, tableWidth, colWidth));
                 foreach (RemoteAccessRowSpec r in g.Rows)
-                    table.Controls.Add(BuildT3CommandRow(r, targets, devices, selectedKey, tableWidth, colWidth));
+                    table.Controls.Add(BuildT3CommandRow(r, targets, all, selectedKey, tableWidth, colWidth));
             }
             _t3.Body.Controls.Add(table);
 
@@ -536,7 +724,7 @@ namespace CyrFlip
             btn.Click += (_, _) =>
             {
                 RemoteAccessPlannedChange plan = RemoteControlAccessTable.PlanBulk(devices, selectedKey, T3Groups, op, AppCommandManifest.Shipped);
-                ApplyT3Plan(plan, devices.Count, selectedKey, isSingleRowSingleDevice: false);
+                ApplyT3Plan(plan, devices.Count(d => !d.IsTemplate), selectedKey, isSingleRowSingleDevice: false);
             };
             bar.Controls.Add(btn);
         }
@@ -605,7 +793,7 @@ namespace CyrFlip
                 {
                     RemoteAccessPlannedChange plan = RemoteControlAccessTable.PlanCell(
                         allDevices, selectedKey, T3Groups, isGroup: true, group.RiskClass, null, colId, AppCommandManifest.Shipped);
-                    ApplyT3Plan(plan, allDevices.Count, selectedKey, isSingleRowSingleDevice: false);
+                    ApplyT3Plan(plan, allDevices.Count(d => !d.IsTemplate), selectedKey, isSingleRowSingleDevice: false);
                 });
             return row;
         }
@@ -654,7 +842,7 @@ namespace CyrFlip
                 {
                     RemoteAccessPlannedChange plan = RemoteControlAccessTable.PlanCell(
                         allDevices, selectedKey, T3Groups, isGroup: false, cmdRow.RiskClass, cmdRow.Id, colId, AppCommandManifest.Shipped);
-                    ApplyT3Plan(plan, allDevices.Count, selectedKey, singleRowSingleDevice);
+                    ApplyT3Plan(plan, allDevices.Count(d => !d.IsTemplate), selectedKey, singleRowSingleDevice);
                 });
             return row;
         }
@@ -799,8 +987,11 @@ namespace CyrFlip
             string text = lines.Count == 0 ? T("No requests yet.") : string.Join("\n", lines);
             if (text == _t5Shown) return;
             _t5Shown = text;
-            _log.Name = lines.Count == 0 ? "t5-empty" : "recent-requests";
+            string name = lines.Count == 0 ? "t5-empty" : "recent-requests";
+            _log.Name = name;
             _log.Text = text;
+            _logPersonal.Name = name;
+            _logPersonal.Text = text;
         }
 
         // ---- the controller half (REMOTE-CONTROL rule 25, `WINDOW.md` sections C1 to C3)
@@ -836,11 +1027,20 @@ namespace CyrFlip
                 sb.Append('|').Append(row.EntryId).Append(';').Append(row.Device.DeviceId).Append(',').Append(row.Device.Name)
                   .Append(',').Append(row.Device.Product).Append(',').Append(row.Device.Online).Append(',').Append(row.Device.LastSeenUtcTicks);
             sb.Append("/c:").Append(chosenKey).Append("/s:").Append(stateLine);
-            if (sorted.Count == 0) sb.Clear().Append("none");
+            bool noAccount = view.Entries.Count == 0;
+            if (sorted.Count == 0) sb.Clear().Append(noAccount ? "no-account" : "none");
             string signature = sb.ToString();
             if (signature == _c1Shown) return;
             _c1Shown = signature;
             ClearBody(_c1);
+            if (noAccount)
+            {
+                _c1.Body.Controls.Add(MutedLabel(T(RemoteControlWords.NoAccountLine), "c1-no-account"));
+                var open = new Button { Text = T("Open exchange settings"), AutoSize = true, Name = "c1-open-exchange", Margin = new Padding(3, 3, 3, 6) };
+                open.Click += (_, _) => OpenExchangeSettings?.Invoke();
+                _c1.Body.Controls.Add(open);
+                return;
+            }
             if (sorted.Count == 0)
             {
                 _c1.Body.Controls.Add(MutedLabel(T("No device of your account accepts commands yet. On that device open External control and turn on listening."), "c1-empty"));
@@ -1552,6 +1752,18 @@ namespace CyrFlip
         {
             get => _view.SendToTarget;
             set => _view.SendToTarget = value;
+        }
+
+        public Action<string, string>? RemoveDevice
+        {
+            get => _view.RemoveDevice;
+            set => _view.RemoveDevice = value;
+        }
+
+        public Action? OpenLinkScreen
+        {
+            get => _view.OpenLinkScreen;
+            set => _view.OpenLinkScreen = value;
         }
 
         public event FormClosedEventHandler? FormClosed;

@@ -168,7 +168,7 @@ try {
     }
 }
 finally {
-    if ($target) { Stop-Process -Id $target.Process.Id -Force -ErrorAction SilentlyContinue }
+    if ($target) { Stop-FileDoChild $target.Process }
     [void](Set-CapsLockState -On $original)
 }
 

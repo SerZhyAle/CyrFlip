@@ -30,6 +30,13 @@
       "reason": "Progress only; no input other than cancellation."
     },
     {
+      "id": "circle-action-notice",
+      "type": "CyrFlip.CircleActionNotice",
+      "name": "My devices",
+      "form": "none",
+      "reason": "Quiet non-blocking notice with one reversal action (Undo or Remove); explained in the help of External control / Exchange server."
+    },
+    {
       "id": "caret-overlay--overlay-form",
       "type": "CyrFlip.CaretOverlay+OverlayForm",
       "name": "Caret Overlay+ Overlay Form",
@@ -153,6 +160,18 @@
       "help": "layout-picker-dialog",
       "related": [
         "settings.WindowsLanguages"
+      ]
+    },
+    {
+      "id": "link-device-window",
+      "type": "CyrFlip.LinkDeviceWindow",
+      "name": "Link a device",
+      "form": "inherit",
+      "parent": "settings.ExchangeServer",
+      "reason": "Single-act Link device screen opened from My devices; inherits Exchange server help until release help generation writes its own page (CYRFLP-0604).",
+      "related": [
+        "external-control-window",
+        "settings.ExchangeServer"
       ]
     },
     {
@@ -446,7 +465,63 @@
       "related": [
         "hotkey-dialog",
         "launcher-scenario-dialog",
+        "scheduled-journal-window",
+        "scheduled-operations-window",
+        "scheduled-remote-window",
         "yt-dlp-link-dialog"
+      ]
+    },
+    {
+      "id": "scheduled-operations-window",
+      "name": "Scheduled file operations",
+      "form": "page",
+      "help": "scheduled-operations-window",
+      "related": [
+        "scheduled-journal-window",
+        "scheduled-remote-window",
+        "settings.Launcher"
+      ]
+    },
+    {
+      "id": "scheduled-journal-window",
+      "name": "Scheduled operations history",
+      "form": "page",
+      "help": "scheduled-journal-window",
+      "related": [
+        "scheduled-operations-window",
+        "settings.Launcher"
+      ]
+    },
+    {
+      "id": "scheduled-manager",
+      "name": "Scheduled file operations",
+      "form": "inherit",
+      "parent": "scheduled-operations-window",
+      "reason": "The shared scheduled-operations library asks for the help of its list window and dialogs under this id."
+    },
+    {
+      "id": "keep-awake-timer-dialog",
+      "name": "Keep awake timer",
+      "form": "inherit",
+      "parent": "settings.General",
+      "reason": "Opened from the General page, whose help covers the keep-awake timer."
+    },
+    {
+      "id": "scheduled-history",
+      "name": "Scheduled operations history",
+      "form": "inherit",
+      "parent": "scheduled-journal-window",
+      "reason": "The shared scheduled-operations library asks for the help of its history page under this id."
+    },
+    {
+      "id": "scheduled-remote-window",
+      "name": "Remote schedules",
+      "form": "inherit",
+      "parent": "settings.Launcher",
+      "reason": "Remote schedules dialog is opened from the Quick launch settings page.",
+      "related": [
+        "scheduled-operations-window",
+        "settings.Launcher"
       ]
     },
     {

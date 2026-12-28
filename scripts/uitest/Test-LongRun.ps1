@@ -73,9 +73,10 @@ param(
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'CyrFlip.UiTest.psm1') -Force
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+. (Join-Path $repo 'scripts\FileDoCli.ps1')
 Import-Module (Join-Path $repo 'scripts\checks\CheckVerdict.psm1') -Force
 
-$app = Get-Process CyrFlip -ErrorAction SilentlyContinue | Select-Object -First 1
+$app = Get-FileDoProcesses -Name @('CyrFlip') | Select-Object -First 1
 if (-not $app) {
     Set-CheckSubject 'uitest/Test-LongRun no-process'
     Write-Host 'CyrFlip is not running. Start it first - this script watches a live instance, it does not own one.' -ForegroundColor Yellow
@@ -83,7 +84,7 @@ if (-not $app) {
     Complete-Check
 }
 
-$banner = Get-CyrFlipSubjectBanner -ProcessId $app.Id
+$banner = Get-CyrFlipSubjectBanner -ProcessId $app.pid
 Set-CheckSubject "uitest/Test-LongRun $($banner.SubjectAxis)"
 Write-Host "Subject: $($banner.BannerText)" -ForegroundColor Cyan
 
@@ -92,7 +93,7 @@ if (-not $CsvPath) {
 }
 
 Write-Host "CyrFlip long-run watch" -ForegroundColor Cyan
-Write-Host "  process     : pid $($app.Id)"
+Write-Host "  process     : pid $($app.pid)"
 Write-Host "  duration    : $DurationMinutes min, sampling every $SampleSeconds s"
 Write-Host "  leak limits : GDI +$GdiGrowthLimit, USER +$UserGrowthLimit"
 Write-Host "  csv         : $CsvPath"
@@ -108,7 +109,7 @@ if ($SettingsToggles -gt 0) {
     # not selected is not in the tree at all. "/launcher-settings" lands in ShowSettings, which runs the
     # window's whole Reload() - the path that used to leak image-list clones and fonts.
     $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-    $pipeName = 'CyrFlip_Launcher_' + $sid + '_' + (Get-Process -Id $PID).SessionId
+    $pipeName = 'CyrFlip_Launcher_' + $sid + '_' + (Get-FileDoProcesses -Id $PID -Details).sessionId
     $sendSettings = {
         $client = New-Object System.IO.Pipes.NamedPipeClientStream('.', $pipeName, [System.IO.Pipes.PipeDirection]::Out)
         try {
@@ -127,14 +128,14 @@ if ($SettingsToggles -gt 0) {
     Write-Host "Settings scene: $SettingsToggles refreshes of the settings window over the launcher pipe" -ForegroundColor Cyan
     for ($i = 0; $i -lt 20; $i++) { & $sendSettings; Start-Sleep -Milliseconds 60 }
     Start-Sleep -Seconds 2
-    $before = Get-AppResourceUsage | Where-Object { $_.ProcessId -eq $app.Id } | Select-Object -First 1
+    $before = Get-AppResourceUsage | Where-Object { $_.ProcessId -eq $app.pid } | Select-Object -First 1
     $sendFailures = 0
     for ($i = 0; $i -lt $SettingsToggles; $i++) {
         try { & $sendSettings } catch { $sendFailures++ }
         Start-Sleep -Milliseconds 60
     }
     Start-Sleep -Seconds 2   # let the last Reload settle
-    $after = Get-AppResourceUsage | Where-Object { $_.ProcessId -eq $app.Id } | Select-Object -First 1
+    $after = Get-AppResourceUsage | Where-Object { $_.ProcessId -eq $app.pid } | Select-Object -First 1
     if ($sendFailures -gt 0) { $failures.Add("settings scene: $sendFailures of $SettingsToggles refresh commands could not be sent") }
     if (-not $after) { $failures.Add('the CyrFlip process disappeared during the settings scene') }
     else {
@@ -170,7 +171,7 @@ try {
             [void][CyrFlipUi]::SetCursorPos($cursor.X, $cursor.Y)
         }
 
-        $sample = Get-AppResourceUsage | Where-Object { $_.ProcessId -eq $app.Id } | Select-Object -First 1
+        $sample = Get-AppResourceUsage | Where-Object { $_.ProcessId -eq $app.pid } | Select-Object -First 1
         if (-not $sample) { $died = $true; break }
 
         $samples.Add($sample)
@@ -184,7 +185,7 @@ try {
     }
 }
 finally {
-    if ($target) { Stop-Process -Id $target.Process.Id -Force -ErrorAction SilentlyContinue }
+    if ($target) { Stop-FileDoChild $target.Process }
 }
 
 Write-Host ''
@@ -224,7 +225,7 @@ if ($SkipHookCheck) {
     Add-CheckFinding -Severity advisory -Name 'hook-check-skipped' -Reason 'hook liveness check skipped (-SkipHookCheck)'
 }
 elseif (-not $died) {
-    $chord = (Get-ItemProperty -Path 'HKCU:\Software\CyrFlip' -Name ClipboardHistoryHotkey -ErrorAction SilentlyContinue).ClipboardHistoryHotkey
+    $chord = Get-FileDoRegistryValue 'HKCU:\Software\CyrFlip' ClipboardHistoryHotkey
     if (-not $chord) { $chord = 'Ctrl+Shift+F10' }
 
     Write-Host ''

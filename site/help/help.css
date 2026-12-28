@@ -1,5 +1,5 @@
 /* ============================================================
-   help.css - the help-page layer over sza-kit.css and Sza.UiKit.Web (CONTEXT-HELP rule 10, PAGE-STYLE 3.16).
+   help.css - the help-page layer over sza-kit.css and Sza.UiKit.Web (CONTEXT-HELP rule 10, PAGE-STYLE 3.19).
    Load it AFTER sza-kit.css and uikit/{tokens,glyphs,sza-uikit}.css. It adds only what a help page needs:
    the numbered pin on the screenshot, the element entry (short to see, complete to open), the order list,
    the related links, the footer.
@@ -9,7 +9,7 @@
    ============================================================ */
 
 /* Light tokens when the page was opened with no script and no data-theme: follow the system.
-   sza-kit.css 3.16 defines light only under html[data-theme="light"]; this repeats those values for the no-script path. */
+   sza-kit.css 3.19 defines light only under html[data-theme="light"]; this repeats those values for the no-script path. */
 @media (prefers-color-scheme: light) {
   html:not([data-theme]) {
     --bg:#eef3ea; --bg-2:#ffffff; --bg-3:#e4ecdf;

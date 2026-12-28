@@ -36,13 +36,18 @@ namespace CyrFlip
         private readonly List<RemoteNewDevicePending> _remoteNewDeviceOffers = new List<RemoteNewDevicePending>();
         private readonly Dictionary<string, IDisposable> _remoteNewDeviceNotices = new Dictionary<string, IDisposable>(StringComparer.Ordinal);
 
-        /// <summary>The entries that hold a resident stream: the module on, a signed-in member entry this build enrolled.</summary>
+        /// <summary>The entries that hold a resident stream: the module on, a signed-in member entry this build enrolled or active notes sync.</summary>
         internal static List<ExchangeAccountEntry> RemoteCandidates(AppConfig config)
-            => !config.EnableExchangeClipboard
-                ? new List<ExchangeAccountEntry>()
-                : config.ExchangeClipboardAccounts
-                    .Where(e => !e.IsGuest && !e.NeedsSignIn && e.CommandCapable && e.DeviceId.Length > 0 && e.DeviceKem.Length > 0)
-                    .ToList();
+        {
+            if (!config.EnableExchangeClipboard) return new List<ExchangeAccountEntry>();
+            string? notesEntryId = NotesSyncGate.Live(config) ? NotesSyncGate.Entry(config)?.Id : null;
+            return config.ExchangeClipboardAccounts
+                .Where(e => !e.IsGuest && !e.NeedsSignIn && e.DeviceId.Length > 0 && e.DeviceKem.Length > 0
+                    && (e.CommandCapable || (config.IsPersonalMode && e.CircleCapable) || (notesEntryId != null && string.Equals(e.Id, notesEntryId, StringComparison.Ordinal))))
+                .ToList();
+        }
+
+        partial void OnRemoteListenerChanged(ExchangeCommandListener? listener);
 
         /// <summary>Re-reads the switch and the grants and starts or stops the streams; UI thread.</summary>
         private void RefreshRemoteCommands()
@@ -54,6 +59,13 @@ namespace CyrFlip
                 SaveRemoteGrants(parsedGrants);
             else
                 _remoteGrants = parsedGrants;
+            // Signing out of a carrier (its account entry is gone) returns its new-devices template to no-access.
+            List<RemoteControlGrant> templates = RemoteControlGrants.Parse(_config.RemoteNewDeviceDefaults);
+            if (templates.RemoveAll(t => RemoteEntry(t.Entry) == null) > 0)
+            {
+                _config.RemoteNewDeviceDefaults = RemoteControlGrants.Serialize(templates, AppCommandManifest.Shipped);
+                _config.Save();
+            }
             List<ExchangeAccountEntry> candidates = RemoteCandidates(_config);
             if (candidates.Count == 0)
             {
@@ -61,14 +73,22 @@ namespace CyrFlip
                 _remoteController = null;
                 _remoteListener?.Dispose();
                 _remoteListener = null;
+                UpdateNotesSyncListener(null);
+                OnRemoteListenerChanged(null);
             }
             else
             {
                 if (_remoteListener == null)
                 {
                     _remoteListener = new ExchangeCommandListener(new ExchangeClient(), new RemoteCommandHost(this),
-                        AppCommandManifest.Shipped, RemoteControlRingFile.Default());
+                        AppCommandManifest.Shipped, RemoteControlRingFile.Default())
+                    {
+                        PersonalModeProvider = () => _config.IsPersonalMode,
+                    };
+                    WireListenerCircleEvents(_remoteListener);
                     _remoteController = new RemoteController(_remoteListener);
+                    UpdateNotesSyncListener(_remoteListener);
+                    OnRemoteListenerChanged(_remoteListener);
                     if (!_remoteLogHooked)
                     {
                         _remoteLogHooked = true;
@@ -78,6 +98,7 @@ namespace CyrFlip
                 }
                 _remoteListener.Update(candidates);
             }
+            EnsureLocalHandoverServer();
             RefreshRemoteSurfaces();
         }
 
@@ -99,6 +120,7 @@ namespace CyrFlip
 
         private void DisposeRemoteCommands()
         {
+            DisposePersonalAccess();
             if (_remoteLogHooked) RemoteCommandsLog.Written -= OnRemoteLogWritten;
             foreach (RemoteConsentPending pending in _remotePending.ToList()) pending.Answer?.Invoke(false);
             foreach (IDisposable notice in _remoteNewDeviceNotices.Values.ToList()) notice.Dispose();
@@ -110,6 +132,8 @@ namespace CyrFlip
             _remoteController = null;
             _remoteListener?.Dispose();
             _remoteListener = null;
+            UpdateNotesSyncListener(null);
+            OnRemoteListenerChanged(null);
         }
 
         /// <summary>
@@ -129,6 +153,8 @@ namespace CyrFlip
                 window.SignInAgain = SignInAgainForRemote;
                 window.PickTarget = PickRemoteTarget;
                 window.SendToTarget = SendRemoteCommand;
+                window.RemoveDevice = RemoveCircleMember;
+                window.OpenLinkScreen = ShowLinkDeviceWindow;
                 window.FormClosed += (_, _) => { if (ReferenceEquals(_externalControl, window)) _externalControl = null; };
                 _externalControl = window;
                 window.Show();
@@ -156,17 +182,25 @@ namespace CyrFlip
             if (_disposed) return;
             ExchangeAccountEntry? entry = RemoteEntry(RemoteCommandsView.SignInEntryId(RemoteCommandsViewNow()));
             if (entry == null) { RefreshRemoteSurfaces(); return; } // signed in elsewhere since the line was drawn
-            using (var dlg = new ExchangeAccountDialog(_config.UiLanguage, _config.ExchangeClipboardAccounts, entry))
+            using (var dlg = new ExchangeAccountDialog(_config.UiLanguage, _config.ExchangeClipboardAccounts, entry,
+                declareSchedule: _config.DeclareScheduleCapability))
                 if (dlg.ShowDialog(_externalControl) != DialogResult.OK || _disposed) return;
             _config.SaveExchangeAccounts();
             OnExchangeClipboardChanged();
             RefreshSettingsState();
         }
 
-        /// <summary>Rule 9 on a fresh directory: a controller that left it, or whose key changed, loses its grant at once.</summary>
+        /// <summary>Rule 9 on a fresh directory: a controller that left it, or whose key changed, loses its grant at once.
+        /// In <c>personal</c> mode (rule 35), stored grants and <c>new-devices</c> templates stay untouched on disk for switching back to <c>strict</c>.</summary>
         private void OnRemoteDirectory(string entryId, IReadOnlyList<ExchangePeer> controllers)
         {
             _remoteControllers[entryId] = controllers;
+            if (_config.IsPersonalMode)
+            {
+                OnCircleDirectoryUpdated(entryId);
+                RefreshRemoteSurfaces();
+                return;
+            }
             List<RemoteControlGrant> grants = RemoteControlGrants.Parse(_config.RemoteCommandGrants, AppCommandManifest.Shipped, out bool grantsChanged);
             if (RemoteControlGrants.DropGone(grants, entryId, controllers.Select(c => c.DeviceId).ToList()))
                 grantsChanged = true;
@@ -187,14 +221,21 @@ namespace CyrFlip
             }
 
             RemoteControlOnboardingState state = RemoteControlOnboardingState.Parse(_config.RemoteControlOnboarding);
+            List<RemoteControlGrant> inherited = RemoteControlOnboardingState.InheritNewDevices(
+                state, entryId, controllers, grants, RemoteControlGrants.Parse(_config.RemoteNewDeviceDefaults));
             List<ExchangePeer> newlyJoined = RemoteControlOnboardingState.ReconcileDirectory(
                 state, entryId, _config.RemoteCommandsListen, controllers, grants,
                 out bool initialGranted, out bool stateChanged);
 
+            stateChanged |= inherited.Count > 0;
             if (stateChanged)
                 _config.RemoteControlOnboarding = state.Serialize();
-            if (grantsChanged || initialGranted)
-                SaveRemoteGrants(grants);
+            if (grantsChanged || initialGranted || inherited.Count > 0)
+            {
+                if (SaveRemoteGrants(grants))
+                    foreach (RemoteControlGrant g in inherited)
+                        NoticeInheritedAccess(g, controllers.FirstOrDefault(c => c.DeviceId == g.DeviceId)?.Product ?? "");
+            }
             else if (stateChanged)
                 _config.Save();
 
@@ -204,12 +245,31 @@ namespace CyrFlip
             RefreshRemoteSurfaces();
         }
 
-        private bool SaveRemoteGrants(List<RemoteControlGrant> grants)
+        private void NoticeInheritedAccess(RemoteControlGrant grant, string product = "")
         {
+            var held = new HashSet<string>(grant.Verbs.Keys
+                .Select(v => AppCommandManifest.Shipped.Find(v)?.Risk ?? "safe"), StringComparer.Ordinal);
+            List<string> classes = RemoteControl.Classes.Where(held.Contains).ToList();
+            RemoteCommandsLog.NewDevice(grant.Name, grant.DeviceId, classes, product);
+            ShowInfoBalloon(8000, Localization.Format(T, "{0} got the access set for new devices: {1}.",
+                RemoteControlWords.CleanName(grant.Name),
+                string.Join(", ", classes.Select(c => T(RemoteControlWords.ClassCaption(c))))));
+        }
+
+        private bool SaveRemoteGrants(List<RemoteControlGrant> grants, List<RemoteControlGrant>? templates = null)
+        {
+            string beforeTemplates = _config.RemoteNewDeviceDefaults;
+            if (templates != null)
+                _config.RemoteNewDeviceDefaults = RemoteControlGrants.Serialize(templates, AppCommandManifest.Shipped);
             string before = _config.RemoteCommandGrants;
             _config.RemoteCommandGrants = RemoteControlGrants.Serialize(grants, AppCommandManifest.Shipped);
-            bool saved = _config.Save();
-            if (!saved) _config.RemoteCommandGrants = before; // the choice shown before it comes back (section 4 T3)
+            // Quietly: a refused write is rolled back here, so "it will work until restart" would be wrong.
+            bool saved = _config.SaveQuietly();
+            if (!saved)
+            {
+                _config.RemoteCommandGrants = before; // the choice shown before it comes back (section 4 T3)
+                _config.RemoteNewDeviceDefaults = beforeTemplates;
+            }
             _remoteGrants = RemoteControlGrants.Parse(_config.RemoteCommandGrants, AppCommandManifest.Shipped, out _);
             return saved;
         }
@@ -217,24 +277,36 @@ namespace CyrFlip
         /// <summary>What the window and the Settings group show, built on the UI thread.</summary>
         internal RemoteCommandsView RemoteCommandsViewNow()
         {
-            var view = new RemoteCommandsView { Listening = _config.RemoteCommandsListen };
+            var view = new RemoteCommandsView
+            {
+                Listening = _config.RemoteCommandsListen,
+                PersonalMode = _config.IsPersonalMode,
+            };
+            bool hasLinkedCircle = false;
             Dictionary<string, RemoteStreamState> states = _remoteListener?.States() ?? new Dictionary<string, RemoteStreamState>();
             List<RemoteControlGrant> grants = RemoteControlGrants.Parse(_config.RemoteCommandGrants);
+            List<RemoteControlGrant> templates = RemoteControlGrants.Parse(_config.RemoteNewDeviceDefaults);
             if (_config.EnableExchangeClipboard)
                 foreach (ExchangeAccountEntry entry in _config.ExchangeClipboardAccounts.Where(e => !e.IsGuest))
                 {
+                    ExchangeCircleSecret? circleState = ExchangeCircleSecrets.Current.Load(entry.Id);
+                    if (circleState != null && !string.IsNullOrEmpty(circleState.CircleId)) hasLinkedCircle = true;
+                    bool serverCircleKnown = entry.Features.Count > 0;
                     var row = new RemoteCommandsEntryView
                     {
                         EntryId = entry.Id, Label = ExchangeClipboardService.LabelOf(entry),
                         ServerCommand = entry.ServerHas(ExchangeWire.FeatureCommand),
+                        ServerCircleKnown = serverCircleKnown,
+                        ServerCircle = serverCircleKnown && entry.ServerHas(ExchangeWire.FeatureSealed) && entry.ServerHas(ExchangeWire.FeatureCircle),
                     };
                     if (entry.NeedsSignIn || !entry.CommandCapable) row.NeedsSignIn = true;
                     else if (states.TryGetValue(entry.Id, out RemoteStreamState s))
                     {
                         row.State = s;
-                        if (s == RemoteStreamState.Online) row.ServerCommand = true;
                         if (s == RemoteStreamState.ServerWithout) row.ServerCommand = false;
                     }
+                    IReadOnlyList<ExchangePeer> verifiedPeers = _remoteListener?.CircleVerifiedPeers(entry.Id) ?? new List<ExchangePeer>();
+                    var verifiedIds = new HashSet<string>(verifiedPeers.Select(p => p.DeviceId), StringComparer.Ordinal);
                     IReadOnlyList<ExchangePeer> peers = _remoteControllers.TryGetValue(entry.Id, out IReadOnlyList<ExchangePeer>? known)
                         ? known : new List<ExchangePeer>();
                     var ids = new HashSet<string>(StringComparer.Ordinal);
@@ -242,14 +314,30 @@ namespace CyrFlip
                     {
                         ids.Add(peer.DeviceId);
                         RemoteControlGrant? g = RemoteControlGrants.Find(grants, entry.Id, peer.DeviceId);
-                        row.Devices.Add(DeviceView(peer.DeviceId, ExchangeRecipients.NameOf(peer), g, peer.Product, peer.Online, peer.LastSeenUtcTicks, peer.CommandCapable));
+                        row.Devices.Add(DeviceView(peer.DeviceId, ExchangeRecipients.NameOf(peer), g, peer.Product, peer.Online, peer.LastSeenUtcTicks, peer.CommandCapable, peer.CircleCapable, verifiedIds.Contains(peer.DeviceId)));
+                    }
+                    if (view.PersonalMode)
+                    {
+                        // Surface non-circle-v1 directory peers as unlinked rows needing update (no widening).
+                        IReadOnlyList<ExchangePeer> allPeers = _remoteListener?.Peers(entry.Id) ?? new List<ExchangePeer>();
+                        foreach (ExchangePeer peer in allPeers)
+                        {
+                            if (peer.DeviceId.Length == 0 || string.Equals(peer.DeviceId, entry.DeviceId, StringComparison.Ordinal)) continue;
+                            if (peer.CircleCapable || ids.Contains(peer.DeviceId)) continue;
+                            ids.Add(peer.DeviceId);
+                            RemoteControlGrant? g = RemoteControlGrants.Find(grants, entry.Id, peer.DeviceId);
+                            row.Devices.Add(DeviceView(peer.DeviceId, ExchangeRecipients.NameOf(peer), g, peer.Product, peer.Online, peer.LastSeenUtcTicks, peer.CommandCapable, circleCapable: false, circleVerified: false));
+                        }
                     }
                     // a grant whose device the directory has not been read for yet (after a start) is still shown
                     foreach (RemoteControlGrant g in grants.Where(x => x.Entry == entry.Id && !ids.Contains(x.DeviceId)))
                         row.Devices.Add(DeviceView(g.DeviceId, g.Name.Length > 0 ? g.Name : g.DeviceId.Substring(0, Math.Min(6, g.DeviceId.Length)),
                             g, "", false, 0, false));
+                    row.NewDevices = DeviceView(RemoteControlAccessTable.NewDevicesId, RemoteControlAccessTable.NewDevicesName,
+                        RemoteControlGrants.Find(templates, entry.Id, RemoteControlAccessTable.NewDevicesId), "", false, 0);
                     view.Entries.Add(row);
                 }
+            view.HasLinkedCircle = hasLinkedCircle;
             view.Pending.AddRange(_remotePending);
             RemoteControlOnboardingState onboarding = RemoteControlOnboardingState.Parse(_config.RemoteControlOnboarding);
             view.OfferFirstSignInAfterRefusal = RemoteControlOnboardingState.CanOfferAfterRefusal(
@@ -272,11 +360,12 @@ namespace CyrFlip
             return view;
         }
 
-        private static RemoteCommandsDeviceView DeviceView(string deviceId, string name, RemoteControlGrant? grant, string product, bool online, long lastSeen, bool commandCapable = false)
+        private static RemoteCommandsDeviceView DeviceView(string deviceId, string name, RemoteControlGrant? grant, string product, bool online, long lastSeen, bool commandCapable = false, bool circleCapable = false, bool circleVerified = false)
         {
             var device = new RemoteCommandsDeviceView
             {
                 DeviceId = deviceId, Name = name, Allowed = grant != null && grant.HasAnyGrant, Product = product, Online = online, LastSeenUtcTicks = lastSeen, CommandCapable = commandCapable,
+                CircleCapable = circleCapable, CircleVerified = circleVerified,
             };
             if (grant != null)
             {
@@ -309,20 +398,26 @@ namespace CyrFlip
         {
             if (updates == null || updates.Count == 0) return true;
             List<RemoteControlGrant> grants = RemoteControlGrants.Parse(_config.RemoteCommandGrants, AppCommandManifest.Shipped, out _);
+            List<RemoteControlGrant> templates = RemoteControlGrants.Parse(_config.RemoteNewDeviceDefaults, AppCommandManifest.Shipped, out _);
             foreach (RemoteGrantDeviceUpdate update in updates)
             {
-                DismissNewDeviceOffer(update.EntryId, update.DeviceId);
-                MarkOnboardingDeviceHandled(update.EntryId, update.DeviceId);
-                RemoteControlGrant? grant = RemoteControlGrants.Find(grants, update.EntryId, update.DeviceId);
+                bool template = update.DeviceId == RemoteControlAccessTable.NewDevicesId;
+                if (!template)
+                {
+                    DismissNewDeviceOffer(update.EntryId, update.DeviceId);
+                    MarkOnboardingDeviceHandled(update.EntryId, update.DeviceId);
+                }
+                List<RemoteControlGrant> store = template ? templates : grants;
+                RemoteControlGrant? grant = RemoteControlGrants.Find(store, update.EntryId, update.DeviceId);
                 if (update.Verbs.Count == 0)
                 {
-                    if (grant != null) grants.Remove(grant);
+                    if (grant != null) store.Remove(grant);
                     continue;
                 }
                 if (grant == null)
                 {
                     grant = new RemoteControlGrant { Entry = update.EntryId, DeviceId = update.DeviceId, Name = update.Name };
-                    grants.Add(grant);
+                    store.Add(grant);
                 }
                 else
                 {
@@ -340,10 +435,10 @@ namespace CyrFlip
                         if (clamped != null) grant.Verbs[spec.Name] = clamped;
                     }
                 }
-                if (grant.Verbs.Count == 0) grants.Remove(grant);
+                if (grant.Verbs.Count == 0) store.Remove(grant);
                 else grant.SyncClassesFromVerbs(AppCommandManifest.Shipped);
             }
-            bool saved = SaveRemoteGrants(grants);
+            bool saved = SaveRemoteGrants(grants, templates);
             RefreshRemoteSurfaces();
             return saved;
         }
@@ -502,13 +597,91 @@ namespace CyrFlip
         }
 
         /// <summary>
+        /// Local-only <c>personal</c>/<c>strict</c> mode switch (<c>REMOTE-CONTROL</c> 0.29 rules 32 &amp; 35).
+        /// Switching <c>personal -> strict</c> immediately restores preserved rule 9 grants and templates.
+        /// </summary>
+        internal void SetRemoteAccessMode(string mode)
+        {
+            string next = AppConfig.NormalizeRemoteAccessMode(mode);
+            if (string.Equals(AppConfig.NormalizeRemoteAccessMode(_config.RemoteAccessMode), next, StringComparison.Ordinal))
+                return;
+            _config.RemoteAccessMode = next;
+            _config.Save();
+            RefreshRemoteCommands();
+            _remoteListener?.Relist();
+        }
+
+        /// <summary>
+        /// One-act removal of a member from <c>my-devices</c> (<c>WINDOW.md</c> 0.29 section 4a, P14):
+        /// sends <c>revoke</c> first, drops its trusted key, rotates the circle secret to <c>E+1</c>, and refreshes UI.
+        /// </summary>
+        private void RemoveCircleMember(string entryId, string deviceId)
+        {
+            if (_disposed || string.IsNullOrEmpty(entryId) || string.IsNullOrEmpty(deviceId)) return;
+            ExchangeAccountEntry? entry = RemoteEntry(entryId);
+            if (entry == null || entry.NeedsSignIn)
+            {
+                RefreshRemoteSurfaces();
+                return;
+            }
+            ExchangeAccountEntry captured = entry;
+            _ = Task.Run(async () =>
+            {
+                string? errorCode = null;
+                try
+                {
+                    using ExchangeDeviceKey? ownKey = ExchangeClipboardService.LoadDeviceKey(captured);
+                    if (ownKey == null)
+                    {
+                        errorCode = ExchangeCodes.KeyLost;
+                    }
+                    else
+                    {
+                        var client = new ExchangeClient();
+                        using var cts = new CancellationTokenSource(15000);
+                        ExchangeOutcome<ExchangeSession> opened = await client.OpenAsync(captured, cts.Token).ConfigureAwait(false);
+                        if (!opened.Ok || opened.Value == null)
+                        {
+                            errorCode = opened.Code;
+                        }
+                        else
+                        {
+                            using ExchangeSession session = opened.Value;
+                            ExchangeOutcome<List<ExchangePeer>> listed = await client.ListAsync(session, cts.Token).ConfigureAwait(false);
+                            IReadOnlyList<ExchangePeer> peers = listed.Ok && listed.Value != null
+                                ? listed.Value
+                                : _remoteListener?.Peers(entryId) ?? new List<ExchangePeer>();
+                            ExchangeOutcome<uint> removed = await ExchangeCircleWorkflow.RemoveMemberAsync(
+                                client, session, captured, ownKey, ExchangeCircleSecrets.Current, deviceId, peers, cts.Token)
+                                .ConfigureAwait(false);
+                            if (!removed.Ok) errorCode = removed.Code;
+                        }
+                    }
+                }
+                catch (Exception ex) when (!(ex is OutOfMemoryException))
+                {
+                    RemoteCommandsLog.Fault("circle-remove", ex);
+                    errorCode = ExchangeCodes.Unavailable;
+                }
+                PostUi(() =>
+                {
+                    _config.SaveExchangeAccounts();
+                    _remoteListener?.Relist();
+                    RefreshRemoteSurfaces();
+                    if (!string.IsNullOrEmpty(errorCode))
+                        ShowInfoBalloon(6000, ExchangeMessages.Describe(errorCode!, ExchangeContext.Send, T).What);
+                });
+            });
+        }
+
+        /// <summary>
         /// REMOTE-CONTROL 0.15 rule 8: at the first successful sign-in to an exchange account, ask one plain equal-weight
         /// question with nothing preselected. Yes turns on listening and grants <c>safe</c>/<c>always</c> to existing
         /// <c>e2e-v1</c> devices; Not now leaves it off without looping.
         /// </summary>
         internal void OnExchangeAccountSignedIn(ExchangeAccountEntry entry)
         {
-            if (_disposed) return;
+            if (_disposed || _config.IsPersonalMode) return;
             RemoteControlOnboardingState state = RemoteControlOnboardingState.Parse(_config.RemoteControlOnboarding);
             if (!RemoteControlOnboardingState.ShouldAskFirstSignIn(state, _config.RemoteCommandsListen, entry)) return;
 
@@ -660,7 +833,7 @@ namespace CyrFlip
                     string? lang = request.Args.TryGetValue("lang", out object? rawLang) && rawLang is string s ? s : null;
                     return new RemoteCommandRun
                     {
-                        Response = AppCommandResponse.Done("Done.", AppCommandManifest.Shipped.RemoteView(lang, verdict.Grant)),
+                        Response = AppCommandResponse.Done("Done.", AppCommandManifest.Shipped.RemoteView(lang, verdict.Grant, verdict.PersonalVerifiedMember)),
                     };
                 case "version":
                     return new RemoteCommandRun
@@ -689,8 +862,12 @@ namespace CyrFlip
         private AppCommandResponse RunRemotePower(AppCommandInvocation invocation, RemotePowerGuard? guard, string controllerName)
         {
             var words = new RemotePowerWords { RequesterName = RemoteControlWords.CleanName(controllerName) };
-            Func<bool>? stillPermitted = guard == null ? null : () => _remoteListening
-                && RemoteControlGrants.Find(_remoteGrants, guard.EntryId, guard.DeviceId)?.ConsentForVerb(invocation.Spec) != null;
+            Func<bool>? stillPermitted = guard == null
+                ? null
+                : guard.PersonalVerifiedMember
+                    ? () => _config.IsPersonalMode && _remoteListener?.IsVerifiedCircleMember(guard.EntryId, guard.DeviceId) == true
+                    : () => _remoteListening
+                        && RemoteControlGrants.Find(_remoteGrants, guard.EntryId, guard.DeviceId)?.ConsentForVerb(invocation.Spec) != null;
             return RemotePowerFlow.Run(invocation, words, guard?.Wait, stillPermitted, _ui, _config.UiLanguage, T);
         }
 
@@ -759,6 +936,69 @@ namespace CyrFlip
             _externalControl?.RefreshFromSource();
         }
 
+        /// <summary>
+        /// Shows the 60 s non-activating consent prompt and T2 entry for a remote <c>schedule-v1</c> request
+        /// (DEVICE-EXCHANGE 1.15, CYRFLP-0269). Safe to call from any thread.
+        /// </summary>
+        internal Task<bool> AskScheduledConsentAsync(string controllerName, string verb, string operationName, int timeoutSeconds, CancellationToken ct)
+        {
+            var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            SynchronizationContext? ui = _ui;
+            if (ui == null || _disposed || ct.IsCancellationRequested)
+            {
+                tcs.TrySetResult(false);
+                return tcs.Task;
+            }
+            int seconds = timeoutSeconds > 0 ? timeoutSeconds : RemoteControl.ConsentSeconds;
+            ui.Post(_ =>
+            {
+                if (_disposed || ct.IsCancellationRequested)
+                {
+                    tcs.TrySetResult(false);
+                    return;
+                }
+                try
+                {
+                    var pending = new RemoteConsentPending
+                    {
+                        Id = ++_remoteConsentIds,
+                        DeviceName = RemoteControlWords.CleanName(controllerName),
+                        Verb = "schedule " + verb,
+                        Arguments = string.IsNullOrWhiteSpace(operationName) ? "" : RemoteCommandsLog.Clean(operationName, 120),
+                        Risk = "writes-user-data",
+                        DeadlineUtc = DateTime.UtcNow.AddSeconds(seconds),
+                    };
+                    string title = Localization.Format(T, "{0} asks {1}", pending.DeviceName, "CyrFlip");
+                    string body = pending.Verb + (pending.Arguments.Length > 0 ? " (" + pending.Arguments + ")" : "");
+                    var prompt = new RemoteConsentPrompt(_config.UiLanguage, pending, title, body);
+                    bool settled = false;
+                    CancellationTokenRegistration ctr = default;
+                    void Settle(bool ok)
+                    {
+                        if (settled) return;
+                        settled = true;
+                        ctr.Dispose();
+                        _remotePending.Remove(pending);
+                        prompt.Dismiss();
+                        tcs.TrySetResult(ok);
+                        if (!_disposed) _externalControl?.RefreshFromSource();
+                    }
+                    pending.Answer = Settle;
+                    prompt.Answered += Settle;
+                    ctr = ct.Register(() => PostUi(() => Settle(false)));
+                    _remotePending.Add(pending);
+                    prompt.Show();
+                    _externalControl?.RefreshFromSource();
+                }
+                catch (Exception ex) when (ex is InvalidOperationException || ex is ArgumentException || ex is System.ComponentModel.Win32Exception)
+                {
+                    RemoteCommandsLog.Fault("schedule-consent-prompt", ex);
+                    tcs.TrySetResult(false);
+                }
+            }, null);
+            return tcs.Task;
+        }
+
         /// <summary>A request's arguments in words: <c>--minutes 30</c> as <c>minutes 30</c>, one line, no control character.</summary>
         internal static string ArgumentWords(string[] tokens)
             => RemoteCommandsLog.Clean(string.Join(" ", tokens.Select(t => t.StartsWith("--", StringComparison.Ordinal) ? t.Substring(2) : t)), 120) is string s && s != "?" ? s : "";
@@ -802,12 +1042,16 @@ namespace CyrFlip
     }
 
     /// <summary>The state line of section T1 (`WINDOW.md` section 4): the first of these that holds.</summary>
-    internal enum RemoteThisDeviceState { Off, NoServer, SignIn, Offline, Ready }
+    internal enum RemoteThisDeviceState { Off, NoServer, SignIn, SessionReplaced, Offline, Ready }
 
     /// <summary>What the External control window and its Settings group draw; built on the UI thread by the context.</summary>
     internal sealed class RemoteCommandsView
     {
         public bool Listening { get; set; }
+        /// <summary>True when local <c>RemoteAccessMode</c> is <c>personal</c> (<c>REMOTE-CONTROL</c> 0.29 rule 32).</summary>
+        public bool PersonalMode { get; set; }
+        /// <summary>True when any non-guest exchange entry has a linked <c>circle-v1</c> secret stored locally.</summary>
+        public bool HasLinkedCircle { get; set; }
         /// <summary>True when a refusal occurred while off and the single re-offer may be shown in T1 (REMOTE-CONTROL 0.15 rule 8).</summary>
         public bool OfferFirstSignInAfterRefusal { get; set; }
         public List<RemoteCommandsEntryView> Entries { get; } = new List<RemoteCommandsEntryView>();
@@ -828,6 +1072,8 @@ namespace CyrFlip
             List<RemoteCommandsEntryView> carrying = view.Entries.Where(e => e.ServerCommand).ToList();
             if (carrying.Count == 0) return RemoteThisDeviceState.NoServer;
             if (carrying.Any(AsksSignIn)) return RemoteThisDeviceState.SignIn;
+            if (!carrying.Any(e => e.State == RemoteStreamState.Online) && carrying.Any(e => e.State == RemoteStreamState.SessionReplaced))
+                return RemoteThisDeviceState.SessionReplaced;
             if (!carrying.Any(e => e.State == RemoteStreamState.Online) && carrying.Any(e => e.State == RemoteStreamState.Retrying))
                 return RemoteThisDeviceState.Offline;
             return RemoteThisDeviceState.Ready;
@@ -843,11 +1089,17 @@ namespace CyrFlip
 
     internal sealed class RemoteCommandsEntryView
     {
+        /// <summary>The <c>new-devices</c> default template of this carrier, as T3 shows it.</summary>
+        public RemoteCommandsDeviceView? NewDevices { get; set; }
         public string EntryId { get; set; } = "";
         public string Label { get; set; } = "";
         public bool NeedsSignIn { get; set; }
         /// <summary>The entry's server lists <c>command</c> (its last <c>welcome</c>, or the stream's own state).</summary>
         public bool ServerCommand { get; set; }
+        /// <summary>True once a server <c>welcome</c> has reported its feature list.</summary>
+        public bool ServerCircleKnown { get; set; }
+        /// <summary>True when the server's last <c>welcome</c> advertised both <c>sealed</c> and <c>circle</c>.</summary>
+        public bool ServerCircle { get; set; }
         public RemoteStreamState? State { get; set; }
         public List<RemoteCommandsDeviceView> Devices { get; } = new List<RemoteCommandsDeviceView>();
     }
@@ -863,6 +1115,10 @@ namespace CyrFlip
         public long LastSeenUtcTicks { get; set; }
         /// <summary>The device declares <c>command-v1</c> (target-capable vs controller-only for T3 presence, <c>WINDOW.md</c> 0.22 case W19).</summary>
         public bool CommandCapable { get; set; }
+        /// <summary>The device declares <c>circle-v1</c> (<c>DEVICE-EXCHANGE</c> 1.43).</summary>
+        public bool CircleCapable { get; set; }
+        /// <summary>True when the device passed live <c>circle.tag</c> verification at the local epoch.</summary>
+        public bool CircleVerified { get; set; }
         /// <summary>The granted classes (lowest level per class) and per-command levels (<c>ask</c>/<c>always</c>).</summary>
         public Dictionary<string, string> Classes { get; } = new Dictionary<string, string>(StringComparer.Ordinal);
         public Dictionary<string, string> Verbs { get; } = new Dictionary<string, string>(StringComparer.Ordinal);

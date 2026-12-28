@@ -30,6 +30,7 @@ namespace CyrFlip
         private string _uiLanguage;
         private ThemePalette _palette = ThemePalette.Light;
         private TrayChordList? _model;
+        private Point? _anchor;
 
         public TrayHotkeysPopup(string uiLanguage)
         {
@@ -80,6 +81,7 @@ namespace CyrFlip
         public void SetModel(TrayChordList model, Point? anchorPoint = null)
         {
             _model = model;
+            _anchor = anchorPoint ?? _anchor;
             RebuildControls(model);
 
             if (anchorPoint.HasValue)
@@ -98,72 +100,80 @@ namespace CyrFlip
             _table.Controls.Clear();
             _table.RowStyles.Clear();
 
+            // Ordinary pixels below follow the interface scale; the text follows through the window font.
+            UiMetrics metrics = UiMetrics.For(this);
+            int Px(int ordinary) => ordinary == 0 ? 0 : metrics.Logical(ordinary);
+            _table.Padding = new Padding(Px(12), Px(10), Px(12), Px(10));
+            // Enlarged text needs a wider and taller cap, or the rows are cut off.
+            double growth = Math.Max(1.0, metrics.InterfaceScale * metrics.TextScale);
+
             Screen currentScreen = Screen.FromPoint(Location.IsEmpty ? Cursor.Position : Location);
             Rectangle workArea = currentScreen.WorkingArea;
-            int maxCapHeight = (int)(workArea.Height * 0.60);
-            int maxCapWidth = (int)(workArea.Width * 0.40);
+            int maxCapHeight = (int)(workArea.Height * Math.Min(0.90, 0.60 * growth));
+            int maxCapWidth = (int)(workArea.Width * Math.Min(0.95, 0.40 * growth));
 
-            int rowIndex = 0;
-            int totalActiveRows = 0;
-            int displayedActiveRows = 0;
-            bool capped = false;
-
-            // Count total active items across all groups
-            foreach (TrayChordGroup group in model.Groups)
-                totalActiveRows += group.Rows.Count;
-
-            // Approximate line height ~22px
-            int estimatedHeight = 24 + (model.Groups.Count * 22) + (totalActiveRows * 22);
-            int allowedRows = totalActiveRows;
-            if (estimatedHeight > maxCapHeight)
-            {
-                // Leave room for group headers and the overflow row
-                int rowBudget = Math.Max(4, (maxCapHeight - 24 - (model.Groups.Count * 22) - 24) / 22);
-                if (rowBudget < totalActiveRows)
-                {
-                    allowedRows = rowBudget;
-                    capped = true;
-                }
-            }
-
-            // Collect what the table will hold before touching controls: measuring is done once
-            // per string below (S0064 H-4), so the row set must be known first.
+            // Every row is built as data first and measured once (S0064 H-4): which of them are
+            // shown is decided from the measured heights, not from a guessed line height.
             var rows = new List<RowSpec>();
+            int totalActiveRows = 0;
             foreach (TrayChordGroup group in model.Groups)
             {
-                if (displayedActiveRows >= allowedRows && capped)
-                    break;
-
-                rows.Add(RowSpec.Header(group.Title, rowIndex == 0));
-                rowIndex++;
-
+                rows.Add(RowSpec.Header(group.Title, rows.Count == 0));
                 foreach (TrayChordRow row in group.Rows)
                 {
-                    if (displayedActiveRows >= allowedRows && capped)
-                        break;
-
                     if (string.IsNullOrEmpty(row.ChordDisplay))
                         rows.Add(RowSpec.Full(row.ActionDisplay, row.IsMuted));
                     else
                         rows.Add(RowSpec.Pair(row.ChordDisplay, row.ActionDisplay, row.IsClash, row.IsMuted));
-
-                    displayedActiveRows++;
-                    rowIndex++;
+                    totalActiveRows++;
                 }
             }
 
-            if (capped && totalActiveRows > displayedActiveRows)
-                rows.Add(RowSpec.Cap(Localization.Format(_uiLanguage, "{0} more in Settings", totalActiveRows - displayedActiveRows)));
-
-            // One measure per string with the one font every label uses; the chord and action
-            // columns take the widest of their cells, and a spanning row wider than the pair
-            // widens the action column. Sizes are then fixed, so the layout engine only sums
-            // them - the labels never auto-measure, and GetPreferredSize below never touches text.
             Font font = Font;
-            int colChord = 0, colAction = 0;
             foreach (RowSpec row in rows)
             {
                 row.TextSize = TextRenderer.MeasureText(row.Action, font);
+                if (row.Chord != null)
+                    row.ChordSize = TextRenderer.MeasureText(row.Chord, font);
+                row.TopMargin = Px(row.IsHeader ? (row.First ? 0 : 6) : 1);
+                row.BottomMargin = Px(row.IsHeader ? 2 : 1);
+            }
+
+            // The height the table may take: the cap, less its padding and the popup's 2 px border.
+            int budget = maxCapHeight - 2 - _table.Padding.Vertical;
+            int needed = 0;
+            foreach (RowSpec row in rows)
+                needed += row.Height;
+
+            if (needed > budget)
+            {
+                // Reserve the overflow row, then keep the leading rows that fit.
+                RowSpec cap = RowSpec.Cap(Localization.Format(_uiLanguage, "{0} more in Settings", totalActiveRows));
+                cap.TextSize = TextRenderer.MeasureText(cap.Action, font);
+                cap.TopMargin = Px(6);
+
+                int kept = 0, used = cap.Height;
+                while (kept < rows.Count && used + rows[kept].Height <= budget)
+                    used += rows[kept++].Height;
+                // A group title with none of its rows under it says nothing.
+                while (kept > 0 && rows[kept - 1].IsHeader)
+                    kept--;
+                rows.RemoveRange(kept, rows.Count - kept);
+
+                int shown = 0;
+                foreach (RowSpec row in rows)
+                    if (!row.IsHeader) shown++;
+                cap.Action = Localization.Format(_uiLanguage, "{0} more in Settings", totalActiveRows - shown);
+                cap.TextSize = TextRenderer.MeasureText(cap.Action, font);
+                rows.Add(cap);
+            }
+
+            // The chord and action columns take the widest of their cells, and a spanning row wider
+            // than the pair widens the action column. Sizes are fixed, so the layout engine only sums
+            // them - the labels never auto-measure, and GetPreferredSize below never touches text.
+            int colChord = 0, colAction = 0;
+            foreach (RowSpec row in rows)
+            {
                 if (row.IsHeader || row.IsCap || row.Chord == null)
                 {
                     int spanWidth = row.TextSize.Width + 2;
@@ -171,8 +181,7 @@ namespace CyrFlip
                 }
                 else
                 {
-                    row.ChordSize = TextRenderer.MeasureText(row.Chord, font);
-                    colChord = Math.Max(colChord, row.ChordSize.Width + 2 + 10); // the chord label's right margin
+                    colChord = Math.Max(colChord, row.ChordSize.Width + 2 + Px(10)); // the chord label's right margin
                     colAction = Math.Max(colAction, row.TextSize.Width + 2);
                 }
             }
@@ -181,8 +190,8 @@ namespace CyrFlip
             foreach (RowSpec row in rows)
             {
                 _table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-                int topMargin = row.IsHeader ? (row.First ? 0 : 6) : (row.IsCap ? 6 : 1);
-                int bottomMargin = row.IsHeader ? 2 : (row.IsCap ? 0 : 1);
+                int topMargin = row.TopMargin;
+                int bottomMargin = row.BottomMargin;
 
                 if (row.IsHeader || row.IsCap)
                 {
@@ -225,7 +234,7 @@ namespace CyrFlip
                         TextAlign = ContentAlignment.MiddleRight,
                         ForeColor = textColor,
                         Font = font,
-                        Margin = new Padding(0, topMargin, 10, bottomMargin),
+                        Margin = new Padding(0, topMargin, Px(10), bottomMargin),
                     };
                     var actionLabel = new Label
                     {
@@ -249,8 +258,8 @@ namespace CyrFlip
             _table.ResumeLayout(true);
             Size preferred = _table.GetPreferredSize(new Size(maxCapWidth, maxCapHeight));
             Size = new Size(
-                Math.Min(maxCapWidth, Math.Max(200, preferred.Width + 2)),
-                Math.Min(maxCapHeight, Math.Max(60, preferred.Height + 2)));
+                Math.Min(maxCapWidth, Math.Max(Px(200), preferred.Width + 2)),
+                Math.Min(maxCapHeight, Math.Max(Px(60), preferred.Height + 2)));
         }
 
         /// <summary>One visual row of the popup, measured once before any control is built (S0064 H-4).</summary>
@@ -260,6 +269,9 @@ namespace CyrFlip
             public string Action = "";
             public bool Clash, Muted, IsHeader, IsCap, First;
             public Size TextSize, ChordSize;
+            public int TopMargin, BottomMargin;
+
+            public int Height => TopMargin + Math.Max(TextSize.Height, ChordSize.Height) + BottomMargin;
 
             public static RowSpec Header(string title, bool first) => new RowSpec { Action = title, IsHeader = true, First = first };
             public static RowSpec Full(string action, bool muted) => new RowSpec { Action = action, Muted = muted };
@@ -308,8 +320,20 @@ namespace CyrFlip
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            using var borderPen = new Pen(_palette.Border);
+            // High contrast: WindowFrame can be the same black as the desktop, so the frame takes the text ink (visible).
+            var frame = _palette.Kind == ThemeKind.HighContrast ? _palette.TextPrimary : _palette.Border;
+            using var borderPen = new Pen(frame);
             e.Graphics.DrawRectangle(borderPen, 0, 0, Width - 1, Height - 1);
+        }
+
+        /// <summary>The profile arrives with the handle, after the first render: the rows carry their own font, so they are built again.</summary>
+        protected override void OnUiProfileApplied(UiMetrics metrics)
+        {
+            base.OnUiProfileApplied(metrics);
+            if (_model == null) return;
+            RebuildControls(_model);
+            if (_anchor.HasValue) PositionBeside(_anchor.Value);
+            Invalidate();
         }
 
         protected override void OnThemeApplied(ThemePalette palette)

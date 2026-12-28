@@ -21,21 +21,77 @@ param()
 $ErrorActionPreference = 'Stop'
 
 $RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+. (Join-Path $RepoRoot 'scripts\FileDoCli.ps1')
 Import-Module (Join-Path $RepoRoot 'scripts\checks\CheckVerdict.psm1') -Force
 Set-CheckSubject 'positioning'
 
+$script:pathKinds = @{}
+$script:textCache = @{}
+function Add-PathKinds([string[]]$paths) {
+    $toQuery = [System.Collections.Generic.List[string]]::new()
+    $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($p in $paths) {
+        if ([string]::IsNullOrWhiteSpace($p)) { continue }
+        $key = $p -replace '/', '\'
+        if (-not $script:pathKinds.ContainsKey($key) -and $seen.Add($key)) { $toQuery.Add($key) }
+    }
+    if ($toQuery.Count -gt 0) {
+        $found = Test-FileDoPaths -Path $toQuery.ToArray()
+        foreach ($k in $found.Keys) { $script:pathKinds[$k] = $found[$k] }
+    }
+}
+function Get-PathKind([string]$fullPath) {
+    $key = $fullPath -replace '/', '\'
+    if (-not $script:pathKinds.ContainsKey($key)) { Add-PathKinds @($key) }
+    return $script:pathKinds[$key]
+}
+
+function Add-PreloadedTexts([string[]]$paths) {
+    $toRead = [System.Collections.Generic.List[string]]::new()
+    $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($p in $paths) {
+        if ([string]::IsNullOrWhiteSpace($p)) { continue }
+        $key = $p -replace '/', '\'
+        if ((Get-PathKind $key) -eq 'file' -and -not $script:textCache.ContainsKey($key) -and $seen.Add($key)) {
+            $toRead.Add($key)
+        }
+    }
+    if ($toRead.Count -gt 0) {
+        $loaded = Read-FileDoFiles -Path $toRead.ToArray() -As Text
+        foreach ($k in $loaded.Keys) { $script:textCache[$k] = $loaded[$k] }
+    }
+}
+
 function Read-Text([string]$relative) {
     $path = Join-Path $RepoRoot $relative
-    if (-not (Test-Path -LiteralPath $path)) {
+    if ((Get-PathKind $path) -eq 'none') {
         Add-CheckFinding -Severity notverified -Name "missing-$relative" -Reason "$relative does not exist"
         return $null
     }
-    return [System.Net.WebUtility]::HtmlDecode([IO.File]::ReadAllText($path))
+    $key = $path -replace '/', '\'
+    if (-not $script:textCache.ContainsKey($key)) {
+        $loaded = Read-FileDoFiles -Path @($key) -As Text
+        $script:textCache[$key] = $loaded[$key]
+    }
+    return [System.Net.WebUtility]::HtmlDecode($script:textCache[$key])
 }
 
 function Test-Contains([string]$text, [string]$phrase) {
     return $null -ne $text -and $text.IndexOf($phrase, [StringComparison]::OrdinalIgnoreCase) -ge 0
 }
+
+# Batch the known source and surface guards into one FileDO exists call to keep the fast gate <= 5 s.
+$fixedSurfaces = @('site/index.html', 'site/guide.html', 'site/ru/guide.html', 'site/uk/guide.html',
+                   'README.md', 'README_RU.md', 'README_UK.md', 'publishing/msix/AppxManifest.xml',
+                   'publishing/msix/store-listing-export.csv', 'publishing/msix/store-listings.md',
+                   'publishing/winget/SerZhyAle.CyrFlip.locale.en-US.yaml', 'publishing/winget/SerZhyAle.CyrFlip.locale.ru-RU.yaml',
+                   'publishing/winget/SerZhyAle.CyrFlip.locale.uk-UA.yaml', 'vscode-extension/package.json',
+                   'vscode-extension/README.md', 'src/CyrFlip/Localization.General.cs')
+$optionalStoreListings = @('publishing/store/listing-en-US.txt', 'publishing/store/listing-ru-RU.txt', 'publishing/store/listing-uk-UA.txt')
+$csvPath = Join-Path $RepoRoot 'publishing/msix/store-listing-export.csv'
+$initialPaths = @((@('POSITIONING.md') + $fixedSurfaces + $optionalStoreListings) | ForEach-Object { Join-Path $RepoRoot ($_ -replace '/', '\') })
+Add-PathKinds $initialPaths
+Add-PreloadedTexts $initialPaths
 
 # --- the source -----------------------------------------------------------------------------------
 $source = Read-Text 'POSITIONING.md'
@@ -47,6 +103,14 @@ if (-not $block.Success) {
 }
 $facts = $block.Groups[1].Value | ConvertFrom-Json
 $locales = @($facts.descriptor.PSObject.Properties.Name)
+$standalone = @($locales | Where-Object { $_ -ne 'en' })   # RU and UK have their own landing files too
+$listingFiles = @(Get-FileDoList -Path (Join-Path $RepoRoot 'publishing/msix/listing') -Name '*.txt' -Type file)
+$dynamicPaths = [System.Collections.Generic.List[string]]::new()
+foreach ($anchor in $facts.frozen) { if ($anchor.file) { $dynamicPaths.Add((Join-Path $RepoRoot ([string]$anchor.file -replace '/', '\'))) } }
+foreach ($code in $standalone) { $dynamicPaths.Add((Join-Path $RepoRoot "site\$code\index.html")) }
+foreach ($file in $listingFiles) { $dynamicPaths.Add((Join-Path $RepoRoot "publishing\msix\listing\$($file.name)")) }
+Add-PathKinds $dynamicPaths.ToArray()
+Add-PreloadedTexts $dynamicPaths.ToArray()
 foreach ($code in $locales) {
     $mark = $facts.mark.$code
     if (-not $mark) { Add-CheckFinding -Severity fail -Name "mark-$code" -Reason "POSITIONING.md has no mark for '$code'" }
@@ -72,24 +136,18 @@ foreach ($anchor in $facts.frozen) {
 }
 
 # --- the surfaces ---------------------------------------------------------------------------------
-$standalone = @($locales | Where-Object { $_ -ne 'en' })   # RU and UK have their own landing files too
 $surfaces = [ordered]@{}
-foreach ($rel in @('site/index.html', 'site/guide.html', 'site/ru/guide.html', 'site/uk/guide.html',
-                   'README.md', 'README_RU.md', 'README_UK.md', 'publishing/msix/AppxManifest.xml',
-                   'publishing/msix/store-listing-export.csv', 'publishing/msix/store-listings.md',
-                   'publishing/winget/SerZhyAle.CyrFlip.locale.en-US.yaml', 'publishing/winget/SerZhyAle.CyrFlip.locale.ru-RU.yaml',
-                   'publishing/winget/SerZhyAle.CyrFlip.locale.uk-UA.yaml', 'vscode-extension/package.json',
-                   'vscode-extension/README.md', 'src/CyrFlip/Localization.General.cs')) {
+foreach ($rel in $fixedSurfaces) {
     $surfaces[$rel] = Read-Text $rel
 }
-foreach ($rel in @('publishing/store/listing-en-US.txt', 'publishing/store/listing-ru-RU.txt', 'publishing/store/listing-uk-UA.txt')) {
-    if (Test-Path -LiteralPath (Join-Path $RepoRoot $rel)) {
+foreach ($rel in $optionalStoreListings) {
+    if ((Get-PathKind (Join-Path $RepoRoot ($rel -replace '/', '\'))) -ne 'none') {
         $surfaces[$rel] = Read-Text $rel
     }
 }
 foreach ($code in $standalone) { $surfaces["site/$code/index.html"] = Read-Text "site/$code/index.html" }
-foreach ($file in @(Get-ChildItem (Join-Path $RepoRoot 'publishing/msix/listing') -Filter '*.txt' -File)) {
-    $surfaces["publishing/msix/listing/$($file.Name)"] = Read-Text "publishing/msix/listing/$($file.Name)"
+foreach ($file in $listingFiles) {
+    $surfaces["publishing/msix/listing/$($file.name)"] = Read-Text "publishing/msix/listing/$($file.name)"
 }
 
 # --- 2. retired phrases ---------------------------------------------------------------------------
@@ -131,8 +189,7 @@ foreach ($pair in @(@('README.md', 'en'), @('README_RU.md', 'ru'), @('README_UK.
 
 # Store listing: every column's short description and the first paragraph of its description.
 $columnLocale = @{ 'en-us' = 'en'; 'pt-br' = 'pt'; 'pt' = 'pt'; 'zh-hans' = 'zh' }
-$csvPath = Join-Path $RepoRoot 'publishing/msix/store-listing-export.csv'
-if (Test-Path $csvPath) {
+if ((Get-PathKind $csvPath) -ne 'none') {
     $rows = Import-Csv $csvPath
     $columns = @($rows[0].PSObject.Properties.Name | Select-Object -Skip 4)
     $short = $rows | Where-Object Field -eq 'ShortDescription'

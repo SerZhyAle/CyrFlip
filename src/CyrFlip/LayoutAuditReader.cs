@@ -45,7 +45,9 @@ namespace CyrFlip
             var stack = new Stack<(AutomationElement Node, AuditElement? Parent, int Depth)>();
             bool truncated = false;
 
-            PushChildren(root, null, 0, stack, ref truncated);
+            CacheRequest cache = CreateCacheRequest();
+            PushChildren(root, null, 0, cache, stack, token, ref truncated);
+            if (token.IsCancellationRequested) return LayoutReadResult.Fail(WindowReadStatus.TimedOut);
             while (stack.Count > 0)
             {
                 if (token.IsCancellationRequested) return LayoutReadResult.Fail(WindowReadStatus.TimedOut);
@@ -61,7 +63,7 @@ namespace CyrFlip
                     elements.Add(element);
                     below = element;
                 }
-                if (depth < MaxDepth) PushChildren(node, below, depth + 1, stack, ref truncated);
+                if (depth < MaxDepth) PushChildren(node, below, depth + 1, cache, stack, token, ref truncated);
             }
 
             AuditFont fallback = fonts.Count > 0
@@ -128,17 +130,55 @@ namespace CyrFlip
 
         // ------------------------------------------------------------------ the tree
 
-        private static void PushChildren(AutomationElement parent, AuditElement? owner, int depth,
-            Stack<(AutomationElement, AuditElement?, int)> stack, ref bool truncated)
+        private static CacheRequest CreateCacheRequest()
         {
+            var cache = new CacheRequest
+            {
+                TreeFilter = Automation.ControlViewCondition,
+                TreeScope = TreeScope.Element,
+                AutomationElementMode = AutomationElementMode.Full,
+            };
+            cache.Add(AutomationElement.ControlTypeProperty);
+            cache.Add(AutomationElement.IsPasswordProperty);
+            cache.Add(AutomationElement.BoundingRectangleProperty);
+            cache.Add(AutomationElement.LocalizedControlTypeProperty);
+            cache.Add(AutomationElement.NameProperty);
+            cache.Add(AutomationElement.AutomationIdProperty);
+            cache.Add(AutomationElement.IsEnabledProperty);
+            cache.Add(AutomationElement.IsOffscreenProperty);
+            cache.Add(AutomationElement.IsKeyboardFocusableProperty);
+            cache.Add(AutomationElement.NativeWindowHandleProperty);
+            cache.Add(AutomationElement.FrameworkIdProperty);
+            cache.Add(AutomationElement.IsTogglePatternAvailableProperty);
+            cache.Add(AutomationElement.IsScrollPatternAvailableProperty);
+            cache.Add(ScrollPattern.HorizontallyScrollableProperty);
+            cache.Add(ScrollPattern.VerticallyScrollableProperty);
+            return cache;
+        }
+
+        private static bool CachedBool(AutomationElement node, AutomationProperty property)
+            => node.GetCachedPropertyValue(property) is bool flag && flag;
+
+        private static void PushChildren(AutomationElement parent, AuditElement? owner, int depth,
+            CacheRequest cache, Stack<(AutomationElement, AuditElement?, int)> stack,
+            CancellationToken token, ref bool truncated)
+        {
+            if (token.IsCancellationRequested) return;
             var children = new List<AutomationElement>();
             try
             {
-                TreeWalker walker = TreeWalker.ControlViewWalker;
-                for (AutomationElement? child = walker.GetFirstChild(parent); child != null; child = walker.GetNextSibling(child))
+                // Fetch direct children with all audited properties in one UIA call instead of per-sibling
+                // TreeWalker + per-property IPC (MSAA proxies can degrade GetNextSibling badly on large grids).
+                using (cache.Activate())
                 {
-                    if (children.Count >= MaxChildrenPerNode) { truncated = true; break; }
-                    children.Add(child);
+                    AutomationElementCollection found = parent.FindAll(TreeScope.Children, Automation.ControlViewCondition);
+                    int count = found.Count;
+                    for (int i = 0; i < count; i++)
+                    {
+                        if (token.IsCancellationRequested) return;
+                        if (children.Count >= MaxChildrenPerNode) { truncated = true; break; }
+                        children.Add(found[i]);
+                    }
                 }
             }
             catch (Exception ex) when (!(ex is OutOfMemoryException))
@@ -154,11 +194,12 @@ namespace CyrFlip
             skipSubtree = false;
             try
             {
-                AutomationElement.AutomationElementInformation now = node.Current;
+                AutomationElement.AutomationElementInformation now = node.Cached;
                 ControlType type = now.ControlType;
                 if (type == ControlType.ScrollBar || type == ControlType.Thumb || type == ControlType.Separator
-                    || type == ControlType.TitleBar)
+                    || type == ControlType.TitleBar || type == ControlType.ToolTip)
                 {
+                    // A hover tooltip covers the window for a moment and is no part of its layout.
                     skipSubtree = true;
                     return null;
                 }
@@ -168,7 +209,7 @@ namespace CyrFlip
                 if (WindowUiaReader.TryValidBounds(now.BoundingRectangle, out int x, out int y, out int w, out int h))
                     bounds = new Rectangle(x, y, w, h);
 
-                bool hasToggle = type == ControlType.Custom && node.TryGetCurrentPattern(TogglePattern.Pattern, out _);
+                bool hasToggle = type == ControlType.Custom && CachedBool(node, AutomationElement.IsTogglePatternAvailableProperty);
                 string localized = type == ControlType.Text || type == ControlType.Custom ? now.LocalizedControlType ?? "" : "";
                 var element = new AuditElement(
                     WindowUiaReader.NormalizeKind(type, localized, password, hasToggle), (now.Name ?? "").Trim(), bounds)
@@ -179,8 +220,11 @@ namespace CyrFlip
                     Focusable = now.IsKeyboardFocusable,
                 };
 
-                if (node.TryGetCurrentPattern(ScrollPattern.Pattern, out object scroll) && scroll is ScrollPattern pattern)
-                    element.Scrolls = pattern.Current.HorizontallyScrollable || pattern.Current.VerticallyScrollable;
+                if (CachedBool(node, AutomationElement.IsScrollPatternAvailableProperty))
+                {
+                    element.ScrollsAcross = CachedBool(node, ScrollPattern.HorizontallyScrollableProperty);
+                    element.ScrollsDown = CachedBool(node, ScrollPattern.VerticallyScrollableProperty);
+                }
 
                 var native = new IntPtr(now.NativeWindowHandle);
                 if (native != IntPtr.Zero && native != top)

@@ -51,7 +51,22 @@ namespace CyrFlip.Tests
             public bool On = true;
             public readonly List<bool> Set = new List<bool>();
             public bool ClipboardHistoryOn => On;
-            public void SetPaused(bool paused) => Set.Add(paused);
+            public bool Saves = true;
+            public bool SetPaused(bool paused)
+            {
+                Set.Add(paused);
+                return Saves;
+            }
+        }
+
+        [Fact]
+        public void APauseThatWasNotSavedIsNeverAnsweredDone()
+        {
+            AppCommandResponse answer = AppCommandsClipboardHistory.PauseHistory(
+                Inv("clipboard-history", "pause", "--paused", "true"), new FakeHistoryHost { Saves = false }, T);
+
+            Assert.Equal(AppCommandReasons.StoreFailed, answer.Reason);
+            Assert.Equal(AppCommandExit.Failed, answer.ExitCode);
         }
 
         private sealed class FakeRestore

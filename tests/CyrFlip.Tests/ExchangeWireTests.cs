@@ -165,12 +165,26 @@ namespace CyrFlip.Tests
             Assert.Equal("enroll", f.Type);
             Assert.Equal("cyrflip-windows", f.Str("product"));
             Assert.Equal(new[] { "clipboard", "notes" }, f.Strings("roles")); // notes always, ticket S0105 A1
-            // command-v1 since REMOTE-CONTROL 0.4 (ticket CYRFLP-0140): declared beside e2e-v1, never without it
-            Assert.Equal(new[] { "e2e-v1", "command-v1" }, f.Strings("capabilities"));
+            // command-v1 since REMOTE-CONTROL 0.4 (CYRFLP-0140) and circle-v1 since DEVICE-EXCHANGE 1.43 (CYRFLP-0601)
+            Assert.Equal(new[] { "e2e-v1", "command-v1", "circle-v1" }, f.Strings("capabilities"));
             Assert.Equal(1, f.Obj("e2eKey")!.Long("v"));
             Assert.Equal("BAAA", f.Obj("e2eKey")!.Str("kem"));
             Assert.Equal("windows", f.Str("platform"));
             Assert.True(frame.Length - 4 <= ExchangeWire.MaxFramePreAuth);
+        }
+
+        [Fact]
+        public void EnrollWithPairingCodeSendsPairingCodeAndOmitsPassword()
+        {
+            byte[] frame = ExchangeWire.Encode(ExchangeMembers.Enroll("alice", "", "L866lMziLsSZZSADAoyL9A", "PC", "26.10.16.1", "BAAA", pairingCode: "HYEDM9WP"));
+            ExchangeFrame f = ExchangeWire.Decode(frame.Skip(4).ToArray());
+            Assert.Equal("enroll", f.Type);
+            Assert.Equal("HYEDM9WP", f.Str("pairingCode"));
+            Assert.False(f.Has("password"));
+            Assert.True(frame.Length - 4 <= ExchangeWire.MaxFramePreAuth);
+
+            Assert.Throws<ArgumentException>(() =>
+                ExchangeMembers.Enroll("alice", "pw", "L866lMziLsSZZSADAoyL9A", "PC", "26.10.16.1", "BAAA", pairingCode: "HYEDM9WP"));
         }
 
         [Fact]

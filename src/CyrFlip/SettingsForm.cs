@@ -25,7 +25,7 @@ namespace CyrFlip
         private readonly CheckBox _enableHotkeys = Check("Listen for global hotkeys");
         private readonly CheckBox _caseEnabled = Check("Case flip");
         private readonly CheckBox _historyEnabled = Check("Clipboard history");
-        private readonly CheckBox _deferRdp = Check("Yield hotkeys to the remote desktop (mstsc/msrdc)");
+        private readonly CheckBox _deferRdp = Check("Yield hotkeys to Remote Desktop");
         private readonly CheckBox _convertSymbols = Check("Convert punctuation along with the text");
         // ---- Text context menu (CyrFlip's own menu over the selection) ----
         private readonly CheckBox _contextMenuEnabled = Check("CyrFlip's own context menu over the selected text");
@@ -40,6 +40,7 @@ namespace CyrFlip
         /// <summary>The one setting of APP-COMMANDS rule 13 (S0107): off until the person turns it on.</summary>
         private readonly CheckBox _externalCommands = Check("Let other programs ask CyrFlip to work with my files, screen, clipboard or the network");
         private readonly Label _backupState = new Label { AutoSize = true, Margin = new Padding(3, 3, 3, 0) };
+        private readonly TextBox _tempFolderBox = new TextBox { ReadOnly = true, Width = 340, Margin = new Padding(3, 0, 3, 3) };
         private readonly ComboBox _uiLanguage = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 190 };
         // The theme (ticket S0020, the owner's rework of 2026-10-08): a drop-down in the shape of the
         // chord one - a translated caption over the invariant token, refilled by ReloadThemeCombo.
@@ -60,6 +61,8 @@ namespace CyrFlip
         private readonly CheckBox _history = Check("Enable clipboard history");
         private readonly CheckBox _pause = Check("Pause history capture");
         private readonly CheckBox _historyStartup = Check("Show clipboard history on startup");
+        // Built by ClipboardPage; greyed with the history switch.
+        private Button _historySearch = null!, _historyClear = null!;
         private readonly TrackBar _opacity = new TrackBar { Minimum = ThemePalette.TranslucentWindowMinOpacity, Maximum = 100, TickFrequency = 2, SmallChange = 5, LargeChange = 10, Width = 245 };
         private readonly Label _opacityValue = new Label { AutoSize = true };
         private readonly Label _caseHotkeyValue = new Label { AutoSize = true };
@@ -375,10 +378,13 @@ namespace CyrFlip
                 Setting(_autostart, Autostart.ManagedByWindows
                     ? "Windows itself owns autostart for the Microsoft Store build. The checkbox shows the current state, and clicking it opens Settings ▸ Apps ▸ Startup, where autostart is turned on or off."
                     : "Adds CyrFlip to startup for the current Windows user only. It starts in the background and appears in the notification area at the next sign-in."),
-                ShortcutSettings()),
+                ShortcutSettings(),
+                Setting(_defenderExclusion = Button("Add to Windows Defender exclusions...", AppGlyphs.Add, OnAddDefenderExclusion),
+                    "Adds CyrFlip's executable files to Windows Defender exclusions so real-time scanning does not slow down or block the app. Windows will ask for administrator permission.")),
                 Group("general/power", "Power and screen",
                 Setting(_keepAwake, "While on, Windows will not sleep or hibernate on idle - handy for long downloads, copies or renders. The state is saved: a switch left on keeps the computer awake after a restart too - CyrFlip will not watch your battery for you."),
                 Setting(_keepScreen, "The screen does not turn off or lock on idle, just like while watching a video. It does not override a password lock (Win+L or a security policy). The state is saved: a switch left on keeps the screen alive after a restart too.")),
+                Group("general/temp", "Temporary files (TEMP)", TempFolderGroupControls()),
                 Group("general/commands", "Commands from other programs",
                     Setting(_externalCommands, "Off by default. When on, scripts may ask CyrFlip to use your files, screen, clipboard or the network."),
                     GuideLink("commands", "guide.commands")),
@@ -391,13 +397,15 @@ namespace CyrFlip
                     GuideLink("settings-transfer", "guide.settings-transfer"))), 0);
             OpenTrace.End("SettingsForm", "page:General", generalStart);
             _restoreSettings.Name = "group.transfer";
+            _defenderExclusion.Name = "setting.defender-exclusion";
+            _tempFolderBox.Name = "setting.temp-folder";
             _cursor.Name = "setting.cursor-marker";
             _caret.Name = "setting.caret-marker";
             _dot.Name = "setting.dot-mode";
             _markerSize.Name = "setting.marker-size";
             long indicatorsStart = OpenTrace.Begin();
             pages[SettingsPageKey.Indicators] = WithIcon(Page("Indicators", "Options that help you see the active layout before typing.",
-                Setting(_cursor, "Replaces the standard I-beam with a cursor carrying a small language marker. The normal mouse arrow is unchanged."),
+                Setting(_cursor, "Replaces the standard text cursor with a cursor carrying a small language marker. The normal mouse arrow is unchanged."),
                 Setting(_caret, "Draws a small marker beside the blinking caret. It works in apps that expose the caret position to Windows."),
                 Setting(_dot, "Shows a compact colour dot beside the caret instead of the language letters - handy if the letters distract you."),
                 Setting(MarkerSizeRow(), "Size of the marker beside the caret and on the text mouse pointer. It also follows the display scaling, and the mouse pointer follows the pointer size from Windows accessibility settings too. Applied immediately.")), 1);
@@ -505,7 +513,11 @@ namespace CyrFlip
             _wheelFilter = new SettingsWheelFilter(this);
             Application.AddMessageFilter(_wheelFilter);
 
-            _cursor.CheckedChanged += (_, _) => Changed(_setCursor, _cursor.Checked);
+            _cursor.CheckedChanged += (_, _) =>
+            {
+                if (!_loading && _cursor.Checked && _cursor.IsHandleCreated) _cursor.Update();
+                Changed(_setCursor, _cursor.Checked);
+            };
             if (Autostart.ManagedByWindows)
             {
                 // Packaged build: the startupTask is Windows' to flip, not ours. The checkbox reports
@@ -1446,6 +1458,7 @@ namespace CyrFlip
             _settingsBackup.Checked = _config.SettingsBackupEnabled;
             _externalCommands.Checked = _config.EnableExternalCommands;
             RefreshBackupState();
+            RefreshTempFolderState();
             _startMenuShortcut.Checked = AppShortcuts.Exists(ShortcutPlace.StartMenu);
             _desktopShortcut.Checked = AppShortcuts.Exists(ShortcutPlace.Desktop);
             _autostart.Checked = Autostart.IsEnabled;
@@ -1468,6 +1481,7 @@ namespace CyrFlip
             _caseHotkeyValue.Text = _config.CaseHotkey; _historyHotkeyValue.Text = _config.ClipboardHistoryHotkey;
             _version.Text = VersionLine();
             _pause.Enabled = _history.Checked; _historyStartup.Enabled = _history.Checked; _opacity.Enabled = _history.Checked;
+            _historySearch.Enabled = _history.Checked; _historyClear.Enabled = _history.Checked;
             _enableHotkeys.Checked = _config.EnableHotkeys;
             _caseEnabled.Checked = _config.EnableCaseHotkey; _historyEnabled.Checked = _config.EnableHistoryHotkey;
             _deferRdp.Checked = _config.DeferToRemoteDesktop;
@@ -1728,6 +1742,7 @@ namespace CyrFlip
             _screenshotFullAnnotateHotkeyValue.Text = _config.ScreenshotFullAnnotateHotkey;
             _screenshotFolderHotkeyValue.Text = _config.ScreenshotFolderHotkey;
             _screenshotFolderBox.Text = ScreenshotFolderShown();
+            RefreshTempFolderState();
             _opacityValue.Text = _opacity.Value + "%";
             _tlTransparencyValue.Text = _tlTransparency.Value + "%";
             _markerSizeValue.Text = MarkerSizeName(_markerSize.Value);
@@ -1820,7 +1835,8 @@ namespace CyrFlip
             _launcherSearch.AccessibleName = Translate("Search:").TrimEnd(':', ' ');
             if (_launcherUp != null) _launcherUp.AccessibleName = Translate("Move up");
             if (_launcherDown != null) _launcherDown.AccessibleName = Translate("Move down");
-            _screenshotFolderBox.AccessibleName = Translate("Folder for screen region captures");
+            _screenshotFolderBox.AccessibleName = Translate("Folder for screenshots");
+            _tempFolderBox.AccessibleName = Translate("Temporary files folder (TEMP)");
             _launcherList.AccessibleName = Translate("Quick launch");
         }
 
@@ -3125,7 +3141,7 @@ namespace CyrFlip
         /// </summary>
         private void SaveConfig()
         {
-            if (SaveNotice.ShouldTell(_config.Save(), ref _saveFailureTold))
+            if (SaveNotice.ShouldTell(_config.SaveQuietly(), ref _saveFailureTold))
                 Fail(Translate("The setting could not be saved - it will work until CyrFlip is restarted."),
                     () => { _saveFailureTold = false; SaveConfig(); });
         }
@@ -3378,7 +3394,6 @@ namespace CyrFlip
             _textMenuHotkeyEnabled.Name = "setting.keyboard-menu-chord";
             var page = Page("Selection menu", "CyrFlip's own menu over the selected text: copy, cut, paste, conversion, case, translation and quick launch.");
             ContentPanel(page).Controls.Add(Group("selection/mouse", "Menu over a selection",
-                new Label { Text = "Off by default: while it is off, CyrFlip does not watch the mouse.", AutoSize = true, UseMnemonic = false, MaximumSize = new Size(890, 0), ForeColor = ThemePalette.Light.TextMuted, Margin = new Padding(3, 4, 3, 2) },
                 Setting(_contextMenuEnabled, "The mouse chord opens CyrFlip's menu next to the pointer: copy, cut, paste, layout conversion, letter case, translation, quick launch. The application's own menu does not appear. While the box is clear, CyrFlip does not watch the mouse at all."),
                 Setting(ContextMenuChordRow(), "Ctrl with the right button is claimed by nothing in Windows. Shift with the right button takes the extended menu away from File Explorer, and the middle button takes away autoscroll and opening a link in a new tab.")));
             ContentPanel(page).Controls.Add(Group("selection/keyboard", "From the keyboard",
@@ -3389,7 +3404,7 @@ namespace CyrFlip
 
         private TabPage ClipboardPage()
         {
-            var page = Page("Clipboard", "History is stored locally only and encrypted with Windows DPAPI for your account.");
+            var page = Page("Clipboard", "History is stored locally only and encrypted by Windows for your user account.");
             var panel = ContentPanel(page);
             _history.Name = "setting.history-on";
             _pause.Name = "setting.history-pause";
@@ -3403,7 +3418,7 @@ namespace CyrFlip
             var opacityLine = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(0, 7, 0, 0) };
             opacityLine.Controls.Add(new Label { Text = "History window transparency:", AutoSize = true, Tag = "caption", Padding = new Padding(0, 8, 5, 0) });
             opacityLine.Controls.Add(_opacity); opacityLine.Controls.Add(_opacityValue);
-            Button searchHistory = Button("Search history", AppGlyphs.Search, _openHistorySearch);
+            Button searchHistory = _historySearch = Button("Search history", AppGlyphs.Search, _openHistorySearch);
             searchHistory.Name = "setting.history-search";
             // The chord that opens the window leads its group (S0062 L18); the window's own options follow.
             panel.Controls.Add(Group("clipboard/window", "History window",
@@ -3412,7 +3427,7 @@ namespace CyrFlip
                 Setting(opacityLine, "Sets the floating history window opacity from 78% to 100%. Applied immediately."),
                 Setting(searchHistory, "Opens a separate window to search by a text fragment. Enter at least three characters to search.")));
 
-            Button clearHistory = Button("Clear all history", AppGlyphs.ClearAll, () =>
+            Button clearHistory = _historyClear = Button("Clear all history", AppGlyphs.ClearAll, () =>
             {
                 if (_getHistoryCount != null && _getHistoryCount() == 0)
                 {
@@ -3482,14 +3497,7 @@ namespace CyrFlip
                     "Shows line numbers next to logical lines. The marker (↳) shows wrapped lines."))));
 
             panel.Controls.Add(Group("notes/storage", "Export and storage",
-                // Where the notes live and what is promised about them - the privacy paragraph that used to trail
-                // the page outside every group (S0060 M4).
-                new Label
-                {
-                    Text = "Notes lie only on this computer and are encrypted with Windows DPAPI for your account. CyrFlip does not send them anywhere, does not index them with Windows Search and does not turn clipboard-history entries into notes - there is a separate command for that. This is not a secret store: do not keep passwords, production tokens or private keys here.",
-                    AutoSize = true, UseMnemonic = false, MaximumSize = new Size(890, 0), ForeColor = ThemePalette.Light.TextMuted,
-                    Margin = new Padding(3, 4, 3, 4),
-                },
+                Note("Windows encrypts notes on this computer for your account. CyrFlip sends them to your other devices only if you turn on sync. CyrFlip does not index them with Windows Search and does not turn clipboard-history entries into notes - there is a separate command for that. This is not a secret store: do not keep passwords, production tokens or private keys here."),
                 Track(Setting(_quickNotesExportMeta,
                     "By default only the name and the text are exported, so a fragment of code pastes back without edits. With the box ticked, each note also carries its creation date.")),
                 Track(Setting(Button("Export every note to Markdown...", AppGlyphs.Export, ExportQuickNotes),
@@ -3576,7 +3584,7 @@ namespace CyrFlip
         /// </summary>
         private TabPage TranslatePage()
         {
-            var page = Page("Translation", "Translate the selected text with a local Ollama model; the text goes only to the server below.");
+            var page = Page("Translation", "Translate the selected text with a local model; the text goes only to the server below.");
             var panel = ContentPanel(page);
 
             // The module switch leads in a group of its own, like the hotkeys page's (S0060 M4).
@@ -4053,9 +4061,7 @@ namespace CyrFlip
             panel.Controls.SetChildIndex(header, 0);
 
             panel.Controls.Add(Group("launcher/enable", "Enable",
-                Setting(_launcherEnabled, "Adds a scenario submenu to the tray menu and tasks to the taskbar Jump List (right-click the CyrFlip taskbar icon). Scenarios are stored one XML file each and are kept when the feature is switched off."),
-                new Label { Text = "Taskbar button: left-click for the scenario list, right-click for the Windows Jump List.", AutoSize = true, MaximumSize = new Size(890, 0), ForeColor = ThemePalette.Light.TextMuted, Margin = new Padding(31, 0, 3, 2) },
-                new Label { Text = "While the switch is off, CyrFlip behaves exactly as before - no tray entry and no Jump List tasks.", AutoSize = true, UseMnemonic = false, MaximumSize = new Size(890, 0), ForeColor = ThemePalette.Light.TextMuted, Margin = new Padding(31, 0, 3, 2) },
+                Setting(_launcherEnabled, "Adds a scenario submenu to the tray and a taskbar icon (left-click opens the list, right-click opens the taskbar task list). While off, CyrFlip adds no tray entry or taskbar icon; saved scenarios stay on disk."),
                 new Label { Text = "A global shortcut runs the scenario from anywhere: assign it with the Shortcut button or the row's context menu.", AutoSize = true, UseMnemonic = false, MaximumSize = new Size(890, 0), ForeColor = ThemePalette.Light.TextMuted, Margin = new Padding(31, 0, 3, 6) }));
 
             var searchRow = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, Margin = new Padding(3, 2, 3, 2) };
@@ -4694,6 +4700,216 @@ namespace CyrFlip
         public event EventHandler? WelcomeRequested;
         internal event Action<string>? SettingsTransferRequested;
         private Button _restoreSettings = null!;
+        private Button _defenderExclusion = null!;
+        private Button _tempFolderChoose = null!;
+        private Button _tempFolderReset = null!;
+        private bool _tempFolderBusy;
+
+        private Control[] TempFolderGroupControls()
+        {
+            var rows = new List<Control> { TempFolderRow() };
+            if (PackageInfo.IsPackaged)
+            {
+                rows.Add(new Label
+                {
+                    Text = "The Microsoft Store build runs in a container, so Windows may redirect the registry write into the package. If new programs still use the old TEMP folder, set it in Windows environment variables.",
+                    AutoSize = true,
+                    UseMnemonic = false,
+                    MaximumSize = new Size(890, 0),
+                    ForeColor = ThemePalette.Light.Warning,
+                    Margin = new Padding(3, 4, 3, 6),
+                });
+            }
+            return rows.ToArray();
+        }
+
+        private Control TempFolderRow()
+        {
+            var caption = new Label { Text = "Temporary files folder (TEMP)", AutoSize = true, Tag = "caption" };
+            var buttons = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Margin = Padding.Empty };
+            _tempFolderChoose = Button("Choose folder...", AppGlyphs.ChooseFolder, OnChooseTempFolder);
+            Button open = Button("Open folder", AppGlyphs.Folder, () => TempFolderManager.OpenFolder());
+            _tempFolderReset = Button("Reset to default", AppGlyphs.Reset, OnResetTempFolder);
+            buttons.Controls.Add(_tempFolderChoose);
+            buttons.Controls.Add(open);
+            buttons.Controls.Add(_tempFolderReset);
+            var strip = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = new Padding(3, 5, 3, 5) };
+            strip.Controls.Add(_tempFolderBox);
+            strip.Controls.Add(buttons);
+            Control row = CaptionedSetting(strip, caption,
+                "Windows user TEMP and TMP folder used by programs for temporary files. Moving it to a fast drive can speed up apps and reduce wear on the system drive. New programs use the new folder right away; already running programs keep the previous folder until restarted, and existing files are left untouched.");
+            _rowHints[strip] = ((CaptionedRow)row.Tag!).Hint;
+            return row;
+        }
+
+        private void RefreshTempFolderState()
+        {
+            if (IsDisposed) return;
+            TempFolderState state = TempFolderManager.ReadCurrent();
+            _tempFolderBox.Text = state.EffectivePath;
+            if (_tempFolderChoose != null) _tempFolderChoose.Enabled = !_tempFolderBusy;
+            if (_tempFolderReset != null) _tempFolderReset.Enabled = !_tempFolderBusy && !state.IsDefault;
+        }
+
+        private void OnChooseTempFolder()
+        {
+            if (_tempFolderBusy) return;
+            TempFolderState current = TempFolderManager.ReadCurrent();
+            using var dialog = new FolderBrowserDialog
+            {
+                Description = Translate("Temporary files folder (TEMP)"),
+                SelectedPath = current.EffectivePath,
+                ShowNewFolderButton = true,
+            };
+            if (dialog.ShowDialog(this) != DialogResult.OK || string.IsNullOrWhiteSpace(dialog.SelectedPath)) return;
+
+            TempFolderResult validation = TempFolderManager.ValidatePath(dialog.SelectedPath);
+            if (!validation.Succeeded)
+            {
+                Warn(Translate(TempFolderManager.ErrorKey(validation.Status)));
+                return;
+            }
+            if (!current.HasMismatch
+                && TempFolderManager.PathsEqual(current.EffectivePath, validation.Path)
+                && System.IO.Directory.Exists(validation.Path))
+            {
+                return;
+            }
+
+            string prompt = Localization.Format(Translate,
+                "Set Windows user TEMP and TMP to this folder?\n\n{0}\n\nNew programs will use it right away. Running programs keep the previous folder until restarted, and existing files are left untouched.",
+                validation.Path);
+            if (ConfirmDialog.Show(this, _config.UiLanguage, prompt, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                return;
+
+            _tempFolderBusy = true;
+            RefreshTempFolderState();
+            TempFolderManager.SetFolderAsync(validation.Path).ContinueWith(task =>
+            {
+                if (IsDisposed) return;
+                void Finish()
+                {
+                    if (IsDisposed) return;
+                    _tempFolderBusy = false;
+                    RefreshTempFolderState();
+                    TempFolderResult result = task.IsFaulted
+                        ? new TempFolderResult(TempFolderStatus.RegistryFailed, validation.Path)
+                        : task.Result;
+                    if (result.Status == TempFolderStatus.Changed)
+                    {
+                        ConfirmDialog.Show(this, _config.UiLanguage,
+                            Localization.Format(Translate,
+                                "Windows user TEMP and TMP now point to:\n{0}\n\nNew programs will use it right away; already running programs keep the previous folder until restarted.",
+                                result.Path), MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
+                    else if (result.Status == TempFolderStatus.Reset)
+                    {
+                        ConfirmDialog.Show(this, _config.UiLanguage,
+                            Localization.Format(Translate,
+                                "Windows user TEMP and TMP were reset to the default folder:\n{0}",
+                                result.Path), MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
+                    else if (result.Status != TempFolderStatus.Unchanged)
+                    {
+                        Warn(Translate(TempFolderManager.ErrorKey(result.Status)));
+                    }
+                }
+                if (IsHandleCreated) BeginInvoke((Action)Finish);
+                else Finish();
+            });
+        }
+
+        private void OnResetTempFolder()
+        {
+            if (_tempFolderBusy) return;
+            TempFolderState current = TempFolderManager.ReadCurrent();
+            if (current.IsDefault) return;
+
+            string prompt = Localization.Format(Translate,
+                "Reset Windows user TEMP and TMP to the default folder?\n\n{0}\n\nNew programs will use it right away. Running programs keep the previous folder until restarted, and existing files are left untouched.",
+                current.DefaultExpandedPath);
+            if (ConfirmDialog.Show(this, _config.UiLanguage, prompt, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                return;
+
+            _tempFolderBusy = true;
+            RefreshTempFolderState();
+            TempFolderManager.ResetToDefaultAsync().ContinueWith(task =>
+            {
+                if (IsDisposed) return;
+                void Finish()
+                {
+                    if (IsDisposed) return;
+                    _tempFolderBusy = false;
+                    RefreshTempFolderState();
+                    TempFolderResult result = task.IsFaulted
+                        ? new TempFolderResult(TempFolderStatus.RegistryFailed, current.DefaultExpandedPath)
+                        : task.Result;
+                    if (result.Status == TempFolderStatus.Reset)
+                    {
+                        ConfirmDialog.Show(this, _config.UiLanguage,
+                            Localization.Format(Translate,
+                                "Windows user TEMP and TMP were reset to the default folder:\n{0}",
+                                result.Path), MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
+                    else
+                    {
+                        Warn(Translate(TempFolderManager.ErrorKey(result.Status)));
+                    }
+                }
+                if (IsHandleCreated) BeginInvoke((Action)Finish);
+                else Finish();
+            });
+        }
+
+        private void OnAddDefenderExclusion()
+        {
+            if (!_defenderExclusion.Enabled) return;
+            IReadOnlyList<string> paths = DefenderExclusion.CollectPaths();
+            if (paths.Count == 0)
+            {
+                Warn(Translate("Could not find CyrFlip's executable file to add to Windows Defender exclusions."));
+                return;
+            }
+
+            string prompt = Localization.Format(Translate,
+                "Add these files to Windows Defender exclusions?\n\n{0}\n\nWindows will ask for administrator permission.",
+                string.Join("\n", paths));
+            if (ConfirmDialog.Show(this, _config.UiLanguage, prompt, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                return;
+
+            _defenderExclusion.Enabled = false;
+            DefenderExclusion.AddAsync(paths).ContinueWith(task =>
+            {
+                if (IsDisposed) return;
+                void Finish()
+                {
+                    if (IsDisposed) return;
+                    _defenderExclusion.Enabled = true;
+                    DefenderExclusionResult result = task.IsFaulted
+                        ? new DefenderExclusionResult(DefenderExclusionStatus.Failed, paths)
+                        : task.Result;
+                    switch (result.Status)
+                    {
+                        case DefenderExclusionStatus.Added:
+                            ConfirmDialog.Show(this, _config.UiLanguage, Translate("CyrFlip was added to Windows Defender exclusions."), MessageBoxButtons.OK, MessageBoxIcon.Information);
+                            break;
+                        case DefenderExclusionStatus.Cancelled:
+                            break;
+                        case DefenderExclusionStatus.NoPaths:
+                            Warn(Translate("Could not find CyrFlip's executable file to add to Windows Defender exclusions."));
+                            break;
+                        default:
+                            string msg = string.IsNullOrWhiteSpace(result.ErrorDetail)
+                                ? Translate("Could not add CyrFlip to Windows Defender exclusions. Check that Windows Defender is active and not restricted by system policy.")
+                                : Localization.Format(Translate, "Could not add CyrFlip to Windows Defender exclusions:\n{0}", result.ErrorDetail!);
+                            Warn(msg);
+                            break;
+                    }
+                }
+                if (IsHandleCreated) BeginInvoke((Action)Finish);
+                else Finish();
+            });
+        }
 
         internal void SelectPage(SettingsPageKey key)
         {
@@ -5124,9 +5340,12 @@ namespace CyrFlip
                 BusyDialog.Run(this, _config.UiLanguage, () =>
                 {
                     SupportBundle.Result result = SupportBundle.CreateDefault(_config, DateTime.Now);
-                    System.IO.File.Copy(result.ArchivePath, destination, overwrite: true);
+                    CarriedFileOps.CopyFile(result.ArchivePath, destination, overwrite: true);
                     return true;
                 });
+                if (ConfirmDialog.Show(this, _config.UiLanguage, Localization.Format(Translate, "Diagnostics saved to {0}. Open the folder?", destination),
+                        MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                    OpenAddress(System.IO.Path.GetDirectoryName(destination)!);
             }
             catch (Exception ex) { Fail(FailureCause.Describe(ex, _config.UiLanguage), ExportDiagnostics); }
             finally { if (!IsDisposed) _exportDiagnostics.Enabled = true; }

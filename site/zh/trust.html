@@ -35,7 +35,7 @@
   <link rel="alternate" hreflang="zh" href="https://serzhyale.github.io/CyrFlip/zh/trust.html">
   <link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/CyrFlip/trust.html">
   <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://serzhyale.github.io/CyrFlip/#website","url":"https://serzhyale.github.io/CyrFlip/","name":"CyrFlip"},{"@type":"WebPage","@id":"https://serzhyale.github.io/CyrFlip/zh/trust.html#page","headline":"CyrFlip - 为什么 Windows 或杀毒软件可能发出警告","url":"https://serzhyale.github.io/CyrFlip/zh/trust.html","description":"关于 CyrFlip 的 Windows SmartScreen 或杀毒软件警告意味着什么、为什么会出现、具体该点击什么，以及 CyrFlip 从不做的事。","inLanguage":"zh","isPartOf":{"@id":"https://serzhyale.github.io/CyrFlip/#website"},"about":{"@type":"SoftwareApplication","name":"CyrFlip","operatingSystem":"Windows"}}]}</script>
-  <meta name="source-sha256" content="0caac4854b40308dc31f3192edacdb27b840cffc308fa0494358d7ea148af511">
+  <meta name="source-sha256" content="8032f2ef4fea5904189aff1881758ccf27bf7a0a37cda13ee8c049d4dcbf4ed8">
   <!-- /doc-quality metadata -->
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#0a0f0a" />
@@ -105,6 +105,11 @@
       它安装全局键盘钩子（上下文菜单开启时还有鼠标钩子），模拟 <kbd>Ctrl</kbd>+<kbd>C</kbd> 和
       <kbd>Ctrl</kbd>+<kbd>V</kbd>，读取剪贴板，并且可以替换系统的文本光标。直接从临时文件夹（ZIP 内部，或
       <code>%TEMP%</code>）运行程序，又会多一个信誉方面的疑点。</p>
+      <p>64 位 CyrFlip 安装包还随包携带 <code>filedo\filedo.exe</code> - 同一作者的开源 FileDO
+      文件助手，仅供 CyrFlip 私有使用（不会添加到 <code>PATH</code> 或开始菜单，也不发起网络连接），
+      用于打包日志归档、迁移数据文件夹、备份设置和可选的定时操作。在 GitHub ZIP 和 winget 版本中，
+      它与 <code>CyrFlip.exe</code> 一样未签名；在 Microsoft Store 版本中，Microsoft 会对整个安装包签名。
+      如果杀毒软件移除或拦截了该文件，CyrFlip 会自动回退到内置文件代码。</p>
       <p>警告只是在面对一个它不认识的文件时尽职而已。下面的事实可以让你自己判断这个文件。</p>
 
       <h2 id="click">具体该点击什么</h2>

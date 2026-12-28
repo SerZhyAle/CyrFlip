@@ -160,12 +160,31 @@ namespace CyrFlip.Tests
             sm.HideNativeTipRequested += () => nativeHidden = true;
 
             sm.OnMenuOpened();
+            Assert.True(nativeHidden, "Opening the menu must blank the shell tooltip");
+            nativeHidden = false;
             sm.OnPointerMove(new Point(100, 100), 0);
             sm.OnDwellTimerTick(400, new Point(100, 100));
 
             Assert.False(shown, "Popup must not cover the open tray menu");
-            Assert.False(nativeHidden, "Native tooltip must not be touched while the menu is open");
+            Assert.False(nativeHidden, "Pointer moves must not touch the tooltip while the menu is open");
+            Assert.True(sm.NativeTipSuppressed);
             Assert.Equal(TrayHoverState.Idle, sm.State);
+        }
+
+        [Fact]
+        public void ClosingTheMenuGivesTheNativeTipBackOnlyOnce()
+        {
+            var sm = new TrayHoverStateMachine();
+            int restored = 0;
+            sm.RestoreNativeTipRequested += () => restored++;
+
+            sm.OnMenuClosed(); // another window's context menu
+            Assert.Equal(0, restored);
+
+            sm.OnMenuOpened();
+            sm.OnMenuClosed();
+            Assert.Equal(1, restored);
+            Assert.False(sm.NativeTipSuppressed);
         }
 
         [Fact]

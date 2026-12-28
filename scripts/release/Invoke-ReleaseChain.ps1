@@ -43,6 +43,30 @@ if (-not $RunnerOverrides) { $RunnerOverrides = @{} }
 $fileDoPath = Join-Path $RepoRoot 'scripts\FileDoCli.ps1'
 if (Test-Path -LiteralPath $fileDoPath -PathType Leaf) { . $fileDoPath }
 
+# Equals Get-Content -Raw. The other text steps of this script stay native: the release-automation gate
+# runs them and one more FileDO spawn each would push it past 5 s (filedo:FILEDO-1460).
+function Read-ChainRaw([string]$Path) {
+    if (Get-Command Read-FileDoFiles -ErrorAction SilentlyContinue) {
+        return (Read-FileDoFiles -Path $Path -As Raw -Encoding ([Text.Encoding]::Default))[$Path]
+    }
+    return (Get-Content -LiteralPath $Path -Raw)
+}
+
+# 'file', 'dir' or 'none' per path, keyed as passed.
+function Get-ChainPathKinds([string[]]$Path) {
+    if (Get-Command Test-FileDoPaths -ErrorAction SilentlyContinue) { return (Test-FileDoPaths -Path $Path) }
+    $map = @{}
+    foreach ($p in $Path) {
+        $map[$p] = if (Test-Path -LiteralPath $p -PathType Leaf) { 'file' } elseif (Test-Path -LiteralPath $p) { 'dir' } else { 'none' }
+    }
+    return $map
+}
+
+function New-ChainDirectory([string]$Path) {
+    if (Get-Command New-FileDoDirectory -ErrorAction SilentlyContinue) { New-FileDoDirectory -Path $Path -Permanent }
+    else { New-Item -ItemType Directory -Path $Path -Force | Out-Null }
+}
+
 function Write-ChainStep([string]$Name) {
     Write-Host "`n=== release-chain: $Name ===" -ForegroundColor Cyan
 }
@@ -82,10 +106,30 @@ function ConvertTo-ChainMap($Object) {
 
 function Save-ChainState([string]$Path, [hashtable]$State) {
     $dir = Split-Path -Parent $Path
+    # Native: the release-automation gate runs this on every step (filedo:FILEDO-1460).
     if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
     $State['updatedAt'] = [DateTime]::UtcNow.ToString('o')
     $json = ConvertTo-Json -InputObject $State -Depth 8
     [IO.File]::WriteAllText($Path, $json, [Text.UTF8Encoding]::new($false))
+}
+
+function Resolve-ChainResult($Raw) {
+    if ($null -eq $Raw) { return $null }
+    if ($Raw -is [System.Collections.IDictionary]) { return $Raw }
+    if ($Raw -is [System.Collections.IEnumerable] -and -not ($Raw -is [string])) {
+        $dict = $null
+        foreach ($item in $Raw) {
+            if ($item -is [System.Collections.IDictionary]) {
+                $dict = $item
+            }
+            elseif ($null -ne $item) {
+                Write-Host $item
+            }
+        }
+        return $dict
+    }
+    Write-Host $Raw
+    return $null
 }
 
 function Invoke-ChainCommand {
@@ -97,20 +141,26 @@ function Invoke-ChainCommand {
     if ($RunnerOverrides.ContainsKey($StepKey)) {
         $ov = $RunnerOverrides[$StepKey]
         if ($ov -is [scriptblock]) {
-            return (& $ov $Context)
+            return (Resolve-ChainResult (& $ov $Context))
         }
         throw "RunnerOverrides['$StepKey'] must be a scriptblock."
     }
-    return (& $DefaultAction)
+    return (Resolve-ChainResult (& $DefaultAction))
 }
 
 if ($Resume -and -not $Version) {
     if (Test-Path -LiteralPath $StateDir -PathType Container) {
-        $candidates = @(Get-ChildItem -LiteralPath $StateDir -Filter 'release-chain-*.json' -File |
-            Sort-Object -Descending LastWriteTimeUtc)
+        $listed = if (Get-Command Get-FileDoList -ErrorAction SilentlyContinue) {
+            @(Get-FileDoList -Path $StateDir -Name 'release-chain-*.json' -Type file)
+        } else {
+            @(Get-ChildItem -LiteralPath $StateDir -Filter 'release-chain-*.json' -File |
+                ForEach-Object { [pscustomobject]@{ fullPath = $_.FullName; name = $_.Name; modifiedUtc = $_.LastWriteTimeUtc } })
+        }
+        # Newest first by the listing's sub-second UTC mtime.
+        $candidates = @($listed | Sort-Object -Property modifiedUtc -Descending)
         foreach ($cand in $candidates) {
             try {
-                $parsed = Get-Content -LiteralPath $cand.FullName -Raw | ConvertFrom-Json -ErrorAction Stop
+                $parsed = Read-ChainRaw $cand.fullPath | ConvertFrom-Json -ErrorAction Stop
                 if (-not [bool]$parsed.completed) {
                     $Version = [string]$parsed.version
                     break
@@ -188,7 +238,7 @@ function Invoke-Step {
     Write-ChainStep $Name
     $state['failedStep'] = $null
     try {
-        $result = & $Body
+        $result = Resolve-ChainResult (& $Body)
         $stepStatus = 'done'
         $stepNote = ''
         if ($result -is [System.Collections.IDictionary]) {
@@ -232,7 +282,7 @@ Invoke-Step -Name 'version' -SkippableWhenDone:$tagDone -Body {
     [datetime]::ParseExact($Version, 'yy.M.d.HHmm', [Globalization.CultureInfo]::InvariantCulture) | Out-Null
 
     if (-not $tagDone) {
-        Invoke-ChainCommand -StepKey 'version' -Context @{ Version = $Version; Tag = $Tag; RepoRoot = $RepoRoot } -DefaultAction {
+        return Invoke-ChainCommand -StepKey 'version' -Context @{ Version = $Version; Tag = $Tag; RepoRoot = $RepoRoot } -DefaultAction {
             $localTag = (git -C $RepoRoot tag --list $Tag)
             if ($localTag) { throw "Tag $Tag already exists locally; no tag may be created twice." }
             if (-not $Offline) {
@@ -253,7 +303,7 @@ Invoke-Step -Name 'contract-lag' -SkippableWhenDone:$tagDone -Body {
     }
     return Invoke-ChainCommand -StepKey 'contract-lag' -Context @{ Version = $Version; RepoRoot = $RepoRoot } -DefaultAction {
         $script = Join-Path $RepoRoot 'scripts\release\Test-ContractLag.ps1'
-        & pwsh -NoProfile -File $script
+        & pwsh -NoProfile -File $script | Out-Host
         if ($LASTEXITCODE -eq 1) { throw 'Contract lag check failed (behind/unparsed row).' }
         if ($LASTEXITCODE -ne 0) { throw "Contract lag check could not verify (exit $LASTEXITCODE)." }
         return @{ Note = '0 lagging rows' }
@@ -266,18 +316,21 @@ Invoke-Step -Name 'release-notes' -SkippableWhenDone:$tagDone -Body {
         $notesDir = Join-Path $RepoRoot 'publishing\release-notes'
         $targetNotes = Join-Path $notesDir "$Version.txt"
         $nextNotes = Join-Path $notesDir 'next.txt'
-        if (-not (Test-Path -LiteralPath $targetNotes -PathType Leaf) -and (Test-Path -LiteralPath $nextNotes -PathType Leaf)) {
+        $kinds = Get-ChainPathKinds $targetNotes, $nextNotes
+        $hasTarget = $kinds[$targetNotes] -eq 'file'
+        if (-not $hasTarget -and $kinds[$nextNotes] -eq 'file') {
             if (Get-Command Move-FileDoItem -ErrorAction SilentlyContinue) {
                 Move-FileDoItem -Source $nextNotes -Destination $targetNotes -Replace -Permanent
             } else {
                 Move-Item -LiteralPath $nextNotes -Destination $targetNotes
             }
+            $hasTarget = (Get-ChainPathKinds $targetNotes)[$targetNotes] -eq 'file'
         }
-        if (-not (Test-Path -LiteralPath $targetNotes -PathType Leaf)) {
+        if (-not $hasTarget) {
             throw "Release notes file not found: publishing/release-notes/$Version.txt"
         }
         $renderScript = Join-Path $RepoRoot 'scripts\release\Render-ReleaseNotes.ps1'
-        & pwsh -NoProfile -File $renderScript -Version $Version -Root $RepoRoot
+        & pwsh -NoProfile -File $renderScript -Version $Version -Root $RepoRoot | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "Render-ReleaseNotes.ps1 failed (exit $LASTEXITCODE)." }
         return @{ Note = "rendered from publishing/release-notes/$Version.txt" }
     }
@@ -287,7 +340,7 @@ Invoke-Step -Name 'release-notes' -SkippableWhenDone:$tagDone -Body {
 Invoke-Step -Name 'release-facts' -SkippableWhenDone:$tagDone -Body {
     return Invoke-ChainCommand -StepKey 'release-facts' -Context @{ Version = $Version; RepoRoot = $RepoRoot } -DefaultAction {
         $factsScript = Join-Path $RepoRoot 'scripts\site\Render-ReleaseFacts.ps1'
-        & pwsh -NoProfile -File $factsScript -Version $Version -Root $RepoRoot
+        & pwsh -NoProfile -File $factsScript -Version $Version -Root $RepoRoot | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "Render-ReleaseFacts.ps1 failed (exit $LASTEXITCODE)." }
         return @{ Note = "rendered release facts for $Version" }
     }
@@ -305,9 +358,9 @@ Invoke-Step -Name 'commit-work' -SkippableWhenDone:$tagDone -Body {
         foreach ($line in $dirty) { Write-Host "  $line" -ForegroundColor DarkGray }
         $msg = if ($CommitMessage) { $CommitMessage } else { "chore: prepare release $Tag" }
         if ($msg -notmatch '\[skip ci\]') { $msg = "$msg [skip ci]" }
-        git -C $RepoRoot add -A
+        git -C $RepoRoot add -A | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "git add failed (exit $LASTEXITCODE)." }
-        git -C $RepoRoot commit -m $msg
+        git -C $RepoRoot commit -m $msg | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "git commit failed (exit $LASTEXITCODE)." }
         return @{ Note = "committed $($dirty.Count) path(s)" }
     }
@@ -327,7 +380,7 @@ Invoke-Step -Name 'preflight' -SkippableWhenDone:$tagDone -Body {
         if ($SkipStoreChannel) { $pArgs += '-SkipStoreChannel' }
         if ($SkipContractLag) { $pArgs += '-SkipContractLag' }
         if ($Offline) { $pArgs += '-Offline' }
-        & pwsh @pArgs
+        & pwsh @pArgs | Out-Host
         if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 3) {
             throw "release.ps1 preflight failed (exit $LASTEXITCODE)."
         }
@@ -357,7 +410,7 @@ Invoke-Step -Name 'tag' -SkippableWhenDone:$true -Body {
         if ($SkipStoreChannel) { $pArgs += '-SkipStoreChannel' }
         if ($SkipContractLag) { $pArgs += '-SkipContractLag' }
         if ($Offline) { $pArgs += '-Offline' }
-        & pwsh @pArgs
+        & pwsh @pArgs | Out-Host
         if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 3) {
             throw "release.ps1 -Push failed (exit $LASTEXITCODE)."
         }
@@ -376,10 +429,10 @@ Invoke-Step -Name 'wait-github' -SkippableWhenDone:$true -Body {
                 $match = $runs | Where-Object { $_.headBranch -eq $Tag } | Select-Object -First 1
                 if ($match) { $runId = [string]$match.databaseId; break }
             }
-            Start-Sleep -Seconds 5
+            if (Get-Command Start-FileDoDelay -ErrorAction SilentlyContinue) { Start-FileDoDelay -Milliseconds 5000 } else { Start-Sleep -Seconds 5 }
         }
         if (-not $runId) { throw "Could not find GitHub Actions Release run for tag $Tag." }
-        & gh run watch $runId --repo SerZhyAle/CyrFlip --exit-status
+        & gh run watch $runId --repo SerZhyAle/CyrFlip --exit-status | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "GitHub Actions Release run $runId failed (exit $LASTEXITCODE)." }
         $ledger = Join-Path $RepoRoot 'scripts\release-ledger.ps1'
         & pwsh -NoProfile -File $ledger confirm -Key github -Version $Version -State live -Ref $Tag -Url "https://github.com/SerZhyAle/CyrFlip/releases/tag/$Tag" | Out-Null
@@ -391,16 +444,17 @@ Invoke-Step -Name 'wait-github' -SkippableWhenDone:$true -Body {
 Invoke-Step -Name 'download-verify' -SkippableWhenDone:$true -Body {
     $res = Invoke-ChainCommand -StepKey 'download-verify' -Context @{ Version = $Version; Tag = $Tag; RepoRoot = $RepoRoot; StateDir = $StateDir; State = $state } -DefaultAction {
         $dlDir = Join-Path $StateDir "release-$Tag"
-        New-Item -ItemType Directory -Path $dlDir -Force | Out-Null
+        New-ChainDirectory $dlDir
         $zipName = "CyrFlip-$Version-windows-x64.zip"
         $shaName = "$zipName.sha256"
-        & gh release download $Tag --repo SerZhyAle/CyrFlip --pattern "$zipName*" --dir $dlDir --clobber
+        & gh release download $Tag --repo SerZhyAle/CyrFlip --pattern "$zipName*" --dir $dlDir --clobber | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "gh release download failed for $Tag (exit $LASTEXITCODE)." }
         $zipPath = Join-Path $dlDir $zipName
         $shaPath = Join-Path $dlDir $shaName
-        if (-not (Test-Path -LiteralPath $zipPath -PathType Leaf)) { throw "Downloaded ZIP missing: $zipPath" }
-        if (-not (Test-Path -LiteralPath $shaPath -PathType Leaf)) { throw "Downloaded .sha256 sidecar missing: $shaPath" }
-        $expectedSha = ((Get-Content -LiteralPath $shaPath -Raw).Trim() -split '\s+')[0].ToUpperInvariant()
+        $kinds = Get-ChainPathKinds $zipPath, $shaPath
+        if ($kinds[$zipPath] -ne 'file') { throw "Downloaded ZIP missing: $zipPath" }
+        if ($kinds[$shaPath] -ne 'file') { throw "Downloaded .sha256 sidecar missing: $shaPath" }
+        $expectedSha = ((Read-ChainRaw $shaPath).Trim() -split '\s+')[0].ToUpperInvariant()
         $actualSha = if (Get-Command Get-FileDoSha256 -ErrorAction SilentlyContinue) {
             Get-FileDoSha256 -Path $zipPath -Upper
         } else {
@@ -424,15 +478,15 @@ Invoke-Step -Name 'download-verify' -SkippableWhenDone:$true -Body {
 Invoke-Step -Name 'build-msix' -SkippableWhenDone:$true -Body {
     $zipPath = [string]$state['artifacts']['zipPath']
     $res = Invoke-ChainCommand -StepKey 'build-msix' -Context @{ Version = $Version; ZipPath = $zipPath; RepoRoot = $RepoRoot; State = $state } -DefaultAction {
-        if (-not $zipPath -or -not (Test-Path -LiteralPath $zipPath -PathType Leaf)) {
+        if (-not $zipPath -or (Get-ChainPathKinds $zipPath)[$zipPath] -ne 'file') {
             throw "Release ZIP path unavailable for MSIX build: '$zipPath'"
         }
         $buildMsix = Join-Path $RepoRoot 'publishing\msix\build-msix.ps1'
-        & pwsh -NoProfile -File $buildMsix -ReleaseZip $zipPath -Version $Version
+        & pwsh -NoProfile -File $buildMsix -ReleaseZip $zipPath -Version $Version | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "build-msix.ps1 failed (exit $LASTEXITCODE)." }
         $msixVer = Get-MsixVersion $Version
         $msixPath = Join-Path $RepoRoot "publishing\msix\dist\CyrFlip-$msixVer-x64.msix"
-        if (-not (Test-Path -LiteralPath $msixPath -PathType Leaf)) {
+        if ((Get-ChainPathKinds $msixPath)[$msixPath] -ne 'file') {
             throw "Expected unsigned MSIX missing: $msixPath"
         }
         return @{ MsixPath = $msixPath; MsixVersion = $msixVer; Note = "built $msixVer" }
@@ -453,41 +507,46 @@ Invoke-Step -Name 'submit-winget' -SkippableWhenDone:$true -Body {
         SkipWingetInstall = [bool]$SkipWingetInstall; RepoRoot = $RepoRoot; State = $state
     } -DefaultAction {
         if (-not $zipUrl -or -not $sha256) { throw 'Missing zipUrl or sha256 artifact from download-verify.' }
-        $openPrsJson = & gh pr list --repo microsoft/winget-pkgs --author SerZhyAle --state open --json number,title 2>&1
-        $openPrNote = 'No other open winget-pkgs pull requests by SerZhyAle'
+        $openPrsJson = & gh pr list --repo microsoft/winget-pkgs --author SerZhyAle --state open --search "SerZhyAle.CyrFlip" --json number,title 2>&1
+        $openPrNote = 'No other open winget-pkgs pull requests for SerZhyAle.CyrFlip'
         $noOpenPrCheck = ' '
         if ($LASTEXITCODE -eq 0 -and $openPrsJson) {
-            $openPrs = @($openPrsJson | ConvertFrom-Json)
+            $openPrs = @(($openPrsJson -join "`n") | ConvertFrom-Json | Where-Object { [string]$_.title -like '*SerZhyAle.CyrFlip*' })
             if ($openPrs.Count -eq 0) {
                 $noOpenPrCheck = 'x'
             }
             else {
-                $openPrNote = "Existing open PR(s): " + (($openPrs | ForEach-Object { "#$($_.number)" }) -join ', ')
+                $openPrNote = "Existing open PR(s) for SerZhyAle.CyrFlip: " + (($openPrs | ForEach-Object { "#$($_.number)" }) -join ', ')
             }
         }
 
         $stageDir = Join-Path $RepoRoot "temp\release-chain\winget-$Version"
-        if (Test-Path -LiteralPath $stageDir) {
-            if (Get-Command Remove-FileDoItem -ErrorAction SilentlyContinue) {
-                Remove-FileDoItem -Path $stageDir -Permanent
-            } else {
-                Remove-Item -LiteralPath $stageDir -Recurse -Force
-            }
+        if (Get-Command Remove-FileDoItem -ErrorAction SilentlyContinue) {
+            Remove-FileDoItem -Path $stageDir -Permanent
+        } elseif (Test-Path -LiteralPath $stageDir) {
+            Remove-Item -LiteralPath $stageDir -Recurse -Force
         }
-        New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
-        foreach ($yaml in Get-ChildItem (Join-Path $RepoRoot 'publishing\winget') -Filter '*.yaml' -File) {
-            $content = [IO.File]::ReadAllText($yaml.FullName)
+        New-ChainDirectory $stageDir
+        $wingetDir = Join-Path $RepoRoot 'publishing\winget'
+        $yamlFiles = if (Get-Command Get-FileDoList -ErrorAction SilentlyContinue) {
+            @(Get-FileDoList -Path $wingetDir -Name '*.yaml' -Type file)
+        } else {
+            @(Get-ChildItem -LiteralPath $wingetDir -Filter '*.yaml' -File |
+                ForEach-Object { [pscustomobject]@{ fullPath = $_.FullName; name = $_.Name; modifiedUtc = $_.LastWriteTimeUtc } })
+        }
+        foreach ($yaml in $yamlFiles) {
+            $content = [IO.File]::ReadAllText($yaml.fullPath)
             $content = $content.Replace('__VERSION__', $Version).Replace('__URL__', $zipUrl).Replace('__SHA256__', $sha256)
             $content = [regex]::Replace($content, '(?m)^ReleaseNotesUrl:\s*.*$', "ReleaseNotesUrl: https://github.com/SerZhyAle/CyrFlip/releases/tag/$Tag")
-            [IO.File]::WriteAllText((Join-Path $stageDir $yaml.Name), $content, [Text.UTF8Encoding]::new($false))
+            [IO.File]::WriteAllText((Join-Path $stageDir $yaml.name), $content, [Text.UTF8Encoding]::new($false))
         }
 
-        & winget validate --manifest $stageDir
+        & winget validate --manifest $stageDir | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "winget validate failed (exit $LASTEXITCODE)." }
 
         $installedLocally = $false
         if (-not $SkipWingetInstall) {
-            & winget install --manifest $stageDir
+            & winget install --manifest $stageDir | Out-Host
             if ($LASTEXITCODE -ne 0) { throw "winget install --manifest failed (exit $LASTEXITCODE)." }
             $installedLocally = $true
         }
@@ -508,9 +567,9 @@ Invoke-Step -Name 'submit-winget' -SkippableWhenDone:$true -Body {
             }
         }
         if (-not $prNumber) {
-            $foundJson = & gh pr list --repo microsoft/winget-pkgs --author SerZhyAle --state open --limit 5 --json number,title,url 2>$null
+            $foundJson = & gh pr list --repo microsoft/winget-pkgs --author SerZhyAle --state open --search "SerZhyAle.CyrFlip" --limit 5 --json number,title,url 2>$null
             if ($LASTEXITCODE -eq 0 -and $foundJson) {
-                $matchPr = @($foundJson | ConvertFrom-Json) | Where-Object { $_.title -like "*$Version*" } | Select-Object -First 1
+                $matchPr = @(($foundJson -join "`n") | ConvertFrom-Json) | Where-Object { [string]$_.title -like '*SerZhyAle.CyrFlip*' -and [string]$_.title -like "*$Version*" } | Select-Object -First 1
                 if ($matchPr) { $prNumber = [string]$matchPr.number; $prUrl = [string]$matchPr.url }
             }
         }
@@ -530,7 +589,7 @@ Invoke-Step -Name 'submit-winget' -SkippableWhenDone:$true -Body {
             'Linked to an issue: not applicable.'
         )
         [IO.File]::WriteAllText($bodyFile, ($bodyLines -join "`n"), [Text.UTF8Encoding]::new($false))
-        & gh pr edit $prNumber --repo microsoft/winget-pkgs --body-file $bodyFile
+        & gh pr edit $prNumber --repo microsoft/winget-pkgs --body-file $bodyFile | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "gh pr edit #$prNumber failed (exit $LASTEXITCODE)." }
         & gh pr view $prNumber --repo microsoft/winget-pkgs --json body | Out-Null
 
@@ -553,14 +612,14 @@ Invoke-Step -Name 'store-submission' -SkippableWhenDone:$true -Body {
     } -DefaultAction {
         $storeJson = Join-Path $RepoRoot "temp\release-chain\store-notes-$Version.json"
         $renderNotes = Join-Path $RepoRoot 'scripts\release\Render-ReleaseNotes.ps1'
-        & pwsh -NoProfile -File $renderNotes -Version $Version -Root $RepoRoot -EmitStoreJson $storeJson
+        & pwsh -NoProfile -File $renderNotes -Version $Version -Root $RepoRoot -EmitStoreJson $storeJson | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "Render-ReleaseNotes -EmitStoreJson failed (exit $LASTEXITCODE)." }
 
         $storeSub = Join-Path $RepoRoot 'publishing\msix\Invoke-StoreSubmission.ps1'
         $evFile = Join-Path $RepoRoot 'dist\store-submission-evidence.jsonl'
         $sArgs = @('-NoProfile', '-File', $storeSub, '-Version', $Version, '-Package', $msixPath, '-ListingJson', $storeJson, '-ReplaceExisting', '-EvidenceFile', $evFile)
         if ($CommitStore) { $sArgs += '-Commit' }
-        & pwsh @sArgs
+        & pwsh @sArgs | Out-Host
         $sExit = $LASTEXITCODE
         if ($sExit -eq 0) {
             if ($CommitStore) {
@@ -593,8 +652,8 @@ Invoke-Step -Name 'store-submission' -SkippableWhenDone:$true -Body {
 Invoke-Step -Name 'summary' -SkippableWhenDone:$false -Body {
     $res = Invoke-ChainCommand -StepKey 'summary' -Context @{ Version = $Version; Tag = $Tag; RepoRoot = $RepoRoot; State = $state } -DefaultAction {
         $ledger = Join-Path $RepoRoot 'scripts\release-ledger.ps1'
-        if (Test-Path -LiteralPath $ledger -PathType Leaf) {
-            & pwsh -NoProfile -File $ledger show
+        if ((Get-ChainPathKinds $ledger)[$ledger] -eq 'file') {
+            & pwsh -NoProfile -File $ledger show | Out-Host
         }
         return @{ Note = 'summary printed' }
     }

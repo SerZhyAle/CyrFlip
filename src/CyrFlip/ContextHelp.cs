@@ -58,11 +58,16 @@ namespace CyrFlip
         }
 
 #if !NETFRAMEWORK
+        private static readonly Lazy<Sza.UiKit.Help.KitHelpMap> ShippedKitMap =
+            new Lazy<Sza.UiKit.Help.KitHelpMap>(() =>
+                Sza.UiKit.Help.KitHelpMap.LoadFromResource(typeof(ContextHelp).Assembly, "CyrFlip.help-map.json"));
+        internal static Sza.UiKit.Help.KitHelpMap KitMap => ShippedKitMap.Value;
+
         private static readonly object SurfaceHookLock = new object();
         private static readonly Dictionary<string, List<Action>> SurfaceHooks = new Dictionary<string, List<Action>>(StringComparer.Ordinal);
 
         internal static string SurfaceIdForType(string fullTypeName)
-            => Inventory.surfaces.FirstOrDefault(s => s.type == fullTypeName)?.id ?? "index";
+            => KitMap.FindByType(fullTypeName)?.Id ?? "index";
 
         internal static void RegisterSurfaceHook(string surfaceId, Action onBeforeOpen)
         {

@@ -28,23 +28,28 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repository = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'FileDoCli.ps1')
 $s0061Dir = Join-Path $repository 'PLAN\CYRFLP-0061_runtime-quality-audit'
-if (-not (Test-Path -LiteralPath $s0061Dir)) {
-    $doneDir = Join-Path $repository 'PLAN\done\CYRFLP-0061_runtime-quality-audit'
-    if (Test-Path -LiteralPath $doneDir) { $s0061Dir = $doneDir }
+$doneDir = Join-Path $repository 'PLAN\done\CYRFLP-0061_runtime-quality-audit'
+$planDirs = Test-FileDoPaths -Path @($s0061Dir, $doneDir)
+if ($planDirs[$s0061Dir] -eq 'none' -and $planDirs[$doneDir] -ne 'none') {
+    $s0061Dir = $doneDir
 }
 if (-not $Manifest) { $Manifest = Join-Path $s0061Dir 'scenes.json' }
 if (-not $ClaudeMd) { $ClaudeMd = Join-Path $repository 'CLAUDE.md' }
 $manifestPath = (Resolve-Path -LiteralPath $Manifest).Path
 $evidenceRoot = $s0061Dir
-$data = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+# Both inputs in one FileDO call; each is decoded as its native reader (Get-Content -Raw, ReadLines) does.
+$inputBytes = Read-FileDoFiles -Path @($manifestPath, $ClaudeMd) -As Bytes
+$gcEncoding = if ($PSVersionTable.PSVersion.Major -ge 6) { [Text.Encoding]::UTF8 } else { [Text.Encoding]::Default }
+$data = ConvertFrom-FileDoBytes -Bytes $inputBytes[$manifestPath] -As Raw -Encoding $gcEncoding | ConvertFrom-Json
 $problems = New-Object System.Collections.Generic.List[string]
 function Out([string]$s) { if (-not $Quiet) { Write-Output $s } }
 
 # --- the features CLAUDE.md lists ---------------------------------------------------------------
 $claudeFeatures = @()
 $inSection = $false
-foreach ($line in [IO.File]::ReadLines($ClaudeMd)) {
+foreach ($line in (ConvertFrom-FileDoBytes -Bytes $inputBytes[$ClaudeMd] -As Lines -Encoding ([Text.Encoding]::UTF8))) {
     if ($line -match '^## What CyrFlip is') { $inSection = $true; continue }
     if ($inSection -and $line -match '^## ') { break }
     if ($inSection -and $line -match '^(\d+)\.\s+\*\*') { $claudeFeatures += [int]$Matches[1] }
@@ -59,18 +64,45 @@ $counts = @{}
 foreach ($p in $properties) { $counts[$p] = @{ measured = 0; na = 0; open = 0 } }
 $openCells = New-Object System.Collections.Generic.List[string]
 
+$script:testCsFiles = $null
+
+# Batch all driver and evidence path guards into one FileDO exists call.
+$pathsToCheck = [System.Collections.Generic.List[string]]::new()
+$seenPaths = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+foreach ($scene in @($data.scenes)) {
+    $drv = [string]$scene.driver
+    if ($drv -and $drv.Trim() -and $drv -ne 'by-hand' -and $drv -notmatch '^xunit:(\w+)$') {
+        $drvFull = Join-Path $repository (($drv -split '\s+-')[0].Trim())
+        if ($seenPaths.Add($drvFull)) { $pathsToCheck.Add($drvFull) }
+    }
+    foreach ($p in $properties) {
+        $cell = $scene.cells.$p
+        if ($null -ne $cell -and [string]$cell.state -eq 'measured' -and [string]$cell.evidence) {
+            $evFull = Join-Path $evidenceRoot (([string]$cell.evidence) -split '#')[0]
+            if ($seenPaths.Add($evFull)) { $pathsToCheck.Add($evFull) }
+        }
+    }
+}
+$pathExists = if ($pathsToCheck.Count -gt 0) { Test-FileDoPaths -Path $pathsToCheck.ToArray() } else { @{} }
+
 function Test-Driver([string]$Driver, [string]$SceneId) {
     if (-not $Driver -or -not $Driver.Trim()) { $problems.Add("$SceneId has no driver"); return }
     if ($Driver -eq 'by-hand') { return }
     if ($Driver -match '^xunit:(\w+)$') {
         $class = $Matches[1]
-        $hit = Get-ChildItem -Path (Join-Path $repository 'tests\CyrFlip.Tests') -Filter '*.cs' -Recurse |
-            Select-String -Pattern "\bclass\s+$class\b" -List | Select-Object -First 1
+        if ($null -eq $script:testCsFiles) {
+            $script:testCsFiles = @(Get-FileDoList -Path (Join-Path $repository 'tests\CyrFlip.Tests') -Name '*.cs' -Type file -Recurse |
+                ForEach-Object { $_.fullPath })
+        }
+        $hit = if ($script:testCsFiles.Count -gt 0) {
+            Select-String -LiteralPath $script:testCsFiles -Pattern "\bclass\s+$class\b" -List | Select-Object -First 1
+        } else { $null }
         if (-not $hit) { $problems.Add("$SceneId driver names test class '$class', which does not exist") }
         return
     }
     $path = ($Driver -split '\s+-')[0].Trim()
-    if (-not (Test-Path -LiteralPath (Join-Path $repository $path))) { $problems.Add("$SceneId driver names '$path', which does not exist") }
+    $drvFull = Join-Path $repository $path
+    if (-not $pathExists.ContainsKey($drvFull) -or $pathExists[$drvFull] -eq 'none') { $problems.Add("$SceneId driver names '$path', which does not exist") }
 }
 
 foreach ($scene in @($data.scenes)) {
@@ -86,8 +118,9 @@ foreach ($scene in @($data.scenes)) {
             'measured' {
                 $counts[$p].measured++
                 $ev = [string]$cell.evidence
+                $evFull = Join-Path $evidenceRoot ($ev -split '#')[0]
                 if (-not $ev) { $problems.Add("$id/$p is measured with no evidence") }
-                elseif (-not (Test-Path -LiteralPath (Join-Path $evidenceRoot ($ev -split '#')[0]))) { $problems.Add("$id/$p evidence '$ev' does not exist") }
+                elseif (-not $pathExists.ContainsKey($evFull) -or $pathExists[$evFull] -eq 'none') { $problems.Add("$id/$p evidence '$ev' does not exist") }
             }
             'na' {
                 $counts[$p].na++

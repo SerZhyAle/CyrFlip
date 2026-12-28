@@ -93,6 +93,22 @@ namespace CyrFlip.Tests
             using var form = new SettingsTransferDialog("English", document, selected => SettingsImportPlan.Build(local, document, selected: selected));
             Assert.Empty(form.Plan.Changes); Assert.DoesNotContain(Walk(form).OfType<Button>(), b => b.Text == "Apply" && b.Visible);
         }
+
+        [Fact]
+        public void ExportedDateFormatsInLocalTimeAndStatusOmitsZeroUnknownKeys()
+        {
+            string formatted = SettingsTransferDialog.FormatExportedDate("2026-12-23T11:33:26Z");
+            Assert.NotEmpty(formatted);
+            Assert.DoesNotContain("T11:33:26Z", formatted);
+
+            string ruZero = SettingsTransferDialog.FormatStatusText(12, 0, 1, s => Localization.Translate("Русский", s));
+            Assert.Equal("Без изменений: 12", ruZero);
+
+            string ruUnknown = SettingsTransferDialog.FormatStatusText(12, 3, 1, s => Localization.Translate("Русский", s));
+            Assert.Contains("12", ruUnknown);
+            Assert.Contains("3", ruUnknown);
+            Assert.DoesNotContain("неизвестных ключей", ruUnknown);
+        }
         private static IEnumerable<Control> Walk(Control root)
         {
             foreach (Control child in root.Controls) { yield return child; foreach (var nested in Walk(child)) yield return nested; }

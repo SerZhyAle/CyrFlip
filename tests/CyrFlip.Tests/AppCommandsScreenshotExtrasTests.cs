@@ -85,7 +85,7 @@ namespace CyrFlip.Tests
             public Action? OnAnnotateStarted;
             public int WindowStarts, CoveredStarts, AnnotateStarts, RegionCancels, AnnotateCancels, Counted, Compacts;
 
-            public FakeExtrasHost(int budgetMs = 5000)
+            public FakeExtrasHost(int budgetMs = 60000)
             {
                 Saver = new ScreenshotSaver(Fs, () => null, () => null, TimeSpan.FromMilliseconds(budgetMs));
             }

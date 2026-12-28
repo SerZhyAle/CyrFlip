@@ -191,6 +191,8 @@ jobs:
 
       - name: Stage release files
         id: stage
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $version = '${{ steps.ver.outputs.version }}'
           $stageX64 = "stage/CyrFlip-$version-windows-x64"
@@ -221,9 +223,14 @@ jobs:
             Copy-Item THIRD-PARTY-NOTICES.txt $pair.Stage
           }
 
+          # Carried FileDO (CYRFLP-0262, canon "Carried FileDO"): x64 only, private copy with filedo.carried
+          # and folded LICENSE + THIRD-PARTY-NOTICES.txt. Never staged into the net48 x86 ZIP.
+          ./scripts/Stage-FileDo.ps1 -Destination "$stageX64/filedo" -NoticesPath "$stageX64/THIRD-PARTY-NOTICES.txt"
+          if ($LASTEXITCODE -ne 0) { throw "Stage-FileDo.ps1 failed (exit $LASTEXITCODE)." }
+
           "stage_x64=$stageX64" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "stage_x86=$stageX86" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          Get-ChildItem $stageX64 | Format-Table -AutoSize
+          Get-ChildItem $stageX64 -Recurse | Format-Table -AutoSize
           Get-ChildItem $stageX86 | Format-Table -AutoSize
 
       - name: Package zip + SHA256
@@ -253,6 +260,13 @@ jobs:
               if ([version]$vi.FileVersion -ne [version]$version -or $vi.ProductVersion -ne "$version+$commit") {
                 throw "$shipBin inside $($s.Name) is $($vi.FileVersion) / $($vi.ProductVersion), expected $version+$commit."
               }
+            }
+            if ($s.OutKey -eq 'x64') {
+              foreach ($carriedRel in @('filedo/filedo.exe', 'filedo/filedo.carried', 'filedo/LICENSE', 'filedo/THIRD-PARTY-NOTICES.txt', 'filedo/filedo-version.txt')) {
+                if (-not (Test-Path (Join-Path $probe $carriedRel))) { throw "$carriedRel missing inside $($s.Name)." }
+              }
+            } else {
+              if (Test-Path (Join-Path $probe 'filedo')) { throw "filedo/ must not be packaged inside x86 $($s.Name)." }
             }
             Remove-Item $probe -Recurse -Force
 

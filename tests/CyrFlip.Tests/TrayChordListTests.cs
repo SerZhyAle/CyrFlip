@@ -48,6 +48,7 @@ namespace CyrFlip.Tests
                                                             {
                                                                 c.EnableHotkeys = master;
                                                                 c.EnableCaseHotkey = caseOn;
+                                                                c.EnableClipboardHistory = true;
                                                                 c.EnableHistoryHotkey = histOn;
                                                                 c.EnableQuickNotes = qnModule;
                                                                 c.EnableQuickNotesHotkey = qnRow;
@@ -233,6 +234,7 @@ namespace CyrFlip.Tests
             {
                 c.EnableHotkeys = true;
                 c.EnableCaseHotkey = true;
+                c.EnableClipboardHistory = true;
                 c.EnableHistoryHotkey = true;
                 c.EnableQuickNotes = true;
                 c.EnableQuickNotesHotkey = true;
@@ -249,6 +251,61 @@ namespace CyrFlip.Tests
                 Assert.Equal(list1.AllRows[i].ActionDisplay, list2.AllRows[i].ActionDisplay);
                 Assert.Equal(list1.AllRows[i].IsClash, list2.AllRows[i].IsClash);
             }
+        }
+
+        [Fact]
+        public void ClipboardHistoryOffExcludesKeyFromPopupAndTooltip()
+        {
+            foreach (bool master in new[] { false, true })
+                foreach (bool moduleOn in new[] { false, true })
+                    foreach (bool rowOn in new[] { false, true })
+                    {
+                        AppConfig config = CreateConfig(c =>
+                        {
+                            c.EnableHotkeys = master;
+                            c.EnableClipboardHistory = moduleOn;
+                            c.EnableHistoryHotkey = rowOn;
+                        });
+
+                        TrayChordList popup = TrayChordList.Build(config, null, null, null, "Русский");
+                        List<string> tooltip = TrayChordList.BuildTooltipLines(config, null, "Русский");
+                        bool expected = master && moduleOn && rowOn;
+
+                        Assert.Equal(expected, popup.AllRows.Any(r => r.Kind == ChordKind.History));
+                        Assert.Equal(expected, tooltip.Any(l => l.Contains("буфер обмена")));
+                    }
+        }
+
+        [Theory]
+        [InlineData("Русский")]
+        [InlineData("English")]
+        public void LayoutConversionIsShownFirstInPopupAndTooltip(string language)
+        {
+            AppConfig config = CreateConfig(c =>
+            {
+                c.EnableHotkeys = true;
+                c.EnableCaseHotkey = true;
+                c.EnableClipboardHistory = true;
+                c.EnableHistoryHotkey = true;
+                c.EnableScreenshotHotkey = true;
+                c.EnableScreenshotFullHotkey = true;
+                c.EnableScreenshotAnnotate = true;
+                c.EnableScreenshotAnnotateAreaHotkey = true;
+                c.EnableScreenshotFullAnnotateHotkey = true;
+                c.LayoutConversionProfiles = new List<LayoutConversionProfile>
+                {
+                    new LayoutConversionProfile { Id = "c1", SourceKlid = "00000409", TargetKlid = "00000419", Hotkey = "Ctrl+Shift+F12", Enabled = true },
+                };
+            });
+
+            TrayChordList popup = TrayChordList.Build(config, null, null, null, language);
+            Assert.Equal(TrayChordGroupKind.Conversions, popup.Groups[0].Group);
+            Assert.Equal(ChordKind.Conversion, popup.AllRows[0].Kind);
+            Assert.Equal("EN ⇄ RU", popup.AllRows[0].ActionDisplay);
+
+            List<string> tooltip = TrayChordList.BuildTooltipLines(config, null, language);
+            Assert.NotEmpty(tooltip);
+            Assert.Equal("Ctrl+Shift+F12 - EN ⇄ RU", tooltip[0]);
         }
     }
 }

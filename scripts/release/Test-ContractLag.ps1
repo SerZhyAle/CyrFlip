@@ -24,11 +24,23 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $RepoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$fileDoCli = Join-Path $PSScriptRoot '..\FileDoCli.ps1'
+if (Test-Path -LiteralPath $fileDoCli -PathType Leaf) { . $fileDoCli }
 Import-Module (Join-Path $RepoRoot 'scripts\checks\CheckVerdict.psm1') -Force
 Set-CheckSubject 'contract-lag'
 
 if ($Offline) {
     Complete-Check -NotApplicableReason '-Offline'
+}
+
+# 'file', 'dir' or 'none' per path, keyed as passed.
+function Get-LagPathKinds([string[]]$Path) {
+    if (Get-Command Test-FileDoPaths -ErrorAction SilentlyContinue) { return (Test-FileDoPaths -Path $Path) }
+    $map = @{}
+    foreach ($p in $Path) {
+        $map[$p] = if (Test-Path -LiteralPath $p -PathType Leaf) { 'file' } elseif (Test-Path -LiteralPath $p) { 'dir' } else { 'none' }
+    }
+    return $map
 }
 
 function Find-ContractLagScript {
@@ -43,25 +55,34 @@ function Find-ContractLagScript {
     $homeDir = if ($env:USERPROFILE) { $env:USERPROFILE } else { $env:HOME }
     if ($homeDir) {
         $cache = Join-Path $homeDir '.claude\plugins\cache\sza-unified-rules\sza'
-        if (Test-Path -LiteralPath $cache) {
-            $dirs = Get-ChildItem -LiteralPath $cache -Directory -ErrorAction SilentlyContinue |
+        if ((Get-LagPathKinds $cache)[$cache] -ne 'none') {
+            $listed = if (Get-Command Get-FileDoList -ErrorAction SilentlyContinue) {
+                @(Get-FileDoList -Path $cache -Type dir)
+            } else {
+                @(Get-ChildItem -LiteralPath $cache -Directory -ErrorAction SilentlyContinue |
+                    ForEach-Object { [pscustomobject]@{ fullPath = $_.FullName; name = $_.Name } })
+            }
+            $dirs = $listed |
                 Sort-Object -Descending -Property @{
-                    Expression = { $v = $null; if ([version]::TryParse($_.Name, [ref]$v)) { $v } else { [version]'0.0' } }
-                }, Name
+                    Expression = { $v = $null; if ([version]::TryParse($_.name, [ref]$v)) { $v } else { [version]'0.0' } }
+                }, name
             foreach ($d in $dirs) {
-                $candidates.Add((Join-Path $d.FullName 'tools\contract-lag.ps1'))
+                $candidates.Add((Join-Path $d.fullPath 'tools\contract-lag.ps1'))
             }
         }
         $candidates.Add((Join-Path $homeDir '.gemini\config\plugins\sza\tools\contract-lag.ps1'))
     }
+    if ($candidates.Count -eq 0) { return $null }
+    $kinds = Get-LagPathKinds $candidates.ToArray()
     foreach ($c in $candidates) {
-        if ($c -and (Test-Path -LiteralPath $c -PathType Leaf)) { return $c }
+        if ($kinds[$c] -eq 'file') { return $c }
     }
     return $null
 }
 
 $scriptPath = if ($LagScript) { $LagScript } else { Find-ContractLagScript }
-if (-not $scriptPath -or -not (Test-Path -LiteralPath $scriptPath -PathType Leaf)) {
+# A discovered path is already proven; only an explicit -LagScript needs the check.
+if (-not $scriptPath -or ($LagScript -and (Get-LagPathKinds $scriptPath)[$scriptPath] -ne 'file')) {
     Add-CheckFinding -Severity notverified -Name 'tool-missing' -Reason 'tools/contract-lag.ps1 not found in plugin cache or SZA_HARNESS_ROOT.'
     Complete-Check
 }

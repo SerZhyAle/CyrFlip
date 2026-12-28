@@ -28,8 +28,8 @@ namespace CyrFlip.Tests
             config.LayoutConversionProfiles.Add(new LayoutConversionProfile
             { Id = "seed", SourceKlid = "00000409", TargetKlid = "00000419", Hotkey = "Ctrl+Shift+F12", Enabled = true });
             config.LayoutConversionProfiles.Add(new LayoutConversionProfile
-            { Id = "mine", SourceKlid = "00000409", TargetKlid = "00000407", Hotkey = "Ctrl+Shift+F8", Enabled = true });
-            config.TranslateProfiles.Add(new TranslationProfile { Id = "tr", TargetLang = TranslationLanguages.UiToken, Hotkey = "Ctrl+Shift+F9", Enabled = true });
+            { Id = "mine", SourceKlid = "00000409", TargetKlid = "00000407", Hotkey = "Ctrl+Shift+F7", Enabled = true });
+            config.TranslateProfiles.Add(new TranslationProfile { Id = "tr", TargetLang = TranslationLanguages.UiToken, Hotkey = AppConfig.DefaultTranslateHotkey, Enabled = true });
             return config;
         }
 
@@ -95,6 +95,9 @@ namespace CyrFlip.Tests
 
             foreach (ChordKind kind in Enum.GetValues(typeof(ChordKind)))
             {
+                // x64 only (CYRFLP-0254): this project tests the x86 build, whose overview has no such row.
+                // CyrFlip.Modern.Tests holds the row for the edition that has it.
+                if (kind == ChordKind.Scheduled) continue;
                 ChordGroup group = ChordGroups.Of(kind);
                 Assert.Contains(rows, r => r.Kind == kind && r.Group == group);
                 Assert.Equal(1, Enum.GetValues(typeof(ChordGroup)).Cast<ChordGroup>().Count(g => g == group));
@@ -120,7 +123,12 @@ namespace CyrFlip.Tests
                 nameof(AppConfig.EnableScreenshotFullHotkey), nameof(AppConfig.EnableScreenshotAnnotateAreaHotkey), nameof(AppConfig.EnableScreenshotFullAnnotateHotkey),
                 nameof(AppConfig.EnableExchangeClipboardSendHotkey), nameof(AppConfig.EnableExchangeClipboardGetHotkey),
             };
-            var excluded = new Dictionary<string, string>();   // none today: every chord is listed
+            var excluded = new Dictionary<string, string>
+            {
+                // x64 only (CYRFLP-0254): listed by the mainline build, held by CyrFlip.Modern.Tests.
+                [nameof(AppConfig.ScheduledManagerHotkey)] = "no scheduled operations in the x86 edition",
+                [nameof(AppConfig.EnableScheduledManagerHotkey)] = "no scheduled operations in the x86 edition",
+            };
             var found = typeof(AppConfig).GetProperties()
                 .Where(p => p.Name.EndsWith("Hotkey", StringComparison.Ordinal) || p.Name.EndsWith("Chord", StringComparison.Ordinal)
                             || p.Name.EndsWith("Profiles", StringComparison.Ordinal))
@@ -140,14 +148,19 @@ namespace CyrFlip.Tests
             List<ChordOverviewRow> rows = Build(config);
 
             Assert.Equal(ChordBindingState.OffByRow, Row(rows, ChordKind.Case).State);
+            Assert.Equal(ChordBindingState.OffByModule, Row(rows, ChordKind.History).State);      // history is off by default
             Assert.Equal(ChordBindingState.OffByModule, Row(rows, ChordKind.QuickNotes).State);   // notes are off by default
             Assert.Equal(ChordBindingState.OffByModule, Row(rows, ChordKind.Translation, "tr").State);
-            Assert.Equal(ChordBindingState.Active, Row(rows, ChordKind.History).State);
+            Assert.Equal(ChordBindingState.Active, Row(rows, ChordKind.Screenshot).State);
             Assert.Equal(ChordBindingState.NoChord, Row(rows, ChordKind.Conversion, "nochord").State);
             ChordOverviewRow bad = Row(rows, ChordKind.Conversion, "bad");
             Assert.Equal(ChordBindingState.Unparsable, bad.State);
             // An unparsable token is shown as stored, never as a working chord (INPUT-CHORD).
             Assert.Equal("Ctrl+Shift+Hyper+F5", bad.ChordText);
+
+            config.EnableClipboardHistory = true;
+            rows = Build(config);
+            Assert.Equal(ChordBindingState.Active, Row(rows, ChordKind.History).State);
 
             config.EnableHotkeys = false;
             rows = Build(config);
@@ -172,8 +185,55 @@ namespace CyrFlip.Tests
             Assert.Contains("Case flip", conversion.StateText(s => Localization.Translate("English", s)));
             // The state that says why it does not fire stays what it was; the clash is a second fact.
             Assert.Equal(ChordBindingState.Active, caseFlip.State);
+            Assert.Equal(ClashOutcome.ThisRuns, caseFlip.ClashOutcome);
+            Assert.Equal(ClashOutcome.OtherRuns, conversion.ClashOutcome);
             Assert.StartsWith("same as", caseFlip.StateText(s => s));
+            Assert.Contains("this one runs", caseFlip.StateText(s => Localization.Translate("English", s)));
+            Assert.Contains("the other runs", conversion.StateText(s => Localization.Translate("English", s)));
             Assert.Null(Row(rows, ChordKind.History).ClashWith);
+            Assert.Equal(ClashOutcome.None, Row(rows, ChordKind.History).ClashOutcome);
+        }
+
+        [Fact]
+        public void AClashNamesWhichRowWinsByLiveStateAndHookOrder()
+        {
+            // Conversion beats Launcher, and Launcher beats Translation in KeyboardHook.Decide.
+            // Use Ctrl+Shift+F6 so no default fixed chord (Symbols defaults to Ctrl+Shift+F9) shares it.
+            var config = WithRows();
+            config.EnableTranslate = true;
+            config.EnableScenarioLauncher = true;
+            config.LayoutConversionProfiles[1].Hotkey = "Ctrl+Shift+F6";
+            config.TranslateProfiles[0].Hotkey = "Ctrl+Shift+F6";
+            var scenario = Scenario("Calc", "Ctrl+Shift+F6");
+            List<ChordOverviewRow> rows = Build(config, new[] { scenario });
+
+            ChordOverviewRow conversion = Row(rows, ChordKind.Conversion, "mine");
+            ChordOverviewRow launcher = rows.Single(r => r.Group == ChordGroup.Launcher);
+            ChordOverviewRow translation = Row(rows, ChordKind.Translation, "tr");
+            Assert.Equal(ClashOutcome.ThisRuns, conversion.ClashOutcome);
+            Assert.Equal(ClashOutcome.OtherRuns, launcher.ClashOutcome);
+            Assert.Equal(ClashOutcome.OtherRuns, translation.ClashOutcome);
+            Assert.Equal(conversion.Caption, launcher.ClashWith);
+            Assert.Equal(conversion.Caption, translation.ClashWith);
+
+            // Disable conversion: Launcher now wins over Translation (despite Translation appearing earlier in ChordRegistry).
+            config.LayoutConversionProfiles[1].Enabled = false;
+            rows = Build(config, new[] { scenario });
+            conversion = Row(rows, ChordKind.Conversion, "mine");
+            launcher = rows.Single(r => r.Group == ChordGroup.Launcher);
+            translation = Row(rows, ChordKind.Translation, "tr");
+            Assert.Equal(ClashOutcome.OtherRuns, conversion.ClashOutcome);
+            Assert.Equal(launcher.Caption, conversion.ClashWith);
+            Assert.Equal(ClashOutcome.ThisRuns, launcher.ClashOutcome);
+            Assert.Equal(ClashOutcome.OtherRuns, translation.ClashOutcome);
+            Assert.Equal(launcher.Caption, translation.ClashWith);
+
+            // Master switch off: neither runs right now, so the clash omits the winner clause.
+            config.EnableHotkeys = false;
+            rows = Build(config, new[] { scenario });
+            launcher = rows.Single(r => r.Group == ChordGroup.Launcher);
+            Assert.Equal(ClashOutcome.None, launcher.ClashOutcome);
+            Assert.Equal("hotkeys are off; same as: " + conversion.Caption, launcher.StateText(s => Localization.Translate("English", s)));
         }
 
         [Fact]
@@ -197,7 +257,7 @@ namespace CyrFlip.Tests
             List<ChordOverviewRow> rows = Build(WithRows());
             ChordOverviewRow translation = Row(rows, ChordKind.Translation, "tr");
             Assert.Equal(ChordBindingState.OffByModule, translation.State);
-            Assert.Equal("Ctrl+Shift+F9", translation.ChordText);   // "the chord I would get if I turn the translator on"
+            Assert.Equal(AppConfig.DefaultTranslateHotkey, translation.ChordText);   // "the chord I would get if I turn the translator on"
             Assert.Equal(SettingsPageKey.Translate, translation.ModulePage);
         }
 

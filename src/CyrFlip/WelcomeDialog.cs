@@ -322,7 +322,7 @@ namespace CyrFlip
             var welcome = Page("Welcome to CyrFlip", AppGlyphs.Info, _appIcon);
             // The whole product in one index, one line per feature, in the pillars' order of
             // POSITIONING.md; the tour's own pages tell each of them in detail right after.
-            Row(welcome, AppGlyphs.LayoutIndicator, null, null, T("Shows the active language at the caret and in the tray"), plate: 28, vPad: 2);
+            Row(welcome, AppGlyphs.LayoutIndicator, null, null, T("Shows the active language at the caret and near the clock"), plate: 28, vPad: 2);
             Row(welcome, null, "I", null, T("Shows the layout on the mouse pointer as well"), plate: 28, vPad: 2);
             Row(welcome, AppGlyphs.ConvertLayout, null, null, T("Fixes text typed in the wrong layout"), plate: 28, vPad: 2);
             Row(welcome, null, "Aa", null, T("Fixes the case when CapsLock was left on"), plate: 28, vPad: 2);
@@ -332,7 +332,7 @@ namespace CyrFlip
             Row(welcome, AppGlyphs.Note, null, null, T("Keeps quick notes"), plate: 28, vPad: 2);
             Row(welcome, AppGlyphs.Screenshot, null, null, T("Captures a region of the screen"), plate: 28, vPad: 2);
             Row(welcome, AppGlyphs.QuickLaunch, null, null, T("Launches programs and scenarios in one click"), plate: 28, vPad: 2);
-            Row(welcome, AppGlyphs.Apps, null, null, T("Lives in the tray and stays out of your way"), plate: 28, vPad: 2);
+            Row(welcome, AppGlyphs.Apps, null, null, T("Stays as an icon near the clock and out of your way"), plate: 28, vPad: 2);
 
             // The one control on this page: the interface language, with the globe the settings use for it.
             var language = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false,
@@ -372,7 +372,7 @@ namespace CyrFlip
             // The mouse pointer being replaced is the I-beam itself, so the plate carries its letter.
             Row(indicators, null, "I", T("Mouse cursor"), T("A system-wide change"),
                 trailing: Trailing(null, WelcomeSwitch.MouseCursor, null, T("Mouse cursor")), open: SettingsPageKey.Indicators);
-            Row(indicators, AppGlyphs.InputLanguage, null, T("Tray icon"), T("Always shows the current layout"));
+            Row(indicators, AppGlyphs.InputLanguage, null, T("Icon near the clock"), T("Always shows the current layout"));
         }
 
         private void BuildConversions()
@@ -418,11 +418,11 @@ namespace CyrFlip
                 trailing: Trailing(config.SymbolsHotkey, WelcomeSwitch.Symbols, null, T("Symbols")), open: SettingsPageKey.Symbols);
             Row(modules, AppGlyphs.Translate, null, T("Translation"), T("Translates a selection on your own local Ollama model; nothing goes to a cloud."),
                 trailing: Trailing(null, WelcomeSwitch.Translate, null, T("Translation")), open: SettingsPageKey.Translate);
-            Row(modules, AppGlyphs.QuickLaunch, null, T("Quick launch"), T("Runs your programs and scripts from the tray menu."),
+            Row(modules, AppGlyphs.QuickLaunch, null, T("Quick launch"), T("Runs your programs and scripts from the menu of the icon near the clock."),
                 trailing: Trailing(null, WelcomeSwitch.QuickLaunch, null, T("Quick launch")), open: SettingsPageKey.Launcher);
             Row(modules, null, "≡", T("CyrFlip's own context menu over the selected text"), T("Opens CyrFlip's menu over a selection; the mouse is watched only while it is on."),
                 trailing: Trailing(null, WelcomeSwitch.ContextMenu, null, T("CyrFlip's own context menu over the selected text")), open: SettingsPageKey.SelectionMenu);
-            Note(modules, T("Click a name to open that module’s settings."));
+            Note(modules, T("Click a name to open that feature’s settings."));
             BrowserLink(modules, "Privacy policy", "https://serzhyale.github.io/CyrFlip/privacy.html");
             BrowserLink(modules, "Installation and the SmartScreen warning", "https://serzhyale.github.io/CyrFlip/trust.html");
         }

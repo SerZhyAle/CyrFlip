@@ -157,11 +157,46 @@ function Find-ForbiddenTerms([string] $text) {
 
 $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
+# Text steps go through FileDO when the helper is beside the repository; a copy of this builder that
+# runs without scripts/ (scripts/checks/Test-ContractSync.ps1) stays native.
+$fileDoHelper = Join-Path (Split-Path (Split-Path $MsixDir -Parent) -Parent) 'scripts\FileDoCli.ps1'
+if (Test-Path -LiteralPath $fileDoHelper -PathType Leaf) { . $fileDoHelper }
+$useFileDo = [bool](Get-Command Read-FileDoFiles -ErrorAction SilentlyContinue)
+$deckTexts = @{}
+
+function Read-Bytes([string] $path) {
+    if ($useFileDo) { return , (Read-FileDoFiles -Path $path -As Bytes)[$path] }
+    , [System.IO.File]::ReadAllBytes($path)
+}
+
+function Save-Text([string] $path, [string] $content) {
+    if ($useFileDo) { Write-FileDoText -Path $path -Content $content -Encoding $Utf8NoBom }
+    else { [System.IO.File]::WriteAllText($path, $content, $Utf8NoBom) }
+}
+
+# Existence answers, asked from FileDO in batches; a path is looked up again only after Add-Exists.
+$exists = @{}
+
+function Add-Exists([string[]] $paths) {
+    if ($useFileDo) {
+        $found = Test-FileDoPaths -Path $paths
+        foreach ($p in $paths) { $exists[$p] = $found[$p] -ne 'none' }
+    } else {
+        foreach ($p in $paths) { $exists[$p] = Test-Path -LiteralPath $p }
+    }
+}
+
+function Test-Exists([string] $path) {
+    if (-not $exists.ContainsKey($path)) { Add-Exists $path }
+    $exists[$path]
+}
+
 function Read-LangFile([string] $path) {
     $map = @{}
     $key = $null
     $buf = New-Object System.Collections.Generic.List[string]
-    foreach ($line in [System.IO.File]::ReadAllText($path).Replace("`r`n", "`n").Split("`n")) {
+    $text = if ($deckTexts.ContainsKey($path)) { $deckTexts[$path] } else { [System.IO.File]::ReadAllText($path) }
+    foreach ($line in $text.Replace("`r`n", "`n").Split("`n")) {
         if ($line.StartsWith('@@')) {
             if ($key) { $map[$key] = ($buf -join "`n").Trim() }
             $key = $line.Substring(2).Trim()
@@ -213,7 +248,8 @@ function Quote([string] $value) {
 }
 
 $InputPath = if ($FillNothing) { $Sample } else { $Export }
-if (-not (Test-Path $InputPath)) {
+Add-Exists @($InputPath, $Dest)
+if (-not (Test-Exists $InputPath)) {
     Write-Host "Input file not found: $InputPath" -ForegroundColor Red
     exit 2
 }
@@ -235,10 +271,17 @@ $capFailures = New-Object System.Collections.Generic.List[string]
 
 $copy = @{}
 if (-not ($FillNothing -or $LogoFlagOnly -or $WriteSample)) {
+    if ($useFileDo) {
+        $deckPaths = @($langs | ForEach-Object { Join-Path $LangDir "$(if ($FileForCode.ContainsKey($_)) { $FileForCode[$_] } else { $_ }).txt" } |
+            Select-Object -Unique)
+        if ($deckPaths.Count -gt 0) { Add-Exists $deckPaths }
+        $deckPaths = @($deckPaths | Where-Object { Test-Exists $_ })
+        if ($deckPaths.Count -gt 0) { $deckTexts = Read-FileDoFiles -Path $deckPaths }
+    }
     foreach ($code in $langs) {
         $name = if ($FileForCode.ContainsKey($code)) { $FileForCode[$code] } else { $code }
         $path = Join-Path $LangDir "$name.txt"
-        if (-not (Test-Path $path)) { continue }
+        if (-not (Test-Exists $path)) { continue }
         $deck = Read-LangFile $path
         $copy[$code] = $deck
         # WINDOWS-STORE rule 9: check the deck itself, not only what lands in the table. A fresh
@@ -337,7 +380,7 @@ if ($WriteSample) {
     }
     $content = Format-Csv
     Assert-Writable $content 'the sample export'
-    [System.IO.File]::WriteAllText($Sample, $content, $Utf8NoBom)
+    Save-Text $Sample $content
     Write-Host "Wrote the emptied sample export: $Sample ($($rows.Count) rows, $($langs.Count) language columns, copy cells emptied)." -ForegroundColor Green
     Write-Host "Prove it:  .\publishing\msix\build-store-listing-csv.ps1 -FillNothing" -ForegroundColor DarkGray
     exit 0
@@ -405,14 +448,14 @@ if ($capFailures.Count -gt 0) {
 }
 
 if ($Check) {
-    if (-not (Test-Path $Dest)) {
+    if (-not (Test-Exists $Dest)) {
         Write-Host "Target import CSV not found: $Dest" -ForegroundColor Red
         exit 2
     }
     $content = Format-Csv
     Assert-Writable $content 'the import CSV'
     $rendered = [System.Text.Encoding]::UTF8.GetBytes($content)
-    $existing = [System.IO.File]::ReadAllBytes($Dest)
+    $existing = Read-Bytes $Dest
     if (-not [System.Linq.Enumerable]::SequenceEqual([byte[]] $rendered, [byte[]] $existing)) {
         Write-Host "DRIFT: $Dest does not match re-rendered export + language copy (byte comparison - line endings included)." -ForegroundColor Red
         Write-Host 'Run .\publishing\msix\build-store-listing-csv.ps1 to regenerate it.' -ForegroundColor Yellow
@@ -426,7 +469,7 @@ if ($FillNothing) {
     $content = Format-Csv
     Assert-Writable $content 'the round trip'
     $rendered = [System.Text.Encoding]::UTF8.GetBytes($content)
-    $expected = [System.IO.File]::ReadAllBytes($Sample)
+    $expected = Read-Bytes $Sample
     # Preserve the input dialect for a no-change proof; actual import writers remain no-BOM.
     if ($expected.Length -ge 3 -and $expected[0] -eq 0xEF -and $expected[1] -eq 0xBB -and $expected[2] -eq 0xBF) {
         $rendered = [byte[]](@(0xEF, 0xBB, 0xBF) + $rendered)
@@ -443,40 +486,43 @@ if ($FillNothing) {
 # Center resolves such a path only against a folder upload, and "Import .csv" has nowhere to look.
 $content = Format-Csv
 Assert-Writable $content 'the import CSV'
-[System.IO.File]::WriteAllText($Dest, $content, $Utf8NoBom)
+Save-Text $Dest $content
 
 # --- screenshots -------------------------------------------------------------------------------
-# One shot per language, produced by scripts/uitest/Save-StoreScreenshots.ps1, staged into its own
-# folder with a second copy of the CSV that does reference them. A language that already has a
-# screenshot keeps it and gets ours in the next free slot; the rest get slot 1, which is what turns
-# them from Incomplete into Complete.
+# One Slot 1 shot per language: prefers hero-<lang>.png (Capture-ListingShots.ps1 -Shot hero),
+# falling back to settings-<lang>.png (Save-StoreScreenshots.ps1), staged into its own folder with
+# a second copy of the CSV that references them. A language that already has a screenshot keeps it
+# and gets ours in the next free slot; the rest get slot 1, turning Incomplete into Complete.
 $shotDir   = Join-Path $MsixDir 'screenshots'
 $stageDir  = Join-Path $MsixDir 'store-listing-import'
 $stageName = Split-Path $stageDir -Leaf
 $staged    = @()
 if ($ImportFolder) {
-    $fileDoHelper = Join-Path (Split-Path (Split-Path $MsixDir -Parent) -Parent) 'scripts\FileDoCli.ps1'
-    if (Test-Path -LiteralPath $fileDoHelper -PathType Leaf) { . $fileDoHelper }
-    if (Test-Path $stageDir) {
+    Add-Exists (@($stageDir) + @($langs | ForEach-Object { Join-Path $shotDir "hero-$_.png"; Join-Path $shotDir "settings-$_.png" }))
+    if (Test-Exists $stageDir) {
         if (Get-Command Remove-FileDoItem -ErrorAction SilentlyContinue) { Remove-FileDoItem -Path $stageDir -Permanent }
         else { Remove-Item $stageDir -Recurse -Force }
     }
-    New-Item -ItemType Directory -Force $stageDir | Out-Null
+    if (Get-Command New-FileDoDirectory -ErrorAction SilentlyContinue) { New-FileDoDirectory -Path $stageDir -Permanent }
+    else { New-Item -ItemType Directory -Force $stageDir | Out-Null }
     foreach ($code in $langs) {
-        $png = Join-Path $shotDir "settings-$code.png"
-        if (-not (Test-Path $png)) { Write-Warning "No screenshot for '$code' - that listing stays Incomplete."; continue }
+        $heroName = "hero-$code.png"
+        $settingsName = "settings-$code.png"
+        $shotName = if (Test-Exists (Join-Path $shotDir $heroName)) { $heroName } else { $settingsName }
+        $png = Join-Path $shotDir $shotName
+        if (-not (Test-Exists $png)) { Write-Warning "No screenshot for '$code' - that listing stays Incomplete."; continue }
         $slot = 1..10 | Where-Object { ($rows | Where-Object Field -eq "DesktopScreenshot$_").$code -eq '' } | Select-Object -First 1
         if (-not $slot) { continue }
         if ($ScreenshotOnlyMissing -and $slot -ne 1) { continue }   # already carries a screenshot
         if (Get-Command Copy-FileDoItem -ErrorAction SilentlyContinue) { Copy-FileDoItem -Source $png -Destination $stageDir -Replace -Permanent }
         else { Copy-Item $png $stageDir }
-        ($rows | Where-Object Field -eq "DesktopScreenshot$slot").$code = "$stageName/settings-$code.png"
-        $staged += [pscustomobject]@{ Language = $code; Slot = "DesktopScreenshot$slot"; File = "settings-$code.png" }
+        ($rows | Where-Object Field -eq "DesktopScreenshot$slot").$code = "$stageName/$shotName"
+        $staged += [pscustomobject]@{ Language = $code; Slot = "DesktopScreenshot$slot"; File = $shotName }
     }
     # Exactly one .csv in the folder - Partner Center refuses a folder holding more than one.
     $folderContent = Format-Csv
     Assert-Writable $folderContent 'the import folder CSV'
-    [System.IO.File]::WriteAllText((Join-Path $stageDir 'listings.csv'), $folderContent, $Utf8NoBom)
+    Save-Text (Join-Path $stageDir 'listings.csv') $folderContent
 }
 
 $required = @('Description', 'ShortDescription', 'Title') + (1..17 | ForEach-Object { "Feature$_" }) + (1..7 | ForEach-Object { "SearchTerm$_" })

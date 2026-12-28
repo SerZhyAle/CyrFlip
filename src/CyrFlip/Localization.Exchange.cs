@@ -326,8 +326,8 @@ namespace CyrFlip
                 fr: "Le repère « {0} » est introuvable - ce n'est pas un fichier d'échange CyrFlip.",
                 pt: "O marcador «{0}» não foi encontrado - este não é um arquivo de troca do CyrFlip.",
                 ar: "لم يُعثر على العلامة «{0}» - هذا ليس ملف تبادل CyrFlip.",
-                hi: "मार्कर «{0}» नहीं मिला - यह CyrFlip एक्सचेंज फ़ाइल नहीं है।",
-                bn: "«{0}» চিহ্নটি পাওয়া যায়নি - এটি CyrFlip এক্সচেঞ্জ ফাইল নয়।",
+                hi: "मार्कर “{0}” नहीं मिला - यह CyrFlip एक्सचेंज फ़ाइल नहीं है।",
+                bn: "“{0}” চিহ্নটি পাওয়া যায়নি - এটি CyrFlip এক্সচেঞ্জ ফাইল নয়।",
                 ur: "مارکر «{0}» نہیں ملا - یہ CyrFlip ایکسچینج فائل نہیں ہے۔",
                 zh: "未找到标记“{0}” - 这不是 CyrFlip 交换文件。");
 
@@ -368,7 +368,7 @@ namespace CyrFlip
                 de: "das Feld „{0}“ fehlt oder ist fehlerhaft", it: "il campo «{0}» manca o non è valido",
                 es: "el campo «{0}» falta o es incorrecto", fr: "le champ « {0} » est absent ou mal formé",
                 pt: "o campo «{0}» está ausente ou incorreto", ar: "الحقل «{0}» مفقود أو مكتوب بشكل غير صحيح",
-                hi: "फ़ील्ड «{0}» नहीं है या गलत लिखा है", bn: "«{0}» ফিল্ডটি নেই বা ভুলভাবে লেখা",
+                hi: "फ़ील्ड “{0}” नहीं है या गलत लिखा है", bn: "“{0}” ফিল্ডটি নেই বা ভুলভাবে লেখা",
                 ur: "فیلڈ «{0}» موجود نہیں یا غلط لکھی گئی ہے", zh: "字段“{0}”缺失或格式错误");
 
             Add("the text does not match its Id - it was changed or damaged",
@@ -412,7 +412,7 @@ namespace CyrFlip
             Add("Please wait, CyrFlip is processing the data..",
                 ru: "Подождите, CyrFlip обрабатывает данные..", uk: "Зачекайте, CyrFlip обробляє дані..",
                 de: "Bitte warten, CyrFlip verarbeitet die Daten..", it: "Attendere, CyrFlip sta elaborando i dati..",
-                es: "Espere, CyrFlip está procesando los datos..", fr: "Veuillez patienter, CyrFlip traite les données..",
+                es: "Espera, CyrFlip está procesando los datos..", fr: "Veuillez patienter, CyrFlip traite les données..",
                 pt: "Aguarde, o CyrFlip está processando os dados..", ar: "يرجى الانتظار، يعالج CyrFlip البيانات..",
                 hi: "कृपया प्रतीक्षा करें, CyrFlip डेटा संसाधित कर रहा है..", bn: "অনুগ্রহ করে অপেক্ষা করুন, CyrFlip ডেটা প্রক্রিয়া করছে..",
                 ur: "براہ کرم انتظار کریں، CyrFlip ڈیٹا پر کارروائی کر رہا ہے..", zh: "请稍候，CyrFlip 正在处理数据..");

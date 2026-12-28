@@ -90,6 +90,14 @@ namespace CyrFlip
             return Localization.Format(t, "all available: {0}", summary.Total);
         }
 
+        /// <summary>The tray menu line: the feature name with the summary in parentheses so there are no nested colons.</summary>
+        public static string TrayText(TrafficLightSummary? summary, Func<string, string> t)
+        {
+            string title = t("Availability traffic light");
+            string? line = summary.HasValue ? SummaryLine(summary.Value, t) : null;
+            return line == null ? title : title + " (" + line + ")";
+        }
+
         /// <summary>
         /// The hover text: label, kind and address, the light and its reason, latency, the three times, the
         /// failure streak and the stale and offline notes. One fact per line; a missing fact is left out.
@@ -134,6 +142,8 @@ namespace CyrFlip
                 lines.Add(t("This computer is offline - checking is paused."));
             else if (tile.Stale)
                 lines.Add(t("The result is out of date."));
+            if (!tile.InvalidAddress && !tile.Checking && !tile.PausedOffline)
+                lines.Add(t("Click to check now."));
             return string.Join("\r\n", lines);
         }
 

@@ -62,6 +62,7 @@ if ($needsX86Sta) {
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'CyrFlip.UiTest.psm1') -Force
 Enable-UiTestDpi                                   # PerMonitorV2 before the first window exists
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'FileDoCli.ps1')
 [System.Windows.Forms.Application]::EnableVisualStyles()
 try { [System.Windows.Forms.Application]::SetCompatibleTextRenderingDefault($false) } catch { }
 
@@ -84,6 +85,9 @@ Add-Type -TypeDefinition @'
 using System;
 using System.Drawing;
 public static class AuditColor {
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    public struct RECT { public int Left, Top, Right, Bottom; }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT lpRect);
     [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr hwnd);
     [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
     [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr ctx);
@@ -135,10 +139,22 @@ function Measure-Page($lang, $pageName, $page, $form) {
         $type = $c.GetType().Name
         $text = [string]$c.Text
 
-        # position inside the scrollable viewport (scroll-independent)
-        $pt = $view.PointToClient($c.PointToScreen([System.Drawing.Point]::Empty))
-        $right = $pt.X + $c.Width - $view.AutoScrollPosition.X
-        $bottom = $pt.Y + $c.Height - $view.AutoScrollPosition.Y
+        # position inside the scrollable viewport (scroll-independent, physical coords avoid WS_EX_LAYOUTRTL mirroring)
+        $vRect = New-Object AuditColor+RECT
+        $cRect = New-Object AuditColor+RECT
+        if ($view.IsHandleCreated -and $c.IsHandleCreated -and [AuditColor]::GetWindowRect($view.Handle, [ref]$vRect) -and [AuditColor]::GetWindowRect($c.Handle, [ref]$cRect)) {
+            $viewRtl = ($view.RightToLeft -eq [System.Windows.Forms.RightToLeft]::Yes)
+            $vClientLeft = if ($viewRtl) { $vRect.Right - $view.ClientSize.Width } else { $vRect.Left }
+            $left = ($cRect.Left - $vClientLeft) - $view.AutoScrollPosition.X
+            $right = ($cRect.Right - $vClientLeft) - $view.AutoScrollPosition.X
+            $bottom = ($cRect.Bottom - $vRect.Top) - $view.AutoScrollPosition.Y
+        }
+        else {
+            $pt = $view.PointToClient($c.PointToScreen([System.Drawing.Point]::Empty))
+            $left = $pt.X - $view.AutoScrollPosition.X
+            $right = $left + $c.Width
+            $bottom = $pt.Y + $c.Height - $view.AutoScrollPosition.Y
+        }
         if ($c.Controls.Count -eq 0 -or $c -is [System.Windows.Forms.ComboBox]) {
             $maxRight = [Math]::Max($maxRight, $right); $maxBottom = [Math]::Max($maxBottom, $bottom)
         }
@@ -175,8 +191,13 @@ function Measure-Page($lang, $pageName, $page, $form) {
                 Add-Finding $lang $pageName 'caption clipped' $type $text "needs $($pref.Width)x$($pref.Height), has $($c.Width)x$($c.Height)"
             }
         }
-        if ($right -gt $viewW + 1 -and $c.Parent -eq $view -or ($right -gt $viewW + 1 -and $c.Controls.Count -eq 0)) {
-            Add-Finding $lang $pageName 'past the right edge' $type $text "ends at $right px, page is $viewW px wide"
+        if ($c.Parent -eq $view -or $c.Controls.Count -eq 0) {
+            if ($right -gt $viewW + 1) {
+                Add-Finding $lang $pageName 'past the right edge' $type $text "ends at $right px, page is $viewW px wide"
+            }
+            if ($left -lt -1) {
+                Add-Finding $lang $pageName 'past the left edge' $type $text "starts at $left px, page starts at 0 px"
+            }
         }
         if ($c -is [System.Windows.Forms.ButtonBase] -and $text -notmatch '[\p{L}\p{N}]' -and [string]::IsNullOrEmpty($c.AccessibleName)) {
             Add-Finding $lang $pageName 'glyph without accessible name' $type $text 'Narrator reads the glyph or nothing'
@@ -226,10 +247,63 @@ function Save-FormShot($form, [string]$path) {
 
 # A caption that measures as fitting can still be missing on screen: in Hindi and Bengali only the
 # selected page name was drawn (found 2026-09-24, also visible in the July Store screenshots). So the
-# page list is also checked in pixels - every tab's caption area must hold some ink.
-function Test-TabInk($lang, $tabs, $form, [string]$shotPath) {
+# page list is also checked in pixels - every visible row's caption area must hold some ink.
+# Uses the owner-drawn SettingsRail (physical rects via GetWindowRect to match Save-FormShot on RTL
+# forms); falls back to TabControl only for pre-rail builds where _rail is absent.
+function Test-TabInk($lang, $tabs, $rail, $form, [string]$shotPath) {
     $bmp = New-Object System.Drawing.Bitmap $shotPath
+    $inkKind = if ($inkIsLight) { 'light' } else { 'dark' }
     try {
+        if ($null -ne $rail) {
+            if (-not $rail.Visible -or -not $rail.IsHandleCreated -or -not $form.IsHandleCreated) { return }
+            $fRect = New-Object AuditColor+RECT
+            $rRect = New-Object AuditColor+RECT
+            if (-not ([AuditColor]::GetWindowRect($form.Handle, [ref]$fRect) -and [AuditColor]::GetWindowRect($rail.Handle, [ref]$rRect))) { return }
+            $side = [int](($form.Width - $form.ClientSize.Width) / 2)
+            $topOff = $form.Height - $form.ClientSize.Height - $side
+            $clientOriginX = $fRect.Left + $side
+            $clientOriginY = $fRect.Top + $topOff
+            $railRtl = ($rail.RightToLeft -eq [System.Windows.Forms.RightToLeft]::Yes)
+            $railClientLeft = if ($railRtl) { ($rRect.Right - $clientOriginX) - $rail.ClientSize.Width } else { $rRect.Left - $clientOriginX }
+            $railClientTop = $rRect.Top - $clientOriginY
+
+            $fmType = $asm.GetType('CyrFlip.SettingsRail+ForMeasure', $false)
+            if ($fmType) {
+                $fm = $fmType.GetMethod('Of', [Reflection.BindingFlags]'Public,NonPublic,Static').Invoke($null, @($rail))
+                $textInset = [int]$fmType.GetField('StartPad').GetValue($fm) + [int]$fmType.GetField('Glyph').GetValue($fm) + [int]$fmType.GetField('Gap').GetValue($fm)
+                $endPad = [int]$fmType.GetField('EndPad').GetValue($fm)
+            }
+            else {
+                $textInset = 36; $endPad = 8
+            }
+
+            $rowBoundsMethod = $rail.GetType().GetMethod('RowBounds', [Reflection.BindingFlags]'Public,NonPublic,Instance')
+            $count = [int]$rail.GetType().GetProperty('Count', [Reflection.BindingFlags]'Public,NonPublic,Instance').GetValue($rail)
+            $captionAt = $rail.GetType().GetMethod('CaptionAt', [Reflection.BindingFlags]'Public,NonPublic,Instance')
+            for ($i = 0; $i -lt $count; $i++) {
+                $r = $rowBoundsMethod.Invoke($rail, @($i))
+                $ry0 = [Math]::Max(0, $r.Top + 2)
+                $ry1 = [Math]::Min($rail.ClientSize.Height, $r.Bottom - 2)
+                if ($ry1 - $ry0 -lt 6) { continue }
+                $x0 = $railClientLeft + $(if ($railRtl) { $r.Left + $endPad } else { $r.Left + $textInset })
+                $x1 = $railClientLeft + $(if ($railRtl) { $r.Right - $textInset } else { $r.Right - $endPad })
+                $y0 = $railClientTop + $ry0
+                $y1 = $railClientTop + $ry1
+                $ink = 0
+                for ($y = [Math]::Max(0, $y0); $y -lt [Math]::Min($bmp.Height, $y1); $y++) {
+                    for ($x = [Math]::Max(0, $x0); $x -lt [Math]::Min($bmp.Width, $x1); $x++) {
+                        $brightness = $bmp.GetPixel($x, $y).GetBrightness()
+                        if (($inkIsLight -and $brightness -gt 0.55) -or (-not $inkIsLight -and $brightness -lt 0.45)) { $ink++ }
+                    }
+                }
+                if ($ink -lt 25) {
+                    $caption = [string]$captionAt.Invoke($rail, @($i))
+                    Add-Finding $lang $caption 'page name not drawn' 'SettingsRail' $caption "$ink $inkKind pixels in the caption area"
+                }
+            }
+            return
+        }
+
         $iconW = 0; if ($tabs.ImageList) { $iconW = $tabs.ImageList.ImageSize.Width + 9 }
         for ($i = 0; $i -lt $tabs.TabPages.Count; $i++) {
             $r = $tabs.GetTabRect($i)
@@ -243,7 +317,7 @@ function Test-TabInk($lang, $tabs, $form, [string]$shotPath) {
                     if (($inkIsLight -and $brightness -gt 0.55) -or (-not $inkIsLight -and $brightness -lt 0.45)) { $ink++ }
                 }
             }
-            if ($ink -lt 25) { Add-Finding $lang $tabs.TabPages[$i].Text 'page name not drawn' 'TabPage' $tabs.TabPages[$i].Text "$ink dark pixels in the caption area" }
+            if ($ink -lt 25) { Add-Finding $lang $tabs.TabPages[$i].Text 'page name not drawn' 'TabPage' $tabs.TabPages[$i].Text "$ink $inkKind pixels in the caption area" }
         }
     }
     finally { $bmp.Dispose() }
@@ -277,8 +351,8 @@ function Get-OffscreenPoint([System.Drawing.Size]$size) {
 
 # ---------------------------------------------------------------- run
 $regPath = 'HKCU:\Software\CyrFlip'
-$savedTab = (Get-ItemProperty $regPath -Name SettingsTab -ErrorAction SilentlyContinue).SettingsTab
-New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+$savedTab = Get-FileDoRegistryValue $regPath SettingsTab
+New-FileDoDirectory -Path $OutDir -Permanent
 $noB = [Action[bool]] { }; $noI = [Action[int]] { }; $noS = [Action[string]] { }; $no = [Action] { }
 
 # The app theme (ticket S0020): started in this process exactly as the tray context starts it, so the
@@ -302,7 +376,7 @@ try {
     foreach ($code in $Language) {
         $lang = $names[[Array]::IndexOf($codes, $code)]
         $dir = Join-Path $OutDir $code
-        New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        New-FileDoDirectory -Path $dir -Permanent
 
         if ($RealConfig) { $cfg = $T.Config.GetMethod('Load').Invoke($null, @()) } else { $cfg = [Activator]::CreateInstance($T.Config) }
         $cfg.UiLanguage = $lang
@@ -333,6 +407,8 @@ try {
             if ($OnScreen) { [void][AuditColor]::SetWindowPos($form.Handle, [IntPtr]1, 0, 0, 0, 0, 0x13) }   # HWND_BOTTOM; NOSIZE|NOMOVE|NOACTIVATE
             for ($k = 0; $k -lt 5; $k++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 60 }
             $tabs = $T.Form.GetField('_tabs', [Reflection.BindingFlags]'NonPublic,Instance').GetValue($form)
+            $railField = $T.Form.GetField('_rail', [Reflection.BindingFlags]'NonPublic,Instance')
+            $rail = if ($railField) { $railField.GetValue($form) } else { $null }
             $dpi = [AuditColor]::GetDpiForWindow($form.Handle)
             "[$code] window $($form.Width)x$($form.Height) at $($form.Location), window DPI $dpi, font $($form.Font.Name) $($form.Font.SizeInPoints)pt, $($tabs.TabPages.Count) pages"
             Measure-TabStrip $lang $tabs
@@ -355,7 +431,7 @@ try {
                     for ($k = 0; $k -lt 3; $k++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 30 }
                     $name = if ($part -eq 0) { 'tab{0:d2}.png' -f $i } else { 'tab{0:d2}-{1}.png' -f $i, $part }
                     Save-FormShot $form (Join-Path $dir $name)
-                    if ($i -eq 0 -and $part -eq 0) { Test-TabInk $lang $tabs $form (Join-Path $dir $name) }
+                    if ($i -eq 0 -and $part -eq 0) { Test-TabInk $lang $tabs $rail $form (Join-Path $dir $name) }
                     $part++
                     if ($total -le $view.ClientSize.Height -or $part -ge 8) { break }
                 }
@@ -366,7 +442,7 @@ try {
     }
 }
 finally {
-    if ($null -ne $savedTab -and (Test-Path -LiteralPath $regPath)) { Set-ItemProperty $regPath -Name SettingsTab -Value $savedTab -Type DWord }
+    if ($null -ne $savedTab -and (Test-FileDoRegistryKey $regPath)) { Set-ItemProperty $regPath -Name SettingsTab -Value $savedTab -Type DWord }
 }
 
 # ---------------------------------------------------------------- report
@@ -386,9 +462,14 @@ foreach ($p in $pageStats) { $lines.Add(('   [{0}] {1} | width used {2}% | heigh
 $lines.Add('')
 $lines.Add('== Text contrast (WCAG ratio; 4.5 is the AA floor for body text)')
 foreach ($c in ($contrast.Values | Sort-Object Ratio)) { $lines.Add(('   {0,5} {1} (e.g. "{2}" on {3})' -f $c.Ratio, $c.Pair, $c.Example, $c.Page)) }
-$lines | Set-Content -Path $report -Encoding UTF8
-$findings | Export-Csv -Path (Join-Path $OutDir 'findings.csv') -NoTypeInformation -Encoding UTF8
-$pageStats | Export-Csv -Path (Join-Path $OutDir 'pages.csv') -NoTypeInformation -Encoding UTF8
+# BOM and one line end after every row, as Set-Content / Export-Csv -Encoding UTF8 write under Windows PowerShell 5.1.
+function Save-ReportText([string]$path, [object[]]$rows) {
+    $text = if ($rows.Count) { ($rows -join "`r`n") + "`r`n" } else { '' }
+    Write-FileDoText -Path $path -Content $text -Bom
+}
+Save-ReportText $report $lines.ToArray()
+Save-ReportText (Join-Path $OutDir 'findings.csv') @($findings | ConvertTo-Csv -NoTypeInformation)
+Save-ReportText (Join-Path $OutDir 'pages.csv') @($pageStats | ConvertTo-Csv -NoTypeInformation)
 "report: $report  ($($findings.Count) findings)"
 if ($findings.Count -gt 0) { Write-Host "audit-settings-window: FAIL ($($findings.Count))" -ForegroundColor Red; exit 1 }
 Write-Host 'audit-settings-window: PASS' -ForegroundColor Green

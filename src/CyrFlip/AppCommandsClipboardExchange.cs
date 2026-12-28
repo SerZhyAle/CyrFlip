@@ -334,9 +334,13 @@ namespace CyrFlip
             }
         }
 
-        /// <summary>The app's own file copy: buffered, streamed - a received file may be as large as the exchange cap, so it is never held in memory.</summary>
+        /// <summary>
+        /// The app's own file copy into a new file: through FileDO where it is usable (CYRFLP-0581), else buffered and
+        /// streamed - a received file may be as large as the exchange cap, so it is never held in memory.
+        /// </summary>
         internal static void CopyFile(string from, string to)
         {
+            if (CarriedFileOps.TryCopyNewFile(from, to)) return;
             using Stream source = new FileStream(from, FileMode.Open, FileAccess.Read,
                 FileShare.ReadWrite | FileShare.Delete, 81920, FileOptions.SequentialScan);
             using Stream target = new FileStream(to, FileMode.CreateNew, FileAccess.Write,

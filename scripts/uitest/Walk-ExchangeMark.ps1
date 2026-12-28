@@ -7,8 +7,8 @@
 [CmdletBinding()]
 param([ValidateSet('Debug','Release')][string]$Configuration = 'Release', [string]$Out = '')
 $ErrorActionPreference = 'Stop'
-if ($PSVersionTable.PSEdition -eq 'Core') {
-    & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -STA -ExecutionPolicy Bypass -File $PSCommandPath -Configuration $Configuration -Out $Out
+if ($PSVersionTable.PSEdition -eq 'Core' -or [Environment]::Is64BitProcess) {
+    & "$env:SystemRoot\SysWOW64\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -STA -ExecutionPolicy Bypass -File $PSCommandPath -Configuration $Configuration -Out $Out
     exit $LASTEXITCODE
 }
 . (Join-Path (Split-Path $PSScriptRoot -Parent) 'FileDoCli.ps1')
@@ -16,8 +16,8 @@ $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 if (-not $Out) { $Out = Join-Path $repo ('dist/exchange-mark-walk/' + (Get-Date -Format 'yyyyMMdd-HHmmss')) }
 $built = Join-Path $repo "tests\CyrFlip.Tests\bin\$Configuration\net48"
 $staging = Join-Path $repo ("dist/exchange-mark-walk-staging/" + [guid]::NewGuid().ToString("N"))
-New-Item -ItemType Directory -Path $staging -Force | Out-Null
-Copy-FileDoItem -Source $built -Destination $staging -Replace
+New-FileDoDirectory -Path $staging -Permanent
+Copy-FileDoItem -Source $built -Destination $staging -Replace -Permanent
 $walkError = $null
 try {
     Add-Type -AssemblyName System.Windows.Forms

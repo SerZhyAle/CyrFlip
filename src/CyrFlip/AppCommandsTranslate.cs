@@ -130,7 +130,9 @@ namespace CyrFlip
                 case TranslationStatus.Ok:
                     string message = T("The translation is ready.");
                     if (result.Partial)
-                        message += " " + T("The model stopped early, so the translation is partial.");
+                        message += " " + (result.ConnectionDropped
+                            ? T("The connection to the translation server dropped early, so the translation is partial.")
+                            : T("The model stopped early, so the translation is partial."));
                     if (truncated)
                         message += " " + Localization.Format(T,
                             "The text was longer than {0} characters, so the translation covers the first {0}.",
@@ -212,7 +214,7 @@ namespace CyrFlip
         /// <summary>The outcome line - the service's status, partial, the model and the length; never the text.</summary>
         internal static string ResultLine(TranslationResult result)
             => "command result: " + result.Status
-               + (result.Partial ? " (partial - the model stopped answering)" : "")
+               + (result.Partial ? (result.ConnectionDropped ? " (partial - connection dropped)" : " (partial - the model stopped answering)") : "")
                + (result.Model.Length > 0 ? ", model " + result.Model : "")
                + (result.Error.Length > 0 ? ", error " + result.Error : "")
                + ", " + result.Text.Length + " chars back";

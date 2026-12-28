@@ -167,6 +167,43 @@ namespace CyrFlip.Tests
         }
 
         [Fact]
+        public void MonitorScaleRemeasuresTheFixedWidthAndReturnsToIt()
+        {
+            OnUiThread(() =>
+            {
+                using var window = new SymbolsWindow(new AppConfig(), "Русский", (_, done) => done(true, 1));
+                int width = window.MinimumSize.Width;
+                int cell = window.Grid.CellPixelSize;
+
+                window.ApplyMonitorScale(2f);
+                Assert.True(window.Grid.CellPixelSize > cell);
+                Assert.True(window.MinimumSize.Width > width);
+                Assert.Equal(window.MinimumSize.Width, window.Width);
+
+                window.ApplyMonitorScale(1f);
+                Assert.Equal(cell, window.Grid.CellPixelSize);
+                Assert.Equal(width, window.Width);
+            });
+        }
+
+        [Fact]
+        public void TouchProfileGivesCellsAndTheCheckBoxTheTouchTarget()
+        {
+            OnUiThread(() =>
+            {
+                var config = new AppConfig { UiLanguage = "Русский", EnableSymbols = true };
+                using var window = new SymbolsWindow(config, "Русский", (_, onResult) => onResult(true, 1));
+                var touch = new UiMetrics(true, 1, 1);
+                UiMetrics.Set(window, touch);
+                window.RaiseUiProfileApplied(touch);
+
+                int target = touch.Device(window, touch.Target);
+                Assert.True(window.Grid.CellPixelSize >= target, $"cell {window.Grid.CellPixelSize} < {target}");
+                Assert.All(All(window).OfType<CheckBox>(), box => Assert.True(box.MinimumSize.Height >= target));
+            });
+        }
+
+        [Fact]
         public void SymbolGridAnswersMouseActivateWithNoActivate()
         {
             OnUiThread(() =>
@@ -286,6 +323,150 @@ namespace CyrFlip.Tests
                     $"Search box width ({window.SearchBox.Width}) is too small");
 
                 window.Hide();
+            });
+        }
+
+        /// <summary>CYRFLP-0330: mirroring a long clipboard line starts at index 0 instead of scrolling the start away.</summary>
+        [Fact]
+        public void MirroredLongClipboardStartsAtBeginningOfTextField()
+        {
+            OnUiThread(() =>
+            {
+                const string longMixed = "Second clipboard entry zh-light - مرحبا بالعالم 你好世界";
+                var config = new AppConfig { UiLanguage = "中文", EnableSymbols = true };
+                using var window = new SymbolsWindow(
+                    config,
+                    "中文",
+                    (_, onResult) => onResult(true, 1),
+                    readAction: onRead => onRead(new SymbolsClipboardSnapshot(42, longMixed, busy: false)));
+
+                window.ShowPalette(IntPtr.Zero, active: false);
+                Application.DoEvents();
+
+                Assert.Equal(longMixed, window.TextField.Text);
+                Assert.Equal(0, window.TextField.SelectionStart);
+                Assert.Equal(0, window.TextField.SelectionLength);
+
+                window.HidePalette();
+            });
+        }
+
+        /// <summary>CYRFLP-0393: toggling SymbolsHideTypable refreshes the palette live and on reopen.</summary>
+        [Fact]
+        public void RefreshAndShowPaletteReflectSymbolsHideTypableChanges()
+        {
+            OnUiThread(() =>
+            {
+                var fakeLayout = new IntPtr(0x04190419);
+                var typability = new SymbolTypability(
+                    getLayouts: () => new[] { fakeLayout },
+                    vkScan: (c, _) => c == '\u2116' ? (short)0x0133 : (short)-1,
+                    getLayoutName: _ => "Russian");
+                var config = new AppConfig { UiLanguage = "English", EnableSymbols = true, SymbolsHideTypable = false };
+                using var window = new SymbolsWindow(
+                    config,
+                    "English",
+                    (_, onResult) => onResult(true, 1),
+                    typability: typability);
+
+                Assert.Contains(window.Grid.Entries, e => e.Text == "\u2116");
+
+                // Live refresh (as called by CyrFlipContext.OnSymbolsChanged)
+                config.SymbolsHideTypable = true;
+                window.RefreshSymbols();
+                Assert.DoesNotContain(window.Grid.Entries, e => e.Text == "\u2116");
+
+                // Re-showing a hidden window picks up a config change without a search edit
+                window.Hide();
+                config.SymbolsHideTypable = false;
+                window.ShowPalette(IntPtr.Zero, active: false);
+                Assert.Contains(window.Grid.Entries, e => e.Text == "\u2116");
+
+                window.Hide();
+                config.SymbolsHideTypable = true;
+                window.ShowPalette(IntPtr.Zero, active: false);
+                Assert.DoesNotContain(window.Grid.Entries, e => e.Text == "\u2116");
+
+                window.Hide();
+            });
+        }
+
+        /// <summary>CYRFLP-0394: palette toggle for SymbolsHideTypable filters live and syncs with config; Help button is compact in pointer profile.</summary>
+        [Fact]
+        public void PaletteHideTypableToggleAndCompactPointerHelpButton()
+        {
+            OnUiThread(() =>
+            {
+                var fakeLayout = new IntPtr(0x04190419);
+                var typability = new SymbolTypability(
+                    getLayouts: () => new[] { fakeLayout },
+                    vkScan: (c, _) => c == '\u2116' ? (short)0x0133 : (short)-1,
+                    getLayoutName: _ => "Russian");
+                var config = new AppConfig { UiLanguage = "English", EnableSymbols = true, SymbolsHideTypable = false };
+                using var window = new SymbolsWindow(
+                    config,
+                    "English",
+                    (_, onResult) => onResult(true, 1),
+                    typability: typability);
+
+                CheckBox hideBox = Assert.Single(All(window).OfType<CheckBox>(), b => b.Text == "Hide symbols on my layouts");
+                Assert.False(hideBox.Checked);
+                Assert.Contains(window.Grid.Entries, e => e.Text == "\u2116");
+
+                bool eventRaised = false;
+                window.HideTypableChanged += (_, _) => eventRaised = true;
+                hideBox.Checked = true;
+                Assert.True(config.SymbolsHideTypable);
+                Assert.True(eventRaised);
+                Assert.DoesNotContain(window.Grid.Entries, e => e.Text == "\u2116");
+
+                // External config change syncs the palette checkbox on RefreshSymbols
+                config.SymbolsHideTypable = false;
+                window.RefreshSymbols();
+                Assert.False(hideBox.Checked);
+                Assert.Contains(window.Grid.Entries, e => e.Text == "\u2116");
+
+                // Pointer profile gets a compact help button (smaller than the default 44 logical px); touch profile expands to touch target
+                ContextHelpUi.Attach(window);
+                Button helpBtn = Assert.Single(All(window).OfType<Button>(), b => b.Name == "contextHelp");
+                int pointerEdge = helpBtn.Width;
+                int legacyEdge = Math.Max(44, (int)Math.Round(44.0 * ControlDpi.Authored(window) / 96.0));
+                Assert.Equal(helpBtn.Width, helpBtn.Height);
+                Assert.True(pointerEdge < legacyEdge, $"Expected compact pointer help button (< {legacyEdge}), got {pointerEdge}");
+
+                var touch = new UiMetrics(true, 1, 1);
+                UiMetrics.Set(window, touch);
+                window.RaiseUiProfileApplied(touch);
+                Assert.True(helpBtn.Width >= touch.Device(window, touch.Target),
+                    $"Expected touch help button >= {touch.Device(window, touch.Target)}, got {helpBtn.Width}");
+            });
+        }
+
+        /// <summary>CYRFLP-0510: status label relies on AutoEllipsis for overflow tooltips instead of duplicating text via _toolTips.</summary>
+        [Theory]
+        [InlineData("English")]
+        [InlineData("Русский")]
+        [InlineData("العربية")]
+        [InlineData("اردو")]
+        public void StatusLabelDoesNotDuplicateTextWithCustomToolTip(string language)
+        {
+            OnUiThread(() =>
+            {
+                var config = new AppConfig { UiLanguage = language, EnableSymbols = true };
+                using var window = new SymbolsWindow(config, language, (_, onResult) => onResult(true, 1));
+
+                FieldInfo? statusField = typeof(SymbolsWindow).GetField("_statusLabel", BindingFlags.Instance | BindingFlags.NonPublic);
+                FieldInfo? tipsField = typeof(SymbolsWindow).GetField("_toolTips", BindingFlags.Instance | BindingFlags.NonPublic);
+                Assert.NotNull(statusField);
+                Assert.NotNull(tipsField);
+
+                var statusLabel = Assert.IsType<Label>(statusField!.GetValue(window));
+                var toolTips = Assert.IsType<ToolTip>(tipsField!.GetValue(window));
+
+                statusLabel.Text = "U+2014   EM DASH";
+                Assert.True(statusLabel.AutoEllipsis);
+                Assert.True(string.IsNullOrEmpty(toolTips.GetToolTip(statusLabel)),
+                    $"Expected no redundant custom tooltip on _statusLabel for {language}, got \"{toolTips.GetToolTip(statusLabel)}\"");
             });
         }
     }

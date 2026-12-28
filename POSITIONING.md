@@ -33,7 +33,8 @@ works from the first start and the one people search for; it is one group among 
 3. **Keep what you copy and write** - *opt-in.* The encrypted clipboard history; local quick notes that keep text
    exactly as given; the plain-text exchange file that moves both to another computer; the clipboard passed to your\n   other devices through an exchange server you run (one object, sent only when you press the button).
 4. **Launch and capture** - *partly on.* The screen-region capture (its chord is on by default); Quick launch for
-   programs, scripts and yt-dlp downloads (opt-in); two keep-awake switches (off by default).
+   programs, scripts and yt-dlp downloads (opt-in); scheduled operations (opt-in, x64 only; in the Store copy without
+   service mode, sharing `%USERPROFILE%\SZA\ScheduledOperations\`); two keep-awake switches (off by default).
 5. **Yours alone** - *the promise under all of them, not a feature group.* No account, no telemetry, nothing sent to
    the developer; optional modules stay off until switched on; every hotkey with its state in one list that resets
    to the defaults; 13 interface languages, right-to-left included; a light, dark or Windows-matching theme; one

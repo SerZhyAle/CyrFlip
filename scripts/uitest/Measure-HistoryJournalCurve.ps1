@@ -49,14 +49,14 @@ $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Import-Module (Join-Path $repo 'scripts\checks\CheckVerdict.psm1') -Force
 Set-CheckSubject 'uitest/Measure-HistoryJournalCurve'
 
-$exe = if ($ExePath) { $ExePath } else { Join-Path $repo 'src\CyrFlip\bin\Release\net48\CyrFlip.exe' }
-if (-not (Test-Path $exe)) {
+$exe = if ($ExePath) { $ExePath } else { Join-Path $repo 'src\CyrFlip\bin\Release\net48\CyrFlip_x86.exe' }
+if ((Test-FileDoPaths -Path $exe)[$exe] -eq 'none') {
     Add-CheckFinding -Severity notverified -Name 'not-built' -Reason "no build at $exe"
     Complete-Check
 }
 $exe = (Resolve-Path $exe).Path
-$ps51 = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-if (-not (Test-Path $ps51)) {
+$ps51 = Join-Path $env:SystemRoot 'SysWOW64\WindowsPowerShell\v1.0\powershell.exe'
+if ((Test-FileDoPaths -Path $ps51)[$ps51] -eq 'none') {
     Add-CheckFinding -Severity notverified -Name 'no-windows-powershell' -Reason 'the net48 exe is loaded by Windows PowerShell 5.1, which is missing'
     Complete-Check
 }
@@ -67,10 +67,11 @@ $ramBytes = if ($sysInfo -and $sysInfo.totalPhysicalBytes) { [double]$sysInfo.to
 $ramGb = [math]::Round($ramBytes / 1GB, 1)
 $build = [Environment]::OSVersion.Version.ToString()
 Write-Host "machine: $env:COMPUTERNAME | $cpu | $ramGb GB | Windows $build"
-Write-Host "exe:     $exe $((Get-Item $exe).VersionInfo.FileVersion)"
+$exeVersion = (Get-FileDoFileVersion -Path $exe).FileVersion
+Write-Host "exe:     $exe $exeVersion"
 
 $work = Join-Path ([IO.Path]::GetTempPath()) ('CyrFlip-historycurve-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
-New-Item -ItemType Directory -Path $work | Out-Null
+New-FileDoDirectory -Path $work -Permanent
 
 # Runs in Windows PowerShell 5.1 (the exe is net48 and uses System.Web.Extensions). One line per size:
 # N|stageMs|loadMs|skipped|count|fileBytes|heapBytes|missMs|hitMs|hitCount|eraseMs|countAfterErase
@@ -143,7 +144,7 @@ foreach ($n in ($SizeList -split ',' | ForEach-Object { [int]$_ })) {
     if (-not $drain.Invoke($j, @([TimeSpan]::FromMinutes(10)))) { throw "staging did not drain at N=$n" }
     $dispose.Invoke($j, $null)
     $stageMs = $sw.Elapsed.TotalMilliseconds
-    $fileBytes = (Get-Item $path).Length
+    $fileBytes = (Get-FileDoPathInfo -Path $path)[$path].sizeBytes
 
     [GC]::Collect(); [GC]::WaitForPendingFinalizers(); [GC]::Collect()
     $heap0 = [GC]::GetTotalMemory($true)
@@ -189,7 +190,7 @@ $rows = @()
 $total = [Diagnostics.Stopwatch]::StartNew()
 try {
     $probeFile = Join-Path $work 'history-probe.ps1'
-    Set-Content -Path $probeFile -Value $probe -Encoding UTF8
+    Write-FileDoText -Path $probeFile -Content ($probe + [Environment]::NewLine) -Bom:($PSVersionTable.PSVersion.Major -lt 6)
     $lines = & $ps51 -NoProfile -ExecutionPolicy Bypass -File $probeFile -Exe $exe -Work $work -SizeList ($Sizes -join ',') -TextLength $TextLength -FileDoCliPath $fileDoCli 2>&1
     if ($LASTEXITCODE -ne 0) {
         Add-CheckFinding -Severity fail -Name 'probe-run' -Reason ("the probe failed: " + (($lines | Select-Object -Last 6) -join ' | '))
@@ -238,11 +239,11 @@ Write-Host ("total {0:F1} s" -f $total.Elapsed.TotalSeconds)
 
 if ($OutJson) {
     $dir = Split-Path -Parent $OutJson
-    if ($dir -and -not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }
+    if ($dir) { New-FileDoDirectory -Path $dir -Permanent }
     [pscustomobject]@{
         scene = 'SC22'; ticket = 'S0061'; measured = (Get-Date).ToString('s'); machine = $env:COMPUTERNAME; cpu = $cpu
-        ramGb = $ramGb; windows = $build; exe = (Get-Item $exe).VersionInfo.FileVersion; textLength = $TextLength; rows = $rows
-    } | ConvertTo-Json -Depth 4 | Set-Content -Path $OutJson -Encoding UTF8
+        ramGb = $ramGb; windows = $build; exe = $exeVersion; textLength = $TextLength; rows = $rows
+    } | ConvertTo-Json -Depth 4 | ForEach-Object { Write-FileDoText -Path $OutJson -Content ($_ + [Environment]::NewLine) -Bom:($PSVersionTable.PSVersion.Major -lt 6) }
 }
 
 Complete-Check

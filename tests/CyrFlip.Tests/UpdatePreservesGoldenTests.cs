@@ -135,8 +135,49 @@ namespace CyrFlip.Tests
             Assert.False(mustSave); // the migration registry: nothing moves for a dump like this
             var answered = MemoryConfigKey.Capture(loaded);
             foreach (string name in dump.Keys)
-                Assert.True(answered.Values.TryGetValue(name, out object? value) && Equals(dump[name], value),
-                    "value re-defaulted or altered at load: " + name);
+                Assert.True(answered.Values.TryGetValue(name, out object? value) && SameValue(dump[name], value),
+                    "value re-defaulted or altered at load: " + name + " - stored " + dump[name] + ", answered " + value);
+        }
+
+        [Fact]
+        public void ATableIsComparedByItsRowsAndNotByTheOrderOfItsKeys()
+        {
+            const string stored = "[{\"Id\":\"a\",\"Enabled\":true},{\"Id\":\"b\",\"Enabled\":false}]";
+            Assert.True(SameValue(stored, "[{\"Enabled\":true,\"Id\":\"a\"},{\"Enabled\":false,\"Id\":\"b\"}]"));
+            Assert.False(SameValue(stored, "[{\"Id\":\"a\",\"Enabled\":true},{\"Id\":\"b\",\"Enabled\":true}]")); // a value
+            Assert.False(SameValue(stored, "[{\"Id\":\"b\",\"Enabled\":false},{\"Id\":\"a\",\"Enabled\":true}]")); // the row order
+            Assert.False(SameValue(stored, "[{\"Id\":\"a\",\"Enabled\":true},{\"Id\":\"b\"}]")); // a member
+            Assert.False(SameValue(stored, "[]"));
+            Assert.False(SameValue(1, 0));
+            Assert.False(SameValue("a", "A"));
+        }
+
+        /// <summary>
+        /// Exact for every plain value. The tables are JSON strings, and the .NET Framework serializer writes
+        /// a row's keys in the order of the reflection cache, which any test that read one member by name has
+        /// already changed for the whole process (CYRFLP-0544) - so a table is compared by its rows.
+        /// </summary>
+        private static bool SameValue(object stored, object? answered)
+        {
+            if (Equals(stored, answered)) return true;
+            if (!(stored is string before) || !(answered is string after)
+                || !before.StartsWith("[", StringComparison.Ordinal) || !after.StartsWith("[", StringComparison.Ordinal)) return false;
+            var serializer = new JavaScriptSerializer();
+            return Canonical(serializer.DeserializeObject(before)) == Canonical(serializer.DeserializeObject(after));
+        }
+
+        private static string Canonical(object? node)
+        {
+            switch (node)
+            {
+                case IDictionary<string, object> row:
+                    return "{" + string.Join(",", row.OrderBy(p => p.Key, StringComparer.Ordinal)
+                        .Select(p => Canonical(p.Key) + ":" + Canonical(p.Value))) + "}";
+                case object[] rows:
+                    return "[" + string.Join(",", rows.Select(Canonical)) + "]";
+                default:
+                    return new JavaScriptSerializer().Serialize(node);
+            }
         }
     }
 }

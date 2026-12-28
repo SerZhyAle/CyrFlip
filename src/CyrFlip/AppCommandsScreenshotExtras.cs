@@ -136,7 +136,7 @@ namespace CyrFlip
                                 T("No control or group with that name was found in the window. Run \"window read\" to see the available names."));
                         case WindowControlMatchKind.OffscreenOnly:
                             return AppCommandResponse.Failed(AppCommandReasons.TargetMissing, AppCommandExit.NotReady,
-                                T("The named control is off-screen or has no visible area to capture. Scroll it into view, then run the command again."));
+                                T("The named control is off-screen or has no visible area. Scroll it into view, then run the command again."));
                         case WindowControlMatchKind.Ambiguous:
                             return AppCommandResponse.Refused(AppCommandReasons.BadArgument, AppCommandExit.Usage,
                                 T("More than one control in the window matches that name. Give a more exact name from \"window read\"."));
@@ -167,7 +167,7 @@ namespace CyrFlip
                         T("The named window is minimized or outside the screens, so there is nothing on the screen to capture. Restore it, then run the command again."));
                 if (start == CaptureStart.ControlOffscreen)
                     return AppCommandResponse.Failed(AppCommandReasons.TargetMissing, AppCommandExit.NotReady,
-                        T("The named control is off-screen or has no visible area to capture. Scroll it into view, then run the command again."));
+                        T("The named control is off-screen or has no visible area. Scroll it into view, then run the command again."));
                 if (start == CaptureStart.WindowElevated)
                     return AppCommandResponse.Refused(AppCommandReasons.Elevation, AppCommandExit.Permission,
                         T("The named window runs as administrator, so CyrFlip cannot capture it behind other windows. Run CyrFlip as administrator, or capture it uncovered without --covered."));

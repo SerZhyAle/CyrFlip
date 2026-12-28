@@ -38,6 +38,7 @@ namespace CyrFlip.Tests
                 UiLanguage = language,
                 EnableHotkeys = true,
                 EnableCaseHotkey = true,
+                EnableClipboardHistory = true,
                 EnableHistoryHotkey = true,
                 EnableQuickNotes = true,
                 EnableQuickNotesHotkey = true,
@@ -170,6 +171,30 @@ namespace CyrFlip.Tests
         }
 
         [Fact]
+        public void EnlargedProfileKeepsTheOverflowRowInsideThePopup()
+        {
+            OnUiThread(() =>
+            {
+                AppConfig config = CreateRealisticConfig("Deutsch");
+                config.LayoutConversionProfiles = Enumerable.Range(1, 60)
+                    .Select(i => new LayoutConversionProfile { Id = "row_" + i, SourceKlid = "00000409", TargetKlid = "00000419", Hotkey = "Ctrl+Shift+F12", Enabled = true })
+                    .ToList();
+
+                using var popup = new TrayHotkeysPopup("Deutsch");
+                popup.SetModel(TrayChordList.Build(config, null, null, "1", "Deutsch"), new Point(500, 500));
+                var large = new UiMetrics(false, 2, 2);
+                UiMetrics.Set(popup, large);
+                popup.RaiseUiProfileApplied(large);
+
+                TableLayoutPanel table = popup.Controls.OfType<TableLayoutPanel>().Single();
+                int rows = table.Controls.Cast<Control>().Max(c => table.GetRow(c));
+                Control last = table.Controls.Cast<Control>().Single(c => table.GetRow(c) == rows);
+                table.PerformLayout();
+                Assert.True(last.Bottom <= popup.ClientSize.Height, $"last row ends at {last.Bottom}, popup is {popup.ClientSize.Height} high");
+            });
+        }
+
+        [Fact]
         public void PopupRendersClashMarkOnClashingRows()
         {
             OnUiThread(() =>
@@ -198,6 +223,25 @@ namespace CyrFlip.Tests
                 }
 
                 Assert.True(hasWarningMark, "Clashing rows must carry warning mark ⚠");
+            });
+        }
+
+        [Fact]
+        public void SizeProfileRebuildsTheRenderedRows()
+        {
+            OnUiThread(() =>
+            {
+                using var popup = new TrayHotkeysPopup("English");
+                popup.SetModel(TrayChordList.Build(CreateRealisticConfig("English"), null, null, "1", "English"));
+                Size ordinary = popup.Size;
+
+                var large = new UiMetrics(false, 1.5, 1.5);
+                UiMetrics.Set(popup, large);
+                popup.RaiseUiProfileApplied(large);
+
+                Assert.True(popup.Width > ordinary.Width, "popup must grow with the size settings");
+                TableLayoutPanel table = popup.Controls.OfType<TableLayoutPanel>().Single();
+                Assert.All(table.Controls.OfType<Label>(), label => Assert.Equal(popup.Font.SizeInPoints, label.Font.SizeInPoints));
             });
         }
 

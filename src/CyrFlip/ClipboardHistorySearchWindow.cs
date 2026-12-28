@@ -19,7 +19,7 @@ namespace CyrFlip
     /// are built only for what is on screen, from the entry's short <see cref="ClipboardHistoryEntry.Preview"/>.
     /// Matching itself still reads the full text.</para>
     /// </summary>
-    internal sealed class ClipboardHistorySearchWindow : ThemedForm
+    internal sealed class ClipboardHistorySearchWindow : ThemedForm, IThemeAware
     {
         private const int DebounceMs = 150;
 
@@ -36,6 +36,8 @@ namespace CyrFlip
         private readonly System.Drawing.Icon? _ownIcon;
         private ClipboardHistoryEntry[] _matches = new ClipboardHistoryEntry[0];
         private CancellationTokenSource? _search;
+        /// <summary>One image, the pin mark of a pinned row; its colour follows the theme.</summary>
+        private readonly ImageList _marks = new ImageList { ColorDepth = ColorDepth.Depth32Bit };
 
         /// <param name="exchange">Export / import of the exchange file (S0023); null leaves the two buttons out.</param>
         public ClipboardHistorySearchWindow(ClipboardHistoryService service, string language, Action<IWin32Window, bool>? exchange = null)
@@ -62,6 +64,8 @@ namespace CyrFlip
             Controls.Add(_results);
             Controls.Add(top);
 
+            ApplyTheme(ThemeManager.Palette);
+            _results.SmallImageList = _marks;
             _results.Columns.Add(Localize("Text"), 420);
             _results.Columns.Add(Localize("Date"), 135);
             _results.Columns.Add(Localize("Source"), 120);
@@ -107,6 +111,18 @@ namespace CyrFlip
             RefreshResults();
         }
 
+        public void ApplyTheme(ThemePalette palette)
+        {
+            int size = Math.Max(16, Font.Height);
+            using var pin = new Bitmap(size, size);
+            using (Graphics g = Graphics.FromImage(pin))
+                HistoryStripGlyphs.DrawPin(g, new Rectangle(0, 0, size, size), true, palette, size);
+            _marks.Images.Clear();
+            _marks.ImageSize = new Size(size, size);
+            _marks.Images.Add(pin);
+            _results.Invalidate();
+        }
+
         internal void ApplyLanguage(string language)
         {
             HelpLanguage = language;
@@ -145,6 +161,7 @@ namespace CyrFlip
                 _debounce.Dispose();
                 _ownFont?.Dispose();
                 _ownIcon?.Dispose();
+                _marks.Dispose();
             }
         }
 
@@ -230,6 +247,7 @@ namespace CyrFlip
             var row = new ListViewItem(entry.Preview) { Tag = entry, ToolTipText = entry.SourceTitle.Length > 0 ? entry.SourceTitle : entry.Preview };
             row.SubItems.Add(entry.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm"));
             row.SubItems.Add(entry.SourceApp);
+            if (entry.IsPinned) row.ImageIndex = 0;
             e.Item = row;
         }
 

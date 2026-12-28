@@ -25,20 +25,37 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$fileDoPath = Join-Path $PSScriptRoot 'FileDoCli.ps1'
+if (Test-Path -LiteralPath $fileDoPath -PathType Leaf) { . $fileDoPath }
 Import-Module (Join-Path $PSScriptRoot 'checks/CheckVerdict.psm1') -Force
 Set-CheckSubject 'test-run'
 
 try {
-$files = @(Get-ChildItem -Path $ResultsDirectory -Filter '*.trx' -Recurse -ErrorAction SilentlyContinue)
+$resultsExists = if (Get-Command Test-FileDoPaths -ErrorAction SilentlyContinue) {
+    (Test-FileDoPaths -Path @($ResultsDirectory))[$ResultsDirectory] -eq 'dir'
+} else {
+    Test-Path -LiteralPath $ResultsDirectory -PathType Container
+}
+$files = if (-not $resultsExists) {
+    @()
+} elseif (Get-Command Find-FileDoFile -ErrorAction SilentlyContinue) {
+    @(Find-FileDoFile -Root $ResultsDirectory -Name '*.trx')
+} else {
+    @(Get-ChildItem -Path $ResultsDirectory -Filter '*.trx' -Recurse -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+}
 if ($files.Count -eq 0) { throw 'The test run produced no TRX results.' }
 
 $executed = 0
 $failed = 0
 $skipped = 0
+$gcEncoding = if ($PSVersionTable.PSVersion.Major -ge 6) { [Text.Encoding]::UTF8 } else { [Text.Encoding]::Default }
+$texts = if (Get-Command Read-FileDoFiles -ErrorAction SilentlyContinue) {
+    Read-FileDoFiles -Path $files -As Raw -Encoding $gcEncoding
+}
 foreach ($file in $files) {
-    [xml]$trx = Get-Content -LiteralPath $file.FullName -Raw
+    [xml]$trx = if ($texts) { $texts[$file] } else { Get-Content -LiteralPath $file -Raw }
     $counters = $trx.TestRun.ResultSummary.Counters
-    if (-not $counters) { throw "TRX '$($file.Name)' has no ResultSummary counters." }
+    if (-not $counters) { throw "TRX '$([IO.Path]::GetFileName($file))' has no ResultSummary counters." }
     $executed += [int]$counters.executed
     $failed += [int]$counters.failed
     $skipped += [int]$counters.notExecuted

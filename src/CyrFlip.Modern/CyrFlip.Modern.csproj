@@ -66,8 +66,20 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- CYRFLP-0164 (Q157-1), CYRFLP-0184, CYRFLP-0188: pinned Sza.UiKit package from repo-local packages\uikit feed (nuget.config). -->
-    <PackageReference Include="Sza.UiKit" Version="0.10.0" />
+    <!-- CYRFLP-0164 (Q157-1), CYRFLP-0184, CYRFLP-0188, CYRFLP-0404, CYRFLP-0618, CYRFLP-0577: pinned Sza.UiKit package from repo-local packages\uikit feed (SHA-256 aa1f870710d0e62a2087069b4612b04424e5b72e0232d760c01e88dddde93380; rollback pin 0.19.0 SHA-256 35c89fd7422c5544ce8f21fd6194d2b4aaca9546ff8f3fd97bcb2afa9d3953aa). -->
+    <PackageReference Include="Sza.UiKit" Version="26.1228.244" />
+    <!-- CYRFLP-0253, CYRFLP-0577: the scheduled-operations worker (SCHEDULED-OPERATIONS) from repo-local packages\scheduledkit; x64 only, no Magick.NET dependency. -->
+    <PackageReference Include="Sza.ScheduledKit" Version="26.1228.1406" />
+    <!-- CYRFLP-0593: shared Win32 clipboard guard from the repo-local packages\clipboardguard feed (nuget.config). -->
+    <PackageReference Include="Sza.ClipboardGuard" Version="26.1228.1512" />
+    <!-- CYRFLP-0588: shared atomic-file helper from the repo-local packages\atomicfile feed (SHA-256 26e76e1202172192c773c1ef67e202986acdb75803041d99afd90be1e2ed79e7). -->
+    <PackageReference Include="Sza.AtomicFile" Version="26.1227.1405" />
+    <!-- CYRFLP-0589: shared activation library from the repo-local packages\activationkit feed (SHA-256 33e59169734883163f154448cf3cd5ffe8ebfbceb82124235299fec3dc4a84b8). -->
+    <PackageReference Include="Sza.ActivationKit" Version="26.1227.1030" />
+    <!-- CYRFLP-0597: shared sibling-invocation library from the repo-local packages\fileenginekit feed (SHA-256 fbe9adc8dde6ec7cf12da5aaf74aca5a0770b731659d71cab33db2d9ac1f0a91). -->
+    <PackageReference Include="Sza.FileEngineKit" Version="26.1227.1036" />
+    <!-- CYRFLP-0586: shared diagnostics library from the repo-local packages\diagnosticskit feed (SHA-256 1ccfee2572ff013c51afba1168b76fddbfde28cfd9ed1b35eb4b0049a8341bab). -->
+    <PackageReference Include="Sza.DiagnosticsKit" Version="26.1227.1529" />
   </ItemGroup>
 
   <ItemGroup>
@@ -92,5 +104,37 @@
     <EmbeddedResource Include="..\..\assets\cyrflip.ico" LogicalName="CyrFlip.app.ico" />
     <EmbeddedResource Include="..\..\assets\exchange-mark\mark-*.png" LogicalName="CyrFlip.exchange-mark.%(Filename)%(Extension)" />
   </ItemGroup>
+
+  <!-- CYRFLP-0618: Verify vendored Sza.UiKit .nupkg matches its .sha256 sidecar before restore and build. -->
+  <Target Name="VerifySzaUiKitSha256" BeforeTargets="CollectPackageReferences;BeforeBuild">
+    <PropertyGroup>
+      <_SzaUiKitVersion>@(PackageReference->WithMetadataValue('Identity', 'Sza.UiKit')->'%(Version)')</_SzaUiKitVersion>
+      <_SzaUiKitFileName>Sza.UiKit.$(_SzaUiKitVersion).nupkg</_SzaUiKitFileName>
+      <_SzaUiKitNupkg>$(MSBuildThisFileDirectory)..\..\packages\uikit\$(_SzaUiKitFileName)</_SzaUiKitNupkg>
+      <_SzaUiKitSidecar>$(_SzaUiKitNupkg).sha256</_SzaUiKitSidecar>
+    </PropertyGroup>
+    <Error Condition="'$(_SzaUiKitVersion)' == ''" Text="Sza.UiKit PackageReference version is missing." />
+    <Error Condition="!Exists('$(_SzaUiKitNupkg)')" Text="Vendored Sza.UiKit package missing: $(_SzaUiKitNupkg)" />
+    <Error Condition="!Exists('$(_SzaUiKitSidecar)')" Text="Vendored Sza.UiKit SHA-256 sidecar missing: $(_SzaUiKitSidecar)" />
+    <ReadLinesFromFile File="$(_SzaUiKitSidecar)">
+      <Output TaskParameter="Lines" ItemName="_SzaUiKitSidecarLine" />
+    </ReadLinesFromFile>
+    <PropertyGroup>
+      <_SzaUiKitSidecarText>@(_SzaUiKitSidecarLine)</_SzaUiKitSidecarText>
+      <_SzaUiKitExpectedHash>$([System.Text.RegularExpressions.Regex]::Match('$(_SzaUiKitSidecarText)', '^\s*([0-9A-Fa-f]{64})(?:\s+\*?([^;]+?))?\s*(?:;|$)').Groups[1].Value.ToLowerInvariant())</_SzaUiKitExpectedHash>
+      <_SzaUiKitListedName>$([System.Text.RegularExpressions.Regex]::Match('$(_SzaUiKitSidecarText)', '^\s*([0-9A-Fa-f]{64})(?:\s+\*?([^;]+?))?\s*(?:;|$)').Groups[2].Value.Trim())</_SzaUiKitListedName>
+    </PropertyGroup>
+    <Error Condition="'$(_SzaUiKitExpectedHash)' == ''" Text="Invalid SHA-256 sidecar format: $(_SzaUiKitSidecar)" />
+    <Error Condition="'$(_SzaUiKitListedName)' != '' and !$([System.String]::Equals('$(_SzaUiKitListedName)', '$(_SzaUiKitFileName)', System.StringComparison.OrdinalIgnoreCase))"
+           Text="SHA-256 sidecar $(_SzaUiKitSidecar) names '$(_SzaUiKitListedName)' instead of '$(_SzaUiKitFileName)'." />
+    <GetFileHash Files="$(_SzaUiKitNupkg)" Algorithm="SHA256" HashEncoding="hex">
+      <Output TaskParameter="Hash" PropertyName="_SzaUiKitActualHash" />
+    </GetFileHash>
+    <PropertyGroup>
+      <_SzaUiKitActualHash>$(_SzaUiKitActualHash.ToLowerInvariant())</_SzaUiKitActualHash>
+    </PropertyGroup>
+    <Error Condition="'$(_SzaUiKitActualHash)' != '$(_SzaUiKitExpectedHash)'"
+           Text="SHA-256 mismatch for $(_SzaUiKitNupkg): expected $(_SzaUiKitExpectedHash), actual $(_SzaUiKitActualHash)." />
+  </Target>
 
 </Project>

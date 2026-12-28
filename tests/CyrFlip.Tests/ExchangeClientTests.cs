@@ -96,6 +96,42 @@ namespace CyrFlip.Tests
         }
 
         [Fact]
+        public async Task EnrollWithPairingCodeSucceedsOnceAndRefusesReuseOrInvalidCode()
+        {
+            var pin = new ExchangePin(_server.Leaf, _server.Key);
+            _alice.PairingCodes.Add("HYEDM9WP");
+
+            ExchangeOutcome<ExchangeAccountEntry> joined = await ExchangeEnrollment.JoinAsync(Client(), new ExchangeJoinRequest
+            {
+                Host = "nas.example.org", Port = 22022, Pin = pin,
+                Login = "alice", PairingCode = "HYEDM9WP", DeviceName = "PC",
+            }, null, CancellationToken.None);
+            Assert.True(joined.Ok, joined.Code);
+            Assert.Equal(new[] { "enroll" }, _server.Seen);
+
+            ExchangeOutcome<ExchangeAccountEntry> reused = await ExchangeEnrollment.JoinAsync(Client(), new ExchangeJoinRequest
+            {
+                Host = "nas.example.org", Port = 22022, Pin = pin,
+                Login = "alice", PairingCode = "HYEDM9WP", DeviceName = "PC",
+            }, null, CancellationToken.None);
+            Assert.Equal(ExchangeCodes.BadCredentials, reused.Code);
+
+            _server.Seen.Clear();
+            ExchangeEnrollRequest both = Request(pin, "Passw0rdTest");
+            both.PairingCode = "HYEDM9WP";
+            Assert.Equal(ExchangeCodes.BadCredentials, (await Client().EnrollAsync(both, CancellationToken.None)).Code);
+
+            ExchangeEnrollRequest tooLong = Request(pin, "");
+            tooLong.PairingCode = new string('A', 65);
+            Assert.Equal(ExchangeCodes.BadCredentials, (await Client().EnrollAsync(tooLong, CancellationToken.None)).Code);
+
+            ExchangeEnrollRequest withControl = Request(pin, "");
+            withControl.PairingCode = "HYED\n9WP";
+            Assert.Equal(ExchangeCodes.BadCredentials, (await Client().EnrollAsync(withControl, CancellationToken.None)).Code);
+            Assert.Empty(_server.Seen);
+        }
+
+        [Fact]
         public async Task APasswordOverTheBoundsOfTheWireIsRefusedLocally()
         {
             var pin = new ExchangePin(_server.Leaf, _server.Key);

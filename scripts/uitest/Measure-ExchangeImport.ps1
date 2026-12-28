@@ -51,14 +51,14 @@ $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Import-Module (Join-Path $repo 'scripts\checks\CheckVerdict.psm1') -Force
 Set-CheckSubject 'uitest/Measure-ExchangeImport'
 
-$exe = if ($ExePath) { $ExePath } else { Join-Path $repo 'src\CyrFlip\bin\Release\net48\CyrFlip.exe' }
-if (-not (Test-Path $exe)) {
+$exe = if ($ExePath) { $ExePath } else { Join-Path $repo 'src\CyrFlip\bin\Release\net48\CyrFlip_x86.exe' }
+if ((Test-FileDoPaths -Path $exe)[$exe] -eq 'none') {
     Add-CheckFinding -Severity notverified -Name 'not-built' -Reason "no build at $exe"
     Complete-Check
 }
 $exe = (Resolve-Path $exe).Path
-$ps51 = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-if (-not (Test-Path $ps51)) {
+$ps51 = Join-Path $env:SystemRoot 'SysWOW64\WindowsPowerShell\v1.0\powershell.exe'
+if ((Test-FileDoPaths -Path $ps51)[$ps51] -eq 'none') {
     Add-CheckFinding -Severity notverified -Name 'no-windows-powershell' -Reason 'the net48 exe is loaded by Windows PowerShell 5.1, which is missing'
     Complete-Check
 }
@@ -71,12 +71,13 @@ $cpu = if ($sysInfo -and $sysInfo.processorName) { ([string]$sysInfo.processorNa
 $ramBytes = if ($sysInfo -and $sysInfo.totalPhysicalBytes) { [double]$sysInfo.totalPhysicalBytes } else { [double](Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory }
 $ramGb = [math]::Round($ramBytes / 1GB, 1)
 Write-Host "machine: $env:COMPUTERNAME | $cpu | $ramGb GB | Windows $([Environment]::OSVersion.Version)"
-Write-Host "exe:     $exe $((Get-Item $exe).VersionInfo.FileVersion)"
+$exeVersion = (Get-FileDoFileVersion -Path $exe).FileVersion
+Write-Host "exe:     $exe $exeVersion"
 
 $marker = '# CyrFlip Exchange Text v1'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 $work = Join-Path ([IO.Path]::GetTempPath()) ('CyrFlip-exchangeimport-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
-New-Item -ItemType Directory -Path $work | Out-Null
+New-FileDoDirectory -Path $work -Permanent
 $total = [Diagnostics.Stopwatch]::StartNew()
 
 try {
@@ -107,13 +108,13 @@ try {
         }
         $text = [CyrFlipFault.ExchangeText]::Build($marker, $null, $blocks.ToArray())
         $name = "large-$($mb)MB.txt"
-        [IO.File]::WriteAllText((Join-Path $work $name), $text, $utf8)
+        Write-FileDoText -Path (Join-Path $work $name) -Content $text
         $files[$name] = ([regex]::Matches($text, '(?m)^## Clipboard$')).Count
         $text = $null
     }
     if (-not $SkipShapes) {
         $text = [CyrFlipFault.ExchangeText]::Build($marker, $null, [CyrFlipFault.ExchangeText]::Numbered(10000))
-        [IO.File]::WriteAllText((Join-Path $work 'many-10000.txt'), $text, $utf8)
+        Write-FileDoText -Path (Join-Path $work 'many-10000.txt') -Content $text
         $files['many-10000.txt'] = 10000
         $body = ('note line of the audit corpus ' * 140).Substring(0, 4096)
         $notes = [CyrFlipFault.ExchangeBlock[]]@(for ($i = 0; $i -lt 2000; $i++) {
@@ -124,7 +125,7 @@ try {
             $b
         })
         $text = [CyrFlipFault.ExchangeText]::Build($marker, $notes, $null)
-        [IO.File]::WriteAllText((Join-Path $work 'notes-2000.txt'), $text, $utf8)
+        Write-FileDoText -Path (Join-Path $work 'notes-2000.txt') -Content $text
         $files['notes-2000.txt'] = 2000
         $text = $null; $notes = $null
     }
@@ -133,8 +134,9 @@ try {
     # Runs in Windows PowerShell 5.1. One line per file:
     # name|bytes|readMs|fatal|problems|notes|clips|heapBefore|heapHeld|planMs|clipActions|noteActions
     $probe = @'
-param($Exe, $Work, [string]$NameList)
+param($Exe, $Work, [string]$NameList, [string]$FileDoCliPath)
 $ErrorActionPreference = 'Stop'
+. $FileDoCliPath
 $asm = [Reflection.Assembly]::LoadFrom($Exe)
 $bf = [Reflection.BindingFlags]'Static,Public,NonPublic'
 $tReader = $asm.GetType('CyrFlip.CyrFlipExchangeReader', $true)
@@ -150,7 +152,7 @@ $find = [Management.Automation.LanguagePrimitives]::ConvertTo({ param($id) $null
 $noLocal = [Activator]::CreateInstance([Collections.Generic.List[object]].GetGenericTypeDefinition().MakeGenericType(@($tNote)))
 # Warm the JIT on a tiny file so the first measured read is not the compile.
 $warm = Join-Path $Work 'warm.txt'
-[IO.File]::WriteAllText($warm, "# CyrFlip Exchange Text v1`nExported-At: 2026-10-29T12:00:00Z`n`n# Quick notes`n`n# Clipboard history`n", (New-Object Text.UTF8Encoding($false)))
+Write-FileDoText -Path $warm -Content "# CyrFlip Exchange Text v1`nExported-At: 2026-10-29T12:00:00Z`n`n# Quick notes`n`n# Clipboard history`n"
 $null = $read.Invoke($null, @([string]$warm))
 foreach ($name in $NameList.Split('|')) {
     $path = Join-Path $Work $name
@@ -167,14 +169,14 @@ foreach ($name in $NameList.Split('|')) {
     $ca = $planClips.Invoke($null, @($find, $r.Clipboard, $report))
     $na = $planNotes.Invoke($null, @($noLocal, $r.Notes, $false, [DateTime]::UtcNow, $report))
     $planMs = $sw.Elapsed.TotalMilliseconds
-    '{0}|{1}|{2:F1}|{3}|{4}|{5}|{6}|{7}|{8}|{9:F1}|{10}|{11}' -f $name, (Get-Item $path).Length, $readMs, $fatal, $problems,
+    '{0}|{1}|{2:F1}|{3}|{4}|{5}|{6}|{7}|{8}|{9:F1}|{10}|{11}' -f $name, (Get-FileDoPathInfo -Path $path)[$path].sizeBytes, $readMs, $fatal, $problems,
         $r.Notes.Count, $r.Clipboard.Count, $before, $held, $planMs, $ca.Count, $na.Count
     $r = $null; $ca = $null; $na = $null
 }
 '@
     $probeFile = Join-Path $work 'import-probe.ps1'
-    Set-Content -Path $probeFile -Value $probe -Encoding UTF8
-    $lines = & $ps51 -NoProfile -ExecutionPolicy Bypass -File $probeFile -Exe $exe -Work $work -NameList (@($files.Keys) -join '|') 2>&1
+    Write-FileDoText -Path $probeFile -Content ($probe + [Environment]::NewLine) -Bom:($PSVersionTable.PSVersion.Major -lt 6)
+    $lines = & $ps51 -NoProfile -ExecutionPolicy Bypass -File $probeFile -Exe $exe -Work $work -NameList (@($files.Keys) -join '|') -FileDoCliPath (Join-Path (Split-Path $PSScriptRoot -Parent) 'FileDoCli.ps1') 2>&1
     if ($LASTEXITCODE -ne 0) {
         Add-CheckFinding -Severity fail -Name 'probe-run' -Reason ("the probe failed: " + (($lines | Select-Object -Last 6) -join ' | '))
         Complete-Check
@@ -218,12 +220,12 @@ foreach ($name in $NameList.Split('|')) {
     }
     if ($OutJson) {
         $dir = Split-Path -Parent $OutJson
-        if ($dir -and -not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }
+        if ($dir) { New-FileDoDirectory -Path $dir -Permanent }
         [ordered]@{
             scene = 'SC23'; machine = $env:COMPUTERNAME; cpu = $cpu; ramGb = $ramGb
-            exe = (Get-Item $exe).VersionInfo.FileVersion; measuredAt = (Get-Date).ToUniversalTime().ToString('o')
+            exe = $exeVersion; measuredAt = (Get-Date).ToUniversalTime().ToString('o')
             rows = @($rows)
-        } | ConvertTo-Json -Depth 4 | Set-Content -Path $OutJson -Encoding UTF8
+        } | ConvertTo-Json -Depth 4 | ForEach-Object { Write-FileDoText -Path $OutJson -Content ($_ + [Environment]::NewLine) -Bom:($PSVersionTable.PSVersion.Major -lt 6) }
         Write-Host "json:    $OutJson"
     }
 }

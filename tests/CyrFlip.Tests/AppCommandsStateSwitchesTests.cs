@@ -48,12 +48,15 @@ namespace CyrFlip.Tests
                 new List<(bool?, bool?, int)>();
             public DateTime SessionEndsUtc = new DateTime(2026, 11, 17, 23, 0, 0, DateTimeKind.Utc);
 
-            public void SetKeepAwakeSwitches(bool? system, bool? screen)
+            public bool Saves = true;
+
+            public bool SetKeepAwakeSwitches(bool? system, bool? screen)
             {
                 Persist.Add((system, screen));
                 // The tray item's own path, applied: the live call (here KeepAwake itself, recorder-seamed).
                 if (system.HasValue) KeepAwake.SetSystemAwake(system.Value);
                 if (screen.HasValue) KeepAwake.SetScreenOn(screen.Value);
+                return Saves;
             }
 
             public DateTime BeginKeepAwakeSession(bool? system, bool? screen, int minutes)
@@ -68,7 +71,48 @@ namespace CyrFlip.Tests
         private sealed class FakeThemeHost : IThemeCommandsHost
         {
             public (ThemeMode mode, string token)? Set;
-            public void SetTheme(ThemeMode mode, string token) => Set = (mode, token);
+            public bool Saves = true;
+            public bool SetTheme(ThemeMode mode, string token)
+            {
+                Set = (mode, token);
+                return Saves;
+            }
+        }
+
+        // ------------------------------------------------------------------ a refused settings write (CYRFLP-0463)
+
+        [Fact]
+        public void ASwitchThatWasNotSavedIsNeverAnsweredDone()
+        {
+            var theme = new FakeThemeHost { Saves = false };
+            AppCommandResponse themed = AppCommandsStateSwitches.ThemeSet(Inv("theme", "set", "--theme", "dark"), theme, T);
+            var keep = new FakeKeepAwakeHost { Saves = false };
+            AppCommandResponse kept = AppCommandsStateSwitches.KeepAwakeSet(Inv("keepawake", "set", "--system", "true"), keep, T);
+
+            foreach (AppCommandResponse answer in new[] { themed, kept })
+            {
+                Assert.Equal(AppCommandReasons.StoreFailed, answer.Reason);
+                Assert.Equal(AppCommandExit.Failed, answer.ExitCode);
+            }
+            Assert.Equal((ThemeMode.Dark, "dark"), theme.Set); // the live change stays for the session
+        }
+
+        /// <summary>The unreadable config is the refusal that needs no registry: it answers false and reports it.</summary>
+        [Fact]
+        public void ASaveThatDoesNotLandIsReportedUnlessTheCallerAnswersItItself()
+        {
+            AppConfig config = AppConfig.Load(() => throw new UnauthorizedAccessException());
+            var reported = new List<bool>();
+            Action<bool> listener = reported.Add;
+            AppConfig.SaveReported += listener;
+            try
+            {
+                Assert.False(config.SaveQuietly());
+                Assert.Empty(reported);
+                Assert.False(config.Save());
+                Assert.Equal(new[] { false }, reported);
+            }
+            finally { AppConfig.SaveReported -= listener; }
         }
 
         private sealed class FakeAutostartHost : IAutostartCommandsHost

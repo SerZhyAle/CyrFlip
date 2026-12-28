@@ -28,7 +28,7 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 . (Join-Path $repo 'scripts\FileDoCli.ps1')
 if (-not $Exe) { $Exe = Join-Path $repo 'bin\SingleFile\CyrFlip.exe' }
-if (-not (Test-Path -LiteralPath $Exe)) {
+if ((Test-FileDoPaths -Path $Exe)[$Exe] -eq 'none') {
     Write-Host "window-audit: COULD NOT VERIFY (no $Exe - run .\build.ps1 once or pass -Exe)"
     exit 2
 }
@@ -65,7 +65,7 @@ $expected = @{
 }
 
 $work = Join-Path $repo 'temp\window-audit'
-New-Item -ItemType Directory -Force -Path $work | Out-Null
+New-FileDoDirectory -Path $work -Permanent
 $hostExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $oldProfile = $env:LOCALAPPDATA
 $env:LOCALAPPDATA = Join-Path $work 'profile' # the looking verbs log there, not into the person's profile
@@ -88,13 +88,15 @@ try {
         Remove-FileDoItem -Path $report -Permanent -IgnoreErrors
         Remove-FileDoItem -Path $marked -Permanent -IgnoreErrors
         & $Exe window audit-layout --window-title $title --checks all --result $report --out $marked | Out-String | Out-Null
-        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $report)) {
-            Write-Host "window-audit: FAIL ($kind) - the audit answered exit $LASTEXITCODE"
+        $auditExit = $LASTEXITCODE
+        $outCheck = Test-FileDoPaths -Path @($report, $marked)
+        if ($auditExit -ne 0 -or $outCheck[$report] -eq 'none') {
+            Write-Host "window-audit: FAIL ($kind) - the audit answered exit $auditExit"
             $failed++
             continue
         }
 
-        $data = Get-Content -LiteralPath $report -Raw -Encoding utf8 | ConvertFrom-Json
+        $data = (Read-FileDoFiles -Path $report -As Raw)[$report] | ConvertFrom-Json
         $got = @($data.findings | ForEach-Object { '{0} {1} {2}' -f $_.rule, $_.kind, $_.name } | Sort-Object)
         $want = @($expected[$kind] | Sort-Object)
         $missed = @($want | Where-Object { $got -cnotcontains $_ })
@@ -105,7 +107,7 @@ try {
         if ($extra) { $problems += $extra | ForEach-Object { "not expected: $_" } }
         if ($data.shortened -ne $shortened) { $problems += "shortened on purpose: expected $shortened, got $($data.shortened)" }
         if ($data.pass) { $problems += 'the window passed' }
-        if (-not (Test-Path -LiteralPath $marked)) { $problems += 'no marked picture' }
+        if ($outCheck[$marked] -eq 'none') { $problems += 'no marked picture' }
 
         if ($problems) {
             $failed++
@@ -117,7 +119,7 @@ try {
 }
 finally {
     $env:LOCALAPPDATA = $oldProfile
-    foreach ($process in $windows) { if (-not $process.HasExited) { $process.Kill() } }
+    foreach ($process in $windows) { Stop-FileDoChild $process }
 }
 
 if ($failed) { Write-Host 'window-audit: FAIL'; exit 1 }

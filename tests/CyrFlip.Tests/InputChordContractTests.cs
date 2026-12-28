@@ -65,6 +65,8 @@ namespace CyrFlip.Tests
         [InlineData("Ctrl+Alt+Period", 0xBE, "Ctrl+Alt+Period")]
         [InlineData("Ctrl+Alt+MEDIAPLAYPAUSE", 0xB3, "Ctrl+Alt+MediaPlayPause")]
         [InlineData("Ctrl+Shift+audiovolumemute", 0xAD, "Ctrl+Shift+AudioVolumeMute")]
+        [InlineData("ctrl+shift+backquote", 0xC0, "Ctrl+Shift+Backquote")]
+        [InlineData("ctrl+shift+INTLBACKSLASH", 0xE2, "Ctrl+Shift+IntlBackslash")]
         public void AnAdmittedTriggerIsACanonicalTokenReadWithoutRegardToCase(string text, int vk, string canonical)
         {
             Assert.True(Hotkey.TryParse(text, out Hotkey parsed), text);
@@ -160,8 +162,8 @@ namespace CyrFlip.Tests
         {
             "Left", "Up", "Right", "Down",
             "Numpad0", "Numpad1", "Numpad2", "Numpad3", "Numpad4", "Numpad5", "Numpad6", "Numpad7", "Numpad8", "Numpad9",
-            "NumpadMultiply", "NumpadAdd", "NumpadSubtract", "NumpadDecimal", "NumpadDivide",
-            "BracketLeft", "BracketRight", "Period", "Comma", "Equal", "Minus", "Backslash",
+            "NumpadMultiply", "NumpadAdd", "NumpadSubtract", "NumpadDecimal", "NumpadDivide", "NumpadEnter",
+            "BracketLeft", "BracketRight", "Period", "Comma", "Equal", "Minus", "Backslash", "Backquote", "IntlBackslash",
             "MediaPlayPause", "MediaTrackNext", "MediaTrackPrevious", "AudioVolumeUp", "AudioVolumeDown", "AudioVolumeMute",
         };
 

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 
 namespace CyrFlip
 {
@@ -16,18 +15,20 @@ namespace CyrFlip
     /// worker thread (<c>AppDomain.UnhandledException</c>) is terminal by the runtime's own rules
     /// and stays on the Fatal path - containment cannot apply there.</para>
     ///
-    /// <para>State is a static queue because there is exactly one UI thread; the lock exists for
-    /// the tests, which drive the core from several threads at once.</para>
+    /// <para>Sliding-window counting delegates to <see cref="Sza.DiagnosticsKit.FaultLoopCounter"/> and
+    /// <c>crash.log</c> persistence delegates to <see cref="Sza.DiagnosticsKit.CrashLog"/>.</para>
     /// </summary>
     internal static class FaultContainment
     {
         /// <summary>Contained faults in <see cref="Window"/> that still end the process.</summary>
-        public const int MaxFaults = 5;
+        public const int MaxFaults = Sza.DiagnosticsKit.FaultLoopCounter.DefaultMaxFaults;
 
         /// <summary>The sliding window <see cref="MaxFaults"/> is counted in.</summary>
-        public static readonly TimeSpan Window = TimeSpan.FromMinutes(5);
+        public static readonly TimeSpan Window = Sza.DiagnosticsKit.FaultLoopCounter.DefaultWindow;
 
-        private static readonly Queue<DateTime> _faults = new Queue<DateTime>();
+        private static readonly object CounterGate = new object();
+        private static Func<DateTime> _clock = () => DateTime.UtcNow;
+        private static Sza.DiagnosticsKit.FaultLoopCounter _counter = CreateCounter();
 
         /// <summary>
         /// How a contained fault reaches the user - one balloon. <see cref="CyrFlipContext"/>
@@ -48,14 +49,11 @@ namespace CyrFlip
         /// </summary>
         internal static void Contain(Exception? ex, Action<Exception>? report, Action<Exception?>? fatal, Func<DateTime> utcNow)
         {
-            bool faultLoop = false;
-            lock (_faults)
+            bool faultLoop;
+            lock (CounterGate)
             {
-                DateTime now = utcNow();
-                while (_faults.Count > 0 && now - _faults.Peek() > Window)
-                    _faults.Dequeue();
-                _faults.Enqueue(now);
-                faultLoop = _faults.Count >= MaxFaults;
+                _clock = utcNow;
+                faultLoop = _counter.RecordFault();
             }
 
             if (faultLoop)
@@ -68,8 +66,7 @@ namespace CyrFlip
             // survived faults too, and crash.log is what the log bundle carries (S0065 E-11).
             try
             {
-                DiagnosticLog.Append(DiagnosticLog.Path("crash.log"),
-                    Program.Stamp(DateTime.Now) + " - contained: " + (ex?.ToString() ?? "null"));
+                Program.CrashLogForCurrentFolder().Record(Sza.DiagnosticsKit.CrashKind.Contained, ex);
             }
             catch { /* diagnostics must never affect the app */ }
             try { report?.Invoke(ex ?? new Exception()); }
@@ -77,6 +74,16 @@ namespace CyrFlip
         }
 
         /// <summary>Test seam: the window starts empty again.</summary>
-        internal static void Reset() { lock (_faults) _faults.Clear(); }
+        internal static void Reset()
+        {
+            lock (CounterGate)
+            {
+                _clock = () => DateTime.UtcNow;
+                _counter = CreateCounter();
+            }
+        }
+
+        private static Sza.DiagnosticsKit.FaultLoopCounter CreateCounter()
+            => new Sza.DiagnosticsKit.FaultLoopCounter(MaxFaults, Window, () => _clock());
     }
 }

@@ -147,7 +147,8 @@ namespace CyrFlip.Tests
             {
                 string name = Path.GetFileName(file);
                 if (name.StartsWith("Localization", StringComparison.Ordinal) || DeclaredDataFiles.Contains(name)) continue;
-                foreach (Tok literal in TranslatedLiterals(Lex(file)))
+                List<Tok> toks = Lex(file);
+                foreach (Tok literal in TranslatedLiterals(toks).Concat(HelperLiterals(toks)))
                 {
                     if (!literal.Value.Any(c => char.IsLetter(c))) continue;   // "{0} / {1}" has nothing to translate
                     scanned++;
@@ -158,6 +159,50 @@ namespace CyrFlip.Tests
 
             // The scan has to be looking at something: hundreds of such calls exist in each folder.
             Assert.True(scanned > 400, "only " + scanned + " translating calls were found in " + root + " - the scan is looking at the wrong thing");
+        }
+
+        /// <summary>
+        /// CYRFLP-0357: the 64-bit settings helpers translate their own arguments, so no translating call ever
+        /// sees the literal. Read: a <c>caption:</c> or <c>description:</c> argument, the text of
+        /// <c>Note(session, "id", "text")</c>, the caption of <c>Group("id", "caption", ...)</c>, and a
+        /// <c>const string</c> named in <see cref="ConstantHolders"/>.
+        /// </summary>
+        private static IEnumerable<Tok> HelperLiterals(List<Tok> t)
+        {
+            for (int i = 2; i < t.Count; i++)
+            {
+                if (t[i].Kind != TokKind.Str || t[i].Interpolated || t[i].Raw) continue;
+                bool wholeArgument = i + 1 < t.Count && (t[i + 1].IsPunct(',') || t[i + 1].IsPunct(')'));
+                bool named = t[i - 1].IsPunct(':') && (t[i - 2].IsIdent("caption") || t[i - 2].IsIdent("description"));
+                bool note = i >= 6 && t[i - 1].IsPunct(',') && t[i - 2].Kind == TokKind.Str && t[i - 3].IsPunct(',')
+                    && t[i - 5].IsPunct('(') && t[i - 6].IsIdent("Note");
+                bool group = i >= 4 && t[i - 1].IsPunct(',') && t[i - 2].Kind == TokKind.Str
+                    && t[i - 3].IsPunct('(') && t[i - 4].IsIdent("Group");
+                bool constant = t[i - 1].IsPunct('=') && i >= 4 && t[i - 4].IsIdent("const")
+                    && ConstantHolders.Contains(t[i - 2].Value);
+                if (constant || (wholeArgument && (named || note || group))) yield return t[i];
+            }
+        }
+
+        /// <summary>Constants that reach a translating call by name (CyrFlip.Modern's ScheduledServiceMessages).</summary>
+        private static readonly string[] ConstantHolders = { "PasswordHint", "RightsScope", "RightsForAdmin", "RightsAtStart", "RightsConsent", "Working" };
+
+        [Fact]
+        public void TheHelperScanRecognisesItsShapes()
+        {
+            foreach (string shape in new[]
+            {
+                "Button(s: s, id: \"x\", caption: \"Hello\", glyph: g);",
+                "Button(s: s, description: \"Hello\", run: r);",
+                "Note(_s, \"x.note\", \"Hello\", Tone.Warning);",
+                "_s.Group(\"a/b\", \"Hello\", row);",
+                "const string PasswordHint = \"Hello\";",
+            })
+            {
+                var literals = HelperLiterals(CsLexer.Lex(shape, new List<string>(), "shape")).ToList();
+                Assert.True(literals.Count == 1, shape);
+                Assert.Equal("Hello", literals[0].Value);
+            }
         }
 
         /// <summary>The scan can fail: the call shapes it claims to read are read.</summary>

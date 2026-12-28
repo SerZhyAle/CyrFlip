@@ -394,8 +394,9 @@ namespace CyrFlip
 
         /// <summary>
         /// The whole-cycle switch code from <c>HKCU\Keyboard Layout\Toggle</c>. The 1/2/3/4 meanings are
-        /// established by observation, not documentation, so <see cref="ToggleLabel"/> keeps the number
-        /// visible. "3" is the code Windows writes for "no cycle hotkey".
+        /// established by observation, not documentation. "3" is the code Windows writes for "no cycle
+        /// hotkey"; an absent value or key is not "off" but Windows' default, "1" (Left Alt+Shift),
+        /// as on an account whose switch setting was never changed (CYRFLP-0320).
         /// </summary>
         public static string ToggleCode()
         {
@@ -403,20 +404,22 @@ namespace CyrFlip
             {
                 using IRuntimeRegistryKey? key = RuntimeRegistry.User.OpenSubKey(TogglePath);
                 string? code = (key?.GetValue("Language Hotkey") ?? key?.GetValue("Hotkey")) as string;
-                return code ?? "3";
+                return code ?? DefaultToggleCode;
             }
-            catch { return "3"; }
+            catch { return DefaultToggleCode; }
         }
 
-        /// <summary>Human label for a toggle code, with the raw number kept for traceability.</summary>
+        private const string DefaultToggleCode = "1";
+
+        /// <summary>Human label for a toggle code: the chord's name, never the raw number.</summary>
         public static string ToggleLabel(string code)
         {
             switch (code)
             {
-                case "1": return "Left Alt+Shift (1)";
-                case "2": return "Ctrl+Shift (2)";
-                case "3": return "—  (3)";
-                case "4": return "` (4)";
+                case "1": return "Left Alt+Shift";
+                case "2": return "Ctrl+Shift";
+                case "3": return "—";
+                case "4": return "`";
                 default: return code;
             }
         }

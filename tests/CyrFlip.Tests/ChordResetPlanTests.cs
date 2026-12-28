@@ -31,7 +31,7 @@ namespace CyrFlip.Tests
             var config = new AppConfig();
             config.LayoutConversionProfiles.Add(new LayoutConversionProfile
             { Id = "seed", SourceKlid = "00000409", TargetKlid = "00000419", Hotkey = "Ctrl+Shift+F12", Enabled = true });
-            config.TranslateProfiles.Add(new TranslationProfile { Id = "tr", TargetLang = TranslationLanguages.UiToken, Hotkey = "Ctrl+Shift+F9", Enabled = true });
+            config.TranslateProfiles.Add(new TranslationProfile { Id = "tr", TargetLang = TranslationLanguages.UiToken, Hotkey = AppConfig.DefaultTranslateHotkey, Enabled = true });
             return config;
         }
 
@@ -112,7 +112,7 @@ namespace CyrFlip.Tests
             AppConfig config = Seeded();
             config.LayoutConversionProfiles[0].Hotkey = "Ctrl+Alt+F1";
             config.LayoutConversionProfiles.Add(new LayoutConversionProfile
-            { Id = "mine", SourceKlid = "00000409", TargetKlid = "00000407", Hotkey = "Ctrl+Shift+F8", Enabled = true });
+            { Id = "mine", SourceKlid = "00000409", TargetKlid = "00000407", Hotkey = "Ctrl+Shift+F7", Enabled = true });
 
             ChordResetPlan plan = PlanAll(config, new List<LauncherScenario>());
             ChordResetStep seeded = plan.Steps.Single(s => s.Id == "seed");
@@ -188,7 +188,7 @@ namespace CyrFlip.Tests
         public void ARowDeletedAfterThePlanIsSkippedAsMissing()
         {
             AppConfig config = Seeded();
-            config.LayoutConversionProfiles.Add(new LayoutConversionProfile { Id = "mine", SourceKlid = "00000409", TargetKlid = "00000407", Hotkey = "Ctrl+Shift+F8" });
+            config.LayoutConversionProfiles.Add(new LayoutConversionProfile { Id = "mine", SourceKlid = "00000409", TargetKlid = "00000407", Hotkey = "Ctrl+Shift+F7" });
             var scenarios = new List<LauncherScenario>();
             ChordResetPlan plan = PlanAll(config, scenarios);
             config.LayoutConversionProfiles.RemoveAll(p => p.Id == "mine");

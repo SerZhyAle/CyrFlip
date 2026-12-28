@@ -165,6 +165,112 @@ namespace CyrFlip.Tests
         }
 
         [Fact]
+        public async Task ALocalDeleteInTheSameSessionLosesToARemoteEditAndConverges()
+        {
+            // CYRFLP-0609 (FMSWIN-1260 F10-02): uses real QuickNotesService + QuickNotesSyncLocal + ExchangeNotesSyncLedger
+            // so _deletedIds stays populated in the same session while the remote edit beats the offline delete.
+            string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "cyrflip-0609-" + Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(folder);
+            string journal = System.IO.Path.Combine(folder, QuickNotesStore.FileName);
+            string statePath = System.IO.Path.Combine(folder, ExchangeNotesSyncStore.FileName);
+            try
+            {
+                Device pcIdentity = await Join("PC"), phone = await Join("Phone");
+                var sync = new ExchangeNotesSync(Client(), () => { },
+                    () => new DateTime(2026, 12, 27, 18, 42, 0, DateTimeKind.Utc));
+                var ledger = ExchangeNotesSyncLedger.Load(statePath, work => work());
+
+                SynchronizationContext? previous = SynchronizationContext.Current;
+                SynchronizationContext.SetSynchronizationContext(null);
+                QuickNotesService service;
+                try { service = new QuickNotesService(new QuickNotesStore(journal, new TestNotesCipher()), loadNow: true); }
+                finally { SynchronizationContext.SetSynchronizationContext(previous); }
+
+                Guid n3Id;
+                long remoteRev;
+                using (service)
+                using (QuickNotesSyncLocal.Bind(service, ledger))
+                {
+                    var local = new QuickNotesSyncLocal(service, ledger, owner: null);
+                    QuickNote n3 = service.CreateDraft(QuickNoteKind.Text);
+                    n3.RawText = "FMSWIN1260-N3";
+                    Assert.True(service.Commit(n3));
+                    n3Id = n3.Id;
+
+                    ExchangeNotesSyncReport seedPc = (await ledger.RunPassAsync(sync, pcIdentity.Entry, local, CancellationToken.None))!;
+                    Assert.True(seedPc.Ok, seedPc.Code);
+                    Assert.True((await phone.Sync()).Ok);
+
+                    // Offline on phone: edit N3 and push first.
+                    phone.Edit(n3Id, "FMSWIN1260-N3 PHONE-ADD-N3");
+                    Assert.Equal(1, (await phone.Sync()).Sent);
+                    remoteRev = _alice.Notes.Single(r => r.NoteId == ExchangeNotes.NoteIdOf(n3Id)).Revision;
+
+                    // Offline on PC in the same session: delete N3.
+                    service.Delete(service.Find(n3Id)!);
+                    Assert.Null(service.Find(n3Id));
+                    Assert.True(service.IsDeleted(n3Id));
+                    Assert.True(ledger.State.Notes[n3Id].DeletedLocally);
+
+                    // Reconnect PC and sync: note-conflict with live record must restore N3.
+                    ExchangeNotesSyncReport pass = (await ledger.RunPassAsync(sync, pcIdentity.Entry, local, CancellationToken.None))!;
+                    Assert.True(pass.Ok, pass.Code);
+                    Assert.Equal(1, pass.Conflicts);
+                    Assert.Equal(1, pass.Received);
+
+                    QuickNote restored = Assert.Single(service.Notes);
+                    Assert.Equal(n3Id, restored.Id);
+                    Assert.Equal("FMSWIN1260-N3 PHONE-ADD-N3", restored.RawText);
+                    Assert.False(service.IsDeleted(n3Id));
+
+                    ExchangeNoteSyncState state = ledger.State.Notes[n3Id];
+                    Assert.Equal(remoteRev, state.Revision);
+                    Assert.False(state.Changed);
+                    Assert.False(state.DeletedLocally);
+                    Assert.False(_alice.Notes.Single(r => r.NoteId == ExchangeNotes.NoteIdOf(n3Id)).Deleted);
+
+                    ExchangeNotesSyncState persisted = ExchangeNotesSyncStore.Load(statePath);
+                    Assert.Equal(remoteRev, persisted.Notes[n3Id].Revision);
+                    Assert.False(persisted.Notes[n3Id].Changed);
+                    Assert.False(persisted.Notes[n3Id].DeletedLocally);
+
+                    // Editing the restored note later in the same session commits and syncs cleanly.
+                    restored.RawText = "FMSWIN1260-N3 PHONE-ADD-N3 PC-FOLLOWUP";
+                    service.Touch(restored);
+                    Assert.True(service.Commit(restored));
+                    ExchangeNotesSyncReport followUp = (await ledger.RunPassAsync(sync, pcIdentity.Entry, local, CancellationToken.None))!;
+                    Assert.True(followUp.Ok, followUp.Code);
+                    Assert.Equal(1, followUp.Sent);
+                    Assert.True((await phone.Sync()).Ok);
+                    Assert.Equal("FMSWIN1260-N3 PHONE-ADD-N3 PC-FOLLOWUP", phone.Notes.Single(n => n.Id == n3Id).RawText);
+                }
+
+                // Reopening the journal preserves the restored note and its follow-up edit.
+                previous = SynchronizationContext.Current;
+                SynchronizationContext.SetSynchronizationContext(null);
+                QuickNotesService reopened;
+                try { reopened = new QuickNotesService(new QuickNotesStore(journal, new TestNotesCipher()), loadNow: true); }
+                finally { SynchronizationContext.SetSynchronizationContext(previous); }
+                using (reopened)
+                    Assert.Equal("FMSWIN1260-N3 PHONE-ADD-N3 PC-FOLLOWUP", Assert.Single(reopened.Notes).RawText);
+            }
+            finally
+            {
+                try { System.IO.Directory.Delete(folder, true); } catch { }
+            }
+        }
+
+        private sealed class TestNotesCipher : IQuickNotesCipher
+        {
+            public string Protect(string plain) => Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(plain));
+            public string? Unprotect(string cipher)
+            {
+                try { return System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(cipher)); }
+                catch { return null; }
+            }
+        }
+
+        [Fact]
         public async Task AnUnchangedLocalNoteTakesTheStoredRecordAndSendsNothing()
         {
             Device pc = await Join("PC"), phone = await Join("Phone");
@@ -562,6 +668,140 @@ namespace CyrFlip.Tests
         }
 
         [Fact]
+        public async Task APreJoinUnreadableServerRecordWithSameLocalNoteIsNotDuplicatedOrUploaded()
+        {
+            Device oldPc = await Join("OldPc");
+            QuickNote note = oldPc.Create("pre-join body", "PreJoin");
+            Assert.True((await oldPc.Sync()).Ok);
+            _alice.Devices.RemoveAll(d => d.DeviceId == oldPc.Entry.DeviceId);
+
+            Device staging = await Join("STAGING");
+            staging.Notes.Add(note.Clone());
+            int putsBefore = _server.Seen.Count(t => t == "notes_put");
+
+            ExchangeNotesSyncReport first = await staging.Sync();
+            Assert.True(first.Ok, first.Code);
+            Assert.Equal(1, first.Unreadable);
+            Assert.Equal(0, first.Conflicts);
+            Assert.Equal(0, first.Sent);
+            Assert.Equal(putsBefore, _server.Seen.Count(t => t == "notes_put"));
+            Assert.Single(_alice.Notes);
+            Assert.Equal(1, _alice.Notes[0].Revision);
+            QuickNote kept = Assert.Single(staging.Notes);
+            Assert.Equal(note.Id, kept.Id);
+            Assert.Equal("PreJoin", kept.Title);
+            Assert.Equal("pre-join body", kept.RawText);
+            Assert.True(staging.State.Notes[note.Id].Unreadable);
+            Assert.Equal(1, staging.State.Notes[note.Id].Revision);
+            Assert.False(staging.State.Notes[note.Id].Changed);
+
+            // Editing the held note locally still keeps it local without duplicating on the server.
+            staging.Edit(note.Id, "edited locally");
+            ExchangeNotesSyncReport second = await staging.Sync();
+            Assert.True(second.Ok, second.Code);
+            Assert.Equal(1, second.Unreadable);
+            Assert.Equal(0, second.Conflicts);
+            Assert.Equal(0, second.Sent);
+            Assert.Equal(putsBefore, _server.Seen.Count(t => t == "notes_put"));
+            Assert.Single(_alice.Notes);
+            Assert.Equal("edited locally", staging.Notes.Single().RawText);
+
+            // A full listing after purge neither deletes the local copy nor uploads it silently.
+            _alice.Notes.Clear();
+            _alice.NotesHorizon = _alice.NotesRevision + 1;
+            ExchangeNotesSyncReport afterPurge = await staging.Sync();
+            Assert.True(afterPurge.Ok, afterPurge.Code);
+            Assert.Equal(1, afterPurge.Unreadable);
+            Assert.Equal(0, afterPurge.Deleted);
+            Assert.Equal(0, afterPurge.Sent);
+            Assert.Empty(_alice.Notes);
+            Assert.Equal("edited locally", Assert.Single(staging.Notes).RawText);
+        }
+
+        [Fact]
+        public async Task AnUnreadableConflictDuringPushDoesNotDeleteOrDuplicateTheLocalNote()
+        {
+            Device phone = await Join("Phone"), pc = await Join("PC");
+            QuickNote note = pc.Create("v1", "Shared");
+            await pc.Sync();
+            await phone.Sync();
+
+            FakeDevice pcDevice = _alice.Devices.Single(d => d.DeviceId == pc.Entry.DeviceId);
+            pcDevice.Roles = new List<string> { "clipboard" };
+            phone.Edit(note.Id, "v2 phone only");
+            Assert.Equal(1, (await phone.Sync()).Sent);
+            pcDevice.Roles = new List<string> { "clipboard", ExchangeWire.RoleNotes };
+
+            pc.Edit(note.Id, "v2 pc local");
+            ExchangeNotesSyncReport pass = await pc.Sync();
+            Assert.True(pass.Ok, pass.Code);
+            Assert.Equal(0, pass.Conflicts);
+            Assert.Equal(1, pass.Unreadable);
+            Assert.Equal(0, pass.Sent);
+            Assert.Single(_alice.Notes);
+            Assert.Equal(2, _alice.Notes[0].Revision);
+            QuickNote kept = Assert.Single(pc.Notes);
+            Assert.Equal(note.Id, kept.Id);
+            Assert.Equal("Shared", kept.Title);
+            Assert.Equal("v2 pc local", kept.RawText);
+            Assert.True(pc.State.Notes[note.Id].Unreadable);
+            Assert.True(pc.State.Notes[note.Id].Changed);
+        }
+
+        [Fact]
+        public async Task AReadableResealAfterUnreadableAdoptsSameContentWithoutDuplicating()
+        {
+            Device oldPc = await Join("OldPc"), helper = await Join("Helper");
+            QuickNote note = oldPc.Create("same text", "Same");
+            await oldPc.Sync();
+            await helper.Sync();
+
+            Device staging = await Join("STAGING");
+            staging.Notes.Add(note.Clone());
+            ExchangeNotesSyncReport held = await staging.Sync();
+            Assert.True(held.Ok, held.Code);
+            Assert.Equal(1, held.Unreadable);
+            Assert.True(staging.State.Notes[note.Id].Unreadable);
+
+            Assert.True((await helper.Sync()).Ok); // reseals the same content to include STAGING
+            ExchangeNotesSyncReport adopted = await staging.Sync();
+            Assert.True(adopted.Ok, adopted.Code);
+            Assert.Equal(0, adopted.Unreadable);
+            Assert.Equal(0, adopted.Conflicts);
+            Assert.Equal(0, adopted.Sent);
+            Assert.Single(staging.Notes);
+            Assert.Single(_alice.Notes);
+            Assert.False(staging.State.Notes[note.Id].Unreadable);
+            Assert.Equal(_alice.Notes[0].Revision, staging.State.Notes[note.Id].Revision);
+        }
+
+        [Fact]
+        public async Task AReadableDivergentVersionAfterUnreadableResolvesWithoutDeadlock()
+        {
+            Device oldPc = await Join("OldPc"), helper = await Join("Helper");
+            QuickNote note = oldPc.Create("initial", "Plan");
+            await oldPc.Sync();
+            await helper.Sync();
+
+            Device staging = await Join("STAGING");
+            staging.Notes.Add(note.Clone());
+            Assert.Equal(1, (await staging.Sync()).Unreadable);
+
+            staging.Edit(note.Id, "staging edit");
+            helper.Edit(note.Id, "helper edit");
+            Assert.Equal(1, (await helper.Sync()).Sent);
+
+            ExchangeNotesSyncReport resolved = await staging.Sync();
+            Assert.True(resolved.Ok, resolved.Code);
+            Assert.Equal(0, resolved.Unreadable);
+            Assert.Equal(1, resolved.Conflicts);
+            Assert.Equal(2, staging.Notes.Count);
+            Assert.Equal("helper edit", staging.Notes.Single(n => n.Id == note.Id).RawText);
+            Assert.Contains(staging.Notes, n => n.Id != note.Id && n.RawText == "staging edit");
+            Assert.False(staging.State.Notes[note.Id].Unreadable);
+        }
+
+        [Fact]
         public void ARecipientListOfABoxThatDoesNotReadIsEmpty()
         {
             Assert.Empty(ExchangeNotesSync.RecipientsOf(""));
@@ -582,6 +822,8 @@ namespace CyrFlip.Tests
             state.Of(b).Revision = 9;
             state.Of(b).DeletedLocally = true;
             state.Of(Guid.NewGuid()).TooLarge = true;
+            Guid unreadableId = Guid.NewGuid();
+            state.Of(unreadableId).Unreadable = true;
 
             string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "cyrflip-s0105-" + Guid.NewGuid().ToString("N"));
             string path = System.IO.Path.Combine(folder, ExchangeNotesSyncStore.FileName);
@@ -592,10 +834,11 @@ namespace CyrFlip.Tests
                 ExchangeNotesSyncState back = ExchangeNotesSyncStore.Load(path);
                 Assert.Equal("entry1", back.EntryId);
                 Assert.Equal(42, back.NotesRevision);
-                Assert.Equal(3, back.Notes.Count);
+                Assert.Equal(4, back.Notes.Count);
                 Assert.True(back.Notes[a].Changed);
                 Assert.Equal(new[] { "pc", "phone" }, back.Notes[a].Recipients);
                 Assert.True(back.Notes[b].DeletedLocally);
+                Assert.True(back.Notes[unreadableId].Unreadable);
                 Assert.False(System.IO.File.Exists(path + ".tmp"));
             }
             finally { System.IO.Directory.Delete(folder, true); }
@@ -681,7 +924,7 @@ namespace CyrFlip.Tests
             /// <summary>Ids the test declares "being edited right now": the sync must leave them alone.</summary>
             public readonly HashSet<Guid> Editing = new HashSet<Guid>();
 
-            public bool ApplyRemote(QuickNote note)
+            public bool ApplyRemote(QuickNote note, bool restoreDeleted = false)
             {
                 if (Editing.Contains(note.Id)) return false;
                 int at = Items.FindIndex(n => n.Id == note.Id);

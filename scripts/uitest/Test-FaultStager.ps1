@@ -48,7 +48,7 @@ Import-Module (Join-Path $repo 'scripts\checks\CheckVerdict.psm1') -Force
 Set-CheckSubject 'uitest/Test-FaultStager'
 
 $work = Join-Path ([IO.Path]::GetTempPath()) ('CyrFlip-faultstager-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
-New-Item -ItemType Directory -Path $work | Out-Null
+New-FileDoDirectory -Path $work -Permanent
 $total = [Diagnostics.Stopwatch]::StartNew()
 
 $script:Failures = 0
@@ -116,7 +116,7 @@ try {
             if ($idle.Process.HasExited) { Fail 'killed-early' 'the target died before the signal' }
             $kill.Fire()
             if (-not $kill.WaitDone(3000)) { Fail 'kill-timeout' 'the kill did not complete within 3 s' }
-            elseif (-not $kill.Killed -or -not $idle.Process.WaitForExit(2000)) { Fail 'not-killed' 'the target survived the signal' }
+            elseif (-not $kill.Killed -or -not (Wait-FileDoPid -ProcessId $idle.Id -Timeout '2s')) { Fail 'not-killed' 'the target survived the signal' }
             else { Write-Host ("  signal to exit {0:F0} ms" -f $kill.FiredToKilledMs) }
         }
         finally { $kill.Dispose(); [void](Stop-AuditIdleProcess -Helper $idle) }
@@ -203,7 +203,8 @@ try {
             $refused = $false
             try { [void](Set-AuditRegistryDeny -Path 'HKCU:\Software\SomethingElse') } catch { $refused = $true }
             if (-not $refused) { Fail 'registry-guard' 'a key outside the audit namespace was accepted' }
-            if (-not (Test-Path (Join-Path ([IO.Path]::GetTempPath()) 'CyrFlip-audit-recovery.json'))) {
+            $recovery = Join-Path ([IO.Path]::GetTempPath()) 'CyrFlip-audit-recovery.json'
+            if ((Test-FileDoPaths -Path $recovery)[$recovery] -eq 'none') {
                 $refused = $false
                 try { [void](Set-AuditRegistryDeny -Path 'HKCU:\Software\CyrFlip') } catch { $refused = $true }
                 if (-not $refused) { Fail 'registry-guard-app-key' 'the real CyrFlip key was accepted with no audit profile staged' }
@@ -211,14 +212,14 @@ try {
         }
         finally {
             Remove-Item -Path $key -Recurse -Force -ErrorAction SilentlyContinue
-            if (Test-Path $key) { Fail 'registry-key-left' "the throwaway key could not be deleted: $key" }
+            if (Test-FileDoRegistryKey $key) { Fail 'registry-key-left' "the throwaway key could not be deleted: $key" }
         }
     }
 
     Step 'folder-deny' {
         $folder = Join-Path $work 'data'
-        New-Item -ItemType Directory -Path $folder | Out-Null
-        Set-Content -Path (Join-Path $folder 'existing.log') -Value 'x'
+        New-FileDoDirectory -Path $folder -Permanent
+        Write-FileDoText -Path (Join-Path $folder 'existing.log') -Content ('x' + [Environment]::NewLine)
         $before = (Get-Acl -LiteralPath $folder).GetSecurityDescriptorSddlForm('Access')
         $token = Set-AuditFolderDeny -Path $folder
         try {
@@ -230,7 +231,7 @@ try {
             if (-not $denied) { Fail 'folder-append-not-denied' 'an existing file was appended to under the deny ACE' }
         }
         finally { Restore-AuditFolderAcl -Token $token }
-        [IO.File]::WriteAllText((Join-Path $folder 'new.log'), 'x')
+        Write-FileDoText -Path (Join-Path $folder 'new.log') -Content 'x'
         $after = (Get-Acl -LiteralPath $folder).GetSecurityDescriptorSddlForm('Access')
         if ($after -ne $before) { Fail 'folder-acl-not-restored' "DACL after restore differs: $after vs $before" }
         $refused = $false
@@ -256,7 +257,7 @@ try {
             Write-Host "  full: $free bytes free"
         }
         finally { Remove-AuditSmallVolume -Token $vol }
-        if (Test-Path -LiteralPath $vol.VhdPath) { Fail 'volume-not-removed' "the VHD is still there: $($vol.VhdPath)" }
+        if ((Test-FileDoPaths -Path $vol.VhdPath)[$vol.VhdPath] -ne 'none') { Fail 'volume-not-removed' "the VHD is still there: $($vol.VhdPath)" }
     }
 
     $script:corpus = $null
@@ -264,7 +265,8 @@ try {
         $script:corpus = New-AuditExchangeCorpus -Folder (Join-Path $work 'exchange')
         $over = $script:corpus | Where-Object File -eq 'oversize.txt'
         if ($over.Bytes -ne 25MB + 1) { Fail 'oversize-size' "oversize.txt is $($over.Bytes) bytes ($(25MB + 1) expected)" }
-        $valid = Get-Content -Raw -LiteralPath ($script:corpus | Where-Object File -eq 'valid.txt').Path
+        $validPath = ($script:corpus | Where-Object File -eq 'valid.txt').Path
+        $valid = (Read-FileDoFiles -Path $validPath -As Raw -Encoding ([Text.Encoding]::Default))[$validPath]
         if (-not $valid.StartsWith("# CyrFlip Exchange Text v1`n")) { Fail 'valid-marker' 'valid.txt does not start with the v1 marker and an LF' }
         if ($valid -notmatch '(?m)^Id: (sha256:[0-9a-f]{64})\n') { Fail 'valid-id' 'valid.txt has no history id' }
         elseif ($Matches[1] -ne (Get-AuditExchangeId 'audit clipboard text')) { Fail 'valid-hash' 'the history id is not the hash of its text' }
@@ -273,15 +275,16 @@ try {
 
     if ($WithReader -and $script:corpus) {
         Step 'exchange-reader' {
-            $exe = if ($ExePath) { (Resolve-Path $ExePath).Path } else { Join-Path $repo 'src\CyrFlip\bin\Release\net48\CyrFlip.exe' }
-            if (-not (Test-Path $exe)) {
+            $exe = if ($ExePath) { (Resolve-Path $ExePath).Path } else { Join-Path $repo 'src\CyrFlip\bin\Release\net48\CyrFlip_x86.exe' }
+            if ((Test-FileDoPaths -Path $exe)[$exe] -eq 'none') {
                 Add-CheckFinding -Severity notverified -Name 'reader-not-built' -Reason "no build at $exe"
                 return
             }
-            $v = (Get-Item $exe).VersionInfo
+            $v = Get-FileDoFileVersion -Path $exe
             Write-Host "  reader: $exe $($v.FileVersion)"
             $list = Join-Path $work 'corpus-paths.txt'
-            Set-Content -Path $list -Value ($script:corpus | ForEach-Object Path) -Encoding UTF8
+            $desktop = $PSVersionTable.PSEdition -eq 'Desktop'
+            Write-FileDoText -Path $list -Content ((@($script:corpus | ForEach-Object Path) -join [Environment]::NewLine) + [Environment]::NewLine) -Bom:$desktop
             $probe = @'
 param($Exe, $List)
 $asm = [Reflection.Assembly]::LoadFrom($Exe)
@@ -294,8 +297,8 @@ foreach ($p in Get-Content -Path $List -Encoding UTF8) {
 }
 '@
             $probeFile = Join-Path $work 'reader-probe.ps1'
-            Set-Content -Path $probeFile -Value $probe -Encoding UTF8
-            $lines = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $probeFile -Exe $exe -List $list 2>&1
+            Write-FileDoText -Path $probeFile -Content ($probe + [Environment]::NewLine) -Bom:$desktop
+            $lines = & "$env:SystemRoot\SysWOW64\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $probeFile -Exe $exe -List $list 2>&1
             if ($LASTEXITCODE -ne 0) { Fail 'reader-run' "the reader probe failed: $($lines -join ' | ')"; return }
             foreach ($l in $lines) {
                 $file, $fatal, $kinds, $valid = "$l".Split('|')

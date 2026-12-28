@@ -247,6 +247,47 @@ namespace CyrFlip.Tests
             e.SignIn = ExchangeSignInState.Ok;
             e.AccountKind = ExchangeAccountEntry.KindGuest;
             Assert.False(e.OffersSignIn);
+            Assert.False(e.NeedsScheduleReenroll(true));
+        }
+
+        [Fact]
+        public void ScheduleCapabilityMismatchOffersReenrollWithSpecificReason()
+        {
+            ExchangeAccountEntry e = Sample();
+            e.CommandCapable = true;
+            e.ScheduleCapable = false;
+
+            // Server without schedule never asks to re-enroll for schedule.
+            Assert.False(e.NeedsScheduleReenroll(true));
+            Assert.False(e.NeedsReenrollFor(true));
+            Assert.False(e.OffersSignInFor(true));
+
+            e.Features.Add(ExchangeWire.FeatureSchedule);
+
+            // Switch on while ScheduleCapable is false -> offers re-enroll to accept remote schedules.
+            Assert.True(e.NeedsScheduleReenroll(true));
+            Assert.True(e.NeedsReenrollFor(true));
+            Assert.True(e.OffersSignInFor(true));
+            Assert.Equal("Sign in to this account again to accept scheduled operations from other devices.",
+                ExchangeMessages.SignInReason(e, s => s, scheduleEnabled: true).Text);
+
+            // Switch matches declared capability -> clean.
+            Assert.False(e.NeedsScheduleReenroll(false));
+            e.ScheduleCapable = true;
+            Assert.False(e.NeedsScheduleReenroll(true));
+            Assert.False(e.OffersSignInFor(true));
+
+            // Switch turned off while ScheduleCapable is true -> offers re-enroll to withdraw schedule-v1.
+            Assert.True(e.NeedsScheduleReenroll(false));
+            Assert.True(e.OffersSignInFor(false));
+            Assert.Equal("Sign in to this account again to stop accepting scheduled operations from other devices.",
+                ExchangeMessages.SignInReason(e, s => s, scheduleEnabled: false).Text);
+
+            // A refused token keeps its auth reason instead of the schedule re-enroll reason.
+            e.SignIn = ExchangeSignInState.SignedOut;
+            Assert.False(e.NeedsScheduleReenroll(false));
+            Assert.Equal(ExchangeMessages.Describe(ExchangeCodes.SignedOut, ExchangeContext.Enroll, s => s).Text,
+                ExchangeMessages.SignInReason(e, s => s, scheduleEnabled: false).Text);
         }
 
         [Fact]

@@ -13,6 +13,8 @@ namespace CyrFlip
         Get,
         /// <summary>A sync pass of the quick notes (DEVICE-EXCHANGE 1.13, ticket S0105).</summary>
         Notes,
+        /// <summary>A remote schedule request (DEVICE-EXCHANGE 1.15, item FU).</summary>
+        Schedule,
     }
 
     /// <summary>
@@ -155,6 +157,20 @@ namespace CyrFlip
         private const string GetCancelled = "Cancelled. Nothing was placed in the clipboard of this computer.";
         private const string NotesCancelled = "The sync stopped. It goes on from where it stopped next time.";
 
+        // ---- item FU: the eight rows of a schedule request (DEVICE-EXCHANGE 1.15) ----
+        private static readonly Dictionary<string, KeyValuePair<string, string>> ScheduleRows =
+            new Dictionary<string, KeyValuePair<string, string>>
+        {
+            [ExchangeCodes.Unavailable] = Row("The other device is not available right now. A schedule can be asked of it only while it is online.", "pc-asleep"),
+            [ExchangeCodes.NotPermitted] = Row("The other device does not take schedules from other devices. Turn this on in its settings.", ""),
+            [ExchangeCodes.Unsupported] = Row("The other device cannot do this: it takes no schedules from other devices, or it does not run this kind of schedule.", ""),
+            [ExchangeCodes.Declined] = Row("The other device did not accept this request.", ""),
+            [ExchangeCodes.InvalidPayload] = Row("The other device could not use this schedule: a part of it is missing, out of range or not understood.", ""),
+            [ExchangeCodes.NotFound] = Row("The other device does not have this schedule or this folder.", ""),
+            [ExchangeCodes.PinRequired] = Row("A folder of this schedule is locked with a PIN that the other device does not keep. Open the folder on that device once and enter the PIN there.", ""),
+            [ExchangeCodes.Timeout] = Row("The other device did not answer in time. If it is waiting for a confirmation, confirm it on that device.", ""),
+        };
+
         /// <summary>The message of <paramref name="code"/> in the language <paramref name="t"/> translates to.</summary>
         public static ExchangeMessage Describe(string code, ExchangeContext context, Func<string, string> t)
         {
@@ -162,6 +178,15 @@ namespace CyrFlip
             if (code == ExchangeCodes.Cancelled)
             {
                 message.What = t(context == ExchangeContext.Get ? GetCancelled : context == ExchangeContext.Notes ? NotesCancelled : SendCancelled);
+                return message;
+            }
+            if (context == ExchangeContext.Schedule)
+            {
+                if (!ScheduleRows.TryGetValue(code, out KeyValuePair<string, string> scheduleRow))
+                    scheduleRow = Row(Generic, "operator");
+                message.What = t(scheduleRow.Key);
+                message.StepId = scheduleRow.Value;
+                if (scheduleRow.Value.Length > 0) message.Try = t(StepText(scheduleRow.Value));
                 return message;
             }
             if (code == ExchangeCodes.LimitReached && context == ExchangeContext.Send)
@@ -187,12 +212,19 @@ namespace CyrFlip
         /// Why <paramref name="entry"/> asks for its password again, for its account row and for the sign-in dialog. An
         /// entry that only has to declare more to its server is not told that its password was refused.
         /// </summary>
-        public static ExchangeMessage SignInReason(ExchangeAccountEntry entry, Func<string, string> t)
+        public static ExchangeMessage SignInReason(ExchangeAccountEntry entry, Func<string, string> t, bool? scheduleEnabled = null)
         {
             if (entry.NeedsReenroll)
                 return entry.ServerHas(ExchangeWire.FeatureCommand)
                     ? new ExchangeMessage { What = t("Sign in to this account again to accept commands.") }
                     : Describe(ExchangeCodes.NotesRoleMissing, ExchangeContext.Notes, t);
+            if (scheduleEnabled.HasValue && entry.NeedsScheduleReenroll(scheduleEnabled.Value))
+                return new ExchangeMessage
+                {
+                    What = scheduleEnabled.Value
+                        ? t("Sign in to this account again to accept scheduled operations from other devices.")
+                        : t("Sign in to this account again to stop accepting scheduled operations from other devices."),
+                };
             string code = entry.SignIn == ExchangeSignInState.SignedOut ? ExchangeCodes.SignedOut
                         : entry.SignIn == ExchangeSignInState.DeviceRemoved ? ExchangeCodes.DeviceRevoked
                         : ExchangeCodes.BadCredentials;
@@ -258,6 +290,7 @@ namespace CyrFlip
         {
             foreach (Step s in Steps) yield return s.Text;
             foreach (KeyValuePair<string, KeyValuePair<string, string>> r in Rows) yield return r.Value.Key;
+            foreach (KeyValuePair<string, KeyValuePair<string, string>> r in ScheduleRows) yield return r.Value.Key;
             yield return LimitReachedOnSend;
             yield return LimitReachedOnNotes;
             yield return NotesCancelled;

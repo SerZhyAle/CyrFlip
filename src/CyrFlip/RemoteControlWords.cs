@@ -29,6 +29,7 @@ namespace CyrFlip
                 case RemoteThisDeviceState.Off: return "state-off";
                 case RemoteThisDeviceState.NoServer: return "state-no-server";
                 case RemoteThisDeviceState.SignIn: return "state-sign-in";
+                case RemoteThisDeviceState.SessionReplaced: return "state-session-replaced";
                 case RemoteThisDeviceState.Offline: return "state-offline";
                 default: return "state-ready";
             }
@@ -101,9 +102,9 @@ namespace CyrFlip
         {
             switch (verb)
             {
-                case "commands": return "List the commands it accepts";
+                case "commands": return "List the commands CyrFlip accepts";
                 case "version": return "Tell the version";
-                case "status": return "Tell whether it is ready";
+                case "status": return "Tell whether CyrFlip is ready";
                 case "show": return "Open the settings";
                 case "quit": return "Close CyrFlip";
                 case "layout list": return "List the keyboard layouts";
@@ -153,6 +154,17 @@ namespace CyrFlip
                 case "schedule add": return "Add a scheduled task";
                 case "schedule remove": return "Remove a scheduled task";
                 default: return verb;
+            }
+        }
+
+        /// <summary>A sent line's words for a verb whose own summary names CyrFlip: the target may be another program.</summary>
+        private static string? ControllerSummaryKey(string verb)
+        {
+            switch (verb)
+            {
+                case "commands": return "List the commands the program accepts";
+                case "status": return "Tell whether the program is ready";
+                default: return null;
             }
         }
 
@@ -376,6 +388,7 @@ namespace CyrFlip
                 case "streamsplayer-android":
                 case "streamsplayer-wear": return "StreamsPlayer";
                 case "cyrflip-windows": return "CyrFlip";
+                case "filedo-windows": return "FileDO Commander";
                 default:
                     string raw = RemoteCommandsLog.Clean(product, 40);
                     return raw == "?" ? "" : raw;
@@ -386,7 +399,44 @@ namespace CyrFlip
         /// A controller's name as the window and the prompt show it: one line, no control or format character - the
         /// bidi overrides and marks included, which could reorder the words around it - at most 40 characters.
         /// </summary>
-        public static string CleanName(string? name) => RemoteCommandsLog.Clean(name, 40);
+        public static string CleanName(string? name) => RemoteCommandsLog.Clean(name, ExchangeClient.MaxDeviceNameChars);
+
+        private static string StripTrailingShortId(string device)
+        {
+            int idOpen = device.LastIndexOf(" (", StringComparison.Ordinal);
+            if (idOpen <= 0 || !device.EndsWith(")", StringComparison.Ordinal)) return device;
+            string token = device.Substring(idOpen + 2, device.Length - idOpen - 3);
+            // Never strip a known program-name suffix (e.g. " (CyrFlip)") when no trailing short-id token is present.
+            if (string.Equals(token, ExchangeDeviceName.ShortProgramName, StringComparison.OrdinalIgnoreCase))
+                return device;
+            return IsShortIdToken(token) ? device.Substring(0, idOpen) : device;
+        }
+
+        private static bool IsShortIdToken(string token)
+        {
+            if (token.Length == 0 || token.Length > 8) return false;
+            if (token == "?") return true;
+            for (int i = 0; i < token.Length; i++)
+            {
+                char c = token[i];
+                bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
+                if (!ok) return false;
+            }
+            return true;
+        }
+
+        private static string ExtractProduct(string[] parts, int startIndex)
+        {
+            for (int i = startIndex; i < parts.Length; i++)
+            {
+                if (parts[i].StartsWith("product=", StringComparison.Ordinal))
+                    return ProgramName(parts[i].Substring("product=".Length));
+            }
+            return "";
+        }
+
+        private static string FormatLogDevice(string device, string program)
+            => program.Length > 0 ? device + " - " + program : device;
 
         /// <summary>
         /// The T5 line of one line of the log (`WINDOW.md` section 4 T5): <c>{time} {deviceName} - {verb summary}: {outcome}</c>,
@@ -408,10 +458,14 @@ namespace CyrFlip
                 if (mark >= 0) from = from.Substring(0, mark);
                 return time + " " + from + " (" + translate("unverified") + ") - ?: " + translate("could not be opened");
             }
+            if (parts[1] == "new-device" && parts.Length >= 4)
+            {
+                string who = FormatLogDevice(StripTrailingShortId(parts[2]), ExtractProduct(parts, 4));
+                return time + " " + Localization.Format(translate, "{0} got the access set for new devices: {1}.", who,
+                    string.Join(", ", parts[3].Split(',').Select(c => translate(ClassCaption(c)))));
+            }
             if (parts.Length < 5) return line;
-            string device = parts[1];
-            int idOpen = device.LastIndexOf(" (", StringComparison.Ordinal);
-            if (idOpen > 0 && device.EndsWith(")", StringComparison.Ordinal)) device = device.Substring(0, idOpen);
+            string device = FormatLogDevice(StripTrailingShortId(parts[1]), ExtractProduct(parts, 5));
             string verb = parts[2];
             string summary = HasSummary(verb) ? translate(VerbSummary(verb)) : verb;
             string outcome = OutcomeKey(parts[4], out bool known);
@@ -433,11 +487,11 @@ namespace CyrFlip
             string time = parts[0];
             if (DateTime.TryParseExact(parts[0], "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime at))
                 time = at.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
-            string device = parts[1];
-            int idOpen = device.LastIndexOf(" (", StringComparison.Ordinal);
-            if (idOpen > 0 && device.EndsWith(")", StringComparison.Ordinal)) device = device.Substring(0, idOpen);
+            string device = FormatLogDevice(StripTrailingShortId(parts[1]), ExtractProduct(parts, 5));
             string verb = parts[2];
+            string? neutral = ControllerSummaryKey(verb);
             string summary = StandardizedControllerCaption(verb, translate)
+                ?? (neutral != null ? translate(neutral) : null)
                 ?? (HasSummary(verb) ? translate(VerbSummary(verb)) : verb);
             string outcome = OutcomeKey(parts[4], out bool known);
             return time + " " + device + " - " + summary + ": " + (known ? translate(outcome) : outcome);
@@ -446,6 +500,28 @@ namespace CyrFlip
         /// <summary>The verbs of a manifest another device may ask, in the manifest's order (T4).</summary>
         public static List<AppCommandSpec> RemoteVerbs(AppCommandManifest manifest)
             => manifest.Commands.Where(c => c.RemoteConfirm != null).ToList();
+
+        /// <summary>T4's rows under one heading per class, classes in the fixed order, verbs in the manifest's order.</summary>
+        public static List<IGrouping<string, AppCommandSpec>> RemoteVerbsByClass(AppCommandManifest manifest)
+            => RemoteVerbs(manifest).GroupBy(c => c.Risk, StringComparer.Ordinal)
+                .OrderBy(g => RemoteControl.Classes.ToList().IndexOf(g.Key)).ToList();
+
+        /// <summary>The state line of T1, also shown under the view switch of "Control others".</summary>
+        public static string ThisDeviceStateLine(RemoteThisDeviceState state)
+        {
+            switch (state)
+            {
+                case RemoteThisDeviceState.Off: return "Off. Commands from other devices are not accepted.";
+                case RemoteThisDeviceState.NoServer: return "No connected exchange server carries commands.";
+                case RemoteThisDeviceState.SignIn: return "Sign in to this account again to accept commands.";
+                case RemoteThisDeviceState.SessionReplaced: return "This device is connected from another copy of the program. Close the other copy to restore the connection here.";
+                case RemoteThisDeviceState.Offline: return "On. The exchange server cannot be reached right now.";
+                default: return "On. The devices you allow can send commands now.";
+            }
+        }
+
+        /// <summary>C1 when this PC has no exchange account in use at all: say where to sign in first.</summary>
+        public const string NoAccountLine = "Sign in to an exchange server first, on the Exchange server page of the settings.";
 
         /// <summary>
         /// Presence text of a device in External control (<c>WINDOW.md</c> 0.22 section 4 T3/C1 and section 6, case W19;

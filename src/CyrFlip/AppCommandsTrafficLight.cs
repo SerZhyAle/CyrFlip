@@ -189,9 +189,21 @@ namespace CyrFlip
                     return AppCommandResponse.Refused(AppCommandReasons.BadArgument, AppCommandExit.Usage,
                         T("Give the label of a target with --target."));
 
+                bool summary = invocation.Flag("summary");
+                if (summary && wanted != null)
+                    return AppCommandResponse.Refused(AppCommandReasons.BadArgument, AppCommandExit.Usage,
+                        T("Give --summary or --target, not both."));
+
                 ITrafficLightCommandHost? host = provider();
                 if (host == null) return ModuleOff(T);
                 List<TrafficLightTile> tiles = host.Snapshot();
+
+                // No label leaves with the summary, so the label rule has nothing to guard here (CYRFLP-0390).
+                if (summary)
+                {
+                    Dictionary<string, object> totals = Summary(tiles);
+                    return AppCommandResponse.Done(Localization.Format(T, "Traffic light targets: {0}.", totals["total"]), totals);
+                }
 
                 List<TrafficLightTile> shown;
                 if (wanted != null)
@@ -222,6 +234,54 @@ namespace CyrFlip
             }
         }
 
+        /// <summary>
+        /// The whole board as one reading (CYRFLP-0390): counts, the worst state, staleness and the latest completed
+        /// check - no label, kind or address. Only switched-on targets are counted; <c>none</c> is an empty board and
+        /// <c>off</c> a board with every target switched off, so neither reads as <c>ok</c>. An invalid address is
+        /// never probed: it is counted apart and ranks as <c>unknown</c>.
+        /// </summary>
+        internal static Dictionary<string, object> Summary(IReadOnlyList<TrafficLightTile> tiles)
+        {
+            int ok = 0, degraded = 0, down = 0, unknown = 0, invalid = 0, off = 0;
+            bool stale = false;
+            DateTime? last = null;
+            foreach (TrafficLightTile tile in tiles)
+            {
+                string word = StateWord(tile);
+                if (word == "off") { off++; continue; }
+                switch (word)
+                {
+                    case "ok": ok++; break;
+                    case "degraded": degraded++; break;
+                    case "down": down++; break;
+                    case "invalid": invalid++; break;
+                    default: unknown++; break;
+                }
+                stale |= tile.Stale;
+                if (tile.CheckedAtUtc.HasValue && (!last.HasValue || tile.CheckedAtUtc.Value > last.Value)) last = tile.CheckedAtUtc;
+            }
+
+            string state = tiles.Count == 0 ? "none"
+                : off == tiles.Count ? "off"
+                : down > 0 ? "down"
+                : degraded > 0 ? "degraded"
+                : unknown + invalid > 0 ? "unknown"
+                : "ok";
+            return new Dictionary<string, object>
+            {
+                ["state"] = state,
+                ["total"] = tiles.Count - off,
+                ["ok"] = ok,
+                ["degraded"] = degraded,
+                ["down"] = down,
+                ["unknown"] = unknown,
+                ["invalid"] = invalid,
+                ["off"] = off,
+                ["stale"] = stale,
+                ["lastCheckedUtc"] = last.HasValue ? (object)CyrFlipExchangeWriter.Date(last.Value) : null!,
+            };
+        }
+
         // ------------------------------------------------------------------ trafficlight check
 
         /// <summary>
@@ -244,6 +304,11 @@ namespace CyrFlip
                     return AppCommandResponse.Refused(AppCommandReasons.BadArgument, AppCommandExit.Usage,
                         T("Give --target with a label, or --all."));
 
+                bool summary = invocation.Flag("summary");
+                if (summary && wanted != null)
+                    return AppCommandResponse.Refused(AppCommandReasons.BadArgument, AppCommandExit.Usage,
+                        T("Give --summary or --target, not both."));
+
                 ITrafficLightCommandHost? host = provider();
                 if (host == null) return ModuleOff(T);
                 List<TrafficLightTile> tiles = host.Snapshot();
@@ -259,7 +324,8 @@ namespace CyrFlip
                 {
                     chosen = tiles;
                 }
-                if (TrafficLightLabels.AnyUnsafe(chosen, tiles)) return Unsafe(T);
+                // A summary names no target, so the label rule has nothing to guard (CYRFLP-0514).
+                if (!summary && TrafficLightLabels.AnyUnsafe(chosen, tiles)) return Unsafe(T);
 
                 var started = new List<KeyValuePair<TrafficLightTile, TrafficCheckTicket>>();
                 var notChecked = new List<string>();
@@ -292,8 +358,15 @@ namespace CyrFlip
                         notChecked.Add(Shown(pair.Key.Target.Label, T));
                 }
 
-                if (TrafficLightLabels.AnyUnsafe(done.Concat(chosen), tiles.Concat(current))) return Unsafe(T);
                 string message = Localization.Format(T, "Checked {0} of {1}.", done.Count, chosen.Count);
+                if (summary)
+                {
+                    // The whole board after the checks, as status --summary reads it; what was not checked is only counted.
+                    Dictionary<string, object> totals = Summary(current);
+                    if (notChecked.Count > 0) totals["notChecked"] = notChecked.Count;
+                    return AppCommandResponse.Done(message, totals);
+                }
+                if (TrafficLightLabels.AnyUnsafe(done.Concat(chosen), tiles.Concat(current))) return Unsafe(T);
                 if (notChecked.Count > 0)
                     message += " " + Localization.Format(T, "Not checked (switched off, not valid, offline, changed or busy): {0}.", Named(notChecked));
                 return BoundedAnswer(message, Answer(done, notChecked.Count), T);

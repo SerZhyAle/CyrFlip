@@ -40,7 +40,7 @@ namespace CyrFlip
         /// square: it carries the state's glyph and nothing else, the name is on hover.
         /// </summary>
         private static readonly float[] HeightUnits = { 2.1f, 2.5f, 3.3f };
-        private static readonly float[] WidthUnits = { 2.1f, 9f, 12f };
+        private static readonly float[] WidthUnits = { 2.1f, 10.5f, 12f };
 
         private ThemePalette _palette = ThemePalette.Light;
         private List<TrafficLightTile> _tiles = new List<TrafficLightTile>();
@@ -57,6 +57,7 @@ namespace CyrFlip
         private Font? _detailFont;
         private readonly ToolTip _tip = new ToolTip { ShowAlways = true, InitialDelay = 250, ReshowDelay = 100, AutoPopDelay = 20000 };
         private int _tipTile = -1;
+        private string _tipText = "";
         private Point? _dragOrigin;
         private int _pressedTile = -1;
 
@@ -124,6 +125,7 @@ namespace CyrFlip
             _focus = focusedId == null ? -1 : _tiles.FindIndex(t => t.Target.Id == focusedId);
             if (_focus < 0 && _tiles.Count > 0) _focus = 0;
             if (_hover >= _tiles.Count) _hover = -1;
+            RefreshTip();
             Invalidate();
         }
 
@@ -194,7 +196,18 @@ namespace CyrFlip
                     int side = Math.Max(1, (int)Math.Round(unit * WidthUnits[0]) / 2);
                     return new Size(side, side);
                 }
-                return new Size((int)Math.Round(unit * WidthUnits[_sizeStep]), (int)Math.Round(unit * HeightUnits[_sizeStep]));
+                int width = (int)Math.Round(unit * WidthUnits[_sizeStep]);
+                int height = (int)Math.Round(unit * HeightUnits[_sizeStep]);
+                if (!IsBareSquare)
+                {
+                    UpdateDetailFont();
+                    int detailHeight = (_detailFont ?? Font).Height;
+                    int minHeight = unit + detailHeight + 2 * Math.Max(4, height / 8);
+                    int minPad = Math.Max(4, minHeight / 8);
+                    minHeight = Math.Max(minHeight, unit + detailHeight + 2 * minPad);
+                    height = Math.Max(height, minHeight);
+                }
+                return new Size(width, height);
             }
         }
 
@@ -238,10 +251,19 @@ namespace CyrFlip
                 try { _markFont = new Font("Segoe UI Symbol", baseSize + 3f, FontStyle.Bold); }
                 catch { _markFont = new Font(Font.FontFamily, baseSize + 3f, FontStyle.Bold); }
             }
-            if (_detailFont == null || Math.Abs(_detailFont.SizeInPoints - Math.Max(7f, baseSize - 1f)) > 0.01f)
+            UpdateDetailFont();
+        }
+
+        private void UpdateDetailFont()
+        {
+            float baseSize = Font.SizeInPoints > 0 ? Font.SizeInPoints : 9f;
+            // Scale proportionally across size profiles so the detail line stays smaller than the caption at compact and large steps.
+            float detailSize = Math.Min(baseSize, (float)Math.Max(5.0, Math.Round(baseSize * (8.0 / 9.0), 1)));
+            if (_detailFont == null || Math.Abs(_detailFont.SizeInPoints - detailSize) > 0.01f
+                || !string.Equals(_detailFont.FontFamily.Name, Font.FontFamily.Name, StringComparison.OrdinalIgnoreCase))
             {
                 _detailFont?.Dispose();
-                _detailFont = new Font(Font.FontFamily, Math.Max(7f, baseSize - 1f), FontStyle.Regular);
+                _detailFont = new Font(Font.FontFamily, detailSize, FontStyle.Regular);
             }
         }
 
@@ -370,13 +392,18 @@ namespace CyrFlip
             }
             else
             {
-                int half = text.Height / 2;
+                int captionHeight = Font.Height;
+                int detailHeight = (_detailFont ?? Font).Height;
+                int totalHeight = captionHeight + detailHeight;
+                int startY = r.Top + Math.Max(pad, (r.Height - totalHeight) / 2);
+                int line2Top = startY + captionHeight;
+                int line2Height = Math.Max(1, Math.Min(detailHeight, r.Bottom - pad - line2Top));
                 TextRenderer.DrawText(g, TrafficLightText.Caption(tile.Target), Font,
-                    new Rectangle(text.Left, text.Top, text.Width, half + 1), ink,
-                    align | TextFormatFlags.Bottom | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+                    new Rectangle(text.Left, startY, text.Width, captionHeight), ink,
+                    align | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
                 TextRenderer.DrawText(g, detail, _detailFont ?? Font,
-                    new Rectangle(text.Left, text.Top + half, text.Width, text.Height - half), ink,
-                    align | TextFormatFlags.Top | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+                    new Rectangle(text.Left, line2Top, text.Width, line2Height), ink,
+                    align | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
             }
         }
 
@@ -390,11 +417,14 @@ namespace CyrFlip
         {
             int pad = PadOf(tile);
             int side = Math.Max(1, Math.Min(tile.Height, tile.Width) - 2 * pad);
+            // Keep the glyph box even so 2-unit symmetric strokes (status.error's exclamation bar) land on crisp pixels.
+            if (side >= 4 && (side & 1) == 1) side--;
+            int top = tile.Top + (tile.Height - side) / 2;
             if (centered)
-                return new Rectangle(tile.Left + (tile.Width - side) / 2, tile.Top + (tile.Height - side) / 2, side, side);
+                return new Rectangle(tile.Left + (tile.Width - side) / 2, top, side, side);
             return rightToLeft
-                ? new Rectangle(tile.Right - pad - side, tile.Top + pad, side, side)
-                : new Rectangle(tile.Left + pad, tile.Top + pad, side, side);
+                ? new Rectangle(tile.Right - pad - side, top, side, side)
+                : new Rectangle(tile.Left + pad, top, side, side);
         }
 
         /// <summary>
@@ -626,12 +656,41 @@ namespace CyrFlip
         /// <summary>What the hover tip currently holds - the text of the tile under the pointer, empty off the tiles.</summary>
         internal string HoverTipText => _tip.GetToolTip(this);
 
+        private void RefreshTip()
+        {
+            if (_hover >= 0)
+            {
+                string next = TooltipFor(_hover);
+                if (!string.Equals(next, HoverTipText, StringComparison.Ordinal))
+                {
+                    try { _tip.SetToolTip(this, next); }
+                    catch (Exception ex) { TrafficLightLog.Fault("tooltip-refresh", ex); }
+                }
+                return;
+            }
+            if (HoverTipText.Length > 0) SetHoverTip(-1);
+            if (_tipTile >= 0)
+            {
+                if (_tipTile < _tiles.Count && Focused)
+                {
+                    string next = TooltipFor(_tipTile);
+                    if (!string.Equals(next, _tipText, StringComparison.Ordinal))
+                        ShowTip(_tipTile, below: true);
+                }
+                else
+                {
+                    HideTip();
+                }
+            }
+        }
+
         private void ShowTip(int tileIndex, bool below)
         {
             Rectangle r = ClientRectOf(tileIndex);
             if (r.IsEmpty) return;
             _tipTile = tileIndex;
-            try { _tip.Show(TooltipFor(tileIndex), this, r.Left, r.Bottom + 2, 15000); }
+            _tipText = TooltipFor(tileIndex);
+            try { _tip.Show(_tipText, this, r.Left, r.Bottom + 2, 15000); }
             catch (Exception ex) { TrafficLightLog.Fault("tooltip-show", ex); }
         }
 
@@ -639,6 +698,7 @@ namespace CyrFlip
         {
             if (_tipTile < 0) return;
             _tipTile = -1;
+            _tipText = "";
             try { _tip.Hide(this); } catch (Exception ex) { TrafficLightLog.Fault("tooltip-hide", ex); }
         }
 
@@ -1010,6 +1070,12 @@ namespace CyrFlip
 
         // ---- showing, focus and hiding (D16) ----
 
+        internal static bool ShouldSuppressTopMostOnShow(bool visible, bool takeFocus, bool topMost)
+            => !visible && !takeFocus && topMost;
+
+        internal static bool ShouldRestoreWithoutActivation(bool visible, bool takeFocus, FormWindowState windowState)
+            => visible && !takeFocus && windowState != FormWindowState.Normal;
+
         /// <summary>
         /// Shows the board. <paramref name="takeFocus"/> is the chord's and the tray item's route: it brings the
         /// board to the foreground and onto its first tile. Without it - a board restored at start, or shown by
@@ -1020,8 +1086,34 @@ namespace CyrFlip
             if (returnTo != IntPtr.Zero) _returnTo = returnTo;
             LoadContent();
             PlaceWindow();
-            if (!Visible) Show();
-            WindowState = FormWindowState.Normal;
+            if (!Visible)
+            {
+                if (WindowState != FormWindowState.Normal) WindowState = FormWindowState.Normal;
+                if (ShouldSuppressTopMostOnShow(visible: false, takeFocus, TopMost))
+                {
+                    // Form.SetVisibleCore ignores ShowWithoutActivation and calls FocusActiveControlInternal
+                    // (Win32 SetFocus) whenever TopMost is true. Clear TopMost before Show() so WinForms shows
+                    // with SW_SHOWNOACTIVATE without activating, then let CompanionSurfaceRegistry apply
+                    // WS_EX_TOPMOST via SetWindowPos(..., SWP_NOACTIVATE) according to TrafficLightPinned (CYRFLP-0575).
+                    TopMost = false;
+                    Show();
+                    CompanionSurfaceRegistry.ApplyToForm(this);
+                }
+                else
+                {
+                    Show();
+                }
+            }
+            else if (ShouldRestoreWithoutActivation(visible: true, takeFocus, WindowState))
+            {
+                WindowInterop.ShowWindow(Handle, WindowInterop.SW_SHOWNOACTIVATE);
+            }
+            else if (takeFocus && WindowState != FormWindowState.Normal)
+            {
+                WindowState = FormWindowState.Normal;
+            }
+            // A window opened on a monitor of another scale may get no DPI change message
+            FollowMonitorScale();
             _refresh.Start();
             if (takeFocus) FocusBoard();
             ScheduleCompose();
@@ -1200,10 +1292,35 @@ namespace CyrFlip
         protected override void OnDpiChanged(int oldDpi, int newDpi)
         {
             base.OnDpiChanged(oldDpi, newDpi);
+            ApplyMonitorScale(ScaleOfMonitor());
+        }
+
+        /// <summary>
+        /// Point-sized fonts are rendered at the system DPI on every monitor, so the board scales its font by the monitor
+        /// it is on; the tiles, the title bar and the status line are then measured again (CYRFLP-0526).
+        /// </summary>
+        internal void ApplyMonitorScale(float scale)
+        {
+            _titleBar.MonitorScale = scale;
+            SetMonitorFontScale(scale);
             ApplyMetrics();
+            if (!_placed) return;
             LoadContent();
             FitToContent();
             ScheduleCompose();
+        }
+
+        private float ScaleOfMonitor()
+        {
+            uint dpi = WindowInterop.GetDpiForWindow(Handle);
+            using Graphics screen = Graphics.FromHwnd(IntPtr.Zero);
+            return dpi == 0 ? MonitorFontScale : dpi / screen.DpiY;
+        }
+
+        private void FollowMonitorScale()
+        {
+            float scale = ScaleOfMonitor();
+            if (Math.Abs(scale - MonitorFontScale) > 0.01f) ApplyMonitorScale(scale);
         }
 
         /// <summary>

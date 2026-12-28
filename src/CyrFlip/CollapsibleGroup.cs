@@ -243,6 +243,9 @@ namespace CyrFlip
                 int size = metrics.Device(this, metrics.Logical(ChevronSize));
                 int inset = metrics.Device(this, metrics.Logical(8));
                 bool rtl = RightToLeft == RightToLeft.Yes;
+                // The rule above the band: without it the header reads as the last line of the text before it (CYRFLP-0246).
+                using (var rule = new SolidBrush(_owner._palette.Border))
+                    e.Graphics.FillRectangle(rule, 0, 0, Width, Math.Max(1, metrics.Device(this, metrics.Logical(1))));
                 var box = new Rectangle(rtl ? Width - inset - size : inset, (Height - size) / 2, size, size);
                 using var ink = new SolidBrush(_owner._palette.TextPrimary);
                 e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;

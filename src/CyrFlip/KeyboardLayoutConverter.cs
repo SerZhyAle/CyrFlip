@@ -54,6 +54,41 @@ namespace CyrFlip
                     : input;
 
             var memo = memoize ? new Dictionary<char, char>() : null;
+            return ConvertWithHandles(input, source, target, convertSymbols, memo);
+        }
+
+        /// <summary>
+        /// Builds a reusable converter for one layout pair (ticket CYRFLP-0265): resolves both layouts once and
+        /// shares a single per-character memo across every string in a batch, avoiding repeated <c>LoadKeyboardLayout</c>
+        /// and <c>ToUnicodeEx</c> P/Invokes when converting hundreds or thousands of short texts.
+        /// </summary>
+        internal static Func<string, string> CreateConverter(string sourceKlid, string targetKlid, bool convertSymbols,
+            Func<string?, IntPtr>? resolveInstalled = null)
+        {
+            Func<string?, IntPtr> resolve = resolveInstalled ?? ResolveInstalled;
+            IntPtr source = resolve(sourceKlid);
+            IntPtr target = resolve(targetKlid);
+            if (source == IntPtr.Zero || target == IntPtr.Zero || source == target)
+            {
+                if (IsBuiltInPair(sourceKlid, targetKlid))
+                {
+                    bool fromLatin = IsUs(sourceKlid);
+                    return input => string.IsNullOrEmpty(input)
+                        ? input ?? ""
+                        : TransliterationEngine.TransliterateFrom(input, fromLatin: fromLatin, convertSymbols);
+                }
+                return input => input ?? "";
+            }
+
+            var memo = new Dictionary<char, char>();
+            return input => string.IsNullOrEmpty(input)
+                ? input ?? ""
+                : ConvertWithHandles(input, source, target, convertSymbols, memo);
+        }
+
+        private static string ConvertWithHandles(string input, IntPtr source, IntPtr target, bool convertSymbols,
+            Dictionary<char, char>? memo)
+        {
             var output = new StringBuilder(input.Length);
             foreach (char c in input)
             {

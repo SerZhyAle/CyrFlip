@@ -50,7 +50,7 @@ namespace CyrFlip
 
             Add("The host address is not valid: use an IP address or a name without spaces.",
                 ru: "Адрес узла записан неверно: нужен IP-адрес или имя без пробелов.", uk: "Адресу вузла записано неправильно: потрібна IP-адреса або ім'я без пробілів.", de: "Die Hostadresse ist ungültig: Verwenden Sie eine IP-Adresse oder einen Namen ohne Leerzeichen.", it: "L'indirizzo dell'host non è valido: usa un indirizzo IP o un nome senza spazi.",
-                es: "La dirección del host no es válida: use una dirección IP o un nombre sin espacios.", fr: "L'adresse de l'hôte n'est pas valide : saisissez une adresse IP ou un nom sans espaces.", pt: "O endereço do host não é válido: use um endereço IP ou um nome sem espaços.", ar: "عنوان المضيف غير صالح: استخدم عنوان IP أو اسمًا بلا مسافات.",
+                es: "La dirección del host no es válida: usa una dirección IP o un nombre sin espacios.", fr: "L'adresse de l'hôte n'est pas valide : saisissez une adresse IP ou un nom sans espaces.", pt: "O endereço do host não é válido: use um endereço IP ou um nome sem espaços.", ar: "عنوان المضيف غير صالح: استخدم عنوان IP أو اسمًا بلا مسافات.",
                 hi: "होस्ट का पता मान्य नहीं है: IP पता या बिना स्पेस वाला नाम दें।", bn: "হোস্টের ঠিকানা সঠিক নয়: IP ঠিকানা বা ফাঁকা ছাড়া নাম দিন।", ur: "میزبان کا پتہ درست نہیں: IP پتہ یا بغیر خالی جگہ کا نام دیں۔", zh: "主机地址无效：请输入 IP 地址或不含空格的名称。");
 
             Add("Address:",
@@ -60,12 +60,12 @@ namespace CyrFlip
 
             Add("Enter an address, a host name, a folder or a drive.",
                 ru: "Введите адрес, имя узла, папку или диск.", uk: "Введіть адресу, ім'я вузла, папку або диск.", de: "Geben Sie eine Adresse, einen Hostnamen, einen Ordner oder ein Laufwerk ein.", it: "Inserisci un indirizzo, il nome di un host, una cartella o un'unità.",
-                es: "Introduzca una dirección, un nombre de host, una carpeta o una unidad.", fr: "Saisissez une adresse, un nom d'hôte, un dossier ou un lecteur.", pt: "Digite um endereço, um nome de host, uma pasta ou uma unidade.", ar: "أدخل عنوانًا أو اسم مضيف أو مجلدًا أو محرك أقراص.",
+                es: "Introduce una dirección, un nombre de host, una carpeta o una unidad.", fr: "Saisissez une adresse, un nom d'hôte, un dossier ou un lecteur.", pt: "Digite um endereço, um nome de host, uma pasta ou uma unidade.", ar: "أدخل عنوانًا أو اسم مضيف أو مجلدًا أو محرك أقراص.",
                 hi: "कोई पता, होस्ट का नाम, फ़ोल्डर या ड्राइव दर्ज करें।", bn: "একটি ঠিকানা, হোস্টের নাম, ফোল্ডার বা ড্রাইভ লিখুন।", ur: "کوئی پتہ، میزبان کا نام، فولڈر یا ڈرائیو درج کریں۔", zh: "请输入地址、主机名、文件夹或驱动器。");
 
             Add("Enter an address.",
                 ru: "Введите адрес.", uk: "Введіть адресу.", de: "Geben Sie eine Adresse ein.", it: "Inserisci un indirizzo.",
-                es: "Introduzca una dirección.", fr: "Saisissez une adresse.", pt: "Digite um endereço.", ar: "أدخل عنوانًا.",
+                es: "Introduce una dirección.", fr: "Saisissez une adresse.", pt: "Digite um endereço.", ar: "أدخل عنوانًا.",
                 hi: "कोई पता दर्ज करें।", bn: "একটি ঠিকানা লিখুন।", ur: "کوئی پتہ درج کریں۔", zh: "请输入地址。");
 
             Add("Type",
@@ -85,7 +85,7 @@ namespace CyrFlip
 
             Add("Choose the type of target.",
                 ru: "Выберите вид цели.", uk: "Виберіть тип цілі.", de: "Wählen Sie die Art des Ziels.", it: "Scegli il tipo di obiettivo.",
-                es: "Elija el tipo de objetivo.", fr: "Choisissez le type de cible.", pt: "Escolha o tipo de alvo.", ar: "اختر نوع الهدف.",
+                es: "Elige el tipo de objetivo.", fr: "Choisissez le type de cible.", pt: "Escolha o tipo de alvo.", ar: "اختر نوع الهدف.",
                 hi: "लक्ष्य का प्रकार चुनें।", bn: "লক্ষ্যের ধরন বেছে নিন।", ur: "ہدف کی قسم منتخب کریں۔", zh: "请选择目标类型。");
 
             Add("Up",
@@ -130,7 +130,7 @@ namespace CyrFlip
             Add("A drive is found by its letter: if it comes back under another letter, it is shown as \"not connected\".",
                 ru: "Диск ищется по букве: вернувшись под другой буквой, он будет показан как «не подключён».", uk: "Диск шукається за літерою: повернувшись під іншою літерою, він буде показаний як «не підключений».", de: "Ein Laufwerk wird über seinen Buchstaben gefunden: Kommt es unter einem anderen Buchstaben zurück, wird es als „nicht verbunden“ angezeigt.", it: "Un'unità viene cercata in base alla lettera: se torna con un'altra lettera, viene mostrata come \"non connessa\".",
                 es: "Una unidad se busca por su letra: si vuelve con otra letra, se muestra como «no conectada».", fr: "Un lecteur est repéré par sa lettre : s'il revient sous une autre lettre, il est affiché comme « non connecté ».", pt: "Uma unidade é encontrada pela letra: se voltar com outra letra, é mostrada como \"não conectada\".", ar: "يُبحث عن محرك الأقراص بحرفه: إذا عاد بحرف آخر فسيظهر \"غير متصل\".",
-                hi: "ड्राइव को उसके अक्षर से खोजा जाता है: दूसरे अक्षर के साथ लौटने पर वह \"कनेक्ट नहीं\" दिखेगी।", bn: "ড্রাইভ তার অক্ষর দিয়ে খোঁজা হয়: অন্য অক্ষরে ফিরে এলে সেটি \"সংযুক্ত নয়\" দেখাবে।", ur: "ڈرائیو اپنے حرف سے تلاش کی جاتی ہے: دوسرے حرف کے ساتھ واپس آئے تو وہ \"منسلک نہیں\" دکھائی جائے گی۔", zh: "驱动器按盘符查找：若以其他盘符重新出现，将显示为“未连接”。");
+                hi: "ड्राइव को उसके अक्षर से खोजा जाता है: दूसरे अक्षर के साथ लौटने पर वह “कनेक्ट नहीं” दिखेगी।", bn: "ড্রাইভ তার অক্ষর দিয়ে খোঁজা হয়: অন্য অক্ষরে ফিরে এলে সেটি “সংযুক্ত নয়” দেখাবে।", ur: "ڈرائیو اپنے حرف سے تلاش کی جاتی ہے: دوسرے حرف کے ساتھ واپس آئے تو وہ \"منسلک نہیں\" دکھائی جائے گی۔", zh: "驱动器按盘符查找：若以其他盘符重新出现，将显示为“未连接”。");
 
             Add("Add the availability traffic light targets: CyrFlip will check the addresses listed in the file",
                 ru: "Добавить цели светофора доступности: CyrFlip будет проверять перечисленные в файле адреса", uk: "Додати цілі світлофора доступності: CyrFlip перевірятиме перелічені у файлі адреси", de: "Ziele der Verfügbarkeits-Ampel hinzufügen: CyrFlip prüft die in der Datei aufgeführten Adressen", it: "Aggiungi gli obiettivi del semaforo di disponibilità: CyrFlip controllerà gli indirizzi elencati nel file",
@@ -155,12 +155,12 @@ namespace CyrFlip
             Add("Added: \"{0}\" - {1}.",
                 ru: "Добавлено: «{0}» - {1}.", uk: "Додано: «{0}» - {1}.", de: "Hinzugefügt: „{0}“ - {1}.", it: "Aggiunto: \"{0}\" - {1}.",
                 es: "Añadido: «{0}» - {1}.", fr: "Ajouté : « {0} » - {1}.", pt: "Adicionado: \"{0}\" - {1}.", ar: "تمت الإضافة: \"{0}\" - {1}.",
-                hi: "जोड़ा गया: \"{0}\" - {1}।", bn: "যোগ হয়েছে: \"{0}\" - {1}।", ur: "شامل کیا گیا: \"{0}\" - {1}۔", zh: "已添加：“{0}” - {1}。");
+                hi: "जोड़ा गया: “{0}” - {1}।", bn: "যোগ হয়েছে: “{0}” - {1}।", ur: "شامل کیا گیا: \"{0}\" - {1}۔", zh: "已添加：“{0}” - {1}。");
 
             Add("Add targets on the \"Availability traffic light\" settings page.",
                 ru: "Добавьте цели на странице настроек «Светофор доступности».", uk: "Додайте цілі на сторінці налаштувань «Світлофор доступності».", de: "Fügen Sie Ziele auf der Einstellungsseite „Verfügbarkeits-Ampel“ hinzu.", it: "Aggiungi gli obiettivi nella pagina delle impostazioni \"Semaforo di disponibilità\".",
-                es: "Añada objetivos en la página de ajustes «Semáforo de disponibilidad».", fr: "Ajoutez des cibles sur la page de réglages « Feu de disponibilité ».", pt: "Adicione alvos na página de configurações \"Semáforo de disponibilidade\".", ar: "أضف الأهداف في صفحة الإعدادات \"إشارة التوفر\".",
-                hi: "\"उपलब्धता ट्रैफ़िक लाइट\" सेटिंग पृष्ठ पर लक्ष्य जोड़ें।", bn: "\"প্রাপ্যতার ট্রাফিক লাইট\" সেটিংস পৃষ্ঠায় লক্ষ্য যোগ করুন।", ur: "\"دستیابی کی ٹریفک لائٹ\" کے ترتیبات صفحے پر اہداف شامل کریں۔", zh: "请在“可用性信号灯”设置页添加目标。");
+                es: "Añade objetivos en la página de ajustes «Semáforo de disponibilidad».", fr: "Ajoutez des cibles sur la page de réglages « Feu de disponibilité ».", pt: "Adicione alvos na página de configurações \"Semáforo de disponibilidade\".", ar: "أضف الأهداف في صفحة الإعدادات \"إشارة التوفر\".",
+                hi: "“उपलब्धता ट्रैफ़िक लाइट” सेटिंग पृष्ठ पर लक्ष्य जोड़ें।", bn: "“প্রাপ্যতার ট্রাফিক লাইট” সেটিংস পৃষ্ঠায় লক্ষ্য যোগ করুন।", ur: "\"دستیابی کی ٹریفک لائٹ\" کے ترتیبات صفحے پر اہداف شامل کریں۔", zh: "请在“可用性信号灯”设置页添加目标。");
 
             Add("Advanced",
                 ru: "Дополнительно", uk: "Додатково", de: "Erweitert", it: "Avanzate",
@@ -190,7 +190,7 @@ namespace CyrFlip
             Add("The history file does not exist yet: it is written for targets marked \"Include in change history\".",
                 ru: "Журнал ещё не создан: в него пишутся цели с отметкой «Записывать изменения в журнал».", uk: "Журнал ще не створено: до нього пишуться цілі з позначкою «Записувати зміни в журнал».", de: "Das Protokoll existiert noch nicht: Es wird für Ziele mit der Markierung „Änderungen im Protokoll festhalten“ geschrieben.", it: "Il file della cronologia non esiste ancora: viene scritto per gli obiettivi con il segno «Registra le modifiche nella cronologia».",
                 es: "El archivo del historial aún no existe: se escribe para los objetivos marcados con «Registrar los cambios en el historial».", fr: "Le journal n'existe pas encore : il est écrit pour les cibles cochées « Consigner les changements dans le journal ».", pt: "O arquivo do histórico ainda não existe: ele é escrito para os alvos marcados com «Registrar as alterações no histórico».", ar: "ملف السجل غير موجود بعد: يُكتب للأهداف المعلَّمة بـ \"تسجيل التغييرات في السجل\".",
-                hi: "इतिहास फ़ाइल अभी नहीं बनी है: वह \"परिवर्तन इतिहास में दर्ज करें\" से चिह्नित लक्ष्यों के लिए लिखी जाती है।", bn: "ইতিহাস ফাইল এখনও তৈরি হয়নি: \"পরিবর্তনের ইতিহাসে লিখুন\" চিহ্নিত লক্ষ্যগুলোর জন্য এটি লেখা হয়।", ur: "تاریخ کی فائل ابھی نہیں بنی: یہ \"تبدیلیوں کی تاریخ میں درج کریں\" سے نشان زد اہداف کے لیے لکھی جاتی ہے۔", zh: "更改记录文件尚未创建：会为标记了“将更改写入更改记录”的目标写入。");
+                hi: "इतिहास फ़ाइल अभी नहीं बनी है: वह “परिवर्तन इतिहास में दर्ज करें” से चिह्नित लक्ष्यों के लिए लिखी जाती है।", bn: "ইতিহাস ফাইল এখনও তৈরি হয়নি: “পরিবর্তনের ইতিহাসে লিখুন” চিহ্নিত লক্ষ্যগুলোর জন্য এটি লেখা হয়।", ur: "تاریخ کی فائل ابھی نہیں بنی: یہ \"تبدیلیوں کی تاریخ میں درج کریں\" سے نشان زد اہداف کے لیے لکھی جاتی ہے۔", zh: "更改记录文件尚未创建：会为标记了“将更改写入更改记录”的目标写入。");
 
             Add("Change history",
                 ru: "Журнал изменений", uk: "Журнал змін", de: "Änderungsprotokoll", it: "Cronologia delle modifiche",
@@ -267,19 +267,29 @@ namespace CyrFlip
                 es: "Microscópicos", fr: "Microscopiques", pt: "Microscópicos", ar: "مجهرية",
                 hi: "अति सूक्ष्म", bn: "অতি ক্ষুদ্র", ur: "انتہائی چھوٹے", zh: "微型");
 
-            Add("Microscopic: half-size squares without buttons. Drag any square to move; double-click to open these settings.",
-                ru: "Микроскопический: квадраты вдвое меньше маленьких, без кнопок. Тяните за любой квадрат, чтобы переместить панель; двойной щелчок открывает эту страницу настроек.",
-                uk: "Мікроскопічний: квадрати вдвічі менші за малі, без кнопок. Тягніть за будь-який квадрат, щоб перемістити панель; подвійне клацання відкриває цю сторінку налаштувань.",
-                de: "Mikroskopisch: halb so große Quadrate ohne Schaltflächen. Zum Verschieben ein Quadrat ziehen; ein Doppelklick öffnet diese Einstellungen.",
-                it: "Microscopiche: quadrati grandi la metà, senza pulsanti. Trascina un quadrato per spostare il pannello; fai doppio clic per aprire queste impostazioni.",
-                es: "Microscópicos: cuadrados de la mitad de tamaño, sin botones. Arrastra cualquier cuadrado para mover el panel; haz doble clic para abrir estos ajustes.",
-                fr: "Microscopiques : carrés deux fois plus petits, sans boutons. Faites glisser un carré pour déplacer le panneau ; un double-clic ouvre ces paramètres.",
-                pt: "Microscópicos: quadrados com metade do tamanho, sem botões. Arraste qualquer quadrado para mover o painel; clique duas vezes para abrir estas configurações.",
-                ar: "مجهرية: مربعات بنصف الحجم دون أزرار. اسحب أي مربع لتحريك اللوحة؛ وانقر مرتين لفتح هذه الإعدادات.",
-                hi: "अति सूक्ष्म: आधे आकार के वर्ग, बिना बटन। पैनल खिसकाने के लिए कोई भी वर्ग खींचें; ये सेटिंग खोलने के लिए डबल-क्लिक करें।",
-                bn: "অতি ক্ষুদ্র: অর্ধেক আকারের বর্গ, কোনো বোতাম নেই। প্যানেল সরাতে যেকোনো বর্গ টানুন; এই সেটিংস খুলতে ডাবল-ক্লিক করুন।",
-                ur: "انتہائی چھوٹے: آدھے سائز کے چوکور، بغیر بٹنوں کے۔ پینل منتقل کرنے کے لیے کوئی چوکور کھینچیں؛ یہ ترتیبات کھولنے کے لیے ڈبل کلک کریں۔",
-                zh: "微型：尺寸减半的方块，无按钮。拖动任意方块可移动面板；双击可打开此设置页面。");
+            Add("Microscopic: half-size squares without buttons; drag to move, double-click for settings. Small: bare squares without labels (hover for name). Medium and Large: label and detail.",
+                ru: "Микроскопический: квадраты вдвое меньше маленьких, без кнопок; перетащите для перемещения, двойной щелчок - настройки. Маленькие: квадраты без подписей (имя при наведении). Средние и крупные: подпись и подробности.",
+                uk: "Мікроскопічний: квадрати вдвічі менші за малі, без кнопок; перетягніть для переміщення, подвійне клацання - налаштування. Малі: квадрати без підписів (назва при наведенні). Середні й великі: підпис і подробиці.",
+                de: "Mikroskopisch: halb so große Quadrate ohne Schaltflächen; zum Verschieben ziehen, Doppelklick öffnet Einstellungen. Klein: blanke Quadrate ohne Beschriftung (Name beim Darüberfahren). Mittel und Groß: Name und Details.",
+                it: "Microscopiche: quadrati grandi la metà, senza pulsanti; trascina per spostare, doppio clic per le impostazioni. Piccole: quadrati senza etichetta (nome al passaggio). Medie e grandi: etichetta e dettagli.",
+                es: "Microscópicos: cuadrados de la mitad de tamaño, sin botones; arrastra para mover, doble clic para ajustes. Pequeños: cuadrados sin etiqueta (nombre al pasar el ratón). Medianos y grandes: etiqueta y detalle.",
+                fr: "Microscopiques : carrés deux fois plus petits, sans boutons ; glisser pour déplacer, double-clic pour les paramètres. Petites : carrés sans libellé (nom au survol). Moyennes et grandes : libellé et détail.",
+                pt: "Microscópicos: quadrados com metade do tamanho, sem botões; arraste para mover, clique duas vezes para configurações. Pequenos: quadrados sem rótulo (nome ao passar o mouse). Médios e grandes: rótulo e detalhe.",
+                ar: "مجهرية: مربعات بنصف الحجم دون أزرار؛ اسحب للتحريك، وانقر مرتين للإعدادات. صغيرة: مربعات بلا تسمية (يظهر الاسم عند التمرير). متوسطة وكبيرة: تسمية وتفاصيل.",
+                hi: "अति सूक्ष्म: बिना बटन के आधे आकार के वर्ग; खिसकाने के लिए खींचें, सेटिंग के लिए डबल-क्लिक करें। छोटे: बिना लेबल के वर्ग (नाम के लिए होवर करें)। मध्यम और बड़े: लेबल और विवरण।",
+                bn: "অতি ক্ষুদ্র: বোতাম ছাড়া অর্ধেক আকারের বর্গ; সরাতে টানুন, সেটিংসের জন্য ডাবল-ক্লিক করুন। ছোট: লেবেল ছাড়া বর্গ (নাম দেখতে হোভার করুন)। মাঝারি ও বড়: লেবেল ও বিবরণ।",
+                ur: "انتہائی چھوٹے: بٹنوں کے بغیر آدھے سائز کے چوکور؛ منتقل کرنے کے لیے کھینچیں، ترتیبات کے لیے ڈبل کلک کریں۔ چھوٹے: لیبل کے بغیر چوکور (نام کے لیے ہوور کریں)۔ درمیانے اور بڑے: لیبل اور تفصیل۔",
+                zh: "微型：尺寸减半且无按钮的方块；拖动可移动，双击打开设置。小：无标签方块（悬停查看名称）。中和大：显示标签与详情。");
+
+            Add("Shortcut to show the board",
+                ru: "Комбинация для показа доски", uk: "Комбінація для показу дошки", de: "Tastenkombination zum Anzeigen der Ampel", it: "Scorciatoia per mostrare il semaforo",
+                es: "Atajo para mostrar el semáforo", fr: "Raccourci pour afficher le tableau", pt: "Atalho para mostrar o semáforo", ar: "اختصار لإظهار اللوحة",
+                hi: "बोर्ड दिखाने का शॉर्टकट", bn: "বোর্ড দেখানোর শর্টকাট", ur: "بورڈ دکھانے کا شارٹ کٹ", zh: "显示面板的快捷键");
+
+            Add("Click to check now.",
+                ru: "Нажмите, чтобы проверить сейчас.", uk: "Натисніть, щоб перевірити зараз.", de: "Klicken zum sofortigen Prüfen.", it: "Fai clic per controllare ora.",
+                es: "Haz clic para comprobar ahora.", fr: "Cliquez pour vérifier maintenant.", pt: "Clique para verificar agora.", ar: "انقر للفحص الآن.",
+                hi: "अभी जाँचने के लिए क्लिक करें।", bn: "এখনই যাচাই করতে ক্লিক করুন।", ur: "ابھی جانچنے کے لیے کلک کریں۔", zh: "点击立即检查。");
 
             Add("The board holds at most {0} targets.",
                 ru: "На доске не больше {0} целей.", uk: "На дошці не більше {0} цілей.", de: "Die Ampel nimmt höchstens {0} Ziele auf.", it: "Il semaforo può contenere al massimo {0} obiettivi.",
@@ -417,7 +427,7 @@ namespace CyrFlip
                 hi: "पुष्टि: {1} में से {0}", bn: "নিশ্চিতকরণ: {1}-এর মধ্যে {0}", ur: "تصدیق: {1} میں سے {0}", zh: "确认中：{0} / {1}");
 
             Add("While off, there is no timer, no shortcut, no tray item and no window, and CyrFlip makes no network checks.",
-                ru: "Пока выключено, нет таймера, комбинации, пункта в трее и окна, а проверок по сети CyrFlip не делает.", uk: "Поки вимкнено, немає таймера, комбінації, пункту в треї та вікна, а перевірок мережею CyrFlip не робить.", de: "Solange die Funktion ausgeschaltet ist, gibt es keinen Timer, keine Tastenkombination, keinen Tray-Eintrag und kein Fenster, und CyrFlip führt keine Netzwerkprüfungen durch.", it: "Finché è disattivato non esistono timer, scorciatoia, voce nell'area di notifica né finestra, e CyrFlip non esegue controlli di rete.",
+                ru: "Пока выключено, нет таймера, комбинации, пункта в трее и окна, а проверок по сети CyrFlip не делает.", uk: "Поки вимкнено, немає таймера, гарячої клавіші, пункту в треї та вікна, а перевірок мережею CyrFlip не робить.", de: "Solange die Funktion ausgeschaltet ist, gibt es keinen Timer, keine Tastenkombination, keinen Tray-Eintrag und kein Fenster, und CyrFlip führt keine Netzwerkprüfungen durch.", it: "Finché è disattivato non esistono timer, scorciatoia, voce nell'area di notifica né finestra, e CyrFlip non esegue controlli di rete.",
                 es: "Mientras está desactivado no hay temporizador, atajo, elemento en la bandeja ni ventana, y CyrFlip no hace comprobaciones de red.", fr: "Tant qu'elle est désactivée, il n'y a ni minuteur, ni raccourci, ni élément dans la zone de notification, ni fenêtre, et CyrFlip ne fait aucune vérification réseau.", pt: "Enquanto estiver desativado, não há temporizador, atalho, item na bandeja nem janela, e o CyrFlip não faz verificações de rede.", ar: "ما دامت الميزة متوقفة فلا مؤقّت ولا اختصار ولا عنصر في الدرج ولا نافذة، ولا يُجري CyrFlip أي فحوصات عبر الشبكة.",
                 hi: "बंद रहने तक कोई टाइमर, शॉर्टकट, ट्रे आइटम या विंडो नहीं होती, और CyrFlip नेटवर्क पर कोई जाँच नहीं करता।", bn: "বন্ধ থাকলে কোনো টাইমার, শর্টকাট, ট্রে আইটেম বা উইন্ডো থাকে না, আর CyrFlip নেটওয়ার্কে কোনো যাচাই করে না।", ur: "بند رہنے تک کوئی ٹائمر، شارٹ کٹ، ٹرے آئٹم یا ونڈو نہیں ہوتی، اور CyrFlip نیٹ ورک پر کوئی جانچ نہیں کرتا۔", zh: "关闭时没有定时器、快捷键、托盘项和窗口，CyrFlip 也不会进行任何网络检查。");
 
@@ -604,7 +614,7 @@ namespace CyrFlip
             Add("Delete the target \"{0}\"? The deletion cannot be undone.",
                 ru: "Удалить цель «{0}»? Отменить удаление нельзя.", uk: "Видалити ціль «{0}»? Скасувати видалення не можна.", de: "Das Ziel „{0}“ löschen? Das Löschen kann nicht rückgängig gemacht werden.", it: "Eliminare l'obiettivo \"{0}\"? L'eliminazione non può essere annullata.",
                 es: "¿Eliminar el objetivo «{0}»? La eliminación no se puede deshacer.", fr: "Supprimer la cible « {0} » ? La suppression est irréversible.", pt: "Excluir o alvo \"{0}\"? A exclusão não pode ser desfeita.", ar: "هل تحذف الهدف \"{0}\"؟ لا يمكن التراجع عن الحذف.",
-                hi: "क्या लक्ष्य \"{0}\" हटाएँ? हटाना पूर्ववत नहीं किया जा सकता।", bn: "লক্ষ্য \"{0}\" মুছবেন? মুছে ফেলা ফেরানো যায় না।", ur: "کیا ہدف \"{0}\" حذف کریں؟ حذف کرنا واپس نہیں ہو سکتا۔", zh: "要删除目标“{0}”吗？删除后无法撤销。");
+                hi: "क्या लक्ष्य “{0}” हटाएँ? हटाना पूर्ववत नहीं किया जा सकता।", bn: "লক্ষ্য “{0}” মুছবেন? মুছে ফেলা ফেরানো যায় না।", ur: "کیا ہدف \"{0}\" حذف کریں؟ حذف کرنا واپس نہیں ہو سکتا۔", zh: "要删除目标“{0}”吗？删除后无法撤销。");
 
             Add("Already there: {0}.",
                 ru: "Уже были: {0}.", uk: "Уже були: {0}.", de: "Bereits vorhanden: {0}.", it: "Già presenti: {0}.",
@@ -618,12 +628,12 @@ namespace CyrFlip
 
             Add("A file with a login is not read: enter the host and the port.",
                 ru: "Файл с логином не читается: введите узел и порт.", uk: "Файл із логіном не читається: введіть вузол і порт.", de: "Eine Datei mit Anmeldedaten wird nicht gelesen: Geben Sie Host und Port ein.", it: "Un file con login non viene letto: inserisci l'host e la porta.",
-                es: "Un archivo con usuario no se lee: introduzca el host y el puerto.", fr: "Un fichier contenant un identifiant n'est pas lu : saisissez l'hôte et le port.", pt: "Um arquivo com login não é lido: digite o host e a porta.", ar: "لا يُقرأ ملف يحتوي على اسم مستخدم: أدخل المضيف والمنفذ.",
+                es: "Un archivo con usuario no se lee: introduce el host y el puerto.", fr: "Un fichier contenant un identifiant n'est pas lu : saisissez l'hôte et le port.", pt: "Um arquivo com login não é lido: digite o host e a porta.", ar: "لا يُقرأ ملف يحتوي على اسم مستخدم: أدخل المضيف والمنفذ.",
                 hi: "लॉगिन वाली फ़ाइल नहीं पढ़ी जाती: होस्ट और पोर्ट दर्ज करें।", bn: "লগইনসহ ফাইল পড়া হয় না: হোস্ট ও পোর্ট লিখুন।", ur: "لاگ اِن والی فائل نہیں پڑھی جاتی: میزبان اور پورٹ درج کریں۔", zh: "不会读取含登录名的文件：请输入主机和端口。");
 
             Add("There are no targets yet - type an address in the field above and press Enter.",
                 ru: "Целей пока нет - введите адрес в поле выше и нажмите Enter.", uk: "Цілей поки немає - введіть адресу в полі вище й натисніть Enter.", de: "Noch keine Ziele - geben Sie oben eine Adresse ein und drücken Sie Enter.", it: "Non ci sono ancora obiettivi: scrivi un indirizzo nel campo sopra e premi Invio.",
-                es: "Aún no hay objetivos: escriba una dirección en el campo de arriba y pulse Intro.", fr: "Aucune cible pour l'instant - saisissez une adresse dans le champ ci-dessus et appuyez sur Entrée.", pt: "Ainda não há alvos - digite um endereço no campo acima e pressione Enter.", ar: "لا توجد أهداف بعد - اكتب عنوانًا في الحقل أعلاه واضغط Enter.",
+                es: "Aún no hay objetivos: escribe una dirección en el campo de arriba y pulsa Intro.", fr: "Aucune cible pour l'instant - saisissez une adresse dans le champ ci-dessus et appuyez sur Entrée.", pt: "Ainda não há alvos - digite um endereço no campo acima e pressione Enter.", ar: "لا توجد أهداف بعد - اكتب عنوانًا في الحقل أعلاه واضغط Enter.",
                 hi: "अभी कोई लक्ष्य नहीं है - ऊपर के क्षेत्र में पता लिखें और Enter दबाएँ।", bn: "এখনও কোনো লক্ষ্য নেই - উপরের ঘরে একটি ঠিকানা লিখে Enter চাপুন।", ur: "ابھی کوئی ہدف نہیں - اوپر والے خانے میں پتہ لکھیں اور Enter دبائیں۔", zh: "还没有目标 - 请在上方输入地址并按 Enter。");
 
             Add("Targets",
@@ -778,12 +788,12 @@ namespace CyrFlip
 
             Add("Type an address, name, folder or drive; CyrFlip works out what it is. Enter adds, Shift+Enter opens details.",
                 ru: "Введите адрес, имя, папку или диск - CyrFlip сам поймёт, что это. Enter добавляет цель, Shift+Enter открывает подробности.", uk: "Введіть адресу, ім'я, папку або диск - CyrFlip сам зрозуміє, що це. Enter додає ціль, Shift+Enter відкриває подробиці.", de: "Adresse, Name, Ordner oder Laufwerk eingeben - CyrFlip erkennt selbst, was es ist. Enter fügt hinzu, Umschalt+Enter öffnet Details.", it: "Scrivi un indirizzo, un nome, una cartella o un'unità: CyrFlip capisce da solo che cos'è. Invio aggiunge, Maiusc+Invio apre i dettagli.",
-                es: "Escriba una dirección, un nombre, una carpeta o una unidad: CyrFlip averigua qué es. Intro añade, Mayús+Intro abre los detalles.", fr: "Saisissez une adresse, un nom, un dossier ou un lecteur : CyrFlip reconnaît de quoi il s'agit. Entrée ajoute, Maj+Entrée ouvre les détails.", pt: "Digite um endereço, um nome, uma pasta ou uma unidade: o CyrFlip descobre o que é. Enter adiciona, Shift+Enter abre os detalhes.", ar: "اكتب عنوانًا أو اسمًا أو مجلدًا أو محرك أقراص - يتعرف CyrFlip على نوعه بنفسه. Enter يضيف، وShift+Enter يفتح التفاصيل.",
+                es: "Escribe una dirección, un nombre, una carpeta o una unidad: CyrFlip averigua qué es. Intro añade, Mayús+Intro abre los detalles.", fr: "Saisissez une adresse, un nom, un dossier ou un lecteur : CyrFlip reconnaît de quoi il s'agit. Entrée ajoute, Maj+Entrée ouvre les détails.", pt: "Digite um endereço, um nome, uma pasta ou uma unidade: o CyrFlip descobre o que é. Enter adiciona, Shift+Enter abre os detalhes.", ar: "اكتب عنوانًا أو اسمًا أو مجلدًا أو محرك أقراص - يتعرف CyrFlip على نوعه بنفسه. Enter يضيف، وShift+Enter يفتح التفاصيل.",
                 hi: "पता, नाम, फ़ोल्डर या ड्राइव लिखें - CyrFlip खुद समझ लेता है कि वह क्या है। Enter जोड़ता है, Shift+Enter विवरण खोलता है।", bn: "ঠিকানা, নাম, ফোল্ডার বা ড্রাইভ লিখুন - CyrFlip নিজেই বুঝে নেয় সেটি কী। Enter যোগ করে, Shift+Enter বিবরণ খোলে।", ur: "پتہ، نام، فولڈر یا ڈرائیو لکھیں - CyrFlip خود سمجھ لیتا ہے کہ یہ کیا ہے۔ Enter شامل کرتا ہے، Shift+Enter تفصیلات کھولتا ہے۔", zh: "输入地址、名称、文件夹或驱动器 - CyrFlip 会自动判断类型。按 Enter 添加，按 Shift+Enter 打开详细设置。");
 
             Add("Include the traffic light targets in the file? It will contain your host and site addresses - keep it private.",
                 ru: "Включить в файл цели светофора? В нём будут адреса ваших узлов и сайтов - храните файл как личные данные.", uk: "Включити до файлу цілі світлофора? У ньому будуть адреси ваших вузлів і сайтів - зберігайте файл як особисті дані.", de: "Die Ziele der Ampel in die Datei aufnehmen? Sie enthält die Adressen Ihrer Hosts und Websites - bewahren Sie sie privat auf.", it: "Includere nel file gli obiettivi del semaforo? Conterrà gli indirizzi dei tuoi host e siti: conservalo come dato personale.",
-                es: "¿Incluir en el archivo los objetivos del semáforo? Contendrá las direcciones de sus hosts y sitios; guárdelo como datos personales.", fr: "Inclure les cibles du feu dans le fichier ? Il contiendra les adresses de vos hôtes et sites - gardez-le privé.", pt: "Incluir no arquivo os alvos do semáforo? Ele conterá os endereços dos seus hosts e sites - guarde-o como dados pessoais.", ar: "هل تضمّن أهداف الإشارة في الملف؟ سيحتوي على عناوين مضيفاتك ومواقعك - احتفظ به كبيانات شخصية.",
+                es: "¿Incluir en el archivo los objetivos del semáforo? Contendrá las direcciones de tus hosts y sitios; guárdalo como datos personales.", fr: "Inclure les cibles du feu dans le fichier ? Il contiendra les adresses de vos hôtes et sites - gardez-le privé.", pt: "Incluir no arquivo os alvos do semáforo? Ele conterá os endereços dos seus hosts e sites - guarde-o como dados pessoais.", ar: "هل تضمّن أهداف الإشارة في الملف؟ سيحتوي على عناوين مضيفاتك ومواقعك - احتفظ به كبيانات شخصية.",
                 hi: "क्या ट्रैफ़िक लाइट के लक्ष्य फ़ाइल में शामिल करें? उसमें आपके होस्ट और साइटों के पते होंगे - उसे निजी रखें।", bn: "ট্রাফিক লাইটের লক্ষ্যগুলো কি ফাইলে যুক্ত করবেন? তাতে আপনার হোস্ট ও সাইটের ঠিকানা থাকবে - এটি ব্যক্তিগত রাখুন।", ur: "کیا ٹریفک لائٹ کے اہداف فائل میں شامل کریں؟ اس میں آپ کے میزبانوں اور سائٹوں کے پتے ہوں گے - اسے نجی رکھیں۔", zh: "是否将信号灯的目标写入文件？文件将包含您的主机和网站地址 - 请妥善保管。");
 
             Add("A plain text file of state changes for marked targets. It holds addresses and never goes into a log archive.",
@@ -797,7 +807,7 @@ namespace CyrFlip
                 uk: "Плитки для ваших вузлів, сайтів, папок і дисків; перевірки йдуть, поки CyrFlip запущено, результати зберігаються лише в пам'яті.",
                 de: "Eine Kachelübersicht für Ihre Hosts, Websites, Ordner und Laufwerke; geprüft wird, solange CyrFlip läuft, Ergebnisse bleiben im Speicher.",
                 it: "Un riquadro di tessere per i tuoi host, siti, cartelle e unità; i controlli girano finché CyrFlip è attivo, i risultati restano in memoria.",
-                es: "Un panel de mosaicos para sus hosts, sitios, carpetas y unidades; las comprobaciones se hacen mientras CyrFlip está activo y los resultados quedan en memoria.",
+                es: "Un panel de mosaicos para tus hosts, sitios, carpetas y unidades; las comprobaciones se hacen mientras CyrFlip está activo y los resultados quedan en memoria.",
                 fr: "Un tableau de tuiles pour vos hôtes, sites, dossiers et lecteurs ; les vérifications tournent tant que CyrFlip est actif et les résultats restent en mémoire.",
                 pt: "Um painel de blocos para seus hosts, sites, pastas e unidades; as verificações ocorrem enquanto o CyrFlip está ativo e os resultados ficam na memória.",
                 ar: "لوحة مربعات لمضيفاتك ومواقعك ومجلداتك ومحركاتك؛ تُجرى الفحوصات ما دام CyrFlip يعمل، وتبقى النتائج في الذاكرة فقط.",
@@ -808,12 +818,12 @@ namespace CyrFlip
 
             Add("A board of tiles for your hosts, sites, folders and drives. Checks run while CyrFlip runs; results stay in memory.",
                 ru: "Плитки для ваших узлов, сайтов, папок и дисков. Проверки идут, пока CyrFlip запущен; результаты хранятся только в памяти.", uk: "Плитки для ваших вузлів, сайтів, папок і дисків. Перевірки йдуть, поки CyrFlip запущено; результати зберігаються лише в пам'яті.", de: "Eine Kachelübersicht für Ihre Hosts, Websites, Ordner und Laufwerke. Geprüft wird, solange CyrFlip läuft; Ergebnisse bleiben im Speicher.", it: "Un riquadro di tessere per i tuoi host, siti, cartelle e unità. I controlli girano finché CyrFlip è attivo; i risultati restano in memoria.",
-                es: "Un panel de mosaicos para sus hosts, sitios, carpetas y unidades. Las comprobaciones se hacen mientras CyrFlip está activo; los resultados quedan en memoria.", fr: "Un tableau de tuiles pour vos hôtes, sites, dossiers et lecteurs. Les vérifications tournent tant que CyrFlip est actif ; les résultats restent en mémoire.", pt: "Um painel de blocos para seus hosts, sites, pastas e unidades. As verificações ocorrem enquanto o CyrFlip está ativo; os resultados ficam na memória.", ar: "لوحة مربعات لمضيفاتك ومواقعك ومجلداتك ومحركاتك. تُجرى الفحوصات ما دام CyrFlip يعمل، وتبقى النتائج في الذاكرة فقط.",
+                es: "Un panel de mosaicos para tus hosts, sitios, carpetas y unidades. Las comprobaciones se hacen mientras CyrFlip está activo; los resultados quedan en memoria.", fr: "Un tableau de tuiles pour vos hôtes, sites, dossiers et lecteurs. Les vérifications tournent tant que CyrFlip est actif ; les résultats restent en mémoire.", pt: "Um painel de blocos para seus hosts, sites, pastas e unidades. As verificações ocorrem enquanto o CyrFlip está ativo; os resultados ficam na memória.", ar: "لوحة مربعات لمضيفاتك ومواقعك ومجلداتك ومحركاتك. تُجرى الفحوصات ما دام CyrFlip يعمل، وتبقى النتائج في الذاكرة فقط.",
                 hi: "आपके होस्ट, साइट, फ़ोल्डर और ड्राइव की टाइलों का बोर्ड। जाँच तब तक चलती है जब तक CyrFlip चल रहा है; परिणाम केवल मेमोरी में रहते हैं।", bn: "আপনার হোস্ট, সাইট, ফোল্ডার ও ড্রাইভের টাইলের বোর্ড। CyrFlip চালু থাকা পর্যন্ত যাচাই চলে; ফলাফল শুধু মেমরিতে থাকে।", ur: "آپ کے میزبانوں، سائٹوں، فولڈروں اور ڈرائیوز کی ٹائلوں کا بورڈ۔ جانچ اس وقت تک چلتی ہے جب تک CyrFlip چل رہا ہے؛ نتائج صرف میموری میں رہتے ہیں۔", zh: "为您的主机、网站、文件夹和驱动器准备的磁贴面板。CyrFlip 运行期间持续检查；结果只保存在内存中。");
 
             Add("The board stays on top in a corner; drag it anywhere. It is hidden from screenshots and screen sharing.",
                 ru: "Доска остаётся поверх окон в углу экрана; её можно перетащить. В снимках и при показе экрана её не видно.", uk: "Дошка залишається поверх вікон у кутку екрана; її можна перетягнути. На знімках і під час показу екрана її не видно.", de: "Die Ampel bleibt in einer Ecke im Vordergrund; sie lässt sich verschieben. In Screenshots und bei der Freigabe ist sie unsichtbar.", it: "Il semaforo resta in primo piano in un angolo; puoi trascinarlo. Non è visibile negli screenshot né condividendo lo schermo.",
-                es: "El semáforo permanece visible en una esquina; puede arrastrarlo. No aparece en capturas ni al compartir la pantalla.", fr: "Le tableau reste au premier plan dans un coin ; vous pouvez le déplacer. Il est invisible dans les captures et le partage d'écran.", pt: "O semáforo fica no topo, num canto; pode ser arrastado. Não aparece em capturas nem ao compartilhar a tela.", ar: "تبقى اللوحة في المقدمة بزاوية الشاشة ويمكن سحبها. لا تظهر في لقطات الشاشة ولا عند مشاركتها.",
+                es: "El semáforo permanece visible en una esquina; puedes arrastrarlo. No aparece en capturas ni al compartir la pantalla.", fr: "Le tableau reste au premier plan dans un coin ; vous pouvez le déplacer. Il est invisible dans les captures et le partage d'écran.", pt: "O semáforo fica no topo, num canto; pode ser arrastado. Não aparece em capturas nem ao compartilhar a tela.", ar: "تبقى اللوحة في المقدمة بزاوية الشاشة ويمكن سحبها. لا تظهر في لقطات الشاشة ولا عند مشاركتها.",
                 hi: "बोर्ड स्क्रीन के कोने में ऊपर रहता है; उसे खींचा जा सकता है। स्क्रीनशॉट और स्क्रीन साझा करने में वह दिखाई नहीं देता।", bn: "বোর্ড স্ক্রিনের কোণে উপরে থাকে; এটি টেনে সরানো যায়। স্ক্রিনশট ও স্ক্রিন শেয়ারে এটি দেখা যায় না।", ur: "بورڈ اسکرین کے کونے میں اوپر رہتا ہے؛ اسے گھسیٹا جا سکتا ہے۔ اسکرین شاٹس اور اسکرین شیئرنگ میں یہ نظر نہیں آتا۔", zh: "面板保持在屏幕一角的最上层，可随意拖动。屏幕截图和屏幕共享中看不到它。");
 
             Add("A HEAD request (GET of headers on 4xx/5xx), up to five redirects, system proxy, no cookies or login.",
@@ -823,13 +833,13 @@ namespace CyrFlip
 
             Add("One ICMP echo. Windows computers often ignore it; for them use \"TCP port\" 445 or 3389.",
                 ru: "Одно ICMP-эхо. Windows-компьютеры часто не отвечают; для них берите «TCP-порт» 445 или 3389.", uk: "Одне ICMP-ехо. Комп'ютери з Windows часто не відповідають; для них обирайте «TCP-порт» 445 або 3389.", de: "Ein ICMP-Echo. Windows-Computer ignorieren es oft; nehmen Sie dafür „TCP-Port“ 445 oder 3389.", it: "Un echo ICMP. I computer Windows spesso non rispondono; per loro usa \"Porta TCP\" 445 o 3389.",
-                es: "Un eco ICMP. Los equipos con Windows suelen ignorarlo; para ellos use «Puerto TCP» 445 o 3389.", fr: "Un écho ICMP. Les ordinateurs Windows l'ignorent souvent ; pour eux, prenez « Port TCP » 445 ou 3389.", pt: "Um eco ICMP. Computadores com Windows costumam ignorá-lo; para eles use \"Porta TCP\" 445 ou 3389.", ar: "صدى ICMP واحد. كثيرًا ما تتجاهله حواسيب Windows؛ استخدم لها \"منفذ TCP\" 445 أو 3389.",
-                hi: "एक ICMP इको। Windows कंप्यूटर अक्सर इसे अनदेखा करते हैं; उनके लिए \"TCP पोर्ट\" 445 या 3389 लें।", bn: "একটি ICMP ইকো। Windows কম্পিউটার প্রায়ই এটি উপেক্ষা করে; সেগুলোর জন্য \"TCP পোর্ট\" 445 বা 3389 নিন।", ur: "ایک ICMP ایکو۔ Windows کمپیوٹر اکثر اسے نظر انداز کرتے ہیں؛ ان کے لیے \"TCP پورٹ\" 445 یا 3389 لیں۔", zh: "发送一次 ICMP 回显。Windows 计算机常常不应答；对它们请用“TCP 端口”445 或 3389。");
+                es: "Un eco ICMP. Los equipos con Windows suelen ignorarlo; para ellos usa «Puerto TCP» 445 o 3389.", fr: "Un écho ICMP. Les ordinateurs Windows l'ignorent souvent ; pour eux, prenez « Port TCP » 445 ou 3389.", pt: "Um eco ICMP. Computadores com Windows costumam ignorá-lo; para eles use \"Porta TCP\" 445 ou 3389.", ar: "صدى ICMP واحد. كثيرًا ما تتجاهله حواسيب Windows؛ استخدم لها \"منفذ TCP\" 445 أو 3389.",
+                hi: "एक ICMP इको। Windows कंप्यूटर अक्सर इसे अनदेखा करते हैं; उनके लिए “TCP पोर्ट” 445 या 3389 लें।", bn: "একটি ICMP ইকো। Windows কম্পিউটার প্রায়ই এটি উপেক্ষা করে; সেগুলোর জন্য “TCP পোর্ট” 445 বা 3389 নিন।", ur: "ایک ICMP ایکو۔ Windows کمپیوٹر اکثر اسے نظر انداز کرتے ہیں؛ ان کے لیے \"TCP پورٹ\" 445 یا 3389 لیں۔", zh: "发送一次 ICMP 回显。Windows 计算机常常不应答；对它们请用“TCP 端口”445 或 3389。");
 
             Add("The folder must open; at most one entry is read, nothing is written. If a password is needed: \"access denied\".",
                 ru: "Папка должна открываться; читается не больше одной записи, ничего не пишется. Если нужен пароль - «доступ запрещён».", uk: "Папка має відкриватися; читається не більше одного запису, нічого не пишеться. Якщо потрібен пароль - «доступ заборонено».", de: "Der Ordner muss sich öffnen lassen; höchstens ein Eintrag wird gelesen, nichts geschrieben. Bei Passwortabfrage: „Zugriff verweigert“.", it: "La cartella deve aprirsi; si legge al massimo una voce, non si scrive nulla. Se serve una password: \"accesso negato\".",
                 es: "La carpeta debe abrirse; se lee como máximo una entrada y no se escribe nada. Si pide contraseña: «acceso denegado».", fr: "Le dossier doit s'ouvrir ; au plus une entrée est lue, rien n'est écrit. Si un mot de passe est requis : « accès refusé ».", pt: "A pasta deve abrir; no máximo uma entrada é lida e nada é gravado. Se pedir senha: \"acesso negado\".", ar: "يجب أن يُفتح المجلد؛ تُقرأ مدخلة واحدة على الأكثر ولا يُكتب شيء. إن لزمت كلمة مرور: \"تم رفض الوصول\".",
-                hi: "फ़ोल्डर खुलना चाहिए; अधिकतम एक प्रविष्टि पढ़ी जाती है, कुछ लिखा नहीं जाता। पासवर्ड ज़रूरी हो तो: \"पहुँच अस्वीकृत\"।", bn: "ফোল্ডার খুলতে হবে; সর্বোচ্চ একটি এন্ট্রি পড়া হয়, কিছু লেখা হয় না। পাসওয়ার্ড লাগলে: \"অ্যাক্সেস অস্বীকৃত\"।", ur: "فولڈر کھلنا ضروری ہے؛ زیادہ سے زیادہ ایک اندراج پڑھا جاتا ہے، کچھ لکھا نہیں جاتا۔ پاس ورڈ درکار ہو تو: \"رسائی مسترد\"۔", zh: "文件夹必须能打开；最多读取一个条目，不写入任何内容。需要密码时显示“访问被拒绝”。");
+                hi: "फ़ोल्डर खुलना चाहिए; अधिकतम एक प्रविष्टि पढ़ी जाती है, कुछ लिखा नहीं जाता। पासवर्ड ज़रूरी हो तो: “पहुँच अस्वीकृत”।", bn: "ফোল্ডার খুলতে হবে; সর্বোচ্চ একটি এন্ট্রি পড়া হয়, কিছু লেখা হয় না। পাসওয়ার্ড লাগলে: “অ্যাক্সেস অস্বীকৃত”।", ur: "فولڈر کھلنا ضروری ہے؛ زیادہ سے زیادہ ایک اندراج پڑھا جاتا ہے، کچھ لکھا نہیں جاتا۔ پاس ورڈ درکار ہو تو: \"رسائی مسترد\"۔", zh: "文件夹必须能打开；最多读取一个条目，不写入任何内容。需要密码时显示“访问被拒绝”。");
 
             Add("Shows the board and gives it focus; press again to hide. On the board: arrows, Enter, F5, Esc.",
                 ru: "Показывает доску и отдаёт ей фокус; повторное нажатие скрывает. На доске: стрелки, Enter, F5, Esc.", uk: "Показує дошку й віддає їй фокус; повторне натискання ховає. На дошці: стрілки, Enter, F5, Esc.", de: "Zeigt die Ampel und gibt ihr den Fokus; erneutes Drücken blendet sie aus. Auf der Ampel: Pfeile, Enter, F5, Esc.", it: "Mostra il semaforo e gli dà il focus; premendo di nuovo lo nasconde. Sul semaforo: frecce, Invio, F5, Esc.",
@@ -883,7 +893,7 @@ namespace CyrFlip
 
             Add("Type an address, name, folder or drive; CyrFlip works out what it is.",
                 ru: "Введите адрес, имя, папку или диск - CyrFlip сам поймёт, что это.", uk: "Введіть адресу, ім'я, папку або диск - CyrFlip сам зрозуміє, що це.", de: "Adresse, Name, Ordner oder Laufwerk eingeben - CyrFlip erkennt selbst, was es ist.", it: "Scrivi un indirizzo, un nome, una cartella o un'unità: CyrFlip capisce da solo che cos'è.",
-                es: "Escriba una dirección, un nombre, una carpeta o una unidad: CyrFlip averigua qué es.", fr: "Saisissez une adresse, un nom, un dossier ou un lecteur : CyrFlip reconnaît de quoi il s'agit.", pt: "Digite um endereço, um nome, uma pasta ou uma unidade: o CyrFlip descobre o que é.", ar: "اكتب عنوانًا أو اسمًا أو مجلدًا أو محرك أقراص - يتعرف CyrFlip على نوعه بنفسه.",
+                es: "Escribe una dirección, un nombre, una carpeta o una unidad: CyrFlip averigua qué es.", fr: "Saisissez une adresse, un nom, un dossier ou un lecteur : CyrFlip reconnaît de quoi il s'agit.", pt: "Digite um endereço, um nome, uma pasta ou uma unidade: o CyrFlip descobre o que é.", ar: "اكتب عنوانًا أو اسمًا أو مجلدًا أو محرك أقراص - يتعرف CyrFlip على نوعه بنفسه.",
                 hi: "पता, नाम, फ़ोल्डर या ड्राइव लिखें - CyrFlip खुद समझ लेता है कि वह क्या है।", bn: "ঠিকানা, নাম, ফোল্ডার বা ড্রাইভ লিখুন - CyrFlip নিজেই বুঝে নেয় সেটি কী।", ur: "پتہ، نام، فولڈر یا ڈرائیو لکھیں - CyrFlip خود سمجھ لیتا ہے کہ یہ کیا ہے۔", zh: "输入地址、名称、文件夹或驱动器 - CyrFlip 会自动判断类型。");
 
             Add("Recognized: {0}.",
@@ -893,7 +903,7 @@ namespace CyrFlip
 
             Add("Not recognized: enter a host, a site address, a folder or a drive.",
                 ru: "Не распознано: введите узел, адрес сайта, папку или диск.", uk: "Не розпізнано: введіть вузол, адресу сайту, папку або диск.", de: "Nicht erkannt: Geben Sie einen Host, eine Website-Adresse, einen Ordner oder ein Laufwerk ein.", it: "Non riconosciuto: inserisci un host, l'indirizzo di un sito, una cartella o un'unità.",
-                es: "No reconocido: introduzca un host, la dirección de un sitio, una carpeta o una unidad.", fr: "Non reconnu : saisissez un hôte, l'adresse d'un site, un dossier ou un lecteur.", pt: "Não reconhecido: digite um host, o endereço de um site, uma pasta ou uma unidade.", ar: "لم يتم التعرف: أدخل مضيفًا أو عنوان موقع أو مجلدًا أو محرك أقراص.",
+                es: "No reconocido: introduce un host, la dirección de un sitio, una carpeta o una unidad.", fr: "Non reconnu : saisissez un hôte, l'adresse d'un site, un dossier ou un lecteur.", pt: "Não reconhecido: digite um host, o endereço de um site, uma pasta ou uma unidade.", ar: "لم يتم التعرف: أدخل مضيفًا أو عنوان موقع أو مجلدًا أو محرك أقراص.",
                 hi: "पहचाना नहीं गया: कोई होस्ट, साइट का पता, फ़ोल्डर या ड्राइव दर्ज करें।", bn: "চেনা যায়নি: একটি হোস্ট, সাইটের ঠিকানা, ফোল্ডার বা ড্রাইভ লিখুন।", ur: "پہچانا نہیں گیا: کوئی میزبان، سائٹ کا پتہ، فولڈر یا ڈرائیو درج کریں۔", zh: "未识别：请输入主机、网站地址、文件夹或驱动器。");
 
             Add("Other options are on the settings page (the pencil button on the board).",

@@ -42,8 +42,13 @@ namespace CyrFlip
         public event Action<Rectangle?>? Finished;
 
         /// <param name="frame">The frozen virtual screen; owned by the caller, painted from, never copied.</param>
-        public RegionSelectionOverlay(Bitmap frame, Rectangle virtualScreen, IEnumerable<Rectangle> monitors)
+        /// <param name="language">The UI language of the hint banner.</param>
+        public RegionSelectionOverlay(Bitmap frame, Rectangle virtualScreen, IEnumerable<Rectangle> monitors, string language)
         {
+            _hint = Localization.Translate(language, "Drag to select a region. Esc or right-click cancels.");
+            _hintFamily = Localization.FontFamily(language);
+            _hintFlags = TextFormatFlags.HorizontalCenter | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix
+                | (Localization.IsRightToLeft(language) ? TextFormatFlags.RightToLeft : TextFormatFlags.Default);
             _frame = frame;
             _virtual = virtualScreen;
             foreach (Rectangle monitor in monitors)
@@ -161,6 +166,12 @@ namespace CyrFlip
         private void SetSelection(Rectangle next)
         {
             if (next == _selection) return;
+            if (_hintVisible)
+            {
+                // The first selection of any kind retires the hint for this capture.
+                _hintVisible = false;
+                foreach (MonitorWindow window in _windows) window.Invalidate();
+            }
             Rectangle before = Decorated(_selection), after = Decorated(next);
             _selection = next;
             foreach (MonitorWindow window in _windows)
@@ -204,6 +215,37 @@ namespace CyrFlip
             return new Rectangle(new Point(x, y), _labelSize);
         }
 
+        // The hint banner (CYRFLP-0436). Painted by the overlay only: the picture is cropped from the frame
+        // frozen before the overlay existed, so the banner cannot enter it.
+        private const int HintTop = 24, HintPadX = 14, HintPadY = 8;
+        private readonly string _hint;
+        private readonly string? _hintFamily;
+        private readonly TextFormatFlags _hintFlags;
+        private Font? _hintFont;
+        private bool _hintVisible = true;
+
+        /// <summary>The banner in monitor-local pixels: top centre, never wider than the monitor.</summary>
+        internal static Rectangle HintRect(Size monitor, Size text)
+        {
+            int width = Math.Min(text.Width + 2 * HintPadX, monitor.Width);
+            int height = text.Height + 2 * HintPadY;
+            return new Rectangle((monitor.Width - width) / 2,
+                Math.Min(HintTop, Math.Max(0, monitor.Height - height)), width, height);
+        }
+
+        private void PaintHint(Graphics g, Rectangle monitor)
+        {
+            _hintFont ??= new Font(_hintFamily ?? SystemFonts.MessageBoxFont.FontFamily.Name,
+                UiProfiles.FontPoints(10f, UiProfileManager.Current));
+            Size room = new Size(Math.Max(1, monitor.Width - 4 * HintPadX), int.MaxValue);
+            Size text = TextRenderer.MeasureText(_hint, _hintFont, room, _hintFlags);
+            Rectangle banner = HintRect(monitor.Size, text);
+            using (var back = new SolidBrush(ThemePalette.CaptureLabelBack))
+                g.FillRectangle(back, banner);
+            Rectangle inner = Rectangle.Inflate(banner, -HintPadX, -HintPadY);
+            TextRenderer.DrawText(g, _hint, _hintFont, inner, ThemePalette.CaptureLabelText, _hintFlags);
+        }
+
         private void Finish(Rectangle? result)
         {
             if (_finished) return;
@@ -221,6 +263,7 @@ namespace CyrFlip
             foreach (MonitorWindow window in _windows) window.Dispose();
             _windows.Clear();
             _labelFont?.Dispose();
+            _hintFont?.Dispose();
         }
 
         /// <summary>
@@ -258,6 +301,7 @@ namespace CyrFlip
                 if (!slice.IsEmpty) region.Exclude(slice);
                 g.FillRegion(veil, region);
             }
+            if (_hintVisible) PaintHint(g, monitor);
             if (_selection.Width <= 0 || _selection.Height <= 0) return;
 
             var local = new Rectangle(_selection.X - monitor.X, _selection.Y - monitor.Y, _selection.Width, _selection.Height);

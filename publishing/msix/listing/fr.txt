@@ -1,7 +1,7 @@
 @@ShortDescription
 Une boîte à outils dans la zone de notification pour le clavier et le bureau : un repère de disposition en direct près du curseur de texte, la correction d'une touche du texte saisi dans la mauvaise disposition ou en Verr. Maj. et la capture d'une zone de l'écran - avec, en option, un menu sur la sélection, un traducteur local, des notes rapides, un historique du presse-papiers et le lancement rapide.
 @@Description
-CyrFlip est une boîte à outils dans la zone de notification pour le clavier et le bureau. Dès l'installation, il vous garde dans la bonne disposition et corrige le texte saisi dans la mauvaise ; tout le reste est un module facultatif que vous activez quand vous en avez besoin.
+Voyez votre disposition active près du curseur et corrigez le texte saisi dans la mauvaise d'une touche. Cette boîte à outils corrige aussi CapsLock et capture des zones d'écran ; les autres modules restent désactivés jusqu'à activation.
 
 Tapez dans la bonne disposition. Un repère de disposition en direct se place à côté du curseur de texte clignotant, pour que vous sachiez toujours dans quelle disposition vous allez taper - même dans les navigateurs et dans la zone de discussion de VS Code, où la plupart des indicateurs n'arrivent pas. Le même repère peut remplacer le pointeur en I de la souris et s'affiche sur l'icône de la zone de notification. Chacune des 13 langues retenues a sa propre couleur, toute autre disposition Windows reçoit malgré tout son code de deux lettres, et le Verr. Maj. ajoute un fin cadre autour du repère.
 

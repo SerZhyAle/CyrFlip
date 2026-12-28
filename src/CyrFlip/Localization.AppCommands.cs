@@ -57,8 +57,8 @@ namespace CyrFlip
                 fr: "Cette commande est désactivée. Activez « {0} » sur la page Général des paramètres de CyrFlip.",
                 pt: "Este comando está desligado. Ative \"{0}\" na página Geral das configurações do CyrFlip.",
                 ar: "هذا الأمر معطّل. شغّل «{0}» في صفحة «عام» من إعدادات CyrFlip.",
-                hi: "यह आदेश बंद है। CyrFlip की सेटिंग्स के सामान्य पेज पर \"{0}\" चालू करें।",
-                bn: "এই আদেশটি বন্ধ। CyrFlip-এর সেটিংসের সাধারণ পৃষ্ঠায় \"{0}\" চালু করুন।",
+                hi: "यह आदेश बंद है। CyrFlip की सेटिंग्स के सामान्य पेज पर “{0}” चालू करें।",
+                bn: "এই আদেশটি বন্ধ। CyrFlip-এর সেটিংসের সাধারণ পৃষ্ঠায় “{0}” চালু করুন।",
                 ur: "یہ حکم بند ہے۔ CyrFlip کی ترتیبات کے عمومی صفحے پر \"{0}\" آن کریں۔",
                 zh: "此命令已关闭。请在 CyrFlip 设置的“常规”页面打开“{0}”。");
 
@@ -100,8 +100,8 @@ namespace CyrFlip
                 fr: "Commande inconnue « {0} ». Lancez « CyrFlip.exe commands » pour voir la liste.",
                 pt: "Comando desconhecido \"{0}\". Execute \"CyrFlip.exe commands\" para ver a lista.",
                 ar: "أمر غير معروف «{0}». شغّل «CyrFlip.exe commands» لرؤية القائمة.",
-                hi: "अज्ञात आदेश \"{0}\"। सूची देखने के लिए \"CyrFlip.exe commands\" चलाएँ।",
-                bn: "অজানা আদেশ \"{0}\"। তালিকা দেখতে \"CyrFlip.exe commands\" চালান।",
+                hi: "अज्ञात आदेश “{0}”। सूची देखने के लिए “CyrFlip.exe commands” चलाएँ।",
+                bn: "অজানা আদেশ “{0}”। তালিকা দেখতে “CyrFlip.exe commands” চালান।",
                 ur: "نامعلوم حکم \"{0}\"۔ فہرست دیکھنے کے لیے \"CyrFlip.exe commands\" چلائیں۔",
                 zh: "未知命令“{0}”。运行“CyrFlip.exe commands”查看列表。");
             Add("Unexpected argument \"{0}\".",
@@ -113,8 +113,8 @@ namespace CyrFlip
                 fr: "Argument inattendu « {0} ».",
                 pt: "Argumento inesperado \"{0}\".",
                 ar: "وسيط غير متوقع «{0}».",
-                hi: "अनपेक्षित तर्क \"{0}\"।",
-                bn: "অপ্রত্যাশিত আর্গুমেন্ট \"{0}\"।",
+                hi: "अनपेक्षित तर्क “{0}”।",
+                bn: "অপ্রত্যাশিত আর্গুমেন্ট “{0}”।",
                 ur: "غیر متوقع دلیل \"{0}\"۔",
                 zh: "意外的参数“{0}”。");
             Add("Unknown option \"{0}\".",
@@ -126,8 +126,8 @@ namespace CyrFlip
                 fr: "Option inconnue « {0} ».",
                 pt: "Opção desconhecida \"{0}\".",
                 ar: "خيار غير معروف «{0}».",
-                hi: "अज्ञात विकल्प \"{0}\"।",
-                bn: "অজানা বিকল্প \"{0}\"।",
+                hi: "अज्ञात विकल्प “{0}”।",
+                bn: "অজানা বিকল্প “{0}”।",
                 ur: "نامعلوم اختیار \"{0}\"۔",
                 zh: "未知选项“{0}”。");
             Add("The option \"{0}\" is given twice.",
@@ -139,8 +139,8 @@ namespace CyrFlip
                 fr: "L'option « {0} » est donnée deux fois.",
                 pt: "A opção \"{0}\" foi dada duas vezes.",
                 ar: "الخيار «{0}» مذكور مرتين.",
-                hi: "विकल्प \"{0}\" दो बार दिया गया है।",
-                bn: "বিকল্প \"{0}\" দুবার দেওয়া হয়েছে।",
+                hi: "विकल्प “{0}” दो बार दिया गया है।",
+                bn: "বিকল্প “{0}” দুবার দেওয়া হয়েছে।",
                 ur: "اختیار \"{0}\" دو بار دیا گیا ہے۔",
                 zh: "选项“{0}”给出了两次。");
             Add("The option \"{0}\" takes true or false.",
@@ -152,8 +152,8 @@ namespace CyrFlip
                 fr: "L'option « {0} » prend true ou false.",
                 pt: "A opção \"{0}\" aceita true ou false.",
                 ar: "الخيار «{0}» يقبل true أو false.",
-                hi: "विकल्प \"{0}\" true या false लेता है।",
-                bn: "বিকল্প \"{0}\" true বা false নেয়।",
+                hi: "विकल्प “{0}” true या false लेता है।",
+                bn: "বিকল্প “{0}” true বা false নেয়।",
                 ur: "اختیار \"{0}\" true یا false لیتا ہے۔",
                 zh: "选项“{0}”只接受 true 或 false。");
             Add("The option \"{0}\" needs a value.",
@@ -165,8 +165,8 @@ namespace CyrFlip
                 fr: "L'option « {0} » demande une valeur.",
                 pt: "A opção \"{0}\" precisa de um valor.",
                 ar: "الخيار «{0}» يحتاج إلى قيمة.",
-                hi: "विकल्प \"{0}\" को एक मान चाहिए।",
-                bn: "বিকল্প \"{0}\"-এর একটি মান দরকার।",
+                hi: "विकल्प “{0}” को एक मान चाहिए।",
+                bn: "বিকল্প “{0}”-এর একটি মান দরকার।",
                 ur: "اختیار \"{0}\" کو ایک قدر چاہیے۔",
                 zh: "选项“{0}”需要一个值。");
             Add("The option \"{0}\" does not take this value.",
@@ -178,8 +178,8 @@ namespace CyrFlip
                 fr: "L'option « {0} » n'accepte pas cette valeur.",
                 pt: "A opção \"{0}\" não aceita este valor.",
                 ar: "الخيار «{0}» لا يقبل هذه القيمة.",
-                hi: "विकल्प \"{0}\" यह मान नहीं लेता।",
-                bn: "বিকল্প \"{0}\" এই মান নেয় না।",
+                hi: "विकल्प “{0}” यह मान नहीं लेता।",
+                bn: "বিকল্প “{0}” এই মান নেয় না।",
                 ur: "اختیار \"{0}\" یہ قدر نہیں لیتا۔",
                 zh: "选项“{0}”不接受这个值。");
             Add("The option \"{0}\" is required.",
@@ -191,8 +191,8 @@ namespace CyrFlip
                 fr: "L'option « {0} » est obligatoire.",
                 pt: "A opção \"{0}\" é obrigatória.",
                 ar: "الخيار «{0}» مطلوب.",
-                hi: "विकल्प \"{0}\" ज़रूरी है।",
-                bn: "বিকল্প \"{0}\" আবশ্যক।",
+                hi: "विकल्प “{0}” ज़रूरी है।",
+                bn: "বিকল্প “{0}” আবশ্যক।",
                 ur: "اختیار \"{0}\" ضروری ہے۔",
                 zh: "必须提供选项“{0}”。");
             Add("Give exactly one of {0}.",
@@ -271,8 +271,8 @@ namespace CyrFlip
                 fr: "« {0} » est lancé.",
                 pt: "\"{0}\" iniciado.",
                 ar: "بدأ «{0}».",
-                hi: "\"{0}\" शुरू किया गया।",
-                bn: "\"{0}\" চালু হয়েছে।",
+                hi: "“{0}” शुरू किया गया।",
+                bn: "“{0}” চালু হয়েছে।",
                 ur: "\"{0}\" شروع کیا گیا۔",
                 zh: "已启动“{0}”。");
             Add("The scenario launcher is switched off. Turn it on in the settings of CyrFlip.",
@@ -377,8 +377,8 @@ namespace CyrFlip
                 fr: "La commande a échoué. Les détails sont dans le lot de journaux de la page À propos.",
                 pt: "O comando falhou. Os detalhes estão no pacote de logs da página Sobre.",
                 ar: "فشل الأمر. التفاصيل في حزمة السجلات في صفحة «حول».",
-                hi: "आदेश विफल रहा। विवरण \"परिचय\" पेज के लॉग बंडल में है।",
-                bn: "আদেশ ব্যর্থ হয়েছে। বিস্তারিত \"সম্পর্কে\" পৃষ্ঠার লগ বান্ডেলে আছে।",
+                hi: "आदेश विफल रहा। विवरण “परिचय” पेज के लॉग बंडल में है।",
+                bn: "আদেশ ব্যর্থ হয়েছে। বিস্তারিত “সম্পর্কে” পৃষ্ঠার লগ বান্ডেলে আছে।",
                 ur: "حکم ناکام ہوا۔ تفصیل \"تعارف\" صفحے کے لاگ بنڈل میں ہے۔",
                 zh: "命令失败。详情见“关于”页面的日志包。");
 

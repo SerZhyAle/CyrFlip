@@ -20,6 +20,8 @@ namespace CyrFlip
         public bool Required { get; }
         /// <summary>The allowed values of an <c>enum</c>; empty for every other kind.</summary>
         public IReadOnlyList<string> Values { get; }
+        /// <summary>The value may also be given as a bare word, without the option name (<c>schedule remove &lt;id|name&gt;</c>).</summary>
+        public bool Positional { get; set; }
     }
 
     /// <summary>One command of the manifest - what the parser, the gate and the dispatcher read.</summary>
@@ -121,7 +123,7 @@ namespace CyrFlip
                 {
                     if (!(a is Dictionary<string, object> arg)) continue;
                     var values = Arr(arg, "values").Select(v => Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) ?? "").ToList();
-                    args.Add(new AppCommandArg(Str(arg, "name"), Str(arg, "kind"), Bool(arg, "required"), values));
+                    args.Add(new AppCommandArg(Str(arg, "name"), Str(arg, "kind"), Bool(arg, "required"), values) { Positional = Bool(arg, "positional") });
                 }
                 var oneOf = new List<IReadOnlyList<string>>();
                 foreach (object g in Arr(c, "oneOf"))
@@ -168,9 +170,13 @@ namespace CyrFlip
         /// leaving top-level <c>entry.returns[]</c> intact.
         /// </summary>
         public Dictionary<string, object> RemoteView(string? lang, RemoteControlGrant? grant)
-            => RemoteView(lang, grant, DeviceInterop.DetectRestartReturns);
+            => RemoteView(lang, grant, DeviceInterop.DetectRestartReturns, personalVerifiedMember: false);
 
-        internal Dictionary<string, object> RemoteView(string? lang, RemoteControlGrant? grant, Func<string?>? restartReturnsProvider)
+        public Dictionary<string, object> RemoteView(string? lang, RemoteControlGrant? grant, bool personalVerifiedMember)
+            => RemoteView(lang, grant, DeviceInterop.DetectRestartReturns, personalVerifiedMember);
+
+        internal Dictionary<string, object> RemoteView(string? lang, RemoteControlGrant? grant, Func<string?>? restartReturnsProvider,
+            bool personalVerifiedMember = false)
         {
             string targetLanguage = Localization.ResolveLanguageTag(lang);
             Func<string, string> tr = en => Localization.Translate(targetLanguage, en);
@@ -185,6 +191,7 @@ namespace CyrFlip
                 AppCommandSpec? spec = Find(Str(c, "name"));
                 if (spec == null || spec.RemoteConfirm == null) continue;
                 var keptArgs = new List<object>();
+                var keptArgMap = new Dictionary<string, Dictionary<string, object>>(StringComparer.OrdinalIgnoreCase);
                 foreach (Dictionary<string, object> a in Arr(c, "args").OfType<Dictionary<string, object>>())
                 {
                     string argName = Str(a, "name");
@@ -198,13 +205,33 @@ namespace CyrFlip
                         a["description"] = "The settings page to open; without it, the page the window was last left on.";
                     }
                     keptArgs.Add(a);
+                    keptArgMap[argName] = a;
                 }
                 c["args"] = keptArgs.ToArray();
+                // If filtering out local-only path options narrows a oneOf group down to a single remote arg
+                // (e.g. text convert / text flip-case ["text", "in"] -> ["text"]), promote that sole remote arg to required
+                // and drop the degenerate oneOf entry so remote controllers never see stripped local option names.
+                if (c.ContainsKey("oneOf"))
+                {
+                    var keptOneOf = new List<object>();
+                    foreach (object groupObj in Arr(c, "oneOf"))
+                    {
+                        if (!(groupObj is object[] group)) continue;
+                        string[] surviving = group
+                            .Select(x => Convert.ToString(x, System.Globalization.CultureInfo.InvariantCulture) ?? "")
+                            .Where(name => keptArgMap.ContainsKey(name))
+                            .ToArray();
+                        if (surviving.Length == 1) keptArgMap[surviving[0]]["required"] = true;
+                        else if (surviving.Length > 1) keptOneOf.Add(surviving);
+                    }
+                    if (keptOneOf.Count > 0) c["oneOf"] = keptOneOf.ToArray();
+                    else c.Remove("oneOf");
+                }
                 string? remoteTitleKey = RemoteControlWords.RemoteTitleKey(spec.Name);
                 if (remoteTitleKey != null)
                     remoteMap["title"] = RemoteControlWords.FirstSentenceOneLine(tr(remoteTitleKey), 40);
-                if (grant != null)
-                    remoteMap["access"] = RemoteControl.AccessLevel(spec, grant);
+                if (personalVerifiedMember || grant != null)
+                    remoteMap["access"] = RemoteControl.AccessLevel(spec, grant, personalVerifiedMember);
                 if (spec.Name == "device restart")
                 {
                     string? returns = RemotePowerFlow.NormalizeRestartReturns(restartReturnsProvider?.Invoke());

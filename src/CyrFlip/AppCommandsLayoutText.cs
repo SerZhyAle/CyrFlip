@@ -1,10 +1,42 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Security;
 using System.Text;
+using System.Web.Script.Serialization;
 
 namespace CyrFlip
 {
+    /// <summary>
+    /// File-system seam for the batch file form of <c>text convert</c> and <c>text flip-case</c> (ticket CYRFLP-0265):
+    /// builds on <see cref="IScreenshotFileSystem"/> so <see cref="OutputPlan.ResolveFile"/> and atomic temp+rename writes
+    /// are shared verbatim, adding only bounded input reads. Production uses <see cref="DiskTextBatchFileSystem"/>; tests
+    /// supply an in-memory fake.
+    /// </summary>
+    internal interface ITextBatchFileSystem : IScreenshotFileSystem
+    {
+        long FileLength(string path);
+        byte[] ReadAllBytes(string path);
+    }
+
+    /// <summary>Live disk implementation of <see cref="ITextBatchFileSystem"/> over <see cref="ScreenshotSaver"/>'s own atomic writer.</summary>
+    internal sealed class DiskTextBatchFileSystem : ITextBatchFileSystem
+    {
+        public static readonly DiskTextBatchFileSystem Instance = new DiskTextBatchFileSystem();
+        private readonly IScreenshotFileSystem _inner = new ScreenshotSaver().FileSystem;
+
+        public bool DirectoryExists(string path) => _inner.DirectoryExists(path);
+        public void CreateDirectory(string path) => _inner.CreateDirectory(path);
+        public bool FileExists(string path) => _inner.FileExists(path);
+        public void WriteAllBytes(string path, byte[] bytes) => _inner.WriteAllBytes(path, bytes);
+        public bool MoveNoReplace(string from, string to) => _inner.MoveNoReplace(from, to);
+        public bool MoveReplace(string from, string to) => _inner.MoveReplace(from, to);
+        public void DeleteFile(string path) => _inner.DeleteFile(path);
+        public long FileLength(string path) => new FileInfo(path).Length;
+        public byte[] ReadAllBytes(string path) => File.ReadAllBytes(path);
+    }
+
     /// <summary>
     /// The seam between the layout verbs and Windows (ticket S0109): which layouts are installed, which one the window
     /// the person last typed in has, CapsLock, and the request itself. The production host is
@@ -36,6 +68,10 @@ namespace CyrFlip
     {
         /// <summary>The verb's own bound on <c>--text</c>; the parser's 32 KiB as UTF-8 always stops a text first.</summary>
         public const int MaxTextChars = 32768;
+        /// <summary>Maximum byte size of a batch <c>--in</c> file (ticket CYRFLP-0265).</summary>
+        public const int MaxBatchInputBytes = 10 * 1024 * 1024;
+        /// <summary>Maximum number of items accepted in one batch <c>--in</c> file (ticket CYRFLP-0265).</summary>
+        public const int MaxBatchItems = 50000;
         /// <summary>The longest layout value a message repeats.</summary>
         public const int ValueChars = 16;
         /// <summary>
@@ -48,6 +84,10 @@ namespace CyrFlip
         /// <summary>The conversion as the product runs it: Windows' own mappings, the built-in table for the seeded pair.</summary>
         public static string ProductConverter(string text, string fromKlid, string toKlid, bool convertSymbols)
             => KeyboardLayoutConverter.Convert(text, fromKlid, toKlid, convertSymbols);
+
+        /// <summary>Builds a reusable single-resolution converter for a batch call (ticket CYRFLP-0265).</summary>
+        public static Func<string, string> ProductConverterFactory(string fromKlid, string toKlid, bool convertSymbols)
+            => KeyboardLayoutConverter.CreateConverter(fromKlid, toKlid, convertSymbols);
 
         // ------------------------------------------------------------------ layout list
 
@@ -74,8 +114,10 @@ namespace CyrFlip
                     if (running) item["current"] = active != null && active.Hkl == entry.Hkl;
                     layouts.Add(item);
                 }
-                return AppCommandResponse.Done(Localization.Format(T, "Layouts listed: {0}.", entries.Count),
-                    new Dictionary<string, object> { ["count"] = entries.Count, ["layouts"] = layouts.ToArray() });
+                var data = new Dictionary<string, object> { ["count"] = entries.Count, ["layouts"] = layouts.ToArray() };
+                string[] members = running ? new[] { "code", "klid", "label", "current" } : new[] { "code", "klid", "label" };
+                return AppCommandResponse.Done(AppCommandsInspection.ListMessage(
+                    Localization.Format(T, "Layouts listed: {0}.", entries.Count), data, ("layouts", members)), data);
             }
             catch (Exception ex)
             {
@@ -190,33 +232,76 @@ namespace CyrFlip
         /// </summary>
         public static AppCommandResponse TextConvert(AppCommandInvocation invocation, IReadOnlyList<LayoutEntry> installed,
             Func<string, string, string, bool, string> convert, Func<string, string> T)
+            => TextConvert(invocation, installed, "", (from, to, symbols) => text => convert(text, from, to, symbols),
+                DiskTextBatchFileSystem.Instance, T);
+
+        public static AppCommandResponse TextConvert(AppCommandInvocation invocation, IReadOnlyList<LayoutEntry> installed,
+            string workingDir, Func<string, string, string, bool, string> convert, ITextBatchFileSystem fs,
+            Func<string, string> T)
+            => TextConvert(invocation, installed, workingDir, (from, to, symbols) => text => convert(text, from, to, symbols),
+                fs, T);
+
+        public static AppCommandResponse TextConvert(AppCommandInvocation invocation, IReadOnlyList<LayoutEntry> installed,
+            string workingDir, Func<string, string, bool, Func<string, string>> createConverter,
+            ITextBatchFileSystem fs, Func<string, string> T)
         {
             try
             {
-                AppCommandResponse? bad = CheckText(invocation, T, out string text);
-                if (bad != null) return bad;
-
-                var catalog = new LayoutCatalog(installed);
-                string? fromKlid = Side(invocation, "from", catalog, T, out bool fromInstalled, out bad);
-                if (fromKlid == null) return bad!;
-                string? toKlid = Side(invocation, "to", catalog, T, out bool toInstalled, out bad);
-                if (toKlid == null) return bad!;
-
-                if (string.Equals(fromKlid, toKlid, StringComparison.OrdinalIgnoreCase))
+                bool hasIn = invocation.HasOption("in");
+                bool hasText = invocation.HasOption("text");
+                if (hasIn && hasText)
                     return AppCommandResponse.Refused(AppCommandReasons.BadArgument, AppCommandExit.Usage,
-                        T("The two layouts are the same. Name two different layouts."));
-                if (!(fromInstalled && toInstalled) && !KeyboardLayoutConverter.IsBuiltInPair(fromKlid, toKlid))
-                    return NotInstalledHere(invocation.Option(fromInstalled ? "to" : "from") ?? "", T);
+                        Localization.Format(T, "Give exactly one of {0}.", "--text, --in"));
 
-                bool symbols = invocation.Option("symbols") == null || invocation.Flag("symbols");
-                string converted = convert(text, fromKlid, toKlid, symbols);
-                return Fitted(converted, !string.Equals(converted, text, StringComparison.Ordinal),
-                    T("Converted the text."), T);
+                if (!hasIn)
+                {
+                    AppCommandResponse? badSingle = RejectBatchOnlyOptions(invocation, T);
+                    if (badSingle != null) return badSingle;
+                    badSingle = CheckText(invocation, T, out string text);
+                    if (badSingle != null) return badSingle;
+
+                    AppCommandResponse? badLayouts = ResolveConvertPair(invocation, installed, T, out string fromKlid, out string toKlid, out bool symbols);
+                    if (badLayouts != null) return badLayouts;
+
+                    string converted = createConverter(fromKlid, toKlid, symbols)(text);
+                    return Fitted(converted, !string.Equals(converted, text, StringComparison.Ordinal),
+                        T("Converted the text."), T);
+                }
+
+                AppCommandResponse? badPair = ResolveConvertPair(invocation, installed, T, out string batchFrom, out string batchTo, out bool batchSymbols);
+                if (badPair != null) return badPair;
+
+                return RunBatch(invocation, workingDir, fs, () => createConverter(batchFrom, batchTo, batchSymbols),
+                    count => Localization.Format(T, "Converted {0} texts.", count), T);
             }
             catch (Exception ex)
             {
                 return Crashed("text convert", ex, T);
             }
+        }
+
+        private static AppCommandResponse? ResolveConvertPair(AppCommandInvocation invocation, IReadOnlyList<LayoutEntry> installed,
+            Func<string, string> T, out string fromKlid, out string toKlid, out bool symbols)
+        {
+            fromKlid = "";
+            toKlid = "";
+            symbols = invocation.Option("symbols") == null || invocation.Flag("symbols");
+
+            var catalog = new LayoutCatalog(installed);
+            string? resolvedFrom = Side(invocation, "from", catalog, T, out bool fromInstalled, out AppCommandResponse? bad);
+            if (resolvedFrom == null) return bad!;
+            string? resolvedTo = Side(invocation, "to", catalog, T, out bool toInstalled, out bad);
+            if (resolvedTo == null) return bad!;
+
+            if (string.Equals(resolvedFrom, resolvedTo, StringComparison.OrdinalIgnoreCase))
+                return AppCommandResponse.Refused(AppCommandReasons.BadArgument, AppCommandExit.Usage,
+                    T("The two layouts are the same. Name two different layouts."));
+            if (!(fromInstalled && toInstalled) && !KeyboardLayoutConverter.IsBuiltInPair(resolvedFrom, resolvedTo))
+                return NotInstalledHere(invocation.Option(fromInstalled ? "to" : "from") ?? "", T);
+
+            fromKlid = resolvedFrom;
+            toKlid = resolvedTo;
+            return null;
         }
 
         /// <summary>
@@ -271,19 +356,325 @@ namespace CyrFlip
         // ------------------------------------------------------------------ text flip-case
 
         public static AppCommandResponse TextFlipCase(AppCommandInvocation invocation, Func<string, string> T)
+            => TextFlipCase(invocation, "", DiskTextBatchFileSystem.Instance, T);
+
+        public static AppCommandResponse TextFlipCase(AppCommandInvocation invocation, string workingDir,
+            ITextBatchFileSystem fs, Func<string, string> T)
         {
             try
             {
-                AppCommandResponse? bad = CheckText(invocation, T, out string text);
-                if (bad != null) return bad;
-                string flipped = CaseFlipEngine.Flip(text);
-                return Fitted(flipped, !string.Equals(flipped, text, StringComparison.Ordinal), T("Flipped the case of the text."), T);
+                bool hasIn = invocation.HasOption("in");
+                bool hasText = invocation.HasOption("text");
+                if (hasIn && hasText)
+                    return AppCommandResponse.Refused(AppCommandReasons.BadArgument, AppCommandExit.Usage,
+                        Localization.Format(T, "Give exactly one of {0}.", "--text, --in"));
+
+                if (!hasIn)
+                {
+                    AppCommandResponse? badSingle = RejectBatchOnlyOptions(invocation, T);
+                    if (badSingle != null) return badSingle;
+                    badSingle = CheckText(invocation, T, out string text);
+                    if (badSingle != null) return badSingle;
+                    string flipped = CaseFlipEngine.Flip(text);
+                    return Fitted(flipped, !string.Equals(flipped, text, StringComparison.Ordinal), T("Flipped the case of the text."), T);
+                }
+
+                return RunBatch(invocation, workingDir, fs, () => CaseFlipEngine.Flip,
+                    count => Localization.Format(T, "Flipped the case of {0} texts.", count), T);
             }
             catch (Exception ex)
             {
                 return Crashed("text flip-case", ex, T);
             }
         }
+
+        // ------------------------------------------------------------------ batch file form (CYRFLP-0265)
+
+        private static AppCommandResponse? RejectBatchOnlyOptions(AppCommandInvocation invocation, Func<string, string> T)
+        {
+            if (invocation.HasOption("out") || invocation.HasOption("format") || invocation.HasOption("overwrite"))
+                return AppCommandResponse.Refused(AppCommandReasons.BadArgument, AppCommandExit.Usage,
+                    T("The options --out, --format and --overwrite apply only with --in."));
+            return null;
+        }
+
+        private static AppCommandResponse RunBatch(AppCommandInvocation invocation, string workingDir, ITextBatchFileSystem fs,
+            Func<Func<string, string>> createTransform, Func<int, string> doneMessage, Func<string, string> T)
+        {
+            string? outArg = invocation.Option("out");
+            if (string.IsNullOrEmpty(outArg))
+                return AppCommandResponse.Refused(AppCommandReasons.BadArgument, AppCommandExit.Usage,
+                    T("Give --out with --in."));
+
+            string inArg = invocation.Option("in") ?? "";
+            if (!TryResolveInputPath(inArg, workingDir, out string inFull))
+                return AppCommandResponse.Refused(AppCommandReasons.BadArgument, AppCommandExit.Usage,
+                    Localization.Format(T, "{0} is not a path Windows accepts.", "--in"));
+
+            bool overwrite = invocation.Flag("overwrite");
+            OutputResolution outResolution = OutputPlan.ResolveFile(outArg!, workingDir, overwrite, fs);
+            if (outResolution.Plan == null)
+                return ResolveOutFailure(outResolution.Problem, T);
+            OutputPlan plan = outResolution.Plan;
+
+            string format = ResolveBatchFormat(invocation.Option("format"), inFull);
+
+            if (fs.DirectoryExists(inFull) || !fs.FileExists(inFull))
+                return AppCommandResponse.Failed(AppCommandReasons.TargetMissing, AppCommandExit.NotReady,
+                    T("The file in --in does not exist."));
+
+            byte[] raw;
+            try
+            {
+                long length = fs.FileLength(inFull);
+                if (length > MaxBatchInputBytes)
+                    return AppCommandResponse.Refused(AppCommandReasons.TooLarge, AppCommandExit.Usage,
+                        Localization.Format(T, "The file in --in is too large. The limit is {0} bytes.", MaxBatchInputBytes));
+                raw = fs.ReadAllBytes(inFull);
+                if (raw.Length > MaxBatchInputBytes)
+                    return AppCommandResponse.Refused(AppCommandReasons.TooLarge, AppCommandExit.Usage,
+                        Localization.Format(T, "The file in --in is too large. The limit is {0} bytes.", MaxBatchInputBytes));
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                return AppCommandResponse.Failed(AppCommandReasons.IoError, AppCommandExit.IoError,
+                    Localization.Format(T, "The file {0} names could not be read.", "--in"));
+            }
+
+            string content;
+            try
+            {
+                content = new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(raw);
+            }
+            catch (DecoderFallbackException)
+            {
+                return AppCommandResponse.Refused(AppCommandReasons.BadArgument, AppCommandExit.Usage,
+                    T("The file in --in is not valid UTF-8 text."));
+            }
+            if (content.Length > 0 && content[0] == '\uFEFF') content = content.Substring(1);
+
+            AppCommandResponse? parseError = ParseBatchItems(content, format, T, out List<string> items);
+            if (parseError != null) return parseError;
+
+            Func<string, string> transform = createTransform();
+            var results = new string[items.Count];
+            int changedCount = 0;
+            for (int i = 0; i < items.Count; i++)
+            {
+                string source = items[i];
+                string converted = transform(source);
+                results[i] = converted;
+                if (!string.Equals(converted, source, StringComparison.Ordinal)) changedCount++;
+            }
+
+            byte[] outBytes = SerializeBatch(results, format);
+            AppCommandResponse? writeError = WriteBatchOutput(outBytes, plan, fs, T);
+            if (writeError != null) return writeError;
+
+            return AppCommandResponse.Done(doneMessage(results.Length), new Dictionary<string, object>
+            {
+                ["path"] = plan.Path,
+                ["format"] = format,
+                ["count"] = results.Length,
+                ["changedCount"] = changedCount,
+                ["changed"] = changedCount > 0,
+            });
+        }
+
+        internal static string ResolveBatchFormat(string? formatOption, string inputPath)
+        {
+            if (!string.IsNullOrEmpty(formatOption))
+                return string.Equals(formatOption, "json", StringComparison.OrdinalIgnoreCase) ? "json" : "lines";
+            return inputPath.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? "json" : "lines";
+        }
+
+        private static AppCommandResponse? ParseBatchItems(string content, string format, Func<string, string> T,
+            out List<string> items)
+        {
+            items = new List<string>();
+            if (format == "json")
+            {
+                object? parsed;
+                try
+                {
+                    var serializer = new JavaScriptSerializer { MaxJsonLength = int.MaxValue, RecursionLimit = 8 };
+                    parsed = serializer.DeserializeObject(content);
+                }
+                catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
+                {
+                    return AppCommandResponse.Refused(AppCommandReasons.BadArgument, AppCommandExit.Usage,
+                        T("The file in --in must hold a JSON array of strings."));
+                }
+                if (!(parsed is object[] array))
+                    return AppCommandResponse.Refused(AppCommandReasons.BadArgument, AppCommandExit.Usage,
+                        T("The file in --in must hold a JSON array of strings."));
+                if (array.Length == 0)
+                    return AppCommandResponse.Refused(AppCommandReasons.BadArgument, AppCommandExit.Usage,
+                        T("The input file has no texts to convert."));
+                if (array.Length > MaxBatchItems)
+                    return AppCommandResponse.Refused(AppCommandReasons.TooLarge, AppCommandExit.Usage,
+                        Localization.Format(T, "Too many texts in --in. The limit is {0}.", MaxBatchItems));
+                items = new List<string>(array.Length);
+                foreach (object? element in array)
+                {
+                    if (!(element is string s))
+                        return AppCommandResponse.Refused(AppCommandReasons.BadArgument, AppCommandExit.Usage,
+                            T("The file in --in must hold a JSON array of strings."));
+                    if (s.Length > MaxTextChars)
+                        return AppCommandResponse.Refused(AppCommandReasons.TooLarge, AppCommandExit.Usage,
+                            Localization.Format(T, "The text is too long. The limit is {0} characters.", MaxTextChars));
+                    items.Add(s);
+                }
+                return null;
+            }
+
+            if (content.Length == 0)
+                return AppCommandResponse.Refused(AppCommandReasons.BadArgument, AppCommandExit.Usage,
+                    T("The input file has no texts to convert."));
+
+            using var reader = new StringReader(content);
+            string? line;
+            while ((line = reader.ReadLine()) != null)
+            {
+                if (items.Count >= MaxBatchItems)
+                    return AppCommandResponse.Refused(AppCommandReasons.TooLarge, AppCommandExit.Usage,
+                        Localization.Format(T, "Too many texts in --in. The limit is {0}.", MaxBatchItems));
+                if (line.Length > MaxTextChars)
+                    return AppCommandResponse.Refused(AppCommandReasons.TooLarge, AppCommandExit.Usage,
+                        Localization.Format(T, "The text is too long. The limit is {0} characters.", MaxTextChars));
+                items.Add(line);
+            }
+            if (items.Count == 0)
+                return AppCommandResponse.Refused(AppCommandReasons.BadArgument, AppCommandExit.Usage,
+                    T("The input file has no texts to convert."));
+            return null;
+        }
+
+        private static byte[] SerializeBatch(string[] results, string format)
+        {
+            string text;
+            if (format == "json")
+            {
+                var serializer = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+                text = serializer.Serialize(results);
+            }
+            else
+            {
+                var sb = new StringBuilder();
+                for (int i = 0; i < results.Length; i++)
+                    sb.Append(results[i]).Append('\n');
+                text = sb.ToString();
+            }
+            return new UTF8Encoding(false).GetBytes(text);
+        }
+
+        private static AppCommandResponse? WriteBatchOutput(byte[] bytes, OutputPlan plan, ITextBatchFileSystem fs,
+            Func<string, string> T)
+        {
+            string full = plan.Path;
+            string folder = Path.GetDirectoryName(full) ?? ".";
+            string temp = Path.Combine(folder, "." + Path.GetFileName(full) + "." + Guid.NewGuid().ToString("N") + ".tmp");
+            bool moved = false;
+            try
+            {
+                fs.WriteAllBytes(temp, bytes);
+                if (plan.Overwrite) fs.MoveReplace(temp, full);
+                else if (fs.FileExists(full) || !fs.MoveNoReplace(temp, full))
+                    return AppCommandResponse.Failed(AppCommandReasons.Exists, AppCommandExit.NotReady,
+                        T("A file with this name already exists. Choose another name, or add --overwrite to replace it."));
+                moved = true;
+                return null;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                if (ex is DirectoryNotFoundException)
+                    return AppCommandResponse.Failed(AppCommandReasons.TargetMissing, AppCommandExit.NotReady,
+                        T("The folder in --out does not exist. CyrFlip does not create it."));
+                if (ex is IOException io)
+                {
+                    int win32 = io.HResult & 0xFFFF;
+                    if (win32 == 39 || win32 == 112)
+                        return AppCommandResponse.Failed(AppCommandReasons.NoSpace, AppCommandExit.NoSpace,
+                            T("The disk is full. Nothing was written."));
+                    if (win32 == 3)
+                        return AppCommandResponse.Failed(AppCommandReasons.TargetMissing, AppCommandExit.NotReady,
+                            T("The folder in --out does not exist. CyrFlip does not create it."));
+                }
+                return AppCommandResponse.Failed(AppCommandReasons.IoError, AppCommandExit.IoError,
+                    T("The file in --out could not be written."));
+            }
+            finally
+            {
+                if (!moved)
+                {
+                    try { fs.DeleteFile(temp); } catch (Exception) { }
+                }
+            }
+        }
+
+        private static AppCommandResponse ResolveOutFailure(OutputProblem problem, Func<string, string> T)
+        {
+            switch (problem)
+            {
+                case OutputProblem.MissingFolder:
+                    return AppCommandResponse.Failed(AppCommandReasons.TargetMissing, AppCommandExit.NotReady,
+                        T("The folder in --out does not exist. CyrFlip does not create it."));
+                case OutputProblem.Exists:
+                    return AppCommandResponse.Failed(AppCommandReasons.Exists, AppCommandExit.NotReady,
+                        T("A file with this name already exists. Choose another name, or add --overwrite to replace it."));
+                case OutputProblem.NotAFile:
+                    return AppCommandResponse.Refused(AppCommandReasons.BadArgument, AppCommandExit.Usage,
+                        T("--out must be the file to write: any name Windows accepts, with or without an extension - not a folder and not a path ending in a backslash."));
+                default:
+                    return AppCommandResponse.Refused(AppCommandReasons.BadArgument, AppCommandExit.Usage,
+                        T("--out is not a path Windows accepts here: no device names, no control characters, none of < > \" | * ?, no name ending in a space or a dot (or with a space before its extension), a colon only after the drive letter."));
+            }
+        }
+
+        private static readonly char[] ForbiddenInputChars = { '<', '>', '"', '|', '*', '?' };
+
+        private static bool TryResolveInputPath(string raw, string workingDir, out string full)
+        {
+            full = "";
+            if (string.IsNullOrWhiteSpace(raw) || raw.Length > OutputPlan.MaxPathChars) return false;
+            string norm = raw.Replace('/', '\\');
+            if (norm.StartsWith(@"\\?\", StringComparison.Ordinal) || norm.StartsWith(@"\\.\", StringComparison.Ordinal))
+                return false;
+            if (norm.EndsWith("\\", StringComparison.Ordinal)) return false;
+            for (int i = 0; i < norm.Length; i++)
+            {
+                char c = norm[i];
+                if (c < ' ' || Array.IndexOf(ForbiddenInputChars, c) >= 0) return false;
+                if (c == ':' && (i != 1 || !IsAsciiLetter(norm[0]) || norm.Length < 3 || norm[2] != '\\')) return false;
+            }
+            try
+            {
+                string combined = norm;
+                if (!IsFullyQualifiedPath(norm))
+                {
+                    string dir = (workingDir ?? "").Replace('/', '\\');
+                    if (!IsFullyQualifiedPath(dir)) return false;
+                    combined = norm.StartsWith("\\", StringComparison.Ordinal)
+                        ? Path.Combine(Path.GetPathRoot(dir) ?? "", norm.TrimStart('\\'))
+                        : Path.Combine(dir, norm);
+                }
+                full = Path.GetFullPath(combined);
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException
+                                       || ex is PathTooLongException || ex is SecurityException)
+            {
+                return false;
+            }
+            if (full.StartsWith(@"\\?\", StringComparison.Ordinal) || full.StartsWith(@"\\.\", StringComparison.Ordinal))
+                return false;
+            return Path.GetFileName(full).Length > 0;
+        }
+
+        private static bool IsAsciiLetter(char c) => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+
+        private static bool IsFullyQualifiedPath(string path)
+            => (path.Length >= 3 && IsAsciiLetter(path[0]) && path[1] == ':' && path[2] == '\\')
+               || path.StartsWith(@"\\", StringComparison.Ordinal);
 
         // ------------------------------------------------------------------ shared
 

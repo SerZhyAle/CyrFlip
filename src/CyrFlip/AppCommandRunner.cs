@@ -119,9 +119,9 @@ namespace CyrFlip
                     return AppCommandsLayoutText.LayoutList(IndicatorLayoutHost.InstalledEntries(), null, running: false, T);
                 case "text convert":
                     return AppCommandsLayoutText.TextConvert(invocation, IndicatorLayoutHost.InstalledEntries(),
-                        AppCommandsLayoutText.ProductConverter, T);
+                        SafeCurrentDirectory(), AppCommandsLayoutText.ProductConverterFactory, DiskTextBatchFileSystem.Instance, T);
                 case "text flip-case":
-                    return AppCommandsLayoutText.TextFlipCase(invocation, T);
+                    return AppCommandsLayoutText.TextFlipCase(invocation, SafeCurrentDirectory(), DiskTextBatchFileSystem.Instance, T);
                 case "scenario list":
                 case "chords list":
                 case "diagnostics paths":
@@ -131,6 +131,11 @@ namespace CyrFlip
                 case "autostart set":
                 case "cursor restore":
                 case AppCommandsScreen.RestoreVerb:
+                case AppCommandsSchedule.ListVerb:
+                case AppCommandsSchedule.HistoryVerb:
+                case AppCommandsSchedule.ServiceStatusVerb:
+                case AppCommandsSchedule.ServiceRegisterVerb:
+                case AppCommandsSchedule.ServiceRemoveVerb:
                     break;
                 default:
                     return AppCommandResponse.Refused(AppCommandReasons.UnknownVerb, AppCommandExit.Usage, T("CyrFlip is not running."));
@@ -146,6 +151,24 @@ namespace CyrFlip
                 return AppCommandsStateSwitches.AutostartSet(invocation, OneShotAutostart, T);
             if (invocation.Spec.Name == "cursor restore")
                 return AppCommandsStateSwitches.CursorRestore(LayoutCursor.ReloadScheme, T);
+            if (AppCommandsSchedule.IsRead(invocation.Spec.Name))
+            {
+#if NETFRAMEWORK
+                return AppCommandsSchedule.NotInThisEdition(T);
+#else
+                return config.ScheduledWorkerEnabled
+                    ? AppCommandsSchedule.ReadDormant(invocation, config.UiLanguage, T, installHost: true)
+                    : AppCommandsSchedule.Off(T);
+#endif
+            }
+            if (AppCommandsSchedule.IsServiceVerb(invocation.Spec.Name))
+            {
+#if NETFRAMEWORK
+                return AppCommandsSchedule.NotInThisEdition(T);
+#else
+                return AppCommandsSchedule.RunService(invocation, T, config.ScheduledWorkerEnabled, config.UiLanguage, installHost: true);
+#endif
+            }
             if (invocation.Spec.Name == AppCommandsScreen.RestoreVerb)
                 return AppCommandsScreen.ScreenRestore(CyrFlipContext.OneShotScreenRestoreHost.Instance, T);
             if (!config.EnableScenarioLauncher)
@@ -328,7 +351,20 @@ namespace CyrFlip
         /// The interface language for the sentences this process says itself. Read as the one value, not through
         /// <see cref="AppConfig.Load"/>: a second process decides its role before it loads the settings (rule 6).
         /// </summary>
+        private static string SafeCurrentDirectory()
+        {
+            try { return Environment.CurrentDirectory; }
+            catch (Exception) { return ""; } // a deleted current folder leaves a relative path unresolvable, nothing else
+        }
+
         private static Func<string, string> Translator()
+        {
+            string language = StoredLanguage();
+            return en => Localization.Translate(language, en);
+        }
+
+        /// <summary>The interface language of the person, read without loading the whole configuration.</summary>
+        internal static string StoredLanguage()
         {
             string language = "";
             try
@@ -338,7 +374,7 @@ namespace CyrFlip
             }
             catch (Exception ex) { LauncherLog.Log("Command: language not read: " + ex.GetType().Name); }
             if (language.Length == 0) language = Localization.DefaultLanguage();
-            return en => Localization.Translate(language, en);
+            return language;
         }
     }
 }

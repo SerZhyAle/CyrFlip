@@ -56,6 +56,8 @@ namespace CyrFlip
         private readonly List<Control> _navItems = new List<Control>();
         private readonly HistoryActionButton _undoButton;
         private readonly HistoryActionButton _redoButton;
+        private readonly Button _ok;
+        private readonly Button _help;
         private readonly Func<string, string> _translate;
         private AnnotationTool _tool;
         private RedactionMode _redactionMode = RedactionMode.Pixelate;
@@ -191,9 +193,19 @@ namespace CyrFlip
             Button ok = new OkButton { Text = translate("OK") };
             ok.Click += (_, _) => OkRequested?.Invoke();
             row.Controls.Add(ok);
+            _ok = ok;
             Button help = ContextHelpUi.Button(this);
+            // Match the toolbar's flat chrome and compact height (CYRFLP-0435); leave BackColor/ForeColor
+            // inherited so ThemeApply keeps high-contrast colours systemic and BorderColor visible.
+            help.FlatStyle = FlatStyle.Flat;
+            help.UseVisualStyleBackColor = false;
+            help.FlatAppearance.BorderColor = ThemePalette.Light.Border;
+            help.Margin = new Padding(3, 2, 1, 2);
+            int helpEdge = HelpButtonEdge(UiMetrics.Pointer);
+            help.Size = new Size(helpEdge, helpEdge);
             help.Click += (_, _) => HelpAction?.Invoke();
             row.Controls.Add(help);
+            _help = help;
 
             _tips.SetToolTip(cancel, translate("Discard the capture; nothing is put on the clipboard."));
             _tips.SetToolTip(clear, translate("Remove everything drawn; the frozen picture stays."));
@@ -201,6 +213,8 @@ namespace CyrFlip
 
             foreach (Control child in row.Controls)
             {
+                // Anchor without Top/Bottom so FlowLayoutPanel vertically centres every row item on one midline.
+                child.Anchor = AnchorStyles.Left;
                 if (child is SeparatorBar) continue;
                 child.GotFocus += (_, _) => SetActiveNav(child);
                 _navItems.Add(child);
@@ -511,10 +525,15 @@ namespace CyrFlip
             Invalidate();
         }
 
+        private int HelpButtonEdge(UiMetrics metrics)
+            => Math.Max(metrics.Touch ? metrics.Target : metrics.Logical(26), _ok.PreferredSize.Height);
+
         /// <summary>
         /// The size profile reaches the fixed-size parts too (S0076, UI-SIZING section 2): the captioned commands
         /// follow the window font in the base class, the tools, strokes, swatches, history buttons and dividers
-        /// follow the interface scale here.
+        /// follow the interface scale here. The help button matches the compact toolbar height in the pointer
+        /// profile, takes the touch target in the touch profile, and is never lower than the captioned commands
+        /// beside it (which carry the text scale).
         /// </summary>
         protected override void OnUiProfileApplied(UiMetrics metrics)
         {
@@ -528,6 +547,8 @@ namespace CyrFlip
                 _redoButton.Size = new Size(metrics.Logical(26), metrics.Logical(26));
                 foreach (SwatchButton swatch in _swatches) swatch.Size = new Size(metrics.Logical(22), metrics.Logical(22));
                 foreach (SeparatorBar bar in _separators) bar.Height = metrics.Logical(26);
+                int edge = HelpButtonEdge(metrics);
+                _help.Size = new Size(edge, edge);
             }
             finally { ResumeLayout(true); }
         }

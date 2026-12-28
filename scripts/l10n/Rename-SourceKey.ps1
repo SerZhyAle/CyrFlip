@@ -35,7 +35,13 @@ $RepoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $project = Join-Path $PSScriptRoot 'L10nKeys.csproj'
 $exe = Join-Path $PSScriptRoot 'bin\Release\net48\L10nKeys.exe'
 
-if (-not (Test-Path $exe) -or (Get-ChildItem $PSScriptRoot -Filter '*.cs' | Where-Object LastWriteTime -gt (Get-Item $exe).LastWriteTime)) {
+. (Join-Path $RepoRoot 'scripts\FileDoCli.ps1')
+$stale = ((Test-FileDoPaths -Path @($exe))[$exe] -eq 'none')
+if (-not $stale) {
+    $built = @(Get-FileDoList -Path (Split-Path -Parent $exe) -Name 'L10nKeys.exe' -Type file)[0].modifiedUtc
+    $stale = @(Get-FileDoList -Path $PSScriptRoot -Name '*.cs' -Type file | Where-Object { $_.modifiedUtc -gt $built }).Count -gt 0
+}
+if ($stale) {
     & dotnet build $project -c Release --nologo -v q
     if ($LASTEXITCODE -ne 0) { throw 'the localization-key tool did not build' }
 }

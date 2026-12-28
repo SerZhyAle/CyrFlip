@@ -14,7 +14,7 @@ $coverage = Join-Path $PSScriptRoot 'Get-SceneCoverage.ps1'
 $repository = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 if (-not $Manifest) {
     $candidate = Join-Path $repository 'PLAN\CYRFLP-0061_runtime-quality-audit\scenes.json'
-    if (-not (Test-Path -LiteralPath $candidate)) {
+    if ((Test-FileDoPaths -Path @($candidate))[$candidate] -eq 'none') {
         $candidate = Join-Path $repository 'PLAN\done\CYRFLP-0061_runtime-quality-audit\scenes.json'
     }
     $Manifest = $candidate
@@ -23,10 +23,16 @@ $temporary = Join-Path ([IO.Path]::GetTempPath()) ('CyrFlip-scenes-' + [guid]::N
 $tmpClaude = Join-Path ([IO.Path]::GetTempPath()) ('CyrFlip-claude-' + [guid]::NewGuid().ToString('N') + '.md')
 $failed = $false
 
-function New-Data { Get-Content -LiteralPath $Manifest -Raw | ConvertFrom-Json }
+# Read once, in one FileDO call; each file is decoded as its native reader (Get-Content -Raw, ReadAllText) does.
+$claudeSource = Join-Path $repository 'CLAUDE.md'
+$inputBytes = Read-FileDoFiles -Path @($Manifest, $claudeSource) -As Bytes
+$gcEncoding = if ($PSVersionTable.PSVersion.Major -ge 6) { [Text.Encoding]::UTF8 } else { [Text.Encoding]::Default }
+$manifestText = ConvertFrom-FileDoBytes -Bytes $inputBytes[$Manifest] -As Raw -Encoding $gcEncoding
+function New-Data { $manifestText | ConvertFrom-Json }
 function Assert-Exit {
     param($Data, [int]$Expected, [string]$Case, [string]$ClaudeMd)
-    $Data | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $temporary -Encoding UTF8
+    # The bytes of Set-Content -Encoding UTF8: a trailing newline, and a BOM under Windows PowerShell 5.1.
+    Write-FileDoText -Path $temporary -Content (($Data | ConvertTo-Json -Depth 12) + [Environment]::NewLine) -Bom:($PSVersionTable.PSVersion.Major -lt 6)
     $arguments = @{ Manifest = $temporary; Quiet = $true }
     if ($ClaudeMd) { $arguments.ClaudeMd = $ClaudeMd }
     $null = & $coverage @arguments
@@ -71,10 +77,10 @@ try {
 
     # A feature added to CLAUDE.md without a scene row must turn the check red on its own.
     $d = New-Data; Decide-All $d
-    $text = [IO.File]::ReadAllText((Join-Path $repository 'CLAUDE.md'))
+    $text = ConvertFrom-FileDoBytes -Bytes $inputBytes[$claudeSource] -As Text -Encoding ([Text.Encoding]::UTF8)
     $marker = "`n14. **The settings pages follow the features"
     if ($text.IndexOf($marker) -lt 0) { throw 'self-test could not find feature 14 in CLAUDE.md to extend the list after' }
-    [IO.File]::WriteAllText($tmpClaude, $text.Replace($marker, "`n99. **A feature nobody wrote a scene for.**`n$marker"))
+    Write-FileDoText -Path $tmpClaude -Content $text.Replace($marker, "`n99. **A feature nobody wrote a scene for.**`n$marker")
     Assert-Exit $d 2 'CLAUDE.md feature without a scene' $tmpClaude
 }
 finally {

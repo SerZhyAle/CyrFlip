@@ -440,6 +440,51 @@ namespace CyrFlip.Tests
             Assert.Equal("root-pattern", survivedPatternThrow);
         }
 
+        // ---- VS Code non-Screen-Reader Monaco editor selection (CYRFLP-0087) ---------------
+
+        [Theory]
+        [InlineData("Chrome_WidgetWin_1", @"C:\Users\u\AppData\Local\Programs\Microsoft VS Code\Code.exe", true)]
+        [InlineData("Chrome_RenderWidgetHostHWND", @"C:\Users\u\AppData\Local\Programs\cursor\Cursor.exe", true)]
+        [InlineData("Edit", @"C:\Users\u\AppData\Local\Programs\Microsoft VS Code\Code.exe", false)]
+        [InlineData("RichEditD2DPT", @"C:\Windows\System32\notepad.exe", false)]
+        [InlineData("Chrome_WidgetWin_1", @"C:\Program Files\Google\Chrome\Application\chrome.exe", false)]
+        [InlineData("Chrome_WidgetWin_1", "", false)]
+        public void VsCodeNonEditSurfacesDegradeAbsentToUnknown(string className, string imagePath, bool expected)
+            => Assert.Equal(expected, SelectionProbe.IsUntrustedAbsentHost(className, imagePath));
+
+        [Fact]
+        public void FinalizeVerdictDegradesAbsentOnlyForUntrustedHostAndPreservesPresentAndTrace()
+        {
+            var trace = new List<SelectionSourceAnswer>
+            {
+                new SelectionSourceAnswer("edit@pointer", SelectionState.Unknown, null),
+                new SelectionSourceAnswer("ia2@focus", SelectionState.Absent, null),
+                new SelectionSourceAnswer("uia@pointer", SelectionState.Absent, null),
+                new SelectionSourceAnswer("uia@focus", SelectionState.Absent, null),
+            };
+
+            SelectionSnapshot degraded = SelectionProbe.FinalizeVerdict(
+                new SelectionSnapshot(SelectionState.Absent, null, null, trace), untrustedAbsent: true);
+            Assert.Equal(SelectionState.Unknown, degraded.State);
+            Assert.Same(trace, degraded.SourceAnswers);
+
+            SelectionSnapshot trustedAbsent = SelectionProbe.FinalizeVerdict(
+                new SelectionSnapshot(SelectionState.Absent, null, null, trace), untrustedAbsent: false);
+            Assert.Equal(SelectionState.Absent, trustedAbsent.State);
+            Assert.Same(trace, trustedAbsent.SourceAnswers);
+
+            SelectionSnapshot present = SelectionProbe.FinalizeVerdict(
+                new SelectionSnapshot(SelectionState.Present, "selected", null, trace), untrustedAbsent: true);
+            Assert.Equal(SelectionState.Present, present.State);
+            Assert.Equal("selected", present.Text);
+            Assert.Same(trace, present.SourceAnswers);
+
+            SelectionSnapshot unknown = SelectionProbe.FinalizeVerdict(
+                new SelectionSnapshot(SelectionState.Unknown, null, null, trace), untrustedAbsent: true);
+            Assert.Equal(SelectionState.Unknown, unknown.State);
+            Assert.Same(trace, unknown.SourceAnswers);
+        }
+
         private sealed class FakeUiaNode
         {
             public readonly string? Pattern;

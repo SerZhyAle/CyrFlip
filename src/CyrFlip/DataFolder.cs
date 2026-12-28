@@ -51,7 +51,7 @@ namespace CyrFlip
         /// The real <c>%LOCALAPPDATA%</c> path. The environment string is never rewritten by MSIX (only the
         /// file-system calls are redirected), so it is what a foreign process means by the same name.
         /// </summary>
-        private static string UnvirtualizedLocalAppData()
+        internal static string UnvirtualizedLocalAppData()
         {
             string? env = Environment.GetEnvironmentVariable("LOCALAPPDATA");
             return !string.IsNullOrEmpty(env)

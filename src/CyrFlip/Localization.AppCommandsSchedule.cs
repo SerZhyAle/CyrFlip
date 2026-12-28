@@ -1,0 +1,20 @@
+namespace CyrFlip
+{
+    /// <summary>The sentences of the schedule verbs (CYRFLP-0258); the rest of an answer is the shared library's.</summary>
+    internal static partial class Localization
+    {
+        private static void AddAppCommandScheduleStrings()
+        {
+            Add("Scheduled file operations are switched off. Turn them on in the settings of CyrFlip.",
+                ru: "Файловые операции по расписанию выключены. Включите их в настройках CyrFlip.", uk: "Файлові операції за розкладом вимкнені. Увімкніть їх у налаштуваннях CyrFlip.", de: "Geplante Dateivorgänge sind ausgeschaltet. Schalten Sie sie in den Einstellungen von CyrFlip ein.", it: "Le operazioni sui file pianificate sono disattivate. Attivale nelle impostazioni di CyrFlip.", es: "Las operaciones de archivos programadas están desactivadas. Actívalas en la configuración de CyrFlip.", fr: "Les opérations de fichiers planifiées sont désactivées. Activez-les dans les paramètres de CyrFlip.", pt: "As operações de arquivos agendadas estão desativadas. Ative-as nas configurações do CyrFlip.", ar: "عمليات الملفات المجدولة متوقفة. شغّلها من إعدادات CyrFlip.", hi: "निर्धारित फ़ाइल कार्य बंद हैं। उन्हें CyrFlip की सेटिंग्स में चालू करें।", bn: "নির্ধারিত ফাইল অপারেশন বন্ধ আছে। CyrFlip-এর সেটিংসে সেগুলো চালু করুন।", ur: "شیڈول شدہ فائل آپریشنز بند ہیں۔ انہیں CyrFlip کی ترتیبات میں آن کریں۔", zh: "计划的文件操作已关闭。请在 CyrFlip 设置中开启。");
+            Add("Scheduled file operations are not part of this edition of CyrFlip.",
+                ru: "В этой редакции CyrFlip нет файловых операций по расписанию.", uk: "У цій редакції CyrFlip немає файлових операцій за розкладом.", de: "Geplante Dateivorgänge sind in dieser Ausgabe von CyrFlip nicht enthalten.", it: "Le operazioni sui file pianificate non fanno parte di questa edizione di CyrFlip.", es: "Las operaciones de archivos programadas no forman parte de esta edición de CyrFlip.", fr: "Les opérations de fichiers planifiées ne font pas partie de cette édition de CyrFlip.", pt: "As operações de arquivos agendadas não fazem parte desta edição do CyrFlip.", ar: "عمليات الملفات المجدولة ليست جزءًا من هذا الإصدار من CyrFlip.", hi: "निर्धारित फ़ाइल कार्य CyrFlip के इस संस्करण में शामिल नहीं हैं।", bn: "CyrFlip-এর এই সংস্করণে নির্ধারিত ফাইল অপারেশন নেই।", ur: "شیڈول شدہ فائل آپریشنز CyrFlip کے اس ایڈیشن کا حصہ نہیں ہیں۔", zh: "此版本的 CyrFlip 不包含计划的文件操作。");
+            Add("Scheduled operations listed: {0}.",
+                ru: "Операций по расписанию: {0}.", uk: "Операцій за розкладом: {0}.", de: "Geplante Vorgänge: {0}.", it: "Operazioni pianificate: {0}.", es: "Operaciones programadas: {0}.", fr: "Opérations planifiées : {0}.", pt: "Operações agendadas: {0}.", ar: "العمليات المجدولة: {0}.", hi: "निर्धारित कार्य: {0}।", bn: "নির্ধারিত অপারেশন: {0}।", ur: "شیڈول شدہ آپریشنز: {0}۔", zh: "计划的操作：{0}。");
+            Add("Log entries listed: {0}.",
+                ru: "Записей журнала: {0}.", uk: "Записів журналу: {0}.", de: "Protokolleinträge: {0}.", it: "Voci del registro: {0}.", es: "Entradas del registro: {0}.", fr: "Entrées du journal : {0}.", pt: "Entradas do registro: {0}.", ar: "إدخالات السجل: {0}.", hi: "लॉग प्रविष्टियाँ: {0}।", bn: "লগের এন্ট্রি: {0}।", ur: "لاگ کے اندراجات: {0}۔", zh: "日志条目：{0}。");
+            Add("Log entries listed: {0}. The rest did not fit into one answer.",
+                ru: "Записей журнала: {0}. Остальное не поместилось в один ответ.", uk: "Записів журналу: {0}. Решта не вмістилася в одну відповідь.", de: "Protokolleinträge: {0}. Der Rest passte nicht in eine Antwort.", it: "Voci del registro: {0}. Il resto non entrava in una sola risposta.", es: "Entradas del registro: {0}. El resto no cabía en una sola respuesta.", fr: "Entrées du journal : {0}. Le reste ne tenait pas dans une seule réponse.", pt: "Entradas do registro: {0}. O restante não coube em uma única resposta.", ar: "إدخالات السجل: {0}. لم يتسع رد واحد للباقي.", hi: "लॉग प्रविष्टियाँ: {0}। बाकी एक उत्तर में नहीं समा सका।", bn: "লগের এন্ট্রি: {0}। বাকিটা একটি উত্তরে ধরেনি।", ur: "لاگ کے اندراجات: {0}۔ باقی ایک جواب میں نہیں سمایا۔", zh: "日志条目：{0}。其余内容无法放入一次回复。");
+        }
+    }
+}

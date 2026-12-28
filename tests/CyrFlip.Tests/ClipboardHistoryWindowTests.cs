@@ -128,6 +128,172 @@ namespace CyrFlip.Tests
         });
 
         [Fact]
+        public void AnEnlargedProfileWidensTheStripAndKeepsItOnScreen() => WithWindow((window, service) =>
+        {
+            typeof(ClipboardHistoryWindow).GetMethod("SetDpi", Private)!.Invoke(window, new object[] { 96 });
+            Rectangle area = Screen.PrimaryScreen.WorkingArea;
+            window.Location = new Point(area.Right - window.Width, area.Bottom - window.Height);
+            typeof(ClipboardHistoryWindow).GetMethod("OnUiProfileApplied", Private)!
+                .Invoke(window, new object[] { new UiMetrics(false, 2.0, 2.0) });
+            Assert.True(window.Width >= Math.Min(880, area.Width), "width follows the text enlargement");
+            Assert.True(area.Contains(window.Bounds), "the grown strip stays inside the work area");
+        });
+
+        [Theory]
+        [InlineData(144)]
+        [InlineData(192)]
+        public void TheCaptionFitsAtTheMinimumWidth(int dpi) => WithWindow((window, service) =>
+        {
+            typeof(ClipboardHistoryWindow).GetMethod("SetDpi", Private)!.Invoke(window, new object[] { dpi });
+            window.Size = window.MinimumSize;
+            Font title = (Font)typeof(ClipboardHistoryWindow).GetField("_titleFont", Private)!.GetValue(window)!;
+            using var bitmap = new Bitmap(1, 1);
+            using Graphics g = Graphics.FromImage(bitmap);
+            string caption = Localization.Translate("Русский", "Clipboard") + " (" + service.Entries.Count + ")";
+            float needed = g.MeasureString(caption, title, int.MaxValue, ClipboardHistoryWindow.CaptionFormat("Русский")).Width;
+            float available = window.ClientSize.Width - Property(window, "HeaderTextLeft") - Property(window, "HeaderTextRight");
+            Assert.True(needed <= available, caption + " needs " + needed + " of " + available);
+        });
+
+        [Theory]
+        [InlineData(216, 96, 173, 296)]
+        [InlineData(96, 216, 878, 1498)]
+        [InlineData(216, 216, 390, 666)]
+        [InlineData(0, 96, 390, 666)]
+        public void ASavedSizeKeepsItsLogicalSizeAcrossScales(int savedDpi, int dpi, int width, int height)
+            => Assert.Equal(new Size(width, height), ClipboardHistoryWindow.SizeAtDpi(390, 666, savedDpi, dpi));
+
+        [Fact]
+        public void CaptionFormatUsesRightToLeftDirectionOnlyForRtlLanguages()
+        {
+            foreach (string language in Localization.Names)
+            {
+                StringFormat format = ClipboardHistoryWindow.CaptionFormat(language);
+                bool isRtl = (format.FormatFlags & StringFormatFlags.DirectionRightToLeft) != 0;
+                Assert.Equal(Localization.IsRightToLeft(language), isRtl);
+                Assert.Equal(StringFormatFlags.NoWrap, format.FormatFlags & StringFormatFlags.NoWrap);
+                Assert.Equal(StringTrimming.EllipsisCharacter, format.Trimming);
+                Assert.Equal(StringAlignment.Near, format.Alignment);
+            }
+        }
+
+        [Theory]
+        [InlineData("العربية")]
+        [InlineData("اردو")]
+        public void RtlHeaderCaptionPaintsWithRtlParagraphDirection(string language) => WithWindow((window, service) =>
+        {
+            typeof(ClipboardHistoryWindow).GetMethod("SetDpi", Private)!.Invoke(window, new object[] { 96 });
+            window.Size = new Size(260, 360);
+            int header = Property(window, "HeaderHeight");
+            int textLeft = Property(window, "HeaderTextLeft");
+            int marginRight = Scale(window, 50);
+            int padShow = Scale(window, 12);
+            int padGap = Scale(window, 8);
+            using var actual = new Bitmap(window.Width, window.Height);
+            actual.SetResolution(96, 96);
+            using (Graphics graphics = Graphics.FromImage(actual))
+                typeof(ClipboardHistoryWindow).GetMethod("OnPaint", Private, null,
+                    new[] { typeof(object), typeof(PaintEventArgs) }, null)!.Invoke(window,
+                    new object[] { window, new PaintEventArgs(graphics, window.ClientRectangle) });
+
+            ThemePalette palette = ThemeApply.PaletteOf(window) ?? ThemePalette.Light;
+            AppConfig config = (AppConfig)typeof(ClipboardHistoryWindow).GetField("_config", Private)!.GetValue(window)!;
+            Font title = (Font)typeof(ClipboardHistoryWindow).GetField("_titleFont", Private)!.GetValue(window)!;
+            Font hotkeyFont = (Font)typeof(ClipboardHistoryWindow).GetField("_hotkeyFont", Private)!.GetValue(window)!;
+            string caption = Localization.Translate(language, "Clipboard") + " (" + service.Entries.Count + ")";
+            using var expectedBitmap = new Bitmap(window.Width, window.Height);
+            using var brokenBitmap = new Bitmap(window.Width, window.Height);
+            expectedBitmap.SetResolution(96, 96);
+            brokenBitmap.SetResolution(96, 96);
+            using var rtlFormat = new StringFormat { Alignment = StringAlignment.Near, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.DirectionRightToLeft };
+            using var ltrFormat = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
+
+            void PaintCaption(Bitmap target, StringFormat format)
+            {
+                using Graphics g = Graphics.FromImage(target);
+                g.Clear(palette.SurfaceRaised);
+                using var headerBrush = new SolidBrush(palette.SurfaceSunken);
+                using var fg = new SolidBrush(palette.Accent);
+                g.FillRectangle(headerBrush, new Rectangle(0, 0, window.ClientSize.Width, header));
+                float available = Math.Max(1, window.ClientSize.Width - textLeft - marginRight);
+                float hotkeyWidth = g.MeasureString(config.ClipboardHistoryHotkey, hotkeyFont).Width;
+                float captionWidth = g.MeasureString(caption, title, int.MaxValue, format).Width;
+                bool showHotkey = captionWidth + hotkeyWidth + padShow <= available;
+                float captionBoxWidth = showHotkey ? available - hotkeyWidth - padGap : available;
+                float captionLeft = marginRight + (showHotkey ? hotkeyWidth + padGap : 0);
+                g.DrawString(caption, title, fg,
+                    new RectangleF(captionLeft, (header - title.GetHeight(g)) / 2,
+                        captionBoxWidth, title.GetHeight(g)), format);
+            }
+
+            PaintCaption(expectedBitmap, rtlFormat);
+            PaintCaption(brokenBitmap, ltrFormat);
+
+            int left;
+            using (Graphics g = Graphics.FromImage(actual))
+            {
+                float available = Math.Max(1, window.ClientSize.Width - textLeft - marginRight);
+                float hotkeyWidth = g.MeasureString(config.ClipboardHistoryHotkey, hotkeyFont).Width;
+                float captionWidth = g.MeasureString(caption, title, int.MaxValue, rtlFormat).Width;
+                bool showHotkey = captionWidth + hotkeyWidth + padShow <= available;
+                left = marginRight + (showHotkey ? (int)Math.Ceiling(hotkeyWidth + padGap) : 0);
+            }
+            int right = Math.Max(left + 1, window.ClientSize.Width - textLeft);
+            int accentPixels = 0;
+            int brokenDiffs = 0;
+            for (int y = 0; y < header; y++)
+            {
+                for (int x = left; x < right; x++)
+                {
+                    int actualPx = actual.GetPixel(x, y).ToArgb();
+                    int expectedPx = expectedBitmap.GetPixel(x, y).ToArgb();
+                    int brokenPx = brokenBitmap.GetPixel(x, y).ToArgb();
+                    Assert.Equal(expectedPx, actualPx);
+                    if (actualPx == palette.Accent.ToArgb()) accentPixels++;
+                    if (actualPx != brokenPx) brokenDiffs++;
+                }
+            }
+            Assert.True(accentPixels > 0, "header caption should paint accent pixels");
+            Assert.True(brokenDiffs > 0, "RTL caption rendering must differ from the broken LTR rendering");
+        }, language);
+
+        [Theory]
+        [InlineData("العربية")]
+        [InlineData("اردو")]
+        public void RtlStripNeverSetsLayoutRtlMirroringAndMirrorsHitZones(string language) => WithWindow((window, service) =>
+        {
+            const int GwlExStyle = -20;
+            const int WsExLayoutRtl = 0x00400000;
+            Assert.Equal(RightToLeft.Yes, window.RightToLeft);
+            Assert.False(window.RightToLeftLayout);
+            Assert.Equal(0, WindowInterop.GetWindowLong(window.Handle, GwlExStyle) & WsExLayoutRtl);
+
+            // Accessible child order: 0=Search, 1=Close, 2=Pin, 3=Delete, 4=Edit.
+            Point search = window.PointToClient(window.AccessibilityObject.GetChild(0).Bounds.Location);
+            Point close = window.PointToClient(window.AccessibilityObject.GetChild(1).Bounds.Location);
+            Point pin = window.PointToClient(window.AccessibilityObject.GetChild(2).Bounds.Location);
+            Point edit = window.PointToClient(window.AccessibilityObject.GetChild(4).Bounds.Location);
+            Assert.True(search.X > close.X, "search button sits at the right edge in RTL");
+            Assert.True(close.X > window.ClientSize.Width / 2, "close button sits beside search on the right in RTL");
+            Assert.Equal(0, pin.X);
+            Assert.Equal(Property(window, "CellButtonWidth"), edit.X);
+
+            // Live language switch back to LTR and back to RTL keeps WS_EX_LAYOUTRTL clear.
+            AppConfig config = (AppConfig)typeof(ClipboardHistoryWindow).GetField("_config", Private)!.GetValue(window)!;
+            config.UiLanguage = "English";
+            window.ApplyLanguage();
+            Assert.Equal(RightToLeft.No, window.RightToLeft);
+            Assert.False(window.RightToLeftLayout);
+            Assert.Equal(0, WindowInterop.GetWindowLong(window.Handle, GwlExStyle) & WsExLayoutRtl);
+
+            config.UiLanguage = language;
+            window.ApplyLanguage();
+            Assert.Equal(RightToLeft.Yes, window.RightToLeft);
+            Assert.False(window.RightToLeftLayout);
+            Assert.Equal(0, WindowInterop.GetWindowLong(window.Handle, GwlExStyle) & WsExLayoutRtl);
+        }, language);
+
+        [Fact]
         public void TheCaptionNamesTheWindowClipboard() => WithWindow((window, service) =>
         {
             Assert.Equal(Localization.Translate("Русский", "Clipboard"), window.Text);
@@ -198,6 +364,47 @@ namespace CyrFlip.Tests
             Assert.Contains(service.Entries, e => e.Text == "saved by the click");
         });
 
+        [Theory]
+        [InlineData("alpha beta", 8, 6)]
+        [InlineData("alpha beta", 5, 5)]
+        [InlineData("cyrflip.exe", 9, 8)]
+        [InlineData("abcdefghij", 4, 4)]
+        [InlineData("short", 5, 5)]
+        public void TheFirstLineEndsAtAWordBoundary(string text, int fits, int expected)
+            => Assert.Equal(expected, ClipboardHistoryWindow.WordBreak(text, fits));
+
+        [Fact]
+        public void AOneLineEntryGetsALowerCellThatStillAnswersItsButtons() => WithWindow((window, service) =>
+        {
+            service.Import(new[] { new ExchangeClipboardItem { Uuid = ClipboardHistoryService.Hash("ok"), Text = "ok",
+                CopiedAtUtc = DateTime.UtcNow.AddMinutes(1), SourceApp = "Code" } });
+            ClipboardHistoryEntry item = service.Entries[0];
+            Rectangle first = window.AccessibilityObject.GetChild(2).Bounds, second = window.AccessibilityObject.GetChild(5).Bounds;
+            Assert.True(second.Top - first.Top < Property(window, "CellHeight"));
+            MouseDown(window, MouseButtons.Left, window.ClientSize.Width - 4,
+                Property(window, "HeaderHeight") + Property(window, "ShortCellHeight") - 4);
+            Assert.DoesNotContain(item, service.Entries);
+        });
+
+        [Fact]
+        public void PausingMovesTheRowsBelowABanner() => WithWindow((window, service) =>
+        {
+            int top = window.AccessibilityObject.GetChild(2).Bounds.Top;
+            service.SetPaused(true);
+            Assert.Equal(top + Property(window, "BannerHeight"), window.AccessibilityObject.GetChild(2).Bounds.Top);
+            Assert.Equal("Запись на паузе", window.AccessibleDescription);
+        }, "Русский", enabled: true);
+
+        [Fact]
+        public void TheHelpButtonNeverTakesTheStripsFocus() => WithWindow((window, service) =>
+        {
+            ContextHelpUi.Attach(window);
+            Button help = window.Controls.OfType<Button>().Single(b => b.Name == "contextHelp");
+
+            Assert.False(help.TabStop);
+            Assert.False((bool)typeof(Control).GetMethod("GetStyle", Private)!.Invoke(help, new object[] { ControlStyles.Selectable })!);
+        });
+
         private static ClipboardHistoryEntry? Editing(ClipboardHistoryWindow window)
             => (ClipboardHistoryEntry?)typeof(ClipboardHistoryWindow).GetField("_editing", Private)!.GetValue(window);
         private static TextBox Editor(ClipboardHistoryWindow window)
@@ -221,7 +428,7 @@ namespace CyrFlip.Tests
             => typeof(ClipboardHistoryWindow).GetMethod("OnMouseWheel", Private)!.Invoke(window,
                 new object[] { new MouseEventArgs(MouseButtons.None, 0, 100, 100, delta) });
 
-        private static void WithWindow(Action<ClipboardHistoryWindow, ClipboardHistoryService> body)
+        private static void WithWindow(Action<ClipboardHistoryWindow, ClipboardHistoryService> body, string uiLanguage = "Русский", bool enabled = false)
         {
             Exception? failure = null;
             var thread = new Thread(() =>
@@ -237,7 +444,7 @@ namespace CyrFlip.Tests
                             CopiedAtUtc = DateTime.UtcNow.AddMinutes(-i), SourceApp = "Code" };
                     }).ToArray());
                     using var window = new ClipboardHistoryWindow(service,
-                        new AppConfig { UiLanguage = "Русский", ClipboardHistoryWidth = 258, ClipboardHistoryHeight = 577 }, () => { });
+                        new AppConfig { UiLanguage = uiLanguage, EnableClipboardHistory = enabled, ClipboardHistoryWidth = 258, ClipboardHistoryHeight = 577 }, () => { });
                     IntPtr handle = window.Handle;
                     body(window, service);
                 }

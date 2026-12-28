@@ -1,0 +1,155 @@
+@@en-us
+What is new since 26.12.16:
+
+- Scheduled file operations (64-bit edition, off by default): copy, move, delete, archive and back up folders on a schedule, with a history of every run.
+- My devices: link your devices once with a QR picture, a link file or a 6-digit code. Linked devices share the clipboard and quick notes and accept commands from each other without asking each time.
+- Quick notes changed on another device now arrive by themselves, and you can sign in to an exchange server with a one-time pairing code.
+- Safer text fixing: a very large picture on the clipboard is no longer lost, and a conversion stops if you switch to another window.
+- Fixing the last typed word takes the whole word, back to the previous space. New installs also switch the layout and CapsLock after a fix.
+- Pause all hotkeys from the tray menu, and use the keypad Enter in shortcuts.
+- Windows stay readable and on screen at large scale, with touch and in High Contrast.
+- For scripts: convert a whole file of lines, manage schedules and read the traffic light.
+
+@@ru
+Что нового после 26.12.16:
+
+- Файловые операции по расписанию (64-разрядная версия, по умолчанию выключены): копирование, перемещение, удаление, архивирование и резервное копирование папок с историей каждого запуска.
+- Мои устройства: свяжите устройства один раз QR-кодом, файлом связи или кодом из 6 цифр. Связанные устройства делят буфер и быстрые заметки и принимают команды друг друга без вопросов каждый раз.
+- Быстрые заметки, изменённые на другом устройстве, приходят сами, а войти на сервер обмена можно по одноразовому коду сопряжения.
+- Исправлять текст безопаснее: очень большая картинка в буфере больше не теряется, а преобразование останавливается, если вы перешли в другое окно.
+- Исправление последнего слова берёт слово целиком, до предыдущего пробела. В новых установках после исправления переключаются и раскладка, и CapsLock.
+- Все горячие клавиши можно приостановить из меню трея, а Enter цифрового блока - использовать в сочетаниях.
+- Окна остаются читаемыми и не выходят за экран при крупном масштабе, касании и высокой контрастности.
+- Для скриптов: преобразование целого файла строк, управление расписаниями и чтение светофора.
+
+@@uk
+Що нового після 26.12.16:
+
+- Файлові операції за розкладом (64-розрядна версія, типово вимкнені): копіювання, переміщення, видалення, архівування та резервне копіювання тек з історією кожного запуску.
+- Мої пристрої: пов'яжіть пристрої один раз QR-кодом, файлом зв'язку або кодом із 6 цифр. Пов'язані пристрої ділять буфер і швидкі нотатки та приймають команди один одного без запитань щоразу.
+- Швидкі нотатки, змінені на іншому пристрої, приходять самі, а увійти на сервер обміну можна за одноразовим кодом сполучення.
+- Виправляти текст безпечніше: дуже велике зображення в буфері більше не губиться, а перетворення зупиняється, якщо ви перейшли в інше вікно.
+- Виправлення останнього слова бере слово цілком, до попереднього пробілу. У нових встановленнях після виправлення перемикаються і розкладка, і CapsLock.
+- Усі гарячі клавіші можна призупинити з меню трея, а Enter цифрового блока - використовувати в сполученнях.
+- Вікна лишаються читабельними й не виходять за екран за великого масштабу, дотику та високої контрастності.
+- Для скриптів: перетворення цілого файлу рядків, керування розкладами та читання світлофора.
+
+@@ar
+الجديد منذ 26.12.16:
+
+- عمليات الملفات المجدولة (إصدار 64 بت، معطّلة افتراضياً): نسخ المجلدات ونقلها وحذفها وأرشفتها ونسخها احتياطياً وفق جدول، مع سجل لكل تشغيل.
+- أجهزتي: اربط أجهزتك مرة واحدة برمز QR أو ملف ربط أو رمز من 6 أرقام. تتشارك الأجهزة المرتبطة الحافظة والملاحظات السريعة وتقبل الأوامر من بعضها دون سؤال في كل مرة.
+- تصل الملاحظات السريعة التي تغيّرت على جهاز آخر من تلقاء نفسها، ويمكنك تسجيل الدخول إلى خادم التبادل برمز اقتران لمرة واحدة.
+- تصحيح أكثر أماناً للنص: لم تعد الصورة الكبيرة جداً في الحافظة تضيع، ويتوقف التحويل إذا انتقلت إلى نافذة أخرى.
+- تصحيح آخر كلمة يشمل الكلمة كاملة حتى المسافة السابقة. وفي التثبيتات الجديدة يتبدّل التخطيط وCapsLock أيضاً بعد التصحيح.
+- أوقف كل الاختصارات مؤقتاً من قائمة علبة النظام، واستخدم مفتاح Enter في لوحة الأرقام ضمن الاختصارات.
+- تبقى النوافذ مقروءة وداخل الشاشة عند التكبير ومع اللمس وفي التباين العالي.
+- للسكربتات: تحويل ملف كامل من الأسطر وإدارة الجداول وقراءة إشارة المرور.
+
+@@bn
+26.12.16-এর পর যা নতুন:
+
+- নির্ধারিত ফাইল অপারেশন (64-বিট সংস্করণ, ডিফল্টভাবে বন্ধ): সময়সূচি অনুযায়ী ফোল্ডার কপি, সরানো, মুছে ফেলা, আর্কাইভ ও ব্যাকআপ, সঙ্গে প্রতিটি রানের ইতিহাস।
+- আমার ডিভাইসগুলো: QR ছবি, লিঙ্ক ফাইল বা 6 সংখ্যার কোড দিয়ে একবার ডিভাইস যুক্ত করুন। যুক্ত ডিভাইসগুলো ক্লিপবোর্ড ও দ্রুত নোট ভাগ করে এবং প্রতিবার না জিজ্ঞেস করে একে অপরের কমান্ড নেয়।
+- অন্য ডিভাইসে বদলানো দ্রুত নোট এখন নিজে থেকেই আসে, আর এককালীন জোড়া লাগানোর কোড দিয়ে এক্সচেঞ্জ সার্ভারে সাইন ইন করা যায়।
+- আরও নিরাপদ লেখা সংশোধন: ক্লিপবোর্ডের খুব বড় ছবি আর হারায় না, এবং অন্য উইন্ডোতে গেলে রূপান্তর থেমে যায়।
+- শেষ শব্দ ঠিক করা এখন আগের স্পেস পর্যন্ত পুরো শব্দ নেয়। নতুন ইনস্টলে সংশোধনের পর লেআউট ও CapsLock-ও বদলায়।
+- ট্রে মেনু থেকে সব হটকী থামান, আর শর্টকাটে নামপ্যাডের Enter ব্যবহার করুন।
+- বড় স্কেল, টাচ ও হাই কনট্রাস্টে উইন্ডো পাঠযোগ্য থাকে এবং স্ক্রিনের বাইরে যায় না।
+- স্ক্রিপ্টের জন্য: লাইনের পুরো ফাইল রূপান্তর, সময়সূচি পরিচালনা এবং ট্র্যাফিক লাইট পড়া।
+
+@@zh-hans
+自 26.12.16 以来的新内容：
+
+- 计划的文件操作（64 位版本，默认关闭）：按计划复制、移动、删除、归档和备份文件夹，并保留每次运行的历史记录。
+- 我的设备：用二维码、关联文件或 6 位数字代码一次性关联您的设备。已关联的设备共享剪贴板和快速笔记，并接受彼此的命令，无需每次询问。
+- 在其他设备上修改的快速笔记现在会自动到达；您还可以使用一次性配对码登录交换服务器。
+- 更安全的文本修正：剪贴板中的超大图片不再丢失；如果您切换到其他窗口，转换会停止。
+- 修正最后输入的单词时会处理整个单词，直到前一个空格。新安装在修正后还会切换键盘布局和 CapsLock。
+- 可从托盘菜单暂停所有快捷键，并可在快捷键中使用数字小键盘的 Enter。
+- 在大比例缩放、触控和高对比度下，窗口保持清晰且不会超出屏幕。
+- 面向脚本：转换整个文本行文件、管理计划以及读取指示灯。
+
+@@fr
+Nouveautés depuis la 26.12.16 :
+
+- Opérations de fichiers planifiées (édition 64 bits, désactivées par défaut) : copier, déplacer, supprimer, archiver et sauvegarder des dossiers selon un planning, avec l'historique de chaque exécution.
+- Mes appareils : associez vos appareils une seule fois par QR code, fichier d'association ou code à 6 chiffres. Ils partagent le presse-papiers et les notes rapides et acceptent leurs commandes sans demander à chaque fois.
+- Les notes rapides modifiées sur un autre appareil arrivent d'elles-mêmes, et un code d'association à usage unique permet de se connecter à un serveur d'échange.
+- Correction plus sûre : une très grande image du presse-papiers n'est plus perdue, et la conversion s'arrête si vous changez de fenêtre.
+- La correction du dernier mot prend le mot entier, jusqu'à l'espace précédent. Les nouvelles installations changent aussi la disposition et CapsLock après une correction.
+- Suspendez tous les raccourcis depuis le menu de la zone de notification et utilisez Entrée du pavé numérique.
+- Les fenêtres restent lisibles et à l'écran à grande échelle, au toucher et en contraste élevé.
+- Pour les scripts : convertir un fichier de lignes entier, gérer les plannings et lire le feu tricolore.
+
+@@de
+Neu seit 26.12.16:
+
+- Geplante Dateivorgänge (64-Bit-Version, standardmäßig aus): Ordner nach Zeitplan kopieren, verschieben, löschen, archivieren und sichern, mit Verlauf jeder Ausführung.
+- Meine Geräte: Verknüpfen Sie Ihre Geräte einmal per QR-Bild, Verknüpfungsdatei oder 6-stelligem Code. Sie teilen Zwischenablage und Schnellnotizen und nehmen Befehle voneinander an, ohne jedes Mal zu fragen.
+- Auf einem anderen Gerät geänderte Schnellnotizen kommen von selbst an, und die Anmeldung am Austauschserver geht auch mit einem einmaligen Kopplungscode.
+- Sicherere Textkorrektur: Ein sehr großes Bild in der Zwischenablage geht nicht mehr verloren, und die Umwandlung stoppt, wenn Sie das Fenster wechseln.
+- Die Korrektur des letzten Wortes nimmt das ganze Wort bis zum vorigen Leerzeichen. Neue Installationen stellen danach auch Layout und CapsLock um.
+- Alle Tastenkürzel im Infobereich-Menü pausieren und die Enter-Taste des Ziffernblocks in Kürzeln nutzen.
+- Fenster bleiben bei großer Skalierung, Touch und hohem Kontrast lesbar und auf dem Bildschirm.
+- Für Skripte: eine ganze Datei mit Zeilen umwandeln, Zeitpläne verwalten und die Ampel lesen.
+
+@@hi
+26.12.16 के बाद नया:
+
+- निर्धारित फ़ाइल कार्य (64-बिट संस्करण, डिफ़ॉल्ट रूप से बंद): समय-सारणी पर फ़ोल्डर कॉपी करें, ले जाएँ, हटाएँ, संग्रहित करें और बैकअप लें, हर रन के इतिहास के साथ।
+- मेरे डिवाइस: QR चित्र, लिंक फ़ाइल या 6 अंकों के कोड से अपने डिवाइस एक बार जोड़ें। जुड़े डिवाइस क्लिपबोर्ड और त्वरित नोट्स साझा करते हैं और हर बार पूछे बिना एक-दूसरे के कमांड स्वीकार करते हैं।
+- दूसरे डिवाइस पर बदले गए त्वरित नोट्स अब अपने आप आते हैं, और एक बार के पेयरिंग कोड से एक्सचेंज सर्वर में साइन इन किया जा सकता है।
+- सुरक्षित टेक्स्ट सुधार: क्लिपबोर्ड की बहुत बड़ी तस्वीर अब नहीं खोती, और दूसरी विंडो पर जाने पर रूपांतरण रुक जाता है।
+- अंतिम शब्द का सुधार पिछले स्पेस तक पूरा शब्द लेता है। नए इंस्टॉल में सुधार के बाद लेआउट और CapsLock भी बदलते हैं।
+- ट्रे मेनू से सभी हॉटकी रोकें, और शॉर्टकट में कीपैड का Enter इस्तेमाल करें।
+- बड़े स्केल, टच और हाई कंट्रास्ट में विंडो पढ़ने योग्य और स्क्रीन के भीतर रहती हैं।
+- स्क्रिप्ट के लिए: पंक्तियों की पूरी फ़ाइल बदलना, समय-सारणी प्रबंधित करना और ट्रैफ़िक लाइट पढ़ना।
+
+@@it
+Novità dalla 26.12.16:
+
+- Operazioni sui file pianificate (edizione a 64 bit, disattivate per impostazione predefinita): copia, sposta, elimina, archivia ed esegui il backup delle cartelle secondo una pianificazione, con la cronologia di ogni esecuzione.
+- I miei dispositivi: collega i dispositivi una sola volta con un codice QR, un file di collegamento o un codice di 6 cifre. Condividono appunti e note rapide e accettano i comandi l'uno dell'altro senza chiedere ogni volta.
+- Le note rapide modificate su un altro dispositivo arrivano da sole e puoi accedere a un server di scambio con un codice di abbinamento monouso.
+- Correzione più sicura: un'immagine molto grande negli appunti non va più persa e la conversione si ferma se passi a un'altra finestra.
+- La correzione dell'ultima parola prende la parola intera, fino allo spazio precedente. Le nuove installazioni cambiano anche layout e CapsLock dopo la correzione.
+- Sospendi tutti i tasti rapidi dal menu dell'area di notifica e usa Invio del tastierino numerico.
+- Le finestre restano leggibili e sullo schermo con scala grande, tocco e contrasto elevato.
+- Per gli script: converti un intero file di righe, gestisci le pianificazioni e leggi il semaforo.
+
+@@pt-br
+Novidades desde a 26.12.16:
+
+- Operações de arquivos agendadas (edição de 64 bits, desativadas por padrão): copie, mova, exclua, arquive e faça backup de pastas conforme um agendamento, com o histórico de cada execução.
+- Meus dispositivos: vincule seus dispositivos uma única vez com um código QR, um arquivo de vínculo ou um código de 6 dígitos. Eles compartilham a área de transferência e as notas rápidas e aceitam comandos uns dos outros sem perguntar toda vez.
+- As notas rápidas alteradas em outro dispositivo chegam sozinhas, e você pode entrar em um servidor de troca com um código de pareamento de uso único.
+- Correção mais segura: uma imagem muito grande na área de transferência não se perde mais, e a conversão para se você mudar de janela.
+- A correção da última palavra pega a palavra inteira, até o espaço anterior. Novas instalações também trocam o layout e o CapsLock após a correção.
+- Pause todas as teclas de atalho pelo menu da bandeja e use o Enter do teclado numérico.
+- As janelas continuam legíveis e dentro da tela em escala grande, com toque e em alto contraste.
+- Para scripts: converta um arquivo inteiro de linhas, gerencie agendamentos e leia o semáforo.
+
+@@es
+Novedades desde la 26.12.16:
+
+- Operaciones de archivos programadas (edición de 64 bits, desactivadas por defecto): copia, mueve, elimina, archiva y respalda carpetas según una programación, con el historial de cada ejecución.
+- Mis dispositivos: vincula tus dispositivos una sola vez con un código QR, un archivo de vínculo o un código de 6 dígitos. Comparten el portapapeles y las notas rápidas y aceptan órdenes entre sí sin preguntar cada vez.
+- Las notas rápidas cambiadas en otro dispositivo llegan solas, y puedes iniciar sesión en un servidor de intercambio con un código de vinculación de un solo uso.
+- Corrección más segura: una imagen muy grande del portapapeles ya no se pierde, y la conversión se detiene si cambias de ventana.
+- La corrección de la última palabra toma la palabra entera, hasta el espacio anterior. Las instalaciones nuevas también cambian la distribución y CapsLock tras corregir.
+- Pausa todos los atajos de teclado desde el menú de la bandeja y usa Intro del teclado numérico.
+- Las ventanas siguen legibles y dentro de la pantalla con escala grande, con uso táctil y en contraste alto.
+- Para scripts: convierte un archivo entero de líneas, gestiona programaciones y lee el semáforo.
+
+@@ur
+26.12.16 کے بعد نیا:
+
+- شیڈول شدہ فائل آپریشنز (64 بٹ ایڈیشن، ابتدائی طور پر بند): شیڈول کے مطابق فولڈرز کاپی، منتقل، حذف، آرکائیو اور بیک اپ کریں، ہر بار چلنے کی تاریخ کے ساتھ۔
+- میرے آلات: QR تصویر، لنک فائل یا 6 ہندسوں کے کوڈ سے اپنے آلات ایک بار جوڑیں۔ منسلک آلات کلپ بورڈ اور فوری نوٹس شیئر کرتے ہیں اور ہر بار پوچھے بغیر ایک دوسرے کی کمانڈز قبول کرتے ہیں۔
+- دوسرے آلے پر بدلے گئے فوری نوٹس اب خود آ جاتے ہیں، اور ایک بار کے جوڑا بنانے کے کوڈ سے ایکسچینج سرور میں سائن ان کیا جا سکتا ہے۔
+- زیادہ محفوظ متن کی درستی: کلپ بورڈ کی بہت بڑی تصویر اب ضائع نہیں ہوتی، اور دوسری ونڈو پر جانے سے تبدیلی رک جاتی ہے۔
+- آخری لفظ کی درستی پچھلی خالی جگہ تک پورا لفظ لیتی ہے۔ نئی تنصیبات میں درستی کے بعد لے آؤٹ اور CapsLock بھی بدلتے ہیں۔
+- ٹرے مینو سے تمام ہاٹ کیز روکیں، اور شارٹ کٹس میں نمبر پیڈ کا Enter استعمال کریں۔
+- بڑے پیمانے، ٹچ اور ہائی کنٹراسٹ میں ونڈوز پڑھنے کے قابل اور اسکرین کے اندر رہتی ہیں۔
+- اسکرپٹس کے لیے: سطروں کی پوری فائل تبدیل کرنا، شیڈول سنبھالنا اور ٹریفک لائٹ پڑھنا۔

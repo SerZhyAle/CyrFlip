@@ -161,7 +161,7 @@ namespace CyrFlip.Tests
         public void ManifestDeclaresAllThreeScreenVerbsWithHonestRiskAndNoRemote()
         {
             AppCommandManifest m = AppCommandManifest.Shipped;
-            Assert.Equal("1.18", m.CliVersion);
+            Assert.Equal("1.27", m.CliVersion);
 
             AppCommandSpec list = m.Find("screen list")!;
             Assert.NotNull(list);

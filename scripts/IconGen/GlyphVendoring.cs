@@ -208,7 +208,7 @@ namespace IconGen
         private static string Escape(string text) => text.Replace("\\", "\\\\").Replace("\"", "\\\"");
 
         /// <summary>
-        /// One <c>&lt;path d&gt;</c>, optionally inside a <c>&lt;g transform&gt;</c> made of translate and scale
+        /// One or more <c>&lt;path d&gt;</c> (see <see cref="CanMergePaths"/>), optionally inside a <c>&lt;g transform&gt;</c> made of translate and scale
         /// (the two files the exporter normalised into the ink box). Two rendering attributes are honoured:
         /// <c>fill-rule</c> (<c>nonzero</c>, SVG's default, or <c>evenodd</c>), read from the path or, failing
         /// that, an element above it - a glyph drawn with the wrong rule fills or punches its overlaps the wrong
@@ -228,7 +228,7 @@ namespace IconGen
                 if (name != "svg" && name != "path" && name != "g") { problem = "element <" + name + "> is not supported"; return false; }
             }
             MatchCollection paths = Regex.Matches(svg, @"<path\b[^>]*?\bd\s*=\s*""([^""]*)""", RegexOptions.Singleline);
-            if (paths.Count != 1) { problem = "expected exactly one <path>, found " + paths.Count; return false; }
+            if (paths.Count == 0) { problem = "no <path>"; return false; }
             if (Regex.IsMatch(svg, @"opacity|<path[^>]*transform")) { problem = "opacity or a path transform is not supported"; return false; }
             foreach (Match rule in Regex.Matches(svg, @"fill-rule\s*=\s*""([^""]*)"""))
                 if (rule.Groups[1].Value != "evenodd" && rule.Groups[1].Value != "nonzero")
@@ -238,7 +238,8 @@ namespace IconGen
             Match chosen = own.Success ? own : inherited;
             evenOdd = chosen.Success && chosen.Groups[1].Value == "evenodd";
             if (!TryReadPaint(svg, out strokeWidth, out problem)) return false;
-            pathData = Regex.Replace(paths[0].Groups[1].Value.Trim(), @"\s+", " ");
+            if (paths.Count > 1 && !CanMergePaths(svg, paths, evenOdd, out problem)) return false;
+            pathData = Regex.Replace(string.Join(" ", paths.Cast<Match>().Select(p => p.Groups[1].Value.Trim())), @"\s+", " ");
 
             Match group = Regex.Match(svg, @"<g\b[^>]*\btransform\s*=\s*""([^""]*)""");
             if (!group.Success) return true;
@@ -255,6 +256,28 @@ namespace IconGen
             if (Regex.Replace(group.Groups[1].Value, @"(translate|scale)\s*\([^)]*\)|\s", "").Length != 0)
             { problem = "group transform other than translate and scale"; return false; }
             matrix = m;
+            return true;
+        }
+
+        /// <summary>
+        /// Several <c>&lt;path&gt;</c> elements become the subpaths of one record only where that draws the same
+        /// picture: each filled (no outline), the nonzero rule, no group or root paint shared between them, and each
+        /// starting with an absolute <c>M</c> (a later relative <c>m</c> would move from the previous subpath).
+        /// Overlapping paths must also wind the same way, or nonzero punches a hole - that is not checked here.
+        /// </summary>
+        private static bool CanMergePaths(string svg, MatchCollection paths, bool evenOdd, out string problem)
+        {
+            problem = "";
+            if (evenOdd) { problem = "several paths with fill-rule evenodd are not supported"; return false; }
+            if (Regex.IsMatch(svg, @"<g\b|<svg\b[^>]*\b(fill|stroke)\s*="))
+            { problem = "several paths with a group or a root paint are not supported"; return false; }
+            foreach (Match tag in Regex.Matches(svg, @"<path\b[^>]*>", RegexOptions.Singleline))
+            {
+                if (!TryReadPaint(tag.Value, out float width, out problem)) return false;
+                if (width > 0f) { problem = "several paths with an outline are not supported"; return false; }
+            }
+            if (paths.Cast<Match>().Any(p => !p.Groups[1].Value.TrimStart().StartsWith("M", StringComparison.Ordinal)))
+            { problem = "several paths need each one to start with an absolute M"; return false; }
             return true;
         }
 

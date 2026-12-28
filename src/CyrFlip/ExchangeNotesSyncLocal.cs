@@ -43,6 +43,12 @@ namespace CyrFlip
         /// <summary>For tests: the state itself. Read it only while no pass runs.</summary>
         internal ExchangeNotesSyncState State => _state;
 
+        /// <summary>The last synced account revision for <paramref name="entryId"/>, or -1 when bound to another entry.</summary>
+        public long KnownRevision(string entryId)
+        {
+            lock (_gate) return string.Equals(_state.EntryId, entryId, StringComparison.Ordinal) ? _state.NotesRevision : -1;
+        }
+
         public bool PassRunning
         {
             get { lock (_gate) return _passRunning; }
@@ -200,8 +206,8 @@ namespace CyrFlip
 
         public QuickNote? Find(Guid id) => OnOwner(() => _service.CloneOf(id));
 
-        public bool ApplyRemote(QuickNote note)
-            => OnOwner(() => !_ledger.IsMarkPending(note.Id) && _service.ApplyRemote(note));
+        public bool ApplyRemote(QuickNote note, bool restoreDeleted = false)
+            => OnOwner(() => !_ledger.IsMarkPending(note.Id) && _service.ApplyRemote(note, restoreDeleted));
 
         public bool DeleteRemote(Guid id, bool evenIfEdited)
             => OnOwner(() => (evenIfEdited || !_ledger.IsMarkPending(id)) && _service.DeleteRemote(id, evenIfEdited));

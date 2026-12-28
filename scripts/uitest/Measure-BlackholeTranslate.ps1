@@ -40,14 +40,14 @@ $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Import-Module (Join-Path $repo 'scripts\checks\CheckVerdict.psm1') -Force
 Set-CheckSubject 'uitest/Measure-BlackholeTranslate'
 
-$exe = if ($ExePath) { $ExePath } else { Join-Path $repo "src\CyrFlip\bin\$Configuration\net48\CyrFlip.exe" }
-if (-not (Test-Path -LiteralPath $exe)) {
+$exe = if ($ExePath) { $ExePath } else { Join-Path $repo "src\CyrFlip\bin\$Configuration\net48\CyrFlip_x86.exe" }
+if ((Test-FileDoPaths -Path $exe)[$exe] -eq 'none') {
     Add-CheckFinding -Severity notverified -Name 'not-built' -Reason "no build at $exe"
     Complete-Check
 }
 $exe = (Resolve-Path -LiteralPath $exe).Path
-$ps51 = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-if (-not (Test-Path -LiteralPath $ps51)) {
+$ps51 = Join-Path $env:SystemRoot 'SysWOW64\WindowsPowerShell\v1.0\powershell.exe'
+if ((Test-FileDoPaths -Path $ps51)[$ps51] -eq 'none') {
     Add-CheckFinding -Severity notverified -Name 'no-windows-powershell' -Reason 'the net48 exe is loaded by Windows PowerShell 5.1, which is missing'
     Complete-Check
 }
@@ -57,7 +57,8 @@ $cpu = if ($sysInfo -and $sysInfo.processorName) { ([string]$sysInfo.processorNa
 $ramBytes = if ($sysInfo -and $sysInfo.totalPhysicalBytes) { [double]$sysInfo.totalPhysicalBytes } else { [double](Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory }
 $ramGb = [math]::Round($ramBytes / 1GB, 1)
 Write-Host "machine: $env:COMPUTERNAME | $cpu | $ramGb GB | Windows $([Environment]::OSVersion.Version)"
-Write-Host "exe:     $exe $((Get-Item $exe).VersionInfo.FileVersion)"
+$exeVersion = (Get-FileDoFileVersion -Path $exe).FileVersion
+Write-Host "exe:     $exe $exeVersion"
 
 $probe = @'
 param($Exe, [string]$BlackholeUrl, [int]$CancelAfterMs, [int]$RunSilent)
@@ -169,11 +170,11 @@ finally {
 '@
 
 $work = Join-Path ([IO.Path]::GetTempPath()) ('CyrFlip-sc29-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
-New-Item -ItemType Directory -Path $work | Out-Null
+New-FileDoDirectory -Path $work -Permanent
 $total = [Diagnostics.Stopwatch]::StartNew()
 try {
     $probeFile = Join-Path $work 'sc29-probe.ps1'
-    Set-Content -Path $probeFile -Value $probe -Encoding UTF8
+    Write-FileDoText -Path $probeFile -Content ($probe + [Environment]::NewLine) -Bom:($PSVersionTable.PSVersion.Major -lt 6)
     $lines = & $ps51 -NoProfile -ExecutionPolicy Bypass -File $probeFile -Exe $exe -BlackholeUrl $BlackholeUrl -CancelAfterMs $CancelAfterMs -RunSilent ([int]$WithSilent.IsPresent) 2>&1
     $exitCode = $LASTEXITCODE
     if ($exitCode -ne 0) {
@@ -230,12 +231,12 @@ try {
 
     if ($OutJson) {
         $dir = Split-Path -Parent $OutJson
-        if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }
+        if ($dir) { New-FileDoDirectory -Path $dir -Permanent }
         [ordered]@{
             scene = 'SC29'; machine = $env:COMPUTERNAME; cpu = $cpu; ramGb = $ramGb
-            exe = (Get-Item $exe).VersionInfo.FileVersion; measuredAt = (Get-Date).ToUniversalTime().ToString('o')
+            exe = $exeVersion; measuredAt = (Get-Date).ToUniversalTime().ToString('o')
             rows = @($rows)
-        } | ConvertTo-Json -Depth 4 | Set-Content -Path $OutJson -Encoding UTF8
+        } | ConvertTo-Json -Depth 4 | ForEach-Object { Write-FileDoText -Path $OutJson -Content ($_ + [Environment]::NewLine) -Bom:($PSVersionTable.PSVersion.Major -lt 6) }
     }
 }
 finally {

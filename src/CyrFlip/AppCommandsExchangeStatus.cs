@@ -59,12 +59,13 @@ namespace CyrFlip
             }
 
             // Every function goes through the module: with it off none is on, whatever the function's own switch remembers.
+            bool remoteCommandsOn = config.EnableExchangeClipboard && (config.RemoteCommandsListen || config.IsPersonalMode);
             var functions = new List<string>();
             if (config.EnableExchangeClipboard)
             {
                 functions.Add("clipboard");
                 if (NotesSyncGate.Live(config)) functions.Add("notes");
-                if (config.RemoteCommandsListen) functions.Add("commands");
+                if (remoteCommandsOn) functions.Add("commands");
                 if (config.ExchangeClipboardAccounts.Any(ExchangeSettingsStandardService.Offered)) functions.Add("settings-standard");
             }
 
@@ -75,6 +76,7 @@ namespace CyrFlip
             {
                 ["connected"] = anyConnected,
                 ["moduleOn"] = config.EnableExchangeClipboard,
+                ["remoteCommands"] = remoteCommandsOn,
                 ["server"] = effectiveServer,
                 ["since"] = effectiveSince,
                 ["sinceUtc"] = effectiveSince,
@@ -106,6 +108,7 @@ namespace CyrFlip
                 case RemoteStreamState.ServerWithout: return "server-without";
                 case RemoteStreamState.NeedsSignIn: return "needs-sign-in";
                 case RemoteStreamState.Retrying: return "retrying";
+                case RemoteStreamState.SessionReplaced: return "session-replaced";
                 default: return "disconnected";
             }
         }

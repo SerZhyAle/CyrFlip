@@ -123,6 +123,12 @@ namespace CyrFlip
         /// finalize the recording.
         /// </summary>
         public const string EncodeFailed = "encode-failed";
+        /// <summary>
+        /// Matching Share Manager / viewer (ticket CYRFLP-0579, exit 10): the server's certificate is not trusted
+        /// by Windows and does not match the caller-supplied <c>--fingerprint</c> (or none was given); refused
+        /// before any credential leaves this PC.
+        /// </summary>
+        public const string UntrustedCert = "untrusted-cert";
     }
 
     /// <summary>The exit codes of CLI-EVENT-STREAM rule 11 as APP-COMMANDS rule 11 places them.</summary>
@@ -198,10 +204,10 @@ namespace CyrFlip
         /// <summary>With answer data - the members a verb knows at hand-off (ticket S0121: <c>kind</c> and <c>sizeBytes</c> of a started send).</summary>
         public static AppCommandResponse Accepted(string message, Dictionary<string, object>? data)
             => new AppCommandResponse { Status = "accepted", ExitCode = AppCommandExit.Done, Message = message, Data = data };
-        public static AppCommandResponse Refused(string reason, int exitCode, string message)
-            => new AppCommandResponse { Status = "refused", ExitCode = exitCode, Reason = reason, Message = message };
-        public static AppCommandResponse Failed(string reason, int exitCode, string message)
-            => new AppCommandResponse { Status = "failed", ExitCode = exitCode, Reason = reason, Message = message };
+        public static AppCommandResponse Refused(string reason, int exitCode, string message, Dictionary<string, object>? data = null)
+            => new AppCommandResponse { Status = "refused", ExitCode = exitCode, Reason = reason, Message = message, Data = data };
+        public static AppCommandResponse Failed(string reason, int exitCode, string message, Dictionary<string, object>? data = null)
+            => new AppCommandResponse { Status = "failed", ExitCode = exitCode, Reason = reason, Message = message, Data = data };
         public static AppCommandResponse BusyNow(string message)
             => new AppCommandResponse { Status = "busy", ExitCode = AppCommandExit.NotReady, Reason = AppCommandReasons.Busy, Message = message };
     }

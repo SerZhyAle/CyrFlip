@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Sza.UiKit.Model;
@@ -21,6 +22,8 @@ namespace CyrFlip.Modern.Ui
     internal static class SettingsToolPages
     {
         private static bool _registered;
+        private static readonly ConditionalWeakTable<SettingsShellSession, TrafficLightPage> TrafficLightPages =
+            new ConditionalWeakTable<SettingsShellSession, TrafficLightPage>();
 
         internal static void EnsureRegistered()
         {
@@ -28,7 +31,7 @@ namespace CyrFlip.Modern.Ui
             _registered = true;
             SettingsShell.Register(SettingsPageKey.Graphics, Graphics);
             SettingsShell.Register(SettingsPageKey.Launcher, s => new LauncherPage(s).Build());
-            SettingsShell.Register(SettingsPageKey.TrafficLight, s => new TrafficLightPage(s).Build());
+            SettingsShell.Register(SettingsPageKey.TrafficLight, s => TrafficLightPages.GetValue(s, static session => new TrafficLightPage(session)).Build());
             SettingsShell.Register(SettingsPageKey.ExchangeServer, s => new ExchangeServerPage(s).Build());
         }
 
@@ -66,7 +69,7 @@ namespace CyrFlip.Modern.Ui
             {
                 var dialog = new Microsoft.Win32.OpenFolderDialog
                 {
-                    Title = s.T("Folder for screen region captures"),
+                    Title = s.T("Folder for screenshots"),
                 };
                 string shown = ScreenshotFolderShown(s.Config);
                 if (!string.IsNullOrWhiteSpace(shown) && Directory.Exists(shown))
@@ -86,13 +89,16 @@ namespace CyrFlip.Modern.Ui
                 "The screen freezes, you drag a rectangle with the mouse, and the picture is on the clipboard at once. Esc or the right button cancels. One chord cannot belong to two CyrFlip actions.",
                 SettingsAreas.Graphics, c => c.EnableScreenshotHotkey, (c, v) => c.EnableScreenshotHotkey = v);
 
-            var regionHotkey = new ShortcutSetting("setting.screenshot-hotkey", s.T("Screen region capture"))
+            var regionHotkey = new ShortcutSetting("setting.screenshot-hotkey", s.T("Shortcut"))
             {
-                Description = s.T("The screen freezes, you drag a rectangle with the mouse, and the picture is on the clipboard at once. Esc or the right button cancels. One chord cannot belong to two CyrFlip actions."),
+                Description = "",
+                Keywords = new[] { s.T("Screen region capture") },
                 Apply = ApplyMode.AtOnce,
                 Read = () => s.Config.ScreenshotHotkey,
-                Write = _ => s.Request(SettingsAreas.ScreenshotHotkeyEdit, null),
+                Write = chord => s.Request(SettingsAreas.ScreenshotHotkeyEdit, chord),
                 Format = HotkeySpecHelper.FormatKeyChord,
+                Check = v => HotkeySpecHelper.ValidateChord(v, s.Config.UiLanguage, allowEmpty: false),
+                CaptureChanged = HotkeySpecHelper.SetInlineCaptureSuspended,
                 Display = v => string.IsNullOrEmpty(v) ? s.T("Not assigned") : v,
             };
 
@@ -105,7 +111,7 @@ namespace CyrFlip.Modern.Ui
                 "On by default: a capture also becomes a PNG in the folder below, so it survives the clipboard. Switch this off to use the clipboard only.",
                 SettingsAreas.Graphics, c => c.ScreenshotSaveEnabled, (c, v) => c.ScreenshotSaveEnabled = v);
 
-            var folderInfo = GateSave(new InfoSetting("setting.screenshot-folder", s.T("Folder for screen region captures"))
+            var folderInfo = GateSave(new InfoSetting("setting.screenshot-folder", s.T("Folder for screenshots"))
             {
                 Description = s.T("The saved pictures go here; by default it is the Windows Screenshots folder."),
                 Value = () => ScreenshotFolderShown(s.Config),
@@ -129,13 +135,16 @@ namespace CyrFlip.Modern.Ui
                 "Works while saving captures to a folder is on. It opens the folder CyrFlip writes the captures into. One chord cannot be given to two CyrFlip actions.",
                 SettingsAreas.Graphics, c => c.EnableScreenshotFolderHotkey, (c, v) => c.EnableScreenshotFolderHotkey = v));
 
-            var folderHotkey = GateSave(new ShortcutSetting("setting.screenshot-folder-hotkey", s.T("Open the screenshots folder"))
+            var folderHotkey = GateSave(new ShortcutSetting("setting.screenshot-folder-hotkey", s.T("Shortcut"))
             {
-                Description = s.T("Works while saving captures to a folder is on. It opens the folder CyrFlip writes the captures into. One chord cannot be given to two CyrFlip actions."),
+                Description = "",
+                Keywords = new[] { s.T("Open the screenshots folder") },
                 Apply = ApplyMode.AtOnce,
                 Read = () => s.Config.ScreenshotFolderHotkey,
-                Write = _ => s.Request(SettingsAreas.ScreenshotFolderHotkeyEdit, null),
+                Write = chord => s.Request(SettingsAreas.ScreenshotFolderHotkeyEdit, chord),
                 Format = HotkeySpecHelper.FormatKeyChord,
+                Check = v => HotkeySpecHelper.ValidateChord(v, s.Config.UiLanguage, allowEmpty: false),
+                CaptureChanged = HotkeySpecHelper.SetInlineCaptureSuspended,
                 Display = v => string.IsNullOrEmpty(v) ? s.T("Not assigned") : v,
             });
 
@@ -144,13 +153,16 @@ namespace CyrFlip.Modern.Ui
                 "One press: every display is captured as one picture, straight to the clipboard. Nothing freezes on the screen.",
                 SettingsAreas.Graphics, c => c.EnableScreenshotFullHotkey, (c, v) => c.EnableScreenshotFullHotkey = v);
 
-            var fullHotkey = new ShortcutSetting("setting.screenshot-full-hotkey", s.T("Full screen capture"))
+            var fullHotkey = new ShortcutSetting("setting.screenshot-full-hotkey", s.T("Shortcut"))
             {
-                Description = s.T("One press: every display is captured as one picture, straight to the clipboard. Nothing freezes on the screen."),
+                Description = "",
+                Keywords = new[] { s.T("Full screen capture") },
                 Apply = ApplyMode.AtOnce,
                 Read = () => s.Config.ScreenshotFullHotkey,
-                Write = _ => s.Request(SettingsAreas.ScreenshotFullHotkeyEdit, null),
+                Write = chord => s.Request(SettingsAreas.ScreenshotFullHotkeyEdit, chord),
                 Format = HotkeySpecHelper.FormatKeyChord,
+                Check = v => HotkeySpecHelper.ValidateChord(v, s.Config.UiLanguage, allowEmpty: false),
+                CaptureChanged = HotkeySpecHelper.SetInlineCaptureSuspended,
                 Display = v => string.IsNullOrEmpty(v) ? s.T("Not assigned") : v,
             };
 
@@ -160,7 +172,7 @@ namespace CyrFlip.Modern.Ui
 
             var annotateEnabled = s.Option("setting.screenshot-annotate",
                 "Draw on screen captures",
-                "After the capture the frozen picture stays on the screen, ready for your ovals, rectangles, lines and arrows.",
+                "Draw on the frozen capture: shapes and arrows, pen, highlighter, mosaic or blur to hide details, text callouts and numbered step badges.",
                 SettingsAreas.Graphics, c => c.EnableScreenshotAnnotate, (c, v) => c.EnableScreenshotAnnotate = v);
 
             var annotateAreaChordEnabled = GateAnnotate(s.Option("group.graphics-annotate",
@@ -168,13 +180,16 @@ namespace CyrFlip.Modern.Ui
                 "Capture a selected region and draw on it. One chord cannot belong to two CyrFlip actions.",
                 SettingsAreas.Graphics, c => c.EnableScreenshotAnnotateAreaHotkey, (c, v) => c.EnableScreenshotAnnotateAreaHotkey = v));
 
-            var annotateAreaHotkey = GateAnnotate(new ShortcutSetting("setting.screenshot-annotate-area-hotkey", s.T("Area capture with drawing"))
+            var annotateAreaHotkey = GateAnnotate(new ShortcutSetting("setting.screenshot-annotate-area-hotkey", s.T("Shortcut"))
             {
-                Description = s.T("Capture a selected region and draw on it. One chord cannot belong to two CyrFlip actions."),
+                Description = "",
+                Keywords = new[] { s.T("Area capture with drawing") },
                 Apply = ApplyMode.AtOnce,
                 Read = () => s.Config.ScreenshotAnnotateAreaHotkey,
-                Write = _ => s.Request(SettingsAreas.ScreenshotAnnotateAreaHotkeyEdit, null),
+                Write = chord => s.Request(SettingsAreas.ScreenshotAnnotateAreaHotkeyEdit, chord),
                 Format = HotkeySpecHelper.FormatKeyChord,
+                Check = v => HotkeySpecHelper.ValidateChord(v, s.Config.UiLanguage, allowEmpty: false),
+                CaptureChanged = HotkeySpecHelper.SetInlineCaptureSuspended,
                 Display = v => string.IsNullOrEmpty(v) ? s.T("Not assigned") : v,
             });
 
@@ -183,13 +198,16 @@ namespace CyrFlip.Modern.Ui
                 "Capture every display as one picture and draw on it. One chord cannot belong to two CyrFlip actions.",
                 SettingsAreas.Graphics, c => c.EnableScreenshotFullAnnotateHotkey, (c, v) => c.EnableScreenshotFullAnnotateHotkey = v));
 
-            var annotateFullHotkey = GateAnnotate(new ShortcutSetting("setting.screenshot-full-annotate-hotkey", s.T("Full screen capture with drawing"))
+            var annotateFullHotkey = GateAnnotate(new ShortcutSetting("setting.screenshot-full-annotate-hotkey", s.T("Shortcut"))
             {
-                Description = s.T("Capture every display as one picture and draw on it. One chord cannot belong to two CyrFlip actions."),
+                Description = "",
+                Keywords = new[] { s.T("Full screen capture with drawing") },
                 Apply = ApplyMode.AtOnce,
                 Read = () => s.Config.ScreenshotFullAnnotateHotkey,
-                Write = _ => s.Request(SettingsAreas.ScreenshotFullAnnotateHotkeyEdit, null),
+                Write = chord => s.Request(SettingsAreas.ScreenshotFullAnnotateHotkeyEdit, chord),
                 Format = HotkeySpecHelper.FormatKeyChord,
+                Check = v => HotkeySpecHelper.ValidateChord(v, s.Config.UiLanguage, allowEmpty: false),
+                CaptureChanged = HotkeySpecHelper.SetInlineCaptureSuspended,
                 Display = v => string.IsNullOrEmpty(v) ? s.T("Not assigned") : v,
             });
 
@@ -265,7 +283,7 @@ namespace CyrFlip.Modern.Ui
         {
             var master = new BoolSetting("setting.launcher-enabled", T("Enable quick launch"))
             {
-                Description = T("Adds a scenario submenu to the tray menu and tasks to the taskbar Jump List (right-click the CyrFlip taskbar icon). Scenarios are stored one XML file each and are kept when the feature is switched off."),
+                Description = T("Adds a scenario submenu to the tray and a taskbar icon (left-click opens the list, right-click opens the taskbar task list). While off, CyrFlip adds no tray entry or taskbar icon; saved scenarios stay on disk."),
                 Apply = ApplyMode.AtOnce,
                 Read = () => _s.Config.EnableScenarioLauncher,
                 Write = v => _s.Request(SettingsAreas.LauncherEnabled, v),
@@ -298,8 +316,9 @@ namespace CyrFlip.Modern.Ui
                 {
                     new ListColumn<LauncherScenario>("name", T("Name"), sc => sc.Name)
                     {
-                        MinWidth = 140,
-                        Weight = 1.2,
+                        // The name tells the scenarios apart, so it takes the most width; the user can drag the dividers.
+                        MinWidth = 240,
+                        Weight = 3.0,
                         Required = true,
                     },
                     new ListColumn<LauncherScenario>("shortcut", T("Shortcut"), sc => sc.Hotkey)
@@ -310,26 +329,26 @@ namespace CyrFlip.Modern.Ui
                     },
                     new ListColumn<LauncherScenario>("path", T("Path"), sc => sc.IsYtDlp ? "yt-dlp" : sc.Path)
                     {
-                        MinWidth = 180,
-                        Weight = 1.8,
+                        MinWidth = 120,
+                        Weight = 1.2,
                         LtrValue = true,
                     },
                     new ListColumn<LauncherScenario>("args", T("Arguments"), sc => sc.IsYtDlp ? sc.YtDlpFormat : sc.Arguments)
                     {
-                        MinWidth = 100,
-                        Weight = 0.9,
+                        MinWidth = 85,
+                        Weight = 0.6,
                         LtrValue = true,
                     },
                     new ListColumn<LauncherScenario>("workdir", T("Working folder"), sc => sc.IsYtDlp ? sc.YtDlpOutputFolder : sc.WorkingDirectory)
                     {
                         MinWidth = 100,
-                        Weight = 0.9,
+                        Weight = 0.6,
                         LtrValue = true,
                     },
                     new ListColumn<LauncherScenario>("admin", T("Admin"), sc => sc.RunAsAdmin ? T("Yes") : "")
                     {
-                        MinWidth = 60,
-                        Weight = 0.4,
+                        MinWidth = 55,
+                        Weight = 0.3,
                     },
                 },
                 Commands = new[]
@@ -362,6 +381,7 @@ namespace CyrFlip.Modern.Ui
             var listRow = new ListSetting("setting.launcher-list", T("Scenarios"))
             {
                 List = list,
+                SearchOnlyCaption = true,
                 EnabledWhen = () => _s.Config.EnableScenarioLauncher,
                 DisabledReason = OffReason,
             };
@@ -373,10 +393,6 @@ namespace CyrFlip.Modern.Ui
                 {
                     _s.Group("launcher/enable", "Enable",
                         master,
-                        SettingsCorePages.Note(_s, "launcher.taskbar-note",
-                            "Taskbar button: left-click for the scenario list, right-click for the Windows Jump List."),
-                        SettingsCorePages.Note(_s, "launcher.off-note",
-                            "While the switch is off, CyrFlip behaves exactly as before - no tray entry and no Jump List tasks."),
                         SettingsCorePages.Note(_s, "launcher.shortcut-note",
                             "A global shortcut runs the scenario from anywhere: assign it with the Shortcut button or the row's context menu.")),
                     _s.Group("launcher/scenarios", "Scenarios",
@@ -384,8 +400,257 @@ namespace CyrFlip.Modern.Ui
                         listRow,
                         SettingsCorePages.Note(_s, "launcher.shortcuts-hint",
                             "Double-click or Enter runs, F2 edits, Delete removes. Importing from OneClickRunner copies the scenarios and never changes the source files.")),
+                    ScheduledGroup(),
                 },
             };
+        }
+
+        // ---- Scheduled file operations (CYRFLP-0254): the switch of the worker and the ways into its windows ----
+
+        private string ScheduledOffReason()
+            => SettingsTextFeaturePages.WhileOffReason(_s, _s.Config.ScheduledWorkerEnabled, "Run scheduled file operations");
+
+        private TSetting GateScheduled<TSetting>(TSetting row) where TSetting : SettingBase
+        {
+            row.EnabledWhen = () => _s.Config.ScheduledWorkerEnabled;
+            row.DisabledReason = ScheduledOffReason;
+            return row;
+        }
+
+        private SettingGroup ScheduledGroup()
+        {
+            var master = new BoolSetting("setting.scheduled-enabled", T("Run scheduled file operations"))
+            {
+                Description = T("Copy, move, delete, archive and back up folders on a schedule while CyrFlip runs.") + " "
+                    + T("The list and windows are the same as in Fast Media Sorter.") + " "
+                    + T("The shared list is stored in this folder:") + @" %USERPROFILE%\SZA\ScheduledOperations\ "
+                    + T("While off, CyrFlip starts no scheduler and never reads the list."),
+                Apply = ApplyMode.AtOnce,
+                Read = () => _s.Config.ScheduledWorkerEnabled,
+                Write = v => _s.Commit(SettingsAreas.Scheduled, c => c.ScheduledWorkerEnabled = v),
+            };
+
+            var openManager = GateScheduled(SettingsCorePages.Button(s: _s, id: "setting.scheduled-open", caption: "Open scheduled operations",
+                glyph: AppGlyphs.Run, description: "",
+                run: _ => { _s.Request(SettingsAreas.ScheduledManagerOpen, null); return Task.CompletedTask; },
+                canRun: () => _s.Config.ScheduledWorkerEnabled));
+
+            var openJournal = GateScheduled(SettingsCorePages.Button(s: _s, id: "setting.scheduled-journal", caption: "Open the history",
+                glyph: AppGlyphs.Run, description: "",
+                run: _ => { _s.Request(SettingsAreas.ScheduledJournalOpen, null); return Task.CompletedTask; },
+                canRun: () => _s.Config.ScheduledWorkerEnabled));
+
+            var openRemote = GateScheduled(SettingsCorePages.Button(s: _s, id: "setting.scheduled-remote-open", caption: "Remote schedules...",
+                glyph: AppGlyphs.Run,
+                description: "List, edit, run, pause, delete and view history of schedules on another online device of your exchange account.",
+                run: _ => { _s.Request(SettingsAreas.ScheduledRemoteOpen, null); return Task.CompletedTask; },
+                canRun: () => _s.Config.ScheduledWorkerEnabled));
+
+            var remoteConsent = GateScheduled(new ChoiceSetting("setting.scheduled-remote-consent", T("Requests to manage schedules from other devices"))
+            {
+                Description = T("Decides what CyrFlip does when another device of your exchange account asks to change or run scheduled operations here."),
+                Style = ChoiceStyle.DropDown,
+                Apply = ApplyMode.AtOnce,
+                Choices = () => new[]
+                {
+                    new ChoiceItem(AppConfig.ScheduledRemoteConsentAsk, T("Ask every time")),
+                    new ChoiceItem(AppConfig.ScheduledRemoteConsentAlways, T("Always allow")),
+                    new ChoiceItem(AppConfig.ScheduledRemoteConsentNever, T("Never allow")),
+                },
+                Read = () => AppConfig.NormalizeScheduledRemoteConsent(_s.Config.ScheduledRemoteConsent),
+                Write = v => _s.Commit(SettingsAreas.Scheduled, c => c.ScheduledRemoteConsent = AppConfig.NormalizeScheduledRemoteConsent(v)),
+            });
+
+            var chordEnabled = GateScheduled(new BoolSetting("setting.scheduled-chord", T("Scheduled operations"))
+            {
+                Description = T("Opens the scheduled operations window from anywhere."),
+                Apply = ApplyMode.AtOnce,
+                Read = () => _s.Config.EnableScheduledManagerHotkey,
+                Write = v => _s.Commit(SettingsAreas.Scheduled, c => c.EnableScheduledManagerHotkey = v),
+            });
+
+            var hotkey = GateScheduled(new ShortcutSetting("setting.scheduled-hotkey", T("Shortcut"))
+            {
+                Description = "",
+                Keywords = new[] { T("Scheduled operations") },
+                Apply = ApplyMode.AtOnce,
+                Read = () => _s.Config.ScheduledManagerHotkey,
+                Write = chord => _s.Request(SettingsAreas.ScheduledHotkeyEdit, chord),
+                Format = HotkeySpecHelper.FormatKeyChord,
+                Check = v => HotkeySpecHelper.ValidateChord(v, _s.Config.UiLanguage, allowEmpty: false),
+                CaptureChanged = HotkeySpecHelper.SetInlineCaptureSuspended,
+                Display = v => string.IsNullOrEmpty(v) ? T("Not assigned") : v,
+            });
+
+            // SIBLING-INVOCATION rule 3: FileDO absent is one "get it" offer - winget, then a direct download. Off,
+            // FileDO is not looked for (the first condition short-circuits).
+            bool FileDoMissing() => _s.Config.ScheduledWorkerEnabled && !CyrFlip.Modern.Host.FileDoFinder.Shared.Installed;
+            var fileDoNote = new InfoSetting("launcher.scheduled-filedo", "")
+            {
+                Value = () => T("FileDO is not installed, so filling free space, backups and restoring them cannot run.") + " "
+                    + T("Install it with: winget install SerZhyAle.FileDO - or download it."),
+                Tone = () => Tone.Warning,
+            };
+            fileDoNote.VisibleWhen = FileDoMissing;
+            var fileDoGet = SettingsCorePages.Button(s: _s, id: "launcher.scheduled-filedo-get", caption: "Download FileDO",
+                glyph: AppGlyphs.Import, description: "",
+                run: _ => { OpenFileDoDownload(); return Task.CompletedTask; });
+            fileDoGet.VisibleWhen = FileDoMissing;
+
+            var serviceSwitch = GateScheduled(new BoolSetting("setting.scheduled-service", T("Run my list when I am not signed in"))
+            {
+                Description = T("Registers a Windows service under your account so scheduled operations run even when you are signed out.") + " "
+                    + T(ScheduledServiceMessages.PasswordHint),
+                Apply = ApplyMode.AtOnce,
+                VisibleWhen = () => !PackageInfo.IsPackaged,
+                Read = () => IsScheduledServiceRegistered(),
+                Write = v =>
+                {
+                    // SCHEDULED-OPERATIONS rule 31: the rights the service gets are explained before registration.
+                    if (v && !SettingsCorePages.Ask(_s, IntPtr.Zero, ScheduledServiceMessages.RightsWarning(x => T(x)), false))
+                    {
+                        _s.Request(SettingsAreas.ScheduledServiceState, null);
+                        return;
+                    }
+                    // Both take the program's folder name; the second argument is the list's folder (default).
+                    RunServiceAction(v ? "register" : "remove", () => v
+                        ? Sza.ScheduledKit.ScheduledServiceRegistration.Register(CyrFlip.Modern.Host.CyrFlipScheduledHost.ProductId)
+                        : Sza.ScheduledKit.ScheduledServiceRegistration.Remove(CyrFlip.Modern.Host.CyrFlipScheduledHost.ProductId));
+                },
+            });
+            serviceSwitch.EnabledWhen = () => _s.Config.ScheduledWorkerEnabled && !_serviceBusy;
+            serviceSwitch.DisabledReason = () => _serviceBusy ? T(ScheduledServiceMessages.Working) : ScheduledOffReason();
+
+            var serviceOutcome = new InfoSetting("launcher.scheduled-service-outcome", "")
+            {
+                Value = () => _serviceOutcome,
+                Tone = () => Tone.Warning,
+            };
+            serviceOutcome.VisibleWhen = () => !PackageInfo.IsPackaged && _serviceOutcome.Length > 0;
+
+            var servicePasswordNote = SettingsCorePages.Note(_s, "launcher.scheduled-service-password-note",
+                "The service needs your new Windows password.",
+                Tone.Warning);
+            servicePasswordNote.VisibleWhen = () => !PackageInfo.IsPackaged && _s.Config.ScheduledWorkerEnabled
+                && Sza.ScheduledKit.ScheduledServiceRegistration.QueryStatus().State == Sza.ScheduledKit.ScheduledServicePageState.CannotLogOn;
+
+            var updateServicePassword = GateScheduled(SettingsCorePages.Button(s: _s, id: "setting.scheduled-service-password", caption: "Update service password",
+                glyph: AppGlyphs.Run, description: "",
+                run: _ =>
+                {
+                    RunServiceAction("password", () => Sza.ScheduledKit.ScheduledServiceRegistration.UpdatePassword(
+                        CyrFlip.Modern.Host.CyrFlipScheduledHost.ProductId));
+                    return Task.CompletedTask;
+                },
+                canRun: () => _s.Config.ScheduledWorkerEnabled && !_serviceBusy && IsScheduledServiceRegistered()));
+            updateServicePassword.VisibleWhen = () => !PackageInfo.IsPackaged && IsScheduledServiceRegistered();
+
+            var removeService = GateScheduled(SettingsCorePages.Button(s: _s, id: "setting.scheduled-service-remove", caption: "Remove service",
+                glyph: AppGlyphs.Run, description: "",
+                run: _ =>
+                {
+                    RunServiceAction("remove", () => Sza.ScheduledKit.ScheduledServiceRegistration.Remove(
+                        CyrFlip.Modern.Host.CyrFlipScheduledHost.ProductId));
+                    return Task.CompletedTask;
+                },
+                canRun: () => _s.Config.ScheduledWorkerEnabled && !_serviceBusy && IsScheduledServiceRegistered()));
+            removeService.VisibleWhen = () => !PackageInfo.IsPackaged && IsScheduledServiceRegistered();
+
+            // CYRFLP-0397: when the schedule switch and an existing exchange account's declared schedule-v1 capability
+            // differ on a server that carries schedule, offer re-sign-in right here without forcing a trip to another page.
+            ExchangeAccountEntry? FirstScheduleReenrollAccount()
+                => _s.Config.EnableExchangeClipboard
+                    ? _s.Config.ExchangeClipboardAccounts.FirstOrDefault(e => e.NeedsScheduleReenroll(_s.Config.DeclareScheduleCapability))
+                    : null;
+
+            var scheduleReenrollNote = new InfoSetting("launcher.scheduled-reenroll-note", "")
+            {
+                Value = () =>
+                {
+                    ExchangeAccountEntry? entry = FirstScheduleReenrollAccount();
+                    return entry != null
+                        ? ExchangeMessages.SignInReason(entry, T, _s.Config.DeclareScheduleCapability).What
+                        : "";
+                },
+                Tone = () => Tone.Warning,
+            };
+            scheduleReenrollNote.VisibleWhen = () => FirstScheduleReenrollAccount() != null;
+
+            var scheduleReenrollBtn = SettingsCorePages.Button(s: _s, id: "launcher.scheduled-reenroll-btn", caption: "Sign in again..",
+                glyph: AppGlyphs.Edit, description: "",
+                run: async ctx =>
+                {
+                    ExchangeAccountEntry? entry = FirstScheduleReenrollAccount();
+                    if (entry == null) return;
+                    IntPtr owner = ctx.Session?.OwnerHandle ?? IntPtr.Zero;
+                    ExchangeAccountEntry? updated = ExchangeAccountDialogSpec.Show(owner, _s.Config.UiLanguage,
+                        _s.Config.ExchangeClipboardAccounts, entry, declareSchedule: _s.Config.DeclareScheduleCapability);
+                    if (updated == null) return;
+                    _s.Config.SaveExchangeAccounts();
+                    _s.Commit(SettingsAreas.ExchangeClipboard, _ => { });
+                    await SettingsToolPages.Refresh(ctx.Session);
+                },
+                canRun: () => FirstScheduleReenrollAccount() != null);
+            scheduleReenrollBtn.VisibleWhen = () => FirstScheduleReenrollAccount() != null;
+
+            return _s.Group("launcher/scheduled", "Scheduled file operations",
+                master, scheduleReenrollNote, scheduleReenrollBtn, fileDoNote, fileDoGet, openManager, openJournal, openRemote, remoteConsent, chordEnabled, hotkey,
+                serviceSwitch, serviceOutcome, servicePasswordNote, updateServicePassword, removeService);
+        }
+
+        private volatile bool _serviceBusy;
+        private volatile string _serviceOutcome = "";
+
+        /// <summary>
+        /// One service action of the person (CYRFLP-0384), off the UI thread: the elevated helper waits for two
+        /// Windows prompts, and the UI thread carries the keyboard hook. A refusal is shown and logged.
+        /// </summary>
+        private void RunServiceAction(string verb, Func<Sza.ScheduledKit.ScheduledServiceResult> action)
+        {
+            if (_serviceBusy) return;
+            _serviceBusy = true;
+            _serviceOutcome = "";
+            _s.Request(SettingsAreas.ScheduledServiceState, null);
+            string language = _s.Config.UiLanguage;
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    var result = action();
+                    Sza.ScheduledKit.ScheduledKitHost.Current.Log($"Scheduled service {verb}: {result.ExitCode} - {result.Message}");
+                    _serviceOutcome = ScheduledServiceMessages.Describe(language, result.Success, result.ExitCode);
+                }
+                catch (Exception ex)
+                {
+                    Sza.ScheduledKit.ScheduledKitHost.Current.Log($"Scheduled service {verb}: {ex.GetType().Name} - {ex.Message}");
+                    _serviceOutcome = ScheduledServiceMessages.Describe(language, false, ex.HResult & 0xFFFF);
+                }
+                finally
+                {
+                    _serviceBusy = false;
+                    _s.Request(SettingsAreas.ScheduledServiceState, null);
+                }
+            });
+        }
+
+        private bool IsScheduledServiceRegistered()
+        {
+            // While the worker is off nothing of the list is read (C15).
+            if (!_s.Config.ScheduledWorkerEnabled) return false;
+            var state = Sza.ScheduledKit.ScheduledServiceRegistration.QueryStatus().State;
+            return state == Sza.ScheduledKit.ScheduledServicePageState.Running
+                || state == Sza.ScheduledKit.ScheduledServicePageState.Starting
+                || state == Sza.ScheduledKit.ScheduledServicePageState.Stopped
+                || state == Sza.ScheduledKit.ScheduledServicePageState.CannotLogOn
+                || state == Sza.ScheduledKit.ScheduledServicePageState.Stopping;
+        }
+
+        private const string FileDoDownloadUrl = "https://github.com/SerZhyAle/FileDO/releases/latest";
+
+        private static void OpenFileDoDownload()
+        {
+            try { using (System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(FileDoDownloadUrl) { UseShellExecute = true })) { } }
+            catch { /* the shell refused: the note beside the button still names the winget command */ }
         }
 
         private static IntPtr Owner(CommandContext ctx) => ctx.Session?.OwnerHandle ?? IntPtr.Zero;
@@ -646,6 +911,9 @@ namespace CyrFlip.Modern.Ui
 
         internal SettingsPage Build()
         {
+            _s.TrafficLightAddSubmit = SubmitFromField;
+            _s.TrafficLightAddCancel = TryCancelAdd;
+
             var master = new BoolSetting("setting.traffic-light", T("Enable the availability traffic light"))
             {
                 Description = T("While off, there is no timer, no shortcut, no tray item and no window, and CyrFlip makes no network checks."),
@@ -654,7 +922,7 @@ namespace CyrFlip.Modern.Ui
                 Write = v => CommitAndPresent(nameof(AppConfig.EnableTrafficLight), c => c.EnableTrafficLight = v),
             };
 
-            var chordEnabled = Gate(new BoolSetting("setting.traffic-light-chord", T("Availability traffic light"))
+            var chordEnabled = Gate(new BoolSetting("setting.traffic-light-chord", T("Shortcut to show the board"))
             {
                 Description = T("Shows the board and gives it focus; press again to hide. On the board: arrows, Enter, F5, Esc."),
                 Apply = ApplyMode.AtOnce,
@@ -662,13 +930,16 @@ namespace CyrFlip.Modern.Ui
                 Write = v => CommitAndPresent(nameof(AppConfig.EnableTrafficLightHotkey), c => c.EnableTrafficLightHotkey = v),
             });
 
-            var hotkey = Gate(new ShortcutSetting("setting.traffic-light-hotkey", T("Availability traffic light"))
+            var hotkey = Gate(new ShortcutSetting("setting.traffic-light-hotkey", T("Shortcut"))
             {
-                Description = T("Shows the board and gives it focus; press again to hide. On the board: arrows, Enter, F5, Esc."),
+                Description = "",
+                Keywords = new[] { T("Availability traffic light"), T("Shortcut to show the board") },
                 Apply = ApplyMode.AtOnce,
                 Read = () => _s.Config.TrafficLightHotkey,
-                Write = _ => _s.Request(SettingsAreas.TrafficLightHotkeyEdit, null),
+                Write = chord => _s.Request(SettingsAreas.TrafficLightHotkeyEdit, chord),
                 Format = HotkeySpecHelper.FormatKeyChord,
+                Check = v => HotkeySpecHelper.ValidateChord(v, _s.Config.UiLanguage, allowEmpty: false),
+                CaptureChanged = HotkeySpecHelper.SetInlineCaptureSuspended,
                 Display = v => string.IsNullOrEmpty(v) ? T("Not assigned") : v,
             });
 
@@ -690,7 +961,7 @@ namespace CyrFlip.Modern.Ui
 
             var tileSize = Gate(new ChoiceSetting("setting.traffic-light-tile-size", T("Tile size:"))
             {
-                Description = T("Microscopic: half-size squares without buttons. Drag any square to move; double-click to open these settings."),
+                Description = T("Microscopic: half-size squares without buttons; drag to move, double-click for settings. Small: bare squares without labels (hover for name). Medium and Large: label and detail."),
                 Style = ChoiceStyle.DropDown,
                 Apply = ApplyMode.AtOnce,
                 Choices = () => new[]
@@ -790,14 +1061,10 @@ namespace CyrFlip.Modern.Ui
                 Gate(new TextSetting("setting.traffic-light-add", T("Address"))
                 {
                     Apply = ApplyMode.AtOnce,
-                    Lines = 2,
+                    Lines = 1,
                     LtrValue = true,
                     Read = () => _addText,
-                    Write = v =>
-                    {
-                        _addText = v ?? "";
-                        if (_adding == null) _addStatus = "";
-                    },
+                    Write = SetAddText,
                 }),
                 Gate(new ActionSetting("trafficlight.add-actions", "")
                 {
@@ -954,6 +1221,33 @@ namespace CyrFlip.Modern.Ui
             NotifyTargetsChanged();
         }
 
+        private void SetAddText(string? value)
+        {
+            _addText = value ?? "";
+            if (_adding == null) _addStatus = "";
+        }
+
+        private bool TryCancelAdd()
+        {
+            if (_adding == null) return false;
+            CancelAdd();
+            return true;
+        }
+
+        private void SubmitFromField(string text, bool details, IPageSession? session)
+        {
+            if (!_s.Config.EnableTrafficLight) return;
+            _addText = text ?? "";
+            var ctx = new CommandContext(Array.Empty<string>(), Array.Empty<object>(), session);
+            _ = RunSubmitAsync(ctx, details);
+        }
+
+        private async Task RunSubmitAsync(CommandContext ctx, bool details)
+        {
+            try { await AddFromFieldAsync(ctx, details).ConfigureAwait(true); }
+            catch (Exception ex) { TrafficLightLog.Fault("add-submit", ex); }
+        }
+
         private void CancelAdd()
         {
             try { _adding?.Cancel(); }
@@ -1103,6 +1397,7 @@ namespace CyrFlip.Modern.Ui
     /// <summary>"Exchange server": clipboard over the exchange server, External control group, standard settings, and shortcuts.</summary>
     internal sealed class ExchangeServerPage
     {
+        private readonly ValueRows _rows = new ValueRows();
         private readonly SettingsShellSession _s;
         private readonly HashSet<string> _selectedStandardGroups;
 
@@ -1165,6 +1460,28 @@ namespace CyrFlip.Modern.Ui
             };
             var remoteOpen = SettingsCorePages.Button(_s, "setting.external-control-open", "Open External control", "", "",
                 _ => { _s.Request(SettingsAreas.ExternalControlOpen, null); return Task.CompletedTask; });
+            var accessMode = new ChoiceSetting(RemoteControlMyDevices.AccessModeId, T("Access mode"))
+            {
+                Style = ChoiceStyle.Radio,
+                Apply = ApplyMode.AtOnce,
+                Choices = () => new[]
+                {
+                    new ChoiceItem(AppConfig.RemoteAccessModePersonal, T("Personal"))
+                    {
+                        AutomationId = RemoteControlMyDevices.AccessModePersonalId,
+                    },
+                    new ChoiceItem(AppConfig.RemoteAccessModeStrict, T("Strict"))
+                    {
+                        AutomationId = RemoteControlMyDevices.AccessModeStrictId,
+                    },
+                },
+                Read = () => AppConfig.NormalizeRemoteAccessMode(_s.Config.RemoteAccessMode),
+                Write = mode => _s.Request(SettingsAreas.RemoteAccessMode, AppConfig.NormalizeRemoteAccessMode(mode)),
+            };
+            var accessModeNote = new InfoSetting(RemoteControlMyDevices.AccessModeNoteId, "")
+            {
+                Value = () => T("Personal mode lets your linked devices open files and run commands without questions. Strict mode asks and checks each permission."),
+            };
 
             var standardRows = new List<SettingBase>
             {
@@ -1181,8 +1498,11 @@ namespace CyrFlip.Modern.Ui
             foreach (SettingsStandardGroup group in SettingsStandard.Groups)
             {
                 string groupId = group.Id;
-                standardRows.Add(Gate(new BoolSetting("setting.exchange-standard-" + groupId, T(group.Caption))
+                standardRows.Add(new BoolSetting("setting.exchange-standard-" + groupId, T(group.Caption))
                 {
+                    // Greyed until an account can use it; with the module on, the note above says which one (CYRFLP-0446).
+                    EnabledWhen = () => _s.Config.EnableExchangeClipboard && ExchangeSettingsStandardService.Usable(_s.Config.ExchangeClipboardAccounts),
+                    DisabledReason = () => _s.Config.EnableExchangeClipboard ? "" : OffReason(),
                     Apply = ApplyMode.AtOnce,
                     Read = () => _selectedStandardGroups.Contains(groupId),
                     Write = v =>
@@ -1190,7 +1510,7 @@ namespace CyrFlip.Modern.Ui
                         if (v) _selectedStandardGroups.Add(groupId);
                         else _selectedStandardGroups.Remove(groupId);
                     },
-                }));
+                });
             }
             standardRows.Add(SettingsCorePages.Note(_s, "exchange.standard-groups-note",
                 "Each group holds the settings of one page. A save keeps only the chosen groups; a read changes only them."));
@@ -1200,13 +1520,16 @@ namespace CyrFlip.Modern.Ui
                 "Sends what the clipboard holds now to the server of every account above. Shipped without a combination: choose one.",
                 SettingsAreas.ExchangeClipboard, c => c.EnableExchangeClipboardSendHotkey, (c, v) => c.EnableExchangeClipboardSendHotkey = v));
 
-            var sendHotkey = Gate(new ShortcutSetting("setting.exchange-clipboard-send-hotkey", T("Send clipboard to server"))
+            var sendHotkey = Gate(new ShortcutSetting("setting.exchange-clipboard-send-hotkey", T("Shortcut"))
             {
-                Description = T("Sends what the clipboard holds now to the server of every account above. Shipped without a combination: choose one."),
+                Description = "",
+                Keywords = new[] { T("Send clipboard to server") },
                 Apply = ApplyMode.AtOnce,
                 Read = () => _s.Config.ExchangeClipboardSendHotkey,
-                Write = _ => _s.Request(SettingsAreas.ExchangeSendHotkeyEdit, null),
+                Write = chord => _s.Request(SettingsAreas.ExchangeSendHotkeyEdit, chord),
                 Format = HotkeySpecHelper.FormatKeyChord,
+                Check = v => HotkeySpecHelper.ValidateChord(v, _s.Config.UiLanguage, allowEmpty: false),
+                CaptureChanged = HotkeySpecHelper.SetInlineCaptureSuspended,
                 Display = v => string.IsNullOrEmpty(v) ? T("Not assigned") : v,
             });
 
@@ -1215,13 +1538,16 @@ namespace CyrFlip.Modern.Ui
                 "Takes the newest value from the servers of your accounts and puts it on the clipboard, ready to paste.",
                 SettingsAreas.ExchangeClipboard, c => c.EnableExchangeClipboardGetHotkey, (c, v) => c.EnableExchangeClipboardGetHotkey = v));
 
-            var getHotkey = Gate(new ShortcutSetting("setting.exchange-clipboard-get-hotkey", T("Get clipboard from server"))
+            var getHotkey = Gate(new ShortcutSetting("setting.exchange-clipboard-get-hotkey", T("Shortcut"))
             {
-                Description = T("Takes the newest value from the servers of your accounts and puts it on the clipboard, ready to paste."),
+                Description = "",
+                Keywords = new[] { T("Get clipboard from server") },
                 Apply = ApplyMode.AtOnce,
                 Read = () => _s.Config.ExchangeClipboardGetHotkey,
-                Write = _ => _s.Request(SettingsAreas.ExchangeGetHotkeyEdit, null),
+                Write = chord => _s.Request(SettingsAreas.ExchangeGetHotkeyEdit, chord),
                 Format = HotkeySpecHelper.FormatKeyChord,
+                Check = v => HotkeySpecHelper.ValidateChord(v, _s.Config.UiLanguage, allowEmpty: false),
+                CaptureChanged = HotkeySpecHelper.SetInlineCaptureSuspended,
                 Display = v => string.IsNullOrEmpty(v) ? T("Not assigned") : v,
             });
 
@@ -1262,25 +1588,21 @@ namespace CyrFlip.Modern.Ui
                 Commands = _s.PageGuideCommands(SettingsPageKey.ExchangeServer),
                 Groups = new[]
                 {
+                    // A short lead, then the switch and the clipboard's own controls; Standard settings last (CYRFLP-0446).
                     _s.Group("exchange/about", "What this is",
-                        SettingsCorePages.Note(_s, "exchange.about1", "Your other devices get one thing you copied: a text, a picture or one file."),
-                        SettingsCorePages.Note(_s, "exchange.about2", "It goes through an exchange server that you or someone you trust runs."),
-                        SettingsCorePages.Note(_s, "exchange.about3", "The server keeps only the last value, in its memory, for your account alone; a restart loses it."),
-                        SettingsCorePages.Note(_s, "exchange.about4", "One object at a time: put several files or a folder into one archive first."),
-                        SettingsCorePages.Note(_s, "exchange.about5", "What is sent is exactly what is on the clipboard when you press the button."),
-                        SettingsCorePages.Note(_s, "exchange.about6", "A picture on the clipboard goes before the text beside it: a spreadsheet range or a web selection is sent as the picture."),
-                        SettingsCorePages.Note(_s, "exchange.about7", "A password you copied a minute ago goes too. There is no preview and no confirmation."),
+                        AboutParagraph("exchange.about-what",
+                            "Your other devices get one thing you copied: a text, a picture or one file.",
+                            "It goes through an exchange server that you or someone you trust runs.",
+                            "The server keeps only the last value, in its memory, for your account alone; a restart loses it.",
+                            "One object at a time: put several files or a folder into one archive first."),
+                        AboutParagraph("exchange.about-sent",
+                            "What is sent is exactly what is on the clipboard when you press the button.",
+                            "A picture on the clipboard goes before the text beside it: a spreadsheet range or a web selection is sent as the picture.",
+                            "A password you copied a minute ago goes too. There is no preview and no confirmation."),
                         SettingsCorePages.Note(_s, "exchange.about8", ExchangeMessages.HonestText),
                         portalLinks),
                     _s.Group("exchange/module", "Main switches", master),
                     accountsGroup,
-                    _s.Group("exchange/commands", "External control", remoteListen, remoteOpen),
-                    new SettingGroup("exchange/standard", T("Standard settings"))
-                    {
-                        Collapsible = true,
-                        InitiallyOpen = true,
-                        Rows = standardRows.ToArray(),
-                    },
                     new SettingGroup("exchange/shortcuts", T("Shortcuts"))
                     {
                         Collapsible = true,
@@ -1288,9 +1610,21 @@ namespace CyrFlip.Modern.Ui
                         Rows = shortcutRows.ToArray(),
                     },
                     _s.Group("exchange/folder", "Received files", folderInfo, folderActions),
+                    _s.Group("exchange/commands", "External control", remoteListen, remoteOpen),
+                    _s.Group("exchange/access-mode", "Access mode", accessMode, accessModeNote),
+                    new SettingGroup("exchange/standard", T("Standard settings"))
+                    {
+                        Collapsible = true,
+                        InitiallyOpen = true,
+                        Rows = standardRows.ToArray(),
+                    },
                 },
             };
         }
+
+        /// <summary>Several sentences of the lead as one paragraph, each translated by its own key.</summary>
+        private InfoSetting AboutParagraph(string id, params string[] sentences)
+            => new InfoSetting(id, "") { Value = () => string.Join(" ", sentences.Select(T)) };
 
         private SettingBase[] AccountRows()
         {
@@ -1312,7 +1646,7 @@ namespace CyrFlip.Modern.Ui
             foreach (ExchangeAccountEntry account in accounts.ToArray())
             {
                 string entryId = account.Id;
-                bool offersSignIn = account.OffersSignIn;
+                bool offersSignIn = account.OffersSignInFor(_s.Config.DeclareScheduleCapability);
                 bool offersStandard = ExchangeSettingsStandardService.Offered(account);
                 var commands = new List<KitCommand>();
                 if (offersSignIn)
@@ -1346,22 +1680,17 @@ namespace CyrFlip.Modern.Ui
                     }) { Glyph = AppGlyphs.Import, CanRun = _ => FindAccount(entryId) is { NeedsSignIn: false } && _s.Config.EnableExchangeClipboard });
                 }
 
-                // Encode the offered command set in the id so ActionRowModel recreates its buttons after sign-in/re-enroll.
-                string rowId = "exchange.account." + entryId
-                    + (offersSignIn ? ".reauth" : "")
-                    + (offersStandard ? ".std" : "");
-                rows.Add(Gate(new ActionSetting(rowId, ExchangeClipboardService.LabelOf(account))
+                // The status stands beside its own account, the display name first (CYRFLP-0359). The row keeps the newest
+                // state under its id, and its view redraws the buttons when the offered set changes.
+                (string state, Tone tone) = DescribeAccountState(account);
+                (string name, string address) = ExchangeClipboardService.HeadingOf(account);
+                rows.Add(Gate(_rows.Row("exchange.account." + entryId, new ValueRowState(name, state, tone)
                 {
                     Glyph = AppGlyphs.ExchangeServer,
+                    Detail = address,
+                    Separated = true,
                     Commands = commands.ToArray(),
-                }));
-
-                (string state, Tone tone) = DescribeAccountState(account);
-                rows.Add(new InfoSetting("exchange.account-state." + entryId, "")
-                {
-                    Value = () => state,
-                    Tone = () => tone,
-                });
+                })));
             }
             return rows.ToArray();
         }
@@ -1379,7 +1708,7 @@ namespace CyrFlip.Modern.Ui
             Tone tone = Tone.Neutral;
             if (entry.NeedsSignIn)
             {
-                state = ExchangeMessages.SignInReason(entry, T).What;
+                state = ExchangeMessages.SignInReason(entry, T, _s.Config.DeclareScheduleCapability).What;
                 tone = Tone.Danger;
             }
             else if (entry.IsGuest)
@@ -1395,9 +1724,9 @@ namespace CyrFlip.Modern.Ui
                 state = ExchangeMessages.Describe(ExchangeCodes.ServerNoE2e, ExchangeContext.Send, T).What;
                 tone = Tone.Danger;
             }
-            else if (entry.NeedsReenroll)
+            else if (entry.NeedsReenrollFor(_s.Config.DeclareScheduleCapability))
             {
-                state = ExchangeMessages.SignInReason(entry, T).What;
+                state = ExchangeMessages.SignInReason(entry, T, _s.Config.DeclareScheduleCapability).What;
                 tone = Tone.Warning;
             }
             else
@@ -1425,7 +1754,7 @@ namespace CyrFlip.Modern.Ui
         {
             IntPtr owner = ctx.Session?.OwnerHandle ?? IntPtr.Zero;
             ExchangeAccountEntry? added = ExchangeAccountDialogSpec.Show(owner, _s.Config.UiLanguage,
-                _s.Config.ExchangeClipboardAccounts, null);
+                _s.Config.ExchangeClipboardAccounts, null, declareSchedule: _s.Config.DeclareScheduleCapability);
             if (added == null) return;
             ExchangeAccountEntry? same = ExchangeEnrollment.FindSameIdentity(
                 _s.Config.ExchangeClipboardAccounts, added.Host, added.Port, added.Login);
@@ -1440,7 +1769,7 @@ namespace CyrFlip.Modern.Ui
         {
             IntPtr owner = ctx.Session?.OwnerHandle ?? IntPtr.Zero;
             ExchangeAccountEntry? updated = ExchangeAccountDialogSpec.Show(owner, _s.Config.UiLanguage,
-                _s.Config.ExchangeClipboardAccounts, entry);
+                _s.Config.ExchangeClipboardAccounts, entry, declareSchedule: _s.Config.DeclareScheduleCapability);
             if (updated == null) return;
             _s.Config.SaveExchangeAccounts();
             _s.Commit(SettingsAreas.ExchangeClipboard, _ => { });

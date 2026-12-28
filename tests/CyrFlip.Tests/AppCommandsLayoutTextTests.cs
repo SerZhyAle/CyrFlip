@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text;
+using System.Web.Script.Serialization;
 using CyrFlip;
 using Xunit;
 
@@ -111,14 +114,32 @@ namespace CyrFlip.Tests
         {
             Assert.True(AppCommandManifest.Shipped.Find("layout switch")!.Arg("to")!.Required);
             AppCommandSpec convert = AppCommandManifest.Shipped.Find("text convert")!;
-            Assert.True(convert.Arg("text")!.Required);
+            Assert.False(convert.Arg("text")!.Required);
+            Assert.False(convert.Arg("in")!.Required);
+            Assert.Equal("path", convert.Arg("in")!.Kind);
+            Assert.False(convert.Arg("out")!.Required);
+            Assert.Equal("path", convert.Arg("out")!.Kind);
+            Assert.Equal("enum", convert.Arg("format")!.Kind);
+            Assert.Equal(new[] { "lines", "json" }, convert.Arg("format")!.Values);
+            Assert.Equal("bool", convert.Arg("overwrite")!.Kind);
+            Assert.Contains(convert.OneOf, g => g.SequenceEqual(new[] { "text", "in" }));
             Assert.True(convert.Arg("from")!.Required);
             Assert.True(convert.Arg("to")!.Required);
             Assert.False(convert.Arg("symbols")!.Required);
             // The base parser's bool takes no next word, so "--symbols false" needs a value-taking kind.
             Assert.Equal("enum", convert.Arg("symbols")!.Kind);
             Assert.Equal(new[] { "true", "false" }, convert.Arg("symbols")!.Values);
-            Assert.True(AppCommandManifest.Shipped.Find("text flip-case")!.Arg("text")!.Required);
+
+            AppCommandSpec flip = AppCommandManifest.Shipped.Find("text flip-case")!;
+            Assert.False(flip.Arg("text")!.Required);
+            Assert.False(flip.Arg("in")!.Required);
+            Assert.Equal("path", flip.Arg("in")!.Kind);
+            Assert.False(flip.Arg("out")!.Required);
+            Assert.Equal("path", flip.Arg("out")!.Kind);
+            Assert.Equal("enum", flip.Arg("format")!.Kind);
+            Assert.Equal(new[] { "lines", "json" }, flip.Arg("format")!.Values);
+            Assert.Equal("bool", flip.Arg("overwrite")!.Kind);
+            Assert.Contains(flip.OneOf, g => g.SequenceEqual(new[] { "text", "in" }));
         }
 
         [Theory]
@@ -131,7 +152,10 @@ namespace CyrFlip.Tests
         [InlineData("text|convert|--text|ghbdtn|--from|en|--to|ru|--symbols|false|--result|t.json")]
         [InlineData("text|convert|--text|ghbdtn|--from|en|--to|ru|--symbols=FALSE")]
         [InlineData("text|convert|--text|ghbdtn|--from|en|--to|ru|--symbols|true")]
+        [InlineData("text|convert|--in|names.txt|--out|fixed.txt|--from|en|--to|ru")]
+        [InlineData("text|convert|--in|names.json|--out|fixed.json|--format|json|--overwrite|--from|en|--to|ru")]
         [InlineData("text|flip-case|--text|hELLO")]
+        [InlineData("text|flip-case|--in|names.txt|--out|fixed.txt|--format|lines|--overwrite")]
         public void GoodOptionsAreACommand(string line)
             => Assert.Equal(AppCommandLineKind.Command, AppCommandLine.Parse(line.Split('|')).Kind);
 
@@ -143,10 +167,14 @@ namespace CyrFlip.Tests
         [InlineData("text|convert|--text|a|--from|en")]
         [InlineData("text|convert|--text|a|--to|ru")]
         [InlineData("text|convert|--from|en|--to|ru")]
+        [InlineData("text|convert|--text|a|--in|b.txt|--out|c.txt|--from|en|--to|ru")]
         [InlineData("text|convert|--text|a|--from|en|--to|ru|--symbols|maybe")]
         [InlineData("text|convert|--text|a|--from|en|--to|ru|--symbols")]
+        [InlineData("text|convert|--in|a.txt|--out|b.txt|--format|csv|--from|en|--to|ru")]
         [InlineData("text|flip-case")]
+        [InlineData("text|flip-case|--text|a|--in|b.txt|--out|c.txt")]
         [InlineData("text|flip-case|--text|a|--from|en")]
+        [InlineData("text|flip-case|--in|a.txt|--out|b.txt|--format|xml")]
         public void AnythingElseIsRefusedAsABadArgument(string line)
         {
             AppCommandLineResult parsed = AppCommandLine.Parse(line.Split('|'));
@@ -691,6 +719,304 @@ namespace CyrFlip.Tests
                 Convert(new[] { Us(), Ru() }, "--text", marker, "--from", "en", "--to", "en"),
             };
             Assert.All(answers, a => Assert.DoesNotContain(marker, a.Message));
+        }
+
+        // ------------------------------------------------------------------ batch file form (CYRFLP-0265)
+
+        private sealed class FakeBatchFs : ITextBatchFileSystem
+        {
+            public readonly HashSet<string> Dirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            public readonly Dictionary<string, byte[]> Files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+            public long? ForcedLength;
+            public Exception? OnRead;
+            public Exception? OnWrite;
+            public bool FailMoveNoReplace;
+
+            public FakeBatchFs(params string[] dirs)
+            {
+                foreach (string d in dirs) Dirs.Add(d.TrimEnd('\\'));
+            }
+
+            public void PutText(string path, string text, bool bom = false)
+            {
+                byte[] body = new UTF8Encoding(false).GetBytes(text);
+                if (bom)
+                {
+                    byte[] withBom = new byte[body.Length + 3];
+                    withBom[0] = 0xEF; withBom[1] = 0xBB; withBom[2] = 0xBF;
+                    Buffer.BlockCopy(body, 0, withBom, 3, body.Length);
+                    Files[path] = withBom;
+                }
+                else Files[path] = body;
+            }
+
+            public string ReadUtf8(string path) => new UTF8Encoding(false, true).GetString(Files[path]);
+
+            public bool DirectoryExists(string path) => Dirs.Contains(path.TrimEnd('\\'));
+            public void CreateDirectory(string path) => Dirs.Add(path.TrimEnd('\\'));
+            public bool FileExists(string path) => Files.ContainsKey(path) || DirectoryExists(path);
+            public long FileLength(string path)
+            {
+                if (OnRead != null) throw OnRead;
+                return ForcedLength ?? Files[path].LongLength;
+            }
+            public byte[] ReadAllBytes(string path)
+            {
+                if (OnRead != null) throw OnRead;
+                return Files[path];
+            }
+            public void WriteAllBytes(string path, byte[] bytes)
+            {
+                if (OnWrite != null) throw OnWrite;
+                Files[path] = bytes;
+            }
+            public bool MoveNoReplace(string from, string to)
+            {
+                if (FailMoveNoReplace || Files.ContainsKey(to)) return false;
+                Files[to] = Files[from];
+                Files.Remove(from);
+                return true;
+            }
+            public bool MoveReplace(string from, string to)
+            {
+                if (OnWrite != null) throw OnWrite;
+                Files[to] = Files[from];
+                Files.Remove(from);
+                return true;
+            }
+            public void DeleteFile(string path) => Files.Remove(path);
+        }
+
+        private static AppCommandResponse ConvertBatch(FakeBatchFs fs, string workingDir, IReadOnlyList<LayoutEntry> installed,
+            params string[] options)
+            => AppCommandsLayoutText.TextConvert(Inv(new[] { "text", "convert" }.Concat(options).ToArray()),
+                installed, workingDir, TableOnly, fs, T);
+
+        private static AppCommandResponse FlipBatch(FakeBatchFs fs, string workingDir, params string[] options)
+            => AppCommandsLayoutText.TextFlipCase(Inv(new[] { "text", "flip-case" }.Concat(options).ToArray()),
+                workingDir, fs, T);
+
+        [Fact]
+        public void ConvertBatchTwoHundredLinesPreservesExactInputOrder()
+        {
+            var fs = new FakeBatchFs(@"C:\work");
+            var lines = Enumerable.Range(1, 200).Select(i => i % 2 == 0 ? "ghbdtn_" + i : "vbh_" + i).ToArray();
+            fs.PutText(@"C:\work\in.txt", string.Join("\r\n", lines) + "\r\n");
+
+            AppCommandResponse r = ConvertBatch(fs, @"C:\work", new[] { Us(), Ru() },
+                "--in", "in.txt", "--out", "out.txt", "--from", "en", "--to", "ru");
+
+            Assert.Equal(0, r.ExitCode);
+            Assert.Equal("done", r.Status);
+            Assert.Equal(@"C:\work\out.txt", r.Data!["path"]);
+            Assert.Equal("lines", r.Data["format"]);
+            Assert.Equal(200, r.Data["count"]);
+            Assert.Equal(200, r.Data["changedCount"]);
+            Assert.Equal(true, r.Data["changed"]);
+
+            string written = fs.ReadUtf8(@"C:\work\out.txt");
+            Assert.EndsWith("\n", written);
+            string[] actual = written.TrimEnd('\n').Split('\n');
+            Assert.Equal(200, actual.Length);
+            for (int i = 0; i < 200; i++)
+                Assert.Equal((i + 1) % 2 == 0 ? "привет_" + (i + 1) : "мир_" + (i + 1), actual[i]);
+        }
+
+        [Fact]
+        public void ConvertBatchTwoHundredJsonItemsPreservesExactInputOrder()
+        {
+            var fs = new FakeBatchFs(@"C:\work");
+            string[] inputs = Enumerable.Range(1, 200).Select(i => "ghbdtn " + i).ToArray();
+            fs.PutText(@"C:\work\names.json", new JavaScriptSerializer().Serialize(inputs), bom: true);
+
+            AppCommandResponse r = ConvertBatch(fs, @"C:\work", new[] { Us() },
+                "--in", @"C:\work\names.json", "--out", @"C:\work\fixed.json", "--from", "en", "--to", "ru");
+
+            Assert.Equal(0, r.ExitCode);
+            Assert.Equal("json", r.Data!["format"]);
+            Assert.Equal(200, r.Data["count"]);
+            Assert.Equal(200, r.Data["changedCount"]);
+            Assert.Equal(true, r.Data["changed"]);
+
+            object[] output = Assert.IsType<object[]>(new JavaScriptSerializer().DeserializeObject(fs.ReadUtf8(@"C:\work\fixed.json")));
+            Assert.Equal(200, output.Length);
+            for (int i = 0; i < 200; i++)
+                Assert.Equal("привет " + (i + 1), (string)output[i]);
+        }
+
+        [Fact]
+        public void FlipCaseBatchTwoHundredLinesAndJsonPreservesOrderAndChangedCounts()
+        {
+            var fs = new FakeBatchFs(@"C:\work");
+            var lines = Enumerable.Range(1, 200).Select(i => i % 10 == 0 ? "123_" + i : "hELLO_" + i).ToArray();
+            fs.PutText(@"C:\work\in.txt", string.Join("\n", lines) + "\n");
+
+            AppCommandResponse linesResp = FlipBatch(fs, @"C:\work", "--in", "in.txt", "--out", "out.txt");
+            Assert.Equal(0, linesResp.ExitCode);
+            Assert.Equal(200, linesResp.Data!["count"]);
+            Assert.Equal(180, linesResp.Data["changedCount"]);
+            Assert.Equal(true, linesResp.Data["changed"]);
+            string[] outLines = fs.ReadUtf8(@"C:\work\out.txt").TrimEnd('\n').Split('\n');
+            Assert.Equal(200, outLines.Length);
+            Assert.Equal("Hello_1", outLines[0]);
+            Assert.Equal("123_10", outLines[9]);
+
+            fs.PutText(@"C:\work\items.tmp", "[\"123\",\"456\"]");
+            AppCommandResponse jsonResp = FlipBatch(fs, @"C:\work", "--in", "items.tmp", "--out", "out.tmp", "--format", "json");
+            Assert.Equal(0, jsonResp.ExitCode);
+            Assert.Equal("json", jsonResp.Data!["format"]);
+            Assert.Equal(2, jsonResp.Data["count"]);
+            Assert.Equal(0, jsonResp.Data["changedCount"]);
+            Assert.Equal(false, jsonResp.Data["changed"]);
+            Assert.Equal("[\"123\",\"456\"]", fs.ReadUtf8(@"C:\work\out.tmp"));
+        }
+
+        [Fact]
+        public void LinesModePreservesInteriorBlankLinesBomBracketFilenamesAndSymbolsFlag()
+        {
+            var fs = new FakeBatchFs(@"C:\work");
+            fs.PutText(@"C:\work\names.txt", "[2026] /ghbdtn\r\n\r\n123\r\n", bom: true);
+
+            AppCommandResponse r = ConvertBatch(fs, @"C:\work", new[] { Us(), Ru() },
+                "--in", @"C:\work\names.txt", "--out", @"C:\work\out.txt", "--from", "en", "--to", "ru", "--symbols", "false");
+
+            Assert.Equal(0, r.ExitCode);
+            Assert.Equal(3, r.Data!["count"]);
+            Assert.Equal(1, r.Data["changedCount"]);
+            string[] outLines = fs.ReadUtf8(@"C:\work\out.txt").Split(new[] { '\n' }, StringSplitOptions.None);
+            // Trailing newline yields 4 parts with final empty slot; the 3 results keep exact indices.
+            Assert.Equal(4, outLines.Length);
+            Assert.Equal("х2026ъ /привет", outLines[0]);
+            Assert.Equal("", outLines[1]);
+            Assert.Equal("123", outLines[2]);
+            Assert.Equal("", outLines[3]);
+        }
+
+        [Fact]
+        public void BatchConverterResolvesLayoutsOncePerBatchCall()
+        {
+            var fs = new FakeBatchFs(@"C:\work");
+            fs.PutText(@"C:\work\in.txt", "ghbdtn\nvbh\njryj\n");
+            int factoryCalls = 0;
+
+            AppCommandResponse r = AppCommandsLayoutText.TextConvert(
+                Inv("text", "convert", "--in", @"C:\work\in.txt", "--out", @"C:\work\out.txt", "--from", "en", "--to", "ru"),
+                new[] { Us(), Ru() }, @"C:\work",
+                (from, to, symbols) =>
+                {
+                    factoryCalls++;
+                    return KeyboardLayoutConverter.CreateConverter(from, to, symbols, _ => IntPtr.Zero);
+                },
+                fs, T);
+
+            Assert.Equal(0, r.ExitCode);
+            Assert.Equal(1, factoryCalls);
+            Assert.Equal("привет\nмир\nокно\n", fs.ReadUtf8(@"C:\work\out.txt"));
+        }
+
+        [Fact]
+        public void BatchOverwriteReplacesExistingFileIncludingInPlace()
+        {
+            var fs = new FakeBatchFs(@"C:\work");
+            fs.PutText(@"C:\work\same.txt", "ghbdtn\n");
+
+            AppCommandResponse exists = ConvertBatch(fs, @"C:\work", new[] { Us(), Ru() },
+                "--in", "same.txt", "--out", "same.txt", "--from", "en", "--to", "ru");
+            Assert.Equal(11, exists.ExitCode);
+            Assert.Equal(AppCommandReasons.Exists, exists.Reason);
+            Assert.Equal("ghbdtn\n", fs.ReadUtf8(@"C:\work\same.txt"));
+
+            AppCommandResponse replaced = ConvertBatch(fs, @"C:\work", new[] { Us(), Ru() },
+                "--in", "same.txt", "--out", "same.txt", "--overwrite", "--from", "en", "--to", "ru");
+            Assert.Equal(0, replaced.ExitCode);
+            Assert.Equal("привет\n", fs.ReadUtf8(@"C:\work\same.txt"));
+        }
+
+        [Fact]
+        public void BatchErrorCasesFollowTheExitCodeContractAndNeverLeakPathsOrText()
+        {
+            var fs = new FakeBatchFs(@"C:\work");
+            const string secretPath = @"C:\work\SECRET-PATH-99.txt";
+            const string secretText = "SECRET-LINE-99";
+            fs.PutText(secretPath, secretText + "\n");
+
+            // Mixing --text with batch-only options is 10.
+            Assert.Equal(10, ConvertBatch(fs, @"C:\work", new[] { Us(), Ru() }, "--text", "a", "--out", "o.txt", "--from", "en", "--to", "ru").ExitCode);
+            Assert.Equal(10, ConvertBatch(fs, @"C:\work", new[] { Us(), Ru() }, "--text", "a", "--format", "lines", "--from", "en", "--to", "ru").ExitCode);
+            Assert.Equal(10, ConvertBatch(fs, @"C:\work", new[] { Us(), Ru() }, "--text", "a", "--overwrite", "--from", "en", "--to", "ru").ExitCode);
+            Assert.Equal(10, FlipBatch(fs, @"C:\work", "--text", "a", "--out", "o.txt").ExitCode);
+
+            // --in without --out is 10.
+            Assert.Equal(10, ConvertBatch(fs, @"C:\work", new[] { Us(), Ru() }, "--in", secretPath, "--from", "en", "--to", "ru").ExitCode);
+            Assert.Equal(10, FlipBatch(fs, @"C:\work", "--in", secretPath).ExitCode);
+
+            // Bad --in or --out path (or folder --out) is 10.
+            Assert.Equal(10, FlipBatch(fs, @"C:\work", "--in", @"C:\work\bad*name.txt", "--out", @"C:\work\o.txt").ExitCode);
+            Assert.Equal(10, FlipBatch(fs, @"C:\work", "--in", secretPath, "--out", @"C:\work\").ExitCode);
+            Assert.Equal(10, FlipBatch(fs, @"C:\work", "--in", secretPath, "--out", @"C:\work\CON.txt").ExitCode);
+
+            // Missing --in or directory --in or missing --out folder is 11 target-missing.
+            AppCommandResponse missingIn = FlipBatch(fs, @"C:\work", "--in", @"C:\work\SECRET-MISSING.txt", "--out", @"C:\work\o.txt");
+            Assert.Equal(11, missingIn.ExitCode);
+            Assert.Equal(AppCommandReasons.TargetMissing, missingIn.Reason);
+            Assert.DoesNotContain("SECRET-MISSING", missingIn.Message);
+
+            fs.Dirs.Add(@"C:\work\adir");
+            Assert.Equal(11, FlipBatch(fs, @"C:\work", "--in", @"C:\work\adir", "--out", @"C:\work\o.txt").ExitCode);
+
+            AppCommandResponse missingOutDir = FlipBatch(fs, @"C:\work", "--in", secretPath, "--out", @"C:\missing-dir\o.txt");
+            Assert.Equal(11, missingOutDir.ExitCode);
+            Assert.Equal(AppCommandReasons.TargetMissing, missingOutDir.Reason);
+            Assert.DoesNotContain("missing-dir", missingOutDir.Message);
+
+            // Empty lines file or empty JSON array is 10.
+            fs.PutText(@"C:\work\empty.txt", "");
+            Assert.Equal(10, FlipBatch(fs, @"C:\work", "--in", "empty.txt", "--out", "o.txt").ExitCode);
+            fs.PutText(@"C:\work\empty.json", "[]");
+            Assert.Equal(10, FlipBatch(fs, @"C:\work", "--in", "empty.json", "--out", "o.json").ExitCode);
+
+            // Invalid UTF-8 or invalid JSON / non-string JSON element is 10.
+            fs.Files[@"C:\work\bad-utf8.txt"] = new byte[] { 0xFF, 0xFE, 0xFD };
+            Assert.Equal(10, FlipBatch(fs, @"C:\work", "--in", "bad-utf8.txt", "--out", "o.txt").ExitCode);
+            fs.PutText(@"C:\work\bad.json", "{\"not\":\"array\"}");
+            Assert.Equal(10, FlipBatch(fs, @"C:\work", "--in", "bad.json", "--out", "o.json").ExitCode);
+            fs.PutText(@"C:\work\mixed.json", "[\"ok\", 42]");
+            Assert.Equal(10, FlipBatch(fs, @"C:\work", "--in", "mixed.json", "--out", "o.json").ExitCode);
+            fs.PutText(@"C:\work\null.json", "[\"ok\", null]");
+            Assert.Equal(10, FlipBatch(fs, @"C:\work", "--in", "null.json", "--out", "o.json").ExitCode);
+
+            // Oversize file / overlong item is 10 too-large.
+            fs.ForcedLength = AppCommandsLayoutText.MaxBatchInputBytes + 1;
+            AppCommandResponse tooBig = FlipBatch(fs, @"C:\work", "--in", secretPath, "--out", "o.txt");
+            Assert.Equal(10, tooBig.ExitCode);
+            Assert.Equal(AppCommandReasons.TooLarge, tooBig.Reason);
+            fs.ForcedLength = null;
+
+            fs.PutText(@"C:\work\longline.txt", new string('a', AppCommandsLayoutText.MaxTextChars + 1) + "\n");
+            AppCommandResponse longLine = FlipBatch(fs, @"C:\work", "--in", "longline.txt", "--out", "o.txt");
+            Assert.Equal(10, longLine.ExitCode);
+            Assert.Equal(AppCommandReasons.TooLarge, longLine.Reason);
+
+            // Read IO error is 14 io-error.
+            fs.OnRead = new IOException("locked");
+            AppCommandResponse readFail = FlipBatch(fs, @"C:\work", "--in", secretPath, "--out", "o.txt");
+            Assert.Equal(14, readFail.ExitCode);
+            Assert.Equal(AppCommandReasons.IoError, readFail.Reason);
+            Assert.DoesNotContain("SECRET-PATH-99", readFail.Message);
+            fs.OnRead = null;
+
+            // Disk full on write is 13 no-space; generic write IO error is 14 io-error.
+            fs.OnWrite = new IOException("full", unchecked((int)0x80070070));
+            AppCommandResponse diskFull = FlipBatch(fs, @"C:\work", "--in", secretPath, "--out", "o.txt");
+            Assert.Equal(13, diskFull.ExitCode);
+            Assert.Equal(AppCommandReasons.NoSpace, diskFull.Reason);
+
+            fs.OnWrite = new IOException("denied");
+            AppCommandResponse writeFail = FlipBatch(fs, @"C:\work", "--in", secretPath, "--out", "o.txt");
+            Assert.Equal(14, writeFail.ExitCode);
+            Assert.Equal(AppCommandReasons.IoError, writeFail.Reason);
+            Assert.DoesNotContain("SECRET-PATH-99", writeFail.Message);
+            Assert.DoesNotContain(secretText, writeFail.Message);
         }
     }
 }

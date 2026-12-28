@@ -539,15 +539,17 @@ function Get-FaultHelperExe {
     finally { $sha.Dispose() }
     $dir = Join-Path ([IO.Path]::GetTempPath()) "CyrFlip-fault-helper\$hash"
     $exe = Join-Path $dir 'CyrFlipFaultHelper.exe'
-    if (Test-Path $exe) { return $exe }
+    if ((Test-FileDoPaths $exe)[$exe] -ne 'none') { return $exe }
     $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-    if (-not (Test-Path $csc)) { $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe' }
-    if (-not (Test-Path $csc)) { throw 'csc.exe of the .NET Framework 4.x was not found - the helper process cannot be built.' }
-    New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    $csc32 = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
+    $compilers = Test-FileDoPaths -Path $csc, $csc32
+    if ($compilers[$csc] -eq 'none') { $csc = $csc32 }
+    if ($compilers[$csc] -eq 'none') { throw 'csc.exe of the .NET Framework 4.x was not found - the helper process cannot be built.' }
+    New-FileDoDirectory -Path $dir
     $src = Join-Path $dir 'CyrFlipFaultHelper.cs'
-    Set-Content -Path $src -Value $script:HelperSource -Encoding UTF8
+    Write-FileDoText -Path $src -Content ($script:HelperSource + [Environment]::NewLine) -Bom:($PSVersionTable.PSVersion.Major -lt 6)
     $out = & $csc /nologo /target:exe /optimize+ "/out:$exe" $src 2>&1
-    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $exe)) { throw "csc.exe failed (exit $LASTEXITCODE): $out" }
+    if ($LASTEXITCODE -ne 0 -or (Test-FileDoPaths $exe)[$exe] -eq 'none') { throw "csc.exe failed (exit $LASTEXITCODE): $out" }
     $exe
 }
 
@@ -567,7 +569,7 @@ function Start-FaultHelper {
     $p = [System.Diagnostics.Process]::Start($psi)
     if (-not $ready.WaitOne($ReadyTimeoutMs)) {
         $code = if ($p.HasExited) { $p.ExitCode } else { 'still running' }
-        try { if (-not $p.HasExited) { $p.Kill() } } catch { }
+        Stop-FileDoChild $p
         $ready.Dispose(); $stop.Dispose()
         throw "The fault helper ($Mode) did not get ready within $ReadyTimeoutMs ms (exit: $code)."
     }
@@ -579,7 +581,7 @@ function Stop-FaultHelper {
     param([Parameter(Mandatory)]$Helper, [int]$GraceMs = 2000)
     try { $Helper.StopEvent.Set() | Out-Null } catch { }
     $p = $Helper.Process
-    try { if (-not $p.WaitForExit($GraceMs)) { $p.Kill(); [void]$p.WaitForExit(2000) } } catch { }
+    try { if (-not $p.WaitForExit($GraceMs)) { Stop-FileDoChild $p; [void]$p.WaitForExit(2000) } } catch { }
     try { $Helper.StopEvent.Dispose() } catch { }
     if ($p.HasExited) { $p.ExitCode } else { -1 }
 }
@@ -739,14 +741,14 @@ $script:AuditRecoveryManifest = Join-Path ([IO.Path]::GetTempPath()) 'CyrFlip-au
 function Assert-AuditRegistryTarget([string]$Path) {
     $norm = $Path -replace '^Registry::HKEY_CURRENT_USER', 'HKCU:' -replace '^HKCU:(?!\\)', 'HKCU:\'
     if ($norm -match '^HKCU:\\Software\\CyrFlip(\\|$)') {
-        if (-not (Test-Path $script:AuditRecoveryManifest)) {
+        if ((Test-FileDoPaths $script:AuditRecoveryManifest)[$script:AuditRecoveryManifest] -eq 'none') {
             throw "Refusing to deny writes on ${norm}: no audit profile is staged (Enter-AuditProfile of CyrFlip.AuditRig backs the user's key up first)."
         }
     }
     elseif ($norm -notmatch '^HKCU:\\Software\\CyrFlip-audit-[^\\]+(\\|$)') {
         throw "Refusing to deny writes on ${norm}: only HKCU\Software\CyrFlip (inside a staged audit profile) or a throwaway HKCU\Software\CyrFlip-audit-* key."
     }
-    if (-not (Test-Path $norm)) { throw "No such key: $norm" }
+    if (-not (Test-FileDoRegistryKey $norm)) { throw "No such key: $norm" }
     $norm
 }
 
@@ -812,7 +814,7 @@ function Set-AuditFolderDeny {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path)
     $full = Assert-AuditTempTarget $Path
-    if (-not (Test-Path -LiteralPath $full -PathType Container)) { throw "No such folder: $full" }
+    if ((Test-FileDoPaths $full)[$full] -ne 'dir') { throw "No such folder: $full" }
     $acl = Get-Acl -LiteralPath $full
     $original = $acl.GetSecurityDescriptorSddlForm([System.Security.AccessControl.AccessControlSections]::Access)
     $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
@@ -843,7 +845,8 @@ function Test-AuditElevated {
 
 function Invoke-AuditDiskpart([string[]]$Lines) {
     $script = Join-Path ([IO.Path]::GetTempPath()) ('CyrFlip-diskpart-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.txt')
-    Set-Content -Path $script -Value $Lines -Encoding ASCII
+    $text = -join @($Lines | ForEach-Object { $_ + [Environment]::NewLine })
+    Write-FileDoText -Path $script -Content $text -Encoding ([Text.Encoding]::ASCII)
     try {
         $out = & diskpart.exe /s $script 2>&1
         if ($LASTEXITCODE -ne 0) { throw "diskpart failed (exit $LASTEXITCODE): $($out -join ' | ')" }
@@ -863,10 +866,10 @@ function New-AuditSmallVolume {
     param([Parameter(Mandatory)][string]$MountPath, [ValidateRange(8, 1024)][int]$SizeMB = 32)
     if (-not (Test-AuditElevated)) { throw 'New-AuditSmallVolume needs an elevated session (diskpart attaches the VHD).' }
     $mount = Assert-AuditTempTarget $MountPath
-    if (Test-Path -LiteralPath $mount) {
-        if (@(Get-ChildItem -LiteralPath $mount -Force).Count -gt 0) { throw "The mount folder is not empty: $mount" }
+    if ((Test-FileDoPaths $mount)[$mount] -ne 'none') {
+        if (@(Get-FileDoList -Path $mount -Force).Count -gt 0) { throw "The mount folder is not empty: $mount" }
     }
-    else { New-Item -ItemType Directory -Path $mount | Out-Null }
+    else { New-FileDoDirectory -Path $mount }
     $vhd = Join-Path ([IO.Path]::GetTempPath()) ('CyrFlip-audit-volume-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.vhdx')
     $token = [pscustomobject]@{ Kind = 'volume'; VhdPath = $vhd; MountPath = $mount; SizeMB = $SizeMB }
     try {
@@ -888,12 +891,13 @@ function New-AuditSmallVolume {
 function Remove-AuditSmallVolume {
     [CmdletBinding()]
     param([Parameter(Mandatory)]$Token)
-    if (Test-Path -LiteralPath $Token.VhdPath) {
+    if ((Test-FileDoPaths $Token.VhdPath)[$Token.VhdPath] -ne 'none') {
         try { [void](Invoke-AuditDiskpart @("select vdisk file=""$($Token.VhdPath)""", 'detach vdisk')) } catch { }
         Remove-FileDoItem -Path $Token.VhdPath -Permanent -IgnoreErrors
     }
-    if (Test-Path -LiteralPath $Token.MountPath) {
-        if (@(Get-ChildItem -LiteralPath $Token.MountPath -Force -ErrorAction SilentlyContinue).Count -eq 0) {
+    if ((Test-FileDoPaths $Token.MountPath)[$Token.MountPath] -ne 'none') {
+        $mountEntries = try { @(Get-FileDoList -Path $Token.MountPath -Force) } catch { @('unreadable') }
+        if ($mountEntries.Count -eq 0) {
             Remove-FileDoItem -Path $Token.MountPath -Permanent -IgnoreErrors
         }
     }
@@ -924,9 +928,8 @@ function Write-AuditVolumeFiller {
     }
     finally { try { $fs.Dispose() } catch { } }
     if ($LeaveFreeKB -gt 0) {
-        $f = Get-Item -LiteralPath $filler
         $fs = [IO.File]::Open($filler, [IO.FileMode]::Open, [IO.FileAccess]::Write)
-        try { $fs.SetLength([Math]::Max(0, $f.Length - $LeaveFreeKB * 1KB)) } finally { $fs.Dispose() }
+        try { $fs.SetLength([Math]::Max(0, $fs.Length - $LeaveFreeKB * 1KB)) } finally { $fs.Dispose() }
     }
     [CyrFlipFault.Disk]::FreeBytes($folder)
 }
@@ -955,7 +958,7 @@ function New-ExchangeText {
 }
 
 function Write-ExchangeFile([string]$Path, [string]$Text) {
-    [IO.File]::WriteAllText($Path, $Text, (New-Object System.Text.UTF8Encoding($false)))
+    Write-FileDoText -Path $Path -Content $Text
 }
 
 function New-AuditExchangeCorpus {
@@ -970,13 +973,13 @@ function New-AuditExchangeCorpus {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Folder)
     Initialize-FaultStagerNative
-    New-Item -ItemType Directory -Path $Folder -Force | Out-Null
+    New-FileDoDirectory -Path $Folder
     $rows = New-Object System.Collections.Generic.List[object]
     $add = {
         param($Name, $Stages, $Expected, $Text)
         $p = Join-Path $Folder $Name
         Write-ExchangeFile $p $Text
-        $rows.Add([pscustomobject]@{ File = $Name; Path = $p; Stages = $Stages; Expected = $Expected; Bytes = (Get-Item -LiteralPath $p).Length })
+        $rows.Add([pscustomobject]@{ File = $Name; Path = $p; Stages = $Stages; Expected = $Expected; Bytes = [long]0 })
     }
     $note = @{ Id = '6f1c2a3b-0000-4000-8000-000000000001'; Title = 'Audit note'; Body = "line one`r`nline two`n`tindented" }
     $clip = @{ Text = 'audit clipboard text' }
@@ -1002,12 +1005,14 @@ function New-AuditExchangeCorpus {
     $bytes = (New-Object System.Text.UTF8Encoding($false)).GetBytes($text)
     $at = [Text.Encoding]::ASCII.GetString($bytes).IndexOf('@@')
     $bytes[$at] = 0xC3; $bytes[$at + 1] = 0x28   # a lead byte followed by a non-continuation byte
-    [IO.File]::WriteAllBytes($bad, $bytes)
+    Write-FileDoText -Path $bad -Bytes $bytes
     $rows.Add([pscustomobject]@{ File = 'invalid-utf8.txt'; Path = $bad; Stages = 'a note body holding an invalid UTF-8 sequence'; Expected = 'Observe'; Bytes = $bytes.Length })
 
     $target = $script:ExchangeMaxFileBytes + 1
     & $add 'oversize.txt' "exactly $target bytes ($script:ExchangeMaxFileBytes + 1), otherwise valid" 'Fatal=FileTooLarge' ([CyrFlipFault.ExchangeText]::Oversize($script:ExchangeMarker, $target))
 
+    $info = Get-FileDoPathInfo -Path @($rows | ForEach-Object { $_.Path })
+    foreach ($row in $rows) { $row.Bytes = $info[$row.Path].sizeBytes }
     $rows.ToArray()
 }
 

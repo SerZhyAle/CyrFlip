@@ -54,7 +54,7 @@ $project = if ($Project) { [IO.Path]::GetFullPath($Project) } else { Join-Path $
 if (-not (Test-Path -LiteralPath $project)) { throw "Test project not found: $project" }
 . (Join-Path (Split-Path $PSScriptRoot -Parent) 'FileDoCli.ps1')
 $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)   # the test host runs elsewhere: a relative path would land beside it
-New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
+New-FileDoDirectory -Path $OutputDirectory -Permanent
 
 if (-not (Assert-Tool -Name 'dotnet')) { Complete-Check }
 if (-not $NoBuild -and -not $ReportOnly) {
@@ -87,7 +87,8 @@ try {
         foreach ($theme in $Themes) {
             $csv = Join-Path $OutputDirectory "trace-$language-$theme.csv"
             if (-not $KeepSamples -and -not $ReportOnly) {
-                foreach ($f in @($csv, "$csv.stats", "$csv.meta")) { if (Test-Path -LiteralPath $f) { Remove-FileDoItem -Path $f -Permanent } }
+                $seen = Test-FileDoPaths -Path @($csv, "$csv.stats", "$csv.meta")
+                foreach ($f in @($csv, "$csv.stats", "$csv.meta")) { if ($seen[$f] -ne 'none') { Remove-FileDoItem -Path $f -Permanent } }
             }
             $env:CYRFLIP_OPEN_OUT = $csv
             $env:CYRFLIP_OPEN_LANGUAGE = $language
@@ -105,14 +106,15 @@ try {
                 }
                 $completed++
             }
-            if (-not (Test-Path -LiteralPath $csv)) { Add-CheckFinding -Severity notverified -Name "$language-$theme" -Reason 'No samples were written.'; continue }
+            $seen = Test-FileDoPaths -Path @($csv, "$csv.stats", "$csv.meta")
+            if ($seen[$csv] -eq 'none') { Add-CheckFinding -Severity notverified -Name "$language-$theme" -Reason 'No samples were written.'; continue }
 
-            $trace = @(Import-Csv -LiteralPath $csv -Header utc, pid, window, span, ms)
+            $trace = @((Read-FileDoFiles -Path $csv -As ContentLines)[$csv] | ConvertFrom-Csv -Header utc, pid, window, span, ms)
             $processes = @($trace | Select-Object -ExpandProperty pid -Unique).Count   # what the samples hold, whichever calls wrote them
             if ($ReportOnly -or $KeepSamples) { $completed = $processes }
             $completedTotal += $completed
             foreach ($row in $trace) { $row.ms = [double]::Parse($row.ms, [Globalization.CultureInfo]::InvariantCulture) }
-            $stats = if (Test-Path -LiteralPath "$csv.stats") { @(Import-Csv -LiteralPath "$csv.stats" -Header run, language, theme, window, phase, controls, handles) } else { @() }
+            $stats = if ($seen["$csv.stats"] -ne 'none') { @((Read-FileDoFiles -Path "$csv.stats" -As ContentLines)["$csv.stats"] | ConvertFrom-Csv -Header run, language, theme, window, phase, controls, handles) } else { @() }
 
             # The first "open" of a window in a process is its cold open, the second its warm one; a third (the settings window built again for the change timing) is not a sample of either.
             $cold = @{}; $warm = @{}; $seen = @{}
@@ -129,9 +131,9 @@ try {
             $openBudget = if ($complexScripts -contains $language) { $ComplexScriptOpenBudgetMs } else { $OpenBudgetMs }
             $report.Add("## $language, $theme theme")
             $report.Add('')
-            if (-not $metaWritten -and (Test-Path -LiteralPath "$csv.meta")) {
+            if (-not $metaWritten -and $seen["$csv.meta"] -ne 'none') {
                 $report.Add('Configuration:')
-                foreach ($line in (Get-Content -LiteralPath "$csv.meta")) { $report.Add('- ' + $line) }
+                foreach ($line in (Read-FileDoFiles -Path "$csv.meta" -As ContentLines)["$csv.meta"]) { $report.Add('- ' + $line) }
                 $asked = if ($ReportOnly -or $KeepSamples) { $processes } else { $Runs }
                 $report.Add("- processes: $completed of $asked completed for this language and theme; settings changes timed per process: $Changes")
                 $report.Add('')
@@ -199,7 +201,7 @@ try {
 }
 
 $reportPath = Join-Path $OutputDirectory ('{0}-{1}.md' -f $ReportName, (Get-Date -Format 'yyyy-MM-dd'))
-Set-Content -LiteralPath $reportPath -Value $report -Encoding UTF8
+Write-FileDoText -Path $reportPath -Content (@($report | ForEach-Object { [string]$_ + [Environment]::NewLine }) -join '') -Bom:($PSVersionTable.PSVersion.Major -lt 6)
 Write-Host "Report: $reportPath"
 Write-Host "Raw samples: $OutputDirectory (trace-<language>-<theme>.csv and .stats)"
 Complete-Check

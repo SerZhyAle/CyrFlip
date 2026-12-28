@@ -499,6 +499,56 @@ namespace CyrFlip.Tests
             Assert.Equal(before, File.ReadAllText(_path));
         }
 
+        [Fact]
+        public void CommitRefusesOversizedDraftEditAndChecklistWithoutFailingSave()
+        {
+            using QuickNotesService service = Service();
+            int failed = 0, created = 0, saved = 0;
+            service.SaveFailed += (_, _) => failed++;
+            service.Created += (_, _) => created++;
+            service.Saved += (_, _) => saved++;
+
+            QuickNote draft = service.CreateDraft(QuickNoteKind.Text);
+            draft.RawText = new string('N', QuickNote.MaxBytes + 1);
+            Assert.False(service.Commit(draft));
+            Assert.Empty(service.Notes);
+            Assert.False(File.Exists(_path));
+
+            QuickNote checklist = service.CreateDraft(QuickNoteKind.Checklist);
+            checklist.Items.Add(new QuickNoteItem { Text = new string('я', QuickNote.MaxBytes / 2 + 1), Position = 0 });
+            Assert.False(service.Commit(checklist));
+            Assert.Empty(service.Notes);
+
+            QuickNote valid = service.CreateDraft(QuickNoteKind.Text);
+            valid.RawText = "small";
+            Assert.True(service.Commit(valid));
+            valid.RawText = new string('N', QuickNote.MaxBytes + 1);
+            service.Touch(valid);
+            Assert.False(service.Commit(valid));
+            Assert.False(service.SaveFailing);
+            Assert.Equal(0, failed);
+            Assert.Equal(1, created);
+            Assert.Equal(1, saved);
+            service.Dispose();
+
+            using QuickNotesService reopened = Service();
+            Assert.Equal("small", Assert.Single(reopened.Notes).RawText);
+        }
+
+        [Fact]
+        public void LegacyOversizedNoteStillLoadsAndUntouchedCommitLeavesItAlone()
+        {
+            var seed = new QuickNotesStore(_path, new FakeCipher());
+            string oversized = new string('N', QuickNote.MaxBytes + 1);
+            var legacy = new QuickNote { RawText = oversized, CreatedAtUtc = DateTime.UtcNow, UpdatedAtUtc = DateTime.UtcNow };
+            Assert.True(seed.Create(legacy));
+
+            using QuickNotesService reopened = Service();
+            QuickNote loaded = Assert.Single(reopened.Notes);
+            Assert.Equal(oversized.Length, loaded.RawText.Length);
+            Assert.False(reopened.Commit(loaded));
+        }
+
         private sealed class ThreadRecordingCipher : IQuickNotesCipher
         {
             private readonly FakeCipher _inner = new FakeCipher();

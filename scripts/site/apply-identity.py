@@ -15,7 +15,10 @@ moves no translation stamp. Only the elements named here are touched; nothing el
 """
 import html as html_mod
 import json
+import os
 import re
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -31,6 +34,56 @@ SERVER_PAGES = {"settings-exchangeserver.html", "exchange-account-dialog.html"}
 SERVER_NAME = "Media Exchange Server"
 
 
+def _find_filedo_exe():
+    if os.environ.get("FILEDO_CLI_DISABLE") == "1":
+        return None
+    for candidate in (
+        os.environ.get("FILEDO_CLI_EXE"),
+        shutil.which("filedo"),
+        r"C:\GD\tc\SZA\_APP\filedo.exe",
+        r"C:\GD\i\filedo.exe",
+    ):
+        if candidate and os.path.isfile(candidate):
+            return candidate
+    return None
+
+
+def _filedo_list_paths(directory, name="*", recurse=True, file_type="file"):
+    base = Path(directory)
+    if os.environ.get("FILEDO_CLI_NO_SERVICE") != "1":
+        exe = _find_filedo_exe()
+        if exe:
+            try:
+                cmd = [exe, "list", str(base), "--name", name, "--type", file_type]
+                if not recurse:
+                    cmd += ["--depth", "1"]
+                cmd += ["nohist", "--json"]
+                proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", check=False)
+                if proc.returncode == 0:
+                    lines = [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()]
+                    if lines and lines[-1].startswith("{"):
+                        payload = json.loads(lines[-1])
+                        data = payload.get("data") or {}
+                        nums = payload.get("numbers") or {}
+                        if (
+                            data.get("answeredBy") == "index"
+                            and not data.get("truncated")
+                            and not data.get("incomplete")
+                            and (nums.get("unreadableEntries") or 0) == 0
+                        ):
+                            rows = data.get("entries") if file_type != "file" else data.get("files")
+                            if rows is not None:
+                                return sorted(base / entry["path"] for entry in rows if entry and entry.get("path"))
+            except Exception:
+                pass
+    matches = base.rglob(name) if recurse else base.glob(name)
+    if file_type == "file":
+        return sorted(p for p in matches if p.is_file())
+    if file_type == "dir":
+        return sorted(p for p in matches if p.is_dir())
+    return sorted(matches)
+
+
 def write(path, old, new):
     if new != old:
         path.write_bytes(new.encode("utf-8"))
@@ -42,7 +95,7 @@ def site(changed):
     if not (DOCS / "assets" / "icon-256.png").exists():
         print("apply-identity: site/assets/icon-256.png missing, site pages left alone")
         return changed
-    for path in sorted(DOCS.rglob("*.html")):
+    for path in _filedo_list_paths(DOCS, name="*.html", recurse=True, file_type="file"):
         if HELP in path.parents:
             continue
         old = path.read_bytes().decode("utf-8")
@@ -81,7 +134,9 @@ def help_pages(changed):
         print("apply-identity: site/help/product-mark.svg or favicon.ico missing (run scripts/IconGen), help pages left alone")
         return changed
     updated_h1 = {}
-    for path in sorted(HELP.glob("*/*.html")):
+    for path in _filedo_list_paths(HELP, name="*.html", recurse=True, file_type="file"):
+        if len(path.relative_to(HELP).parts) != 2:
+            continue
         old = path.read_bytes().decode("utf-8")
         new = old
         if 'rel="icon"' not in new:

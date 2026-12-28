@@ -37,11 +37,21 @@ param(
     [string]$OutFile
 )
 
+if ([Environment]::Is64BitProcess) {
+    # CyrFlip_x86.exe is a 32-bit assembly: only a 32-bit host can load it.
+    $forward = @(foreach ($p in $PSBoundParameters.GetEnumerator()) { "-$($p.Key)"; "$($p.Value)" })
+    & "$env:SystemRoot\SysWOW64\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -STA -ExecutionPolicy Bypass -File $PSCommandPath @forward
+    exit $LASTEXITCODE
+}
+
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path (Join-Path $PSScriptRoot '..\..')
 if (-not $OutFile) { $OutFile = Join-Path $root 'temp\panel-colors\report.txt' }
-$exe = @('Release', 'Debug') | ForEach-Object { Join-Path $root "src\CyrFlip\bin\$_\net48\CyrFlip.exe" } |
-    Where-Object { Test-Path $_ } | Sort-Object { (Get-Item $_).LastWriteTimeUtc } -Descending | Select-Object -First 1
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'FileDoCli.ps1')
+$candidates = @('Release', 'Debug' | ForEach-Object { Join-Path $root "src\CyrFlip\bin\$_\net48\CyrFlip_x86.exe" })
+$seen = Get-FileDoPathInfo -Path $candidates
+$exe = $candidates |
+    Where-Object { $seen[$_].kind -ne 'none' } | Sort-Object { $seen[$_].modifiedUtc } -Descending | Select-Object -First 1
 if (-not $exe) { Write-Output 'Measure-PanelColors: COULD NOT VERIFY (1) - CyrFlip.exe is not built'; exit 2 }
 
 Add-Type -TypeDefinition @'
@@ -236,13 +246,13 @@ foreach ($grey in 255, 0, 128)
 }
 
 $failed = @($results | Where-Object { -not $_ }).Count
-New-Item -ItemType Directory -Force (Split-Path $OutFile) | Out-Null
+New-FileDoDirectory -Path (Split-Path $OutFile) -Permanent
 Add-Line ''
 Add-Line "report: $OutFile"
 if ($failed -gt 0) { $verdict = "Measure-PanelColors: FAIL ($failed)"; $code = 1 }
 elseif ($notVerified -gt 0) { $verdict = "Measure-PanelColors: COULD NOT VERIFY ($notVerified)"; $code = 2 }
 else { $verdict = 'Measure-PanelColors: PASS'; $code = 0 }
 $lines.Add($verdict)
-[IO.File]::WriteAllLines($OutFile, $lines, (New-Object Text.UTF8Encoding($false)))
+Write-FileDoText -Path $OutFile -Content (@($lines | ForEach-Object { [string]$_ + [Environment]::NewLine }) -join '')
 Write-Output $verdict
 exit $code

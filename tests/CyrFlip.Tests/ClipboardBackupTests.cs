@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using CyrFlip;
+using Sza.ClipboardGuard;
 using Xunit;
 
 namespace CyrFlip.Tests
@@ -232,6 +233,20 @@ namespace CyrFlip.Tests
         // ---- FP-5: empty is not unreadable ----
 
         [Fact]
+        public void A_backup_whose_session_was_taken_over_is_unreadable_and_restores_nothing()
+        {
+            // CYRFLP-0626: the sequence read afterwards belongs to the later copy, so putting this one back
+            // would destroy it.
+            var clip = new FakeClipboard { SessionLost = true }.With(Dib, new byte[] { 1, 2, 3 });
+
+            ClipboardHandler.ClipboardBackup backup = ClipboardHandler.BackupClipboard(clip);
+
+            Assert.True(backup.Unreadable);
+            Assert.False(backup.Restorable);
+            Assert.False(clip.IsOpen);
+        }
+
+        [Fact]
         public void A_locked_clipboard_that_holds_formats_is_unreadable()
         {
             var clip = new FakeClipboard { Locked = true }.With(Text, Unicode("mine"));
@@ -333,7 +348,7 @@ namespace CyrFlip.Tests
         }
 
         [Fact]
-        public void An_image_over_the_cap_is_skipped_rather_than_fatal()
+        public void An_image_over_the_cap_is_unreadable()
         {
             var clip = new FakeClipboard()
                 .With(Text, Unicode("caption"))
@@ -341,19 +356,18 @@ namespace CyrFlip.Tests
 
             ClipboardHandler.ClipboardBackup backup = ClipboardHandler.BackupClipboard(clip);
 
-            Assert.False(backup.Unreadable);
+            Assert.True(backup.Unreadable);
             Assert.Null(backup.Image);
-            Assert.Equal("caption", backup.Text);
         }
 
         /// <summary>
         /// S0066 L-10 (LK-3b-09): the file list was the one content format with no cap - a 300 000-file
         /// Explorer copy was backed up through 60 MB of LOH on every flip chord, selected or not,
-        /// while text and image over the same size are refused. Same rule as the picture: skipped,
-        /// never fatal - the clipboard keeps its files, the flip just does not carry a backup of them.
+        /// while text and image over the same size are refused. Since CYRFLP-0456 both refuse the flip:
+        /// "skipped" meant the flip emptied the clipboard with nothing to hand back.
         /// </summary>
         [Fact]
-        public void A_file_list_over_the_cap_is_skipped_rather_than_fatal()
+        public void A_file_list_over_the_cap_is_unreadable()
         {
             var clip = new FakeClipboard()
                 .With(Text, Unicode("caption"))
@@ -361,9 +375,8 @@ namespace CyrFlip.Tests
 
             ClipboardHandler.ClipboardBackup backup = ClipboardHandler.BackupClipboard(clip);
 
-            Assert.False(backup.Unreadable);
+            Assert.True(backup.Unreadable);
             Assert.Null(backup.Files);
-            Assert.Equal("caption", backup.Text);
         }
 
         [Fact]
@@ -376,6 +389,63 @@ namespace CyrFlip.Tests
             Assert.Equal(ClipboardHandler.FlipResult.Failed, handler.FlipCase());
             Assert.Equal(ClipboardHandler.CaptureResult.Failed, handler.TakeSelection(out string text, out _));
             Assert.Equal("", text);
+            Assert.Empty(sent);
+        }
+
+        [Fact]
+        public void A_flip_in_a_readonly_target_returns_no_selection_without_touching_clipboard_or_keys()
+        {
+            const uint customFormat = 0xC123;
+            var target = new IntPtr(0x1234);
+            var sent = new List<KeyStroke>();
+            var clip = new FakeClipboard { SequenceNumber = 10758 }
+                .With(Text, Unicode("keep"))
+                .With(customFormat, new byte[] { 1, 2, 3 });
+            int checks = 0;
+            var handler = new ClipboardHandler(clip, keys => sent.AddRange(keys),
+                () => target, hwnd => { checks++; return hwnd == target; });
+            var profile = new LayoutConversionProfile
+            {
+                SourceKlid = "00000409",
+                TargetKlid = "00000419",
+                Hotkey = "Ctrl+Shift+F12",
+            };
+
+            Assert.Equal(ClipboardHandler.FlipResult.NoSelection, handler.FlipCase());
+            Assert.Equal(ClipboardHandler.FlipResult.NoSelection, handler.ConvertSelection("00000409", "00000419"));
+            Assert.Equal(ClipboardHandler.FlipResult.NoSelection, handler.ConvertLayout(profile));
+            Assert.Equal(3, checks);
+            Assert.Equal(0, clip.Opens);
+            Assert.Equal(10758u, clip.SequenceNumber);
+            Assert.Empty(sent);
+        }
+
+        [Fact]
+        public void A_flip_in_a_non_readonly_target_still_proceeds_to_backup()
+        {
+            var sent = new List<KeyStroke>();
+            var clip = new FakeClipboard { Locked = true }.With(Text, Unicode("the user's"));
+            int checks = 0;
+            var handler = new ClipboardHandler(clip, keys => sent.AddRange(keys),
+                () => new IntPtr(0x1234), _ => { checks++; return false; });
+
+            Assert.Equal(ClipboardHandler.FlipResult.Failed, handler.FlipCase());
+            Assert.Equal(1, checks);
+            Assert.Empty(sent);
+        }
+
+        [Fact]
+        public void TakeSelection_does_not_skip_on_a_readonly_target()
+        {
+            var sent = new List<KeyStroke>();
+            var clip = new FakeClipboard { Locked = true }.With(Text, Unicode("readonly"));
+            int checks = 0;
+            var handler = new ClipboardHandler(clip, keys => sent.AddRange(keys),
+                () => new IntPtr(0x1234), _ => { checks++; return true; });
+
+            Assert.Equal(ClipboardHandler.CaptureResult.Failed, handler.TakeSelection(out string text, out _));
+            Assert.Equal("", text);
+            Assert.Equal(0, checks);
             Assert.Empty(sent);
         }
     }

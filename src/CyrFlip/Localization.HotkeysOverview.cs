@@ -12,7 +12,7 @@ namespace CyrFlip
             // S0060 M7: the description is one sentence; "change or reset here" is the lead-in note of the list.
             Add("The full list of CyrFlip hotkeys: what each one does, whether it works right now and why.",
                 ru: "Полный список сочетаний CyrFlip: что делает каждое, действует ли оно сейчас и почему.",
-                uk: "Повний список комбінацій CyrFlip: що робить кожна, чи діє вона зараз і чому.",
+                uk: "Повний список гарячих клавіш CyrFlip: що робить кожна, чи діє вона зараз і чому.",
                 de: "Die vollständige Liste der CyrFlip-Tastenkürzel: was jedes tut, ob es gerade wirkt und warum.",
                 it: "L'elenco completo delle scorciatoie di CyrFlip: cosa fa ciascuna, se è attiva ora e perché.",
                 es: "La lista completa de atajos de CyrFlip: qué hace cada uno, si funciona ahora y por qué.",
@@ -26,12 +26,12 @@ namespace CyrFlip
 
             Add("A hotkey can be changed or reset here; the feature's own settings stay on its page.",
                 ru: "Сочетание можно изменить или сбросить здесь; настройки функции остаются на её вкладке.",
-                uk: "Комбінацію можна змінити або скинути тут; налаштування функції залишаються на її вкладці.",
+                uk: "Гарячу клавішу можна змінити або скинути тут; налаштування функції залишаються на її вкладці.",
                 de: "Ein Kürzel lässt sich hier ändern oder zurücksetzen; die übrigen Einstellungen der Funktion bleiben auf ihrer Seite.",
                 it: "Qui puoi cambiare o ripristinare una scorciatoia; le impostazioni della funzione restano nella sua pagina.",
                 es: "Aquí se puede cambiar o restablecer un atajo; los ajustes de la función se quedan en su página.",
                 fr: "Un raccourci peut être modifié ou réinitialisé ici ; les réglages de la fonction restent sur sa page.",
-                pt: "Aqui pode alterar ou repor um atalho; as definições da funcionalidade ficam na respetiva página.",
+                pt: "Aqui você pode alterar ou redefinir um atalho; as configurações do recurso ficam na respectiva página.",
                 ar: "يمكن تغيير الاختصار أو إعادة تعيينه هنا؛ أما إعدادات الميزة فتبقى في صفحتها.",
                 hi: "शॉर्टकट यहीं बदला या रीसेट किया जा सकता है; सुविधा की अपनी सेटिंग उसके पृष्ठ पर ही रहती हैं।",
                 bn: "শর্টকাট এখানেই বদলানো বা রিসেট করা যায়; ফিচারের নিজস্ব সেটিং তার পৃষ্ঠাতেই থাকে।",
@@ -40,12 +40,12 @@ namespace CyrFlip
 
             Add("The master switch and the full list of CyrFlip hotkeys: what each one does, whether it works right now and why. A hotkey can be changed or reset here; the feature's own settings stay on its page.",
                 ru: "Общий выключатель и полный список сочетаний CyrFlip: что делает каждое, действует ли оно сейчас и почему. Сочетание можно изменить или сбросить здесь; настройки функции остаются на её вкладке.",
-                uk: "Загальний перемикач і повний список комбінацій CyrFlip: що робить кожна, чи діє вона зараз і чому. Комбінацію можна змінити або скинути тут; налаштування функції залишаються на її вкладці.",
+                uk: "Загальний перемикач і повний список гарячих клавіш CyrFlip: що робить кожна, чи діє вона зараз і чому. Гарячу клавішу можна змінити або скинути тут; налаштування функції залишаються на її вкладці.",
                 de: "Der Hauptschalter und die vollständige Liste der CyrFlip-Tastenkürzel: was jedes tut, ob es gerade wirkt und warum. Ein Kürzel lässt sich hier ändern oder zurücksetzen; die übrigen Einstellungen der Funktion bleiben auf ihrer Seite.",
                 it: "L'interruttore generale e l'elenco completo delle scorciatoie di CyrFlip: cosa fa ciascuna, se è attiva ora e perché. Qui puoi cambiare o ripristinare una scorciatoia; le impostazioni della funzione restano nella sua pagina.",
                 es: "El interruptor general y la lista completa de atajos de CyrFlip: qué hace cada uno, si funciona ahora y por qué. Aquí se puede cambiar o restablecer un atajo; los ajustes de la función se quedan en su página.",
                 fr: "L'interrupteur général et la liste complète des raccourcis de CyrFlip : ce que fait chacun, s'il agit en ce moment et pourquoi. Un raccourci peut être modifié ou réinitialisé ici ; les réglages de la fonction restent sur sa page.",
-                pt: "O interruptor geral e a lista completa dos atalhos do CyrFlip: o que cada um faz, se está ativo agora e porquê. Aqui pode alterar ou repor um atalho; as definições da funcionalidade ficam na respetiva página.",
+                pt: "O botão geral e a lista completa dos atalhos do CyrFlip: o que cada um faz, se está ativo agora e por quê. Aqui você pode alterar ou redefinir um atalho; as configurações do recurso ficam na respectiva página.",
                 ar: "المفتاح العام والقائمة الكاملة لاختصارات CyrFlip: ما يفعله كل منها، وهل يعمل الآن ولماذا. يمكن تغيير الاختصار أو إعادة تعيينه هنا؛ أما إعدادات الميزة فتبقى في صفحتها.",
                 hi: "मुख्य स्विच और CyrFlip के सभी शॉर्टकट की पूरी सूची: हर एक क्या करता है, क्या वह अभी काम कर रहा है और क्यों। शॉर्टकट यहीं बदला या रीसेट किया जा सकता है; सुविधा की अपनी सेटिंग उसके पृष्ठ पर ही रहती हैं।",
                 bn: "মূল সুইচ এবং CyrFlip-এর সব শর্টকাটের পূর্ণ তালিকা: প্রতিটি কী করে, এখন কাজ করছে কি না এবং কেন। শর্টকাট এখানেই বদলানো বা রিসেট করা যায়; ফিচারের নিজস্ব সেটিং তার পৃষ্ঠাতেই থাকে।",
@@ -54,17 +54,17 @@ namespace CyrFlip
 
             Add("Reset all...",
                 ru: "Сбросить все...", uk: "Скинути всі...", de: "Alle zurücksetzen...", it: "Ripristina tutte...",
-                es: "Restablecer todos...", fr: "Tout réinitialiser...", pt: "Repor todos...",
+                es: "Restablecer todos...", fr: "Tout réinitialiser...", pt: "Redefinir todos...",
                 ar: "إعادة تعيين الكل...", hi: "सभी रीसेट करें...", bn: "সব রিসেট করুন...", ur: "سب ری سیٹ کریں...", zh: "全部重置...");
 
             Add("Puts the hotkeys and their switches back to what CyrFlip ships with. Modules, table rows and scenarios are not deleted or switched off.",
                 ru: "Возвращает комбинации и их выключатели к тем, с которыми CyrFlip поставляется. Модули, строки таблиц и сценарии не удаляются и не выключаются.",
-                uk: "Повертає комбінації та їхні перемикачі до тих, з якими постачається CyrFlip. Модулі, рядки таблиць і сценарії не видаляються й не вимикаються.",
+                uk: "Повертає гарячі клавіші та їхні перемикачі до тих, з якими постачається CyrFlip. Модулі, рядки таблиць і сценарії не видаляються й не вимикаються.",
                 de: "Setzt die Tastenkürzel und ihre Schalter auf den Auslieferungszustand von CyrFlip zurück. Module, Tabellenzeilen und Szenarien werden weder gelöscht noch ausgeschaltet.",
                 it: "Riporta le scorciatoie e i relativi interruttori ai valori con cui CyrFlip viene fornito. Moduli, righe delle tabelle e scenari non vengono eliminati né disattivati.",
                 es: "Devuelve los atajos y sus interruptores a como llegan con CyrFlip. Los módulos, las filas de las tablas y los escenarios no se eliminan ni se apagan.",
                 fr: "Rétablit les raccourcis et leurs interrupteurs tels que CyrFlip les livre. Les modules, les lignes des tableaux et les scénarios ne sont ni supprimés ni désactivés.",
-                pt: "Repõe os atalhos e os respetivos interruptores como o CyrFlip os traz de origem. Módulos, linhas das tabelas e cenários não são eliminados nem desligados.",
+                pt: "Restaura os atalhos e seus respectivos botões para o padrão do CyrFlip. Módulos, linhas das tabelas e cenários não são excluídos nem desativados.",
                 ar: "تعيد الاختصارات ومفاتيحها إلى ما يأتي به CyrFlip افتراضيًا. لا تُحذف الوحدات ولا صفوف الجداول ولا السيناريوهات ولا تُعطَّل.",
                 hi: "शॉर्टकट और उनके स्विच को वैसा कर देता है जैसा CyrFlip के साथ आता है। मॉड्यूल, तालिका की पंक्तियाँ और परिदृश्य न हटाए जाते हैं, न बंद किए जाते हैं।",
                 bn: "শর্টকাট ও তাদের সুইচ CyrFlip-এর সঙ্গে আসা অবস্থায় ফিরিয়ে আনে। মডিউল, টেবিলের সারি ও দৃশ্যপট মোছা বা বন্ধ করা হয় না।",
@@ -72,7 +72,7 @@ namespace CyrFlip
                 zh: "把快捷键及其开关恢复为 CyrFlip 出厂时的状态。模块、表格行和方案不会被删除或关闭。");
 
             Add("Main hotkeys",
-                ru: "Основные комбинации", uk: "Основні комбінації", de: "Wichtigste Tastenkürzel", it: "Scorciatoie principali",
+                ru: "Основные комбинации", uk: "Основні гарячі клавіші", de: "Wichtigste Tastenkürzel", it: "Scorciatoie principali",
                 es: "Atajos principales", fr: "Raccourcis principaux", pt: "Atalhos principais",
                 ar: "الاختصارات الأساسية", hi: "मुख्य शॉर्टकट", bn: "প্রধান শর্টকাট", ur: "بنیادی شارٹ کٹس", zh: "主要快捷键");
 
@@ -115,8 +115,34 @@ namespace CyrFlip
                 fr: "identique à : {0}", pt: "igual a: {0}", ar: "تطابق: {0}", hi: "इसके समान: {0}", bn: "একই: {0}",
                 ur: "برابر: {0}", zh: "与以下冲突：{0}");
 
+            Add("same as: {0} (this one runs)",
+                ru: "совпадает с: {0} (сработает эта)", uk: "збігається з: {0} (спрацює ця)",
+                de: "wie: {0} (diese wird ausgeführt)", it: "uguale a: {0} (viene eseguita questa)",
+                es: "igual que: {0} (se ejecuta esta)", fr: "identique à : {0} (celle-ci s'exécute)",
+                pt: "igual a: {0} (esta é executada)", ar: "تطابق: {0} (يُنفَّذ هذا)",
+                hi: "इसके समान: {0} (यह चलेगा)", bn: "একই: {0} (এটি চলবে)",
+                ur: "برابر: {0} (یہ چلے گا)", zh: "与以下冲突：{0}（将执行此项）");
+
+            Add("same as: {0} (the other runs)",
+                ru: "совпадает с: {0} (сработает та)", uk: "збігається з: {0} (спрацює інша)",
+                de: "wie: {0} (die andere wird ausgeführt)", it: "uguale a: {0} (viene eseguita l'altra)",
+                es: "igual que: {0} (se ejecuta la otra)", fr: "identique à : {0} (l'autre s'exécute)",
+                pt: "igual a: {0} (a outra é executada)", ar: "تطابق: {0} (يُنفَّذ الآخر)",
+                hi: "इसके समान: {0} (दूसरा चलेगा)", bn: "একই: {0} (অন্যটি চলবে)",
+                ur: "برابر: {0} (دوسرا چلے گا)", zh: "与以下冲突：{0}（将执行另一项）");
+
+            Add("turn on..",
+                ru: "включить..", uk: "увімкнути..", de: "einschalten..", it: "attiva..",
+                es: "activar..", fr: "activer..", pt: "ativar..", ar: "تشغيل..",
+                hi: "चालू करें..", bn: "চালু করুন..", ur: "چالو کریں..", zh: "开启..");
+
+            Add("open..",
+                ru: "открыть..", uk: "відкрити..", de: "öffnen..", it: "apri..",
+                es: "abrir..", fr: "ouvrir..", pt: "abrir..", ar: "فتح..",
+                hi: "खोलें..", bn: "খুলুন..", ur: "کھولیں..", zh: "打开..");
+
             Add("There are no hotkeys here yet.",
-                ru: "Здесь пока нет ни одной комбинации.", uk: "Тут поки немає жодної комбінації.",
+                ru: "Здесь пока нет ни одной комбинации.", uk: "Тут поки немає жодної гарячої клавіші.",
                 de: "Hier gibt es noch kein Tastenkürzel.", it: "Qui non c'è ancora nessuna scorciatoia.",
                 es: "Aquí todavía no hay ningún atajo.", fr: "Il n'y a encore aucun raccourci ici.",
                 pt: "Ainda não há nenhum atalho aqui.", ar: "لا توجد اختصارات هنا بعد.",
@@ -125,7 +151,7 @@ namespace CyrFlip
 
             Add("Hotkeys are off: no CyrFlip hotkey works right now.",
                 ru: "Горячие клавиши выключены: ни одна комбинация CyrFlip сейчас не действует.",
-                uk: "Гарячі клавіші вимкнено: жодна комбінація CyrFlip зараз не діє.",
+                uk: "Гарячі клавіші вимкнено: жодна гаряча клавіша CyrFlip зараз не діє.",
                 de: "Tastenkürzel sind aus: Zurzeit wirkt kein CyrFlip-Tastenkürzel.",
                 it: "Scorciatoie disattivate: al momento nessuna scorciatoia di CyrFlip funziona.",
                 es: "Atajos desactivados: ahora mismo ningún atajo de CyrFlip funciona.",
@@ -139,12 +165,12 @@ namespace CyrFlip
 
             Add("While a remote desktop client (mstsc/msrdc) has the focus, hotkeys go to the remote session.",
                 ru: "Пока в фокусе клиент удалённого рабочего стола (mstsc/msrdc), комбинации уходят в удалённый сеанс.",
-                uk: "Поки в фокусі клієнт віддаленого робочого стола (mstsc/msrdc), комбінації йдуть у віддалений сеанс.",
+                uk: "Поки в фокусі клієнт віддаленого робочого стола (mstsc/msrdc), гарячі клавіші йдуть у віддалений сеанс.",
                 de: "Solange ein Remotedesktop-Client (mstsc/msrdc) den Fokus hat, gehen die Tastenkürzel an die Remotesitzung.",
                 it: "Finché il focus è su un client desktop remoto (mstsc/msrdc), le scorciatoie vanno alla sessione remota.",
                 es: "Mientras un cliente de escritorio remoto (mstsc/msrdc) tiene el foco, los atajos van a la sesión remota.",
                 fr: "Tant qu'un client Bureau à distance (mstsc/msrdc) a le focus, les raccourcis vont à la session distante.",
-                pt: "Enquanto um cliente de ambiente de trabalho remoto (mstsc/msrdc) tiver o foco, os atalhos seguem para a sessão remota.",
+                pt: "Enquanto um cliente de área de trabalho remota (mstsc/msrdc) tiver o foco, os atalhos seguem para a sessão remota.",
                 ar: "ما دام عميل سطح المكتب البعيد (mstsc/msrdc) في المقدمة، تُرسل الاختصارات إلى الجلسة البعيدة.",
                 hi: "जब तक रिमोट डेस्कटॉप क्लाइंट (mstsc/msrdc) फ़ोकस में है, शॉर्टकट रिमोट सत्र में चले जाते हैं।",
                 bn: "রিমোট ডেস্কটপ ক্লায়েন্ট (mstsc/msrdc) ফোকাসে থাকলে শর্টকাট রিমোট সেশনে চলে যায়।",
@@ -153,7 +179,7 @@ namespace CyrFlip
 
             Add("Windows handles these hotkeys, not CyrFlip: they are only shown here so you can see what is taken.",
                 ru: "Эти комбинации ведёт сама Windows, не CyrFlip: здесь они только показаны, чтобы было видно, что занято.",
-                uk: "Ці комбінації веде сама Windows, а не CyrFlip: тут вони лише показані, щоб було видно, що зайнято.",
+                uk: "Ці гарячі клавіші веде сама Windows, а не CyrFlip: тут вони лише показані, щоб було видно, що зайнято.",
                 de: "Diese Tastenkürzel verwaltet Windows selbst, nicht CyrFlip: Sie werden hier nur angezeigt, damit man sieht, was belegt ist.",
                 it: "Queste scorciatoie sono gestite da Windows, non da CyrFlip: sono mostrate solo per far vedere cosa è occupato.",
                 es: "Estos atajos los gestiona Windows, no CyrFlip: aquí solo se muestran para ver qué está ocupado.",
@@ -168,11 +194,11 @@ namespace CyrFlip
             Add("Open “Windows languages”",
                 ru: "Открыть «Языки Windows»", uk: "Відкрити «Мови Windows»", de: "„Windows-Sprachen“ öffnen",
                 it: "Apri «Lingue di Windows»", es: "Abrir «Idiomas de Windows»", fr: "Ouvrir « Langues Windows »",
-                pt: "Abrir «Idiomas do Windows»", ar: "فتح «لغات Windows»", hi: "«Windows की भाषाएँ» खोलें",
-                bn: "«Windows-এর ভাষা» খুলুন", ur: "«Windows کی زبانیں» کھولیں", zh: "打开“Windows 语言”");
+                pt: "Abrir «Idiomas do Windows»", ar: "فتح «لغات Windows»", hi: "“Windows की भाषाएँ” खोलें",
+                bn: "“Windows-এর ভাষা” খুলুন", ur: "«Windows کی زبانیں» کھولیں", zh: "打开“Windows 语言”");
 
             Add("Hotkey: {0}",
-                ru: "Комбинация: {0}", uk: "Комбінація: {0}", de: "Tastenkürzel: {0}", it: "Scorciatoia: {0}", es: "Atajo: {0}",
+                ru: "Комбинация: {0}", uk: "Гаряча клавіша: {0}", de: "Tastenkürzel: {0}", it: "Scorciatoia: {0}", es: "Atajo: {0}",
                 fr: "Raccourci : {0}", pt: "Atalho: {0}", ar: "الاختصار: {0}", hi: "शॉर्टकट: {0}", bn: "শর্টকাট: {0}",
                 ur: "شارٹ کٹ: {0}", zh: "快捷键：{0}");
 
@@ -192,12 +218,12 @@ namespace CyrFlip
 
             Add("Put the hotkeys back to what CyrFlip ships with?",
                 ru: "Вернуть комбинации к тем, с которыми CyrFlip поставляется?",
-                uk: "Повернути комбінації до тих, з якими постачається CyrFlip?",
+                uk: "Повернути гарячі клавіші до тих, з якими постачається CyrFlip?",
                 de: "Tastenkürzel auf den Auslieferungszustand von CyrFlip zurücksetzen?",
                 it: "Riportare le scorciatoie a quelle con cui viene fornito CyrFlip?",
                 es: "¿Devolver los atajos a como llegan con CyrFlip?",
                 fr: "Rétablir les raccourcis tels que CyrFlip les livre ?",
-                pt: "Repor os atalhos como o CyrFlip os traz de origem?",
+                pt: "Redefinir os atalhos para o padrão do CyrFlip?",
                 ar: "إعادة الاختصارات إلى ما يأتي به CyrFlip افتراضيًا؟",
                 hi: "शॉर्टकट को वैसा कर दें जैसा CyrFlip के साथ आता है?",
                 bn: "শর্টকাটগুলো CyrFlip-এর সঙ্গে আসা অবস্থায় ফিরিয়ে আনবেন?",
@@ -220,12 +246,12 @@ namespace CyrFlip
 
             Add("Table rows and scenarios are not deleted; those that shipped without a hotkey will have theirs cleared.",
                 ru: "Строки таблиц и сценарии не удаляются; у тех, что поставлялись без комбинации, она будет снята.",
-                uk: "Рядки таблиць і сценарії не видаляються; у тих, що постачалися без комбінації, її буде знято.",
+                uk: "Рядки таблиць і сценарії не видаляються; у тих, що постачалися без гарячої клавіші, її буде знято.",
                 de: "Tabellenzeilen und Szenarien werden nicht gelöscht; bei denen, die ohne Tastenkürzel geliefert wurden, wird es entfernt.",
                 it: "Le righe delle tabelle e gli scenari non vengono eliminati; a quelli forniti senza scorciatoia verrà tolta.",
                 es: "Las filas de las tablas y los escenarios no se eliminan; a los que llegaron sin atajo se les quitará.",
                 fr: "Les lignes des tableaux et les scénarios ne sont pas supprimés ; celles livrées sans raccourci perdront le leur.",
-                pt: "As linhas das tabelas e os cenários não são eliminados; os que vieram sem atalho ficarão sem ele.",
+                pt: "As linhas das tabelas e os cenários não são excluídos; os que vieram sem atalho ficarão sem ele.",
                 ar: "لا تُحذف صفوف الجداول ولا السيناريوهات؛ وتُزال الاختصارات من التي جاءت بلا اختصار.",
                 hi: "तालिका की पंक्तियाँ और परिदृश्य नहीं हटाए जाते; जो बिना शॉर्टकट के आए थे, उनका शॉर्टकट हटा दिया जाएगा।",
                 bn: "টেবিলের সারি ও দৃশ্যপট মোছা হয় না; যেগুলো শর্টকাট ছাড়া এসেছিল তাদের শর্টকাট সরানো হবে।",
@@ -253,15 +279,15 @@ namespace CyrFlip
 
             Add("“{0}”: the hotkey {1} is taken by “{2}”.",
                 ru: "«{0}»: комбинация {1} занята действием «{2}».",
-                uk: "«{0}»: комбінацію {1} зайнято дією «{2}».",
+                uk: "«{0}»: гарячу клавішу {1} зайнято дією «{2}».",
                 de: "„{0}“: Das Tastenkürzel {1} ist durch „{2}“ belegt.",
                 it: "«{0}»: la scorciatoia {1} è occupata da «{2}».",
                 es: "«{0}»: el atajo {1} está ocupado por «{2}».",
                 fr: "« {0} » : le raccourci {1} est pris par « {2} ».",
                 pt: "«{0}»: o atalho {1} está ocupado por «{2}».",
                 ar: "«{0}»: الاختصار {1} مشغول بواسطة «{2}».",
-                hi: "«{0}»: शॉर्टकट {1} «{2}» के पास है।",
-                bn: "«{0}»: শর্টকাট {1} «{2}»-এর দখলে আছে।",
+                hi: "“{0}”: शॉर्टकट {1} “{2}” के पास है।",
+                bn: "“{0}”: শর্টকাট {1} “{2}”-এর দখলে আছে।",
                 ur: "«{0}»: شارٹ کٹ {1} «{2}» کے پاس ہے۔",
                 zh: "“{0}”：快捷键 {1} 已被“{2}”占用。");
 
@@ -274,28 +300,28 @@ namespace CyrFlip
                 fr: "« {0} » : la ligne a changé pendant la réinitialisation et n'a pas été touchée.",
                 pt: "«{0}»: a linha mudou durante a reposição e foi deixada como estava.",
                 ar: "«{0}»: تغيّر الصف أثناء إعادة التعيين فلم يُمَسّ.",
-                hi: "«{0}»: रीसेट के दौरान पंक्ति बदल गई, इसलिए उसे छुआ नहीं गया।",
-                bn: "«{0}»: রিসেটের সময় সারিটি বদলে গেছে, তাই এটিকে স্পর্শ করা হয়নি।",
+                hi: "“{0}”: रीसेट के दौरान पंक्ति बदल गई, इसलिए उसे छुआ नहीं गया।",
+                bn: "“{0}”: রিসেটের সময় সারিটি বদলে গেছে, তাই এটিকে স্পর্শ করা হয়নি।",
                 ur: "«{0}»: ری سیٹ کے دوران قطار بدل گئی، اس لیے اسے چھوا نہیں گیا۔",
                 zh: "“{0}”：重置期间该行已变化，因此未改动。");
 
             Add("“{0}”: the row no longer exists.",
                 ru: "«{0}»: строки больше нет.", uk: "«{0}»: рядка вже немає.", de: "„{0}“: Die Zeile gibt es nicht mehr.",
                 it: "«{0}»: la riga non esiste più.", es: "«{0}»: la fila ya no existe.", fr: "« {0} » : la ligne n'existe plus.",
-                pt: "«{0}»: a linha já não existe.", ar: "«{0}»: الصف لم يعد موجودًا.", hi: "«{0}»: वह पंक्ति अब नहीं है।",
-                bn: "«{0}»: সারিটি আর নেই।", ur: "«{0}»: وہ قطار اب موجود نہیں۔", zh: "“{0}”：该行已不存在。");
+                pt: "«{0}»: a linha já não existe.", ar: "«{0}»: الصف لم يعد موجودًا.", hi: "“{0}”: वह पंक्ति अब नहीं है।",
+                bn: "“{0}”: সারিটি আর নেই।", ur: "«{0}»: وہ قطار اب موجود نہیں۔", zh: "“{0}”：该行已不存在。");
 
             Add("“{0}”: the shipped hotkey is used by Windows (language “{1}”). If you continue, Windows will no longer receive it.",
                 ru: "«{0}»: заводская комбинация занята в Windows (язык «{1}»). Если продолжить, Windows её больше не получит.",
-                uk: "«{0}»: заводська комбінація зайнята в Windows (мова «{1}»). Якщо продовжити, Windows її більше не отримає.",
+                uk: "«{0}»: заводська гаряча клавіша зайнята в Windows (мова «{1}»). Якщо продовжити, Windows її більше не отримає.",
                 de: "„{0}“: Das ausgelieferte Tastenkürzel ist in Windows belegt (Sprache „{1}“). Wenn Sie fortfahren, erhält Windows es nicht mehr.",
                 it: "«{0}»: la scorciatoia di fabbrica è usata da Windows (lingua «{1}»). Se continui, Windows non la riceverà più.",
                 es: "«{0}»: el atajo de fábrica lo usa Windows (idioma «{1}»). Si continúa, Windows ya no lo recibirá.",
                 fr: "« {0} » : le raccourci d'origine est utilisé par Windows (langue « {1} »). Si vous continuez, Windows ne le recevra plus.",
                 pt: "«{0}»: o atalho de origem é usado pelo Windows (idioma «{1}»). Se continuar, o Windows deixará de o receber.",
                 ar: "«{0}»: الاختصار الافتراضي مستخدم في Windows (اللغة «{1}»). إذا تابعت فلن يتلقاه Windows بعد الآن.",
-                hi: "«{0}»: मूल शॉर्टकट Windows में उपयोग में है (भाषा «{1}»)। आगे बढ़ने पर Windows को वह नहीं मिलेगा।",
-                bn: "«{0}»: মূল শর্টকাটটি Windows-এ ব্যবহৃত (ভাষা «{1}»)। এগোলে Windows আর এটি পাবে না।",
+                hi: "“{0}”: मूल शॉर्टकट Windows में उपयोग में है (भाषा “{1}”)। आगे बढ़ने पर Windows को वह नहीं मिलेगा।",
+                bn: "“{0}”: মূল শর্টকাটটি Windows-এ ব্যবহৃত (ভাষা “{1}”)। এগোলে Windows আর এটি পাবে না।",
                 ur: "«{0}»: اصل شارٹ کٹ Windows میں استعمال ہو رہا ہے (زبان «{1}»)۔ آگے بڑھنے پر Windows اسے مزید نہیں پائے گا۔",
                 zh: "“{0}”：出厂快捷键已被 Windows 使用（语言“{1}”）。继续的话，Windows 将不再收到它。");
 

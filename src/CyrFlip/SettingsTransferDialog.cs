@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Globalization;
 using System.Linq;
 using System.Windows.Forms;
 
@@ -40,7 +41,7 @@ namespace CyrFlip
                 ColumnCount = 1, Dock = DockStyle.Fill, Padding = new Padding(12) };
             int width = Math.Min(Screen.PrimaryScreen.WorkingArea.Width * 3 / 4, TextRenderer.MeasureText(new string('x', 90), Font).Width);
             layout.Controls.Add(new Label { AutoSize = true, MaximumSize = new Size(width, 0), UseMnemonic = false,
-                Text = source ?? Localization.Format(T, "File version: {0}; date: {1}", document.App, document.ExportedAtUtc) });
+                Text = source ?? Localization.Format(T, "File version: {0}; date: {1}", document.App, FormatExportedDate(document.ExportedAtUtc)) });
             if (source == null && Version.TryParse(document.App, out Version? version) && version > typeof(AppConfig).Assembly.GetName().Version)
                 layout.Controls.Add(new Label { AutoSize = true, MaximumSize = new Size(width, 0), Text = T("This file was created by a newer CyrFlip version.") });
             var choices = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
@@ -115,11 +116,29 @@ namespace CyrFlip
             foreach (var issue in Plan.Issues)
                 _changes.Controls.Add(new Label { AutoSize = true, MaximumSize = new Size(width - 24, 0), UseMnemonic = false,
                     Text = issue.Key + ": " + T(Reason(issue.Reason)) });
-            _status.Text = Localization.Format(T, "Unchanged: {0}; unknown keys: {1}", Plan.Unchanged, unknown);
-            if (Plan.Changes.Count == 0) _status.Text += "\n" + T("Settings already match.");
+            _status.Text = FormatStatusText(Plan.Unchanged, unknown, Plan.Changes.Count, T);
             _apply.Enabled = Plan.Changes.Count > 0; _apply.Visible = _choices.Count > 0;
             _changes.ResumeLayout(true);
         }
+        internal static string FormatExportedDate(string? exportedAtUtc)
+        {
+            if (string.IsNullOrWhiteSpace(exportedAtUtc)) return "";
+            if (DateTimeOffset.TryParse(exportedAtUtc, CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out DateTimeOffset dto))
+                return dto.ToLocalTime().ToString("g", CultureInfo.CurrentCulture);
+            return exportedAtUtc!;
+        }
+
+        internal static string FormatStatusText(int unchanged, int unknownKeys, int changesCount, Func<string, string> t)
+        {
+            string statusText = unknownKeys > 0
+                ? Localization.Format(t, "Unchanged: {0}; skipped unrecognized settings: {1}", unchanged, unknownKeys)
+                : Localization.Format(t, "Unchanged: {0}", unchanged);
+            if (changesCount == 0)
+                statusText += "\n" + t("Settings already match.");
+            return statusText;
+        }
+
         internal static string Reason(string code)
         {
             switch (code)
@@ -240,6 +259,25 @@ namespace CyrFlip
         }
 
         public void Dispose() { }
+
+        internal static string FormatExportedDate(string? exportedAtUtc)
+        {
+            if (string.IsNullOrWhiteSpace(exportedAtUtc)) return "";
+            if (DateTimeOffset.TryParse(exportedAtUtc, CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out DateTimeOffset dto))
+                return dto.ToLocalTime().ToString("g", CultureInfo.CurrentCulture);
+            return exportedAtUtc!;
+        }
+
+        internal static string FormatStatusText(int unchanged, int unknownKeys, int changesCount, Func<string, string> t)
+        {
+            string statusText = unknownKeys > 0
+                ? Localization.Format(t, "Unchanged: {0}; skipped unrecognized settings: {1}", unchanged, unknownKeys)
+                : Localization.Format(t, "Unchanged: {0}", unchanged);
+            if (changesCount == 0)
+                statusText += "\n" + t("Settings already match.");
+            return statusText;
+        }
 
         internal static string Reason(string code)
         {

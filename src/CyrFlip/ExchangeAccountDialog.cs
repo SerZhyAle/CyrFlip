@@ -24,11 +24,15 @@ namespace CyrFlip
         private readonly string _uiLanguage;
         private readonly ExchangeAccountEntry? _existing;
         private readonly IReadOnlyList<ExchangeAccountEntry> _others;
+        private readonly bool _declareSchedule;
         private readonly Font? _ownFont;
         private readonly Func<string, string> _t;
 
         private readonly TextBox _connBox = new TextBox();
         private readonly TextBox _loginBox = new TextBox();
+        private readonly TextBox _deviceNameBox = new TextBox { MaxLength = ExchangeClient.MaxDeviceNameChars };
+        private readonly ComboBox _methodBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+        private readonly Label _secretLabel;
         private readonly TextBox _passwordBox = new TextBox { UseSystemPasswordChar = true };
         private readonly Label _destination = new Label { AutoSize = true, Margin = new Padding(3, 6, 3, 2) };
         private readonly Label _labelHint = new Label { AutoSize = true, Margin = new Padding(3, 0, 3, 2) };
@@ -50,12 +54,13 @@ namespace CyrFlip
         /// <summary>The entry made or signed in again when the dialog ends with OK; its secrets are already in the store.</summary>
         public ExchangeAccountEntry? ResultEntry { get; private set; }
 
-        public ExchangeAccountDialog(string uiLanguage, IReadOnlyList<ExchangeAccountEntry> others, ExchangeAccountEntry? existing = null)
+        public ExchangeAccountDialog(string uiLanguage, IReadOnlyList<ExchangeAccountEntry> others, ExchangeAccountEntry? existing = null, bool declareSchedule = false)
         {
             HelpLanguage = uiLanguage;
             _uiLanguage = uiLanguage;
             _others = others;
             _existing = existing;
+            _declareSchedule = declareSchedule;
             _t = s => Localization.Translate(uiLanguage, s);
 
             Text = _t(existing != null ? "Sign in again" : "Add an account on an exchange server");
@@ -77,7 +82,13 @@ namespace CyrFlip
             int fieldWidth = TextWidth(new string('W', 44));
             _connBox.Width = fieldWidth;
             _loginBox.Width = fieldWidth;
+            _deviceNameBox.Width = fieldWidth;
+            _deviceNameBox.Text = ExchangeDeviceName.ResolveForEnroll("", existing, Environment.MachineName);
+            _methodBox.Width = fieldWidth;
             _passwordBox.Width = fieldWidth;
+            _methodBox.Items.AddRange(new object[] { _t("Password"), _t("Pairing code") });
+            _methodBox.SelectedIndex = 0;
+            _methodBox.SelectedIndexChanged += (_, _) => OnSignInMethodChanged();
             int textWidth = fieldWidth;
             _problem.MaximumSize = new Size(textWidth, 0);
             _details.MaximumSize = new Size(textWidth, 0);
@@ -137,7 +148,7 @@ namespace CyrFlip
             {
                 column.Controls.Add(Caption("Server:"));
                 column.Controls.Add(new Label { Text = existing.Address, AutoSize = true, Margin = new Padding(3, 0, 3, 6) });
-                ExchangeMessage reason = ExchangeMessages.SignInReason(existing, _t);
+                ExchangeMessage reason = ExchangeMessages.SignInReason(existing, _t, _declareSchedule);
                 column.Controls.Add(new Label { Text = reason.Text, AutoSize = true, MaximumSize = new Size(textWidth, 0), Margin = new Padding(3, 0, 3, 8) });
                 _loginBox.Text = existing.Login;
                 _loginBox.ReadOnly = true;
@@ -145,7 +156,12 @@ namespace CyrFlip
 
             column.Controls.Add(Caption("Login:"));
             column.Controls.Add(_loginBox);
-            column.Controls.Add(Caption("Password:"));
+            column.Controls.Add(Caption("Device name:"));
+            column.Controls.Add(_deviceNameBox);
+            column.Controls.Add(Caption("Sign-in method:"));
+            column.Controls.Add(_methodBox);
+            _secretLabel = Caption("Password:");
+            column.Controls.Add(_secretLabel);
             column.Controls.Add(_passwordBox);
             column.Controls.Add(_problem);
             column.Controls.Add(_details);
@@ -205,6 +221,27 @@ namespace CyrFlip
 
         private int TextWidth(string text) => TextRenderer.MeasureText(text, Font).Width + 16;
 
+        private bool IsPairingCode => _methodBox.SelectedIndex == 1;
+
+        private void OnSignInMethodChanged()
+        {
+            _passwordBox.Clear();
+            _secretLabel.Text = _t(IsPairingCode ? "Pairing code:" : "Password:");
+            if (_existing == null) UpdateDestinationText();
+            if (_existing != null || _parsed == null || _parsed.Ok) SetProblem(null);
+        }
+
+        private void UpdateDestinationText()
+        {
+            if (_parsed == null || !_parsed.Ok)
+            {
+                _destination.Text = "";
+                return;
+            }
+            string key = IsPairingCode ? "The pairing code will go to {0}." : "The password will go to {0}.";
+            _destination.Text = Localization.Format(_t, key, TrafficLightAddress.JoinHostPort(_parsed.Host, _parsed.Port));
+        }
+
         // ---- reading the string never connects (BN) ----
 
         private void OnConnectionTextChanged()
@@ -230,8 +267,8 @@ namespace CyrFlip
                 return;
             }
 
-            // the destination first (BN): the one place the password will go
-            _destination.Text = Localization.Format(_t, "The password will go to {0}.", TrafficLightAddress.JoinHostPort(_parsed.Host, _parsed.Port));
+            // the destination first (BN): the one place the password or pairing code will go
+            UpdateDestinationText();
             _labelHint.Text = _parsed.Name.Length > 0 ? Localization.Format(_t, "Label in the string (not verified): {0}", _parsed.Name) : "";
             if (_parsed.LoginHint.Length > 0 && _loginBox.Text.Length == 0) _loginBox.Text = _parsed.LoginHint;
         }
@@ -252,14 +289,15 @@ namespace CyrFlip
             SetProblem(null);
 
             string login = _loginBox.Text.Trim();
-            string password = _passwordBox.Text;
+            bool usePairingCode = IsPairingCode;
+            string secret = usePairingCode ? _passwordBox.Text.Trim() : _passwordBox.Text;
             if (_existing == null && (_parsed == null || !_parsed.Ok))
             {
                 SetProblemText(_parsed != null ? ReasonText(_parsed) : _t("This is not a connection string. Paste the one the server's host gave you."));
                 _connBox.Focus();
                 return;
             }
-            if (login.Length == 0 || password.Length == 0)
+            if (login.Length == 0 || secret.Length == 0)
             {
                 SetProblem(ExchangeCodes.EmptyCredential); // refused locally, before the wire (item BR)
                 (login.Length == 0 ? _loginBox : _passwordBox).Focus();
@@ -311,9 +349,11 @@ namespace CyrFlip
                     Port = port,
                     Pin = pin,
                     Login = login,
-                    Password = password,
+                    Password = usePairingCode ? "" : secret,
+                    PairingCode = usePairingCode ? secret : "",
                     DisplayName = _parsed?.Name ?? "",
-                    DeviceName = Environment.MachineName,
+                    DeviceName = ExchangeDeviceName.NormalizeUserName(_deviceNameBox.Text),
+                    DeclareSchedule = _declareSchedule,
                 }, same, ct).ConfigureAwait(true);
 
                 if (!joined.Ok)
@@ -407,6 +447,8 @@ namespace CyrFlip
             _ok.Enabled = !busy;
             _connBox.Enabled = !busy;
             _loginBox.Enabled = !busy;
+            _deviceNameBox.Enabled = !busy;
+            _methodBox.Enabled = !busy;
             _passwordBox.Enabled = !busy;
             UseWaitCursor = busy;
         }
@@ -438,14 +480,16 @@ namespace CyrFlip
         private readonly string _uiLanguage;
         private readonly IReadOnlyList<ExchangeAccountEntry> _others;
         private readonly ExchangeAccountEntry? _existing;
+        private readonly bool _declareSchedule;
 
         public ExchangeAccountEntry? ResultEntry { get; private set; }
 
-        public ExchangeAccountDialog(string uiLanguage, IReadOnlyList<ExchangeAccountEntry> others, ExchangeAccountEntry? existing = null)
+        public ExchangeAccountDialog(string uiLanguage, IReadOnlyList<ExchangeAccountEntry> others, ExchangeAccountEntry? existing = null, bool declareSchedule = false)
         {
             _uiLanguage = uiLanguage;
             _others = others;
             _existing = existing;
+            _declareSchedule = declareSchedule;
         }
 
         public DialogResult ShowDialog() => ShowDialog(null);
@@ -453,7 +497,7 @@ namespace CyrFlip
         public DialogResult ShowDialog(IWin32Window? owner)
         {
             ResultEntry = Modern.Ui.ExchangeAccountDialogSpec.Show(
-                Modern.Host.KitBootstrap.OwnerHandle(owner), _uiLanguage, _others, _existing);
+                Modern.Host.KitBootstrap.OwnerHandle(owner), _uiLanguage, _others, _existing, declareSchedule: _declareSchedule);
             return ResultEntry != null ? DialogResult.OK : DialogResult.Cancel;
         }
 

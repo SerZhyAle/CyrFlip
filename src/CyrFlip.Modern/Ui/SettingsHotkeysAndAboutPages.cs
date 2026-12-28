@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Sza.UiKit.About;
 using Sza.UiKit.Model;
 
 namespace CyrFlip.Modern.Ui
@@ -61,7 +62,7 @@ namespace CyrFlip.Modern.Ui
                 Write = value => _s.Request(SettingsAreas.HotkeysEnabled, value),
             };
 
-            var deferRdp = new BoolSetting("setting.defer-rdp", T("Yield hotkeys to the remote desktop (mstsc/msrdc)"))
+            var deferRdp = new BoolSetting("setting.defer-rdp", T("Yield hotkeys to Remote Desktop"))
             {
                 Description = T("When a remote-desktop client window (mstsc/msrdc) is focused, CyrFlip does not intercept the hotkeys - the key travels to the remote session where that machine's CyrFlip handles it. Enable this if the app runs on both ends of the RDP connection."),
                 Apply = ApplyMode.AtOnce,
@@ -143,7 +144,6 @@ namespace CyrFlip.Modern.Ui
                 if (row.Group != group) continue;
                 ChordOverviewRow item = row;
                 string stateText = item.StateText(T);
-                bool opensModule = (item.State == ChordBindingState.OffByModule || item.State == ChordBindingState.Incomplete) && item.ModulePage.HasValue;
 
                 if (item.ReadOnly)
                 {
@@ -151,57 +151,45 @@ namespace CyrFlip.Modern.Ui
                 }
                 else if (item.IsMouse)
                 {
-                    var mouse = new ChoiceSetting("hotkey.mouse", item.Caption)
+                    var options = MouseChord.Choices.Select(token =>
                     {
-                        Description = opensModule ? "" : stateText, // the link below says it
-                        Style = ChoiceStyle.DropDown,
-                        Apply = ApplyMode.AtOnce,
-                        Choices = () => MouseChord.Choices.Select(t => new ChoiceItem(t, MouseChord.Parse(t).Display(T))).ToArray(),
-                        Read = () => MouseChord.Parse(_s.Config.ContextMenuChord).Token,
-                        Write = token => _s.Commit(SettingsAreas.TextMenu, c => c.ContextMenuChord = MouseChord.Parse(token).Token),
-                        Command = new KitCommand("reset", T("Set default"), ctx => RunAndRefresh(ctx, () => OverviewResetMouse(Owner(ctx))))
+                        string chosen = token;
+                        bool selected = string.Equals(token, item.StoredChord, StringComparison.Ordinal);
+                        return new ValueRowOption(MouseChord.Parse(token).Display(T), selected,
+                            ctx => RunAndRefresh(ctx, () => _s.Commit(SettingsAreas.TextMenu, c => c.ContextMenuChord = chosen)));
+                    }).ToArray();
+                    var commands = new List<KitCommand>
+                    {
+                        new KitCommand("edit", T("Edit..."), _ => Task.CompletedTask)
+                        {
+                            Glyph = AppGlyphs.Edit,
+                        },
+                        new KitCommand("reset", T("Set default"), ctx => RunAndRefresh(ctx, () => OverviewResetMouse(Owner(ctx))))
                         {
                             Glyph = AppGlyphs.Reset,
                             CanRun = _ => !string.Equals(MouseChord.Parse(_s.Config.ContextMenuChord).Token, ChordDefaults.MouseChordToken, StringComparison.Ordinal),
                         },
                     };
-                    result.Add(mouse);
-                    if (opensModule)
-                    {
-                        result.Add(new LinkSetting("hotkey.mouse.module", stateText)
-                        {
-                            TargetPage = item.ModulePage!.Value.ToString(),
-                        });
-                    }
+                    result.Add(_rows.Row("hotkey.mouse", ChordRow(item, stateText, commands, options)));
                 }
                 else
                 {
-                    var commands = new List<KitCommand>();
-                    if (opensModule)
+                    var commands = new List<KitCommand>
                     {
-                        string targetPage = item.ModulePage!.Value.ToString();
-                        commands.Add(new KitCommand("open-module", stateText, ctx =>
+                        new KitCommand("edit", T("Edit..."), ctx => RunAndRefresh(ctx, () => OverviewChange(Owner(ctx), item)))
                         {
-                            ctx.Session?.Navigate(targetPage, null!);
-                            return Task.CompletedTask;
-                        })
+                            Glyph = AppGlyphs.Edit,
+                        },
+                        new KitCommand("reset", T(item.ResetRestoresDefault ? "Set default" : "Clear"),
+                            ctx => RunAndRefresh(ctx, () => OverviewReset(Owner(ctx), item)))
                         {
-                            Glyph = AppGlyphs.Settings,
-                        });
-                    }
-                    commands.Add(new KitCommand("edit", T("Edit..."), ctx => RunAndRefresh(ctx, () => OverviewChange(Owner(ctx), item)))
-                    {
-                        Glyph = AppGlyphs.Edit,
-                    });
-                    commands.Add(new KitCommand("reset", T(item.ResetRestoresDefault ? "Set default" : "Clear"),
-                        ctx => RunAndRefresh(ctx, () => OverviewReset(Owner(ctx), item)))
-                    {
-                        Glyph = item.ResetRestoresDefault ? AppGlyphs.Reset : AppGlyphs.ClearInput,
-                        CanRun = _ => item.CanReset,
-                        Shortcut = item.CanClear ? "Delete" : "",
-                    });
+                            Glyph = item.ResetRestoresDefault ? AppGlyphs.Reset : AppGlyphs.ClearInput,
+                            CanRun = _ => item.CanReset,
+                            Shortcut = item.CanClear ? "Delete" : "",
+                        },
+                    };
 
-                    result.Add(_rows.Row("hotkey." + group + "." + index, ChordRow(item, opensModule ? "" : stateText, commands)));
+                    result.Add(_rows.Row("hotkey." + group + "." + index, ChordRow(item, stateText, commands)));
                 }
                 index++;
             }
@@ -212,18 +200,35 @@ namespace CyrFlip.Modern.Ui
             return result.ToArray();
         }
 
-        private ValueRowState ChordRow(ChordOverviewRow row, string stateText, IReadOnlyList<KitCommand>? commands = null)
+        private ValueRowState ChordRow(ChordOverviewRow row, string stateText,
+            IReadOnlyList<KitCommand>? commands = null, IReadOnlyList<ValueRowOption>? options = null)
         {
             // The box already says "off" and the value "not assigned": the line under the row does not repeat them.
             bool saidByRow = row.ClashWith == null
                 && (row.State == ChordBindingState.NoChord || (row.State == ChordBindingState.OffByRow && row.HasSwitch));
+            bool opensModule = (row.State == ChordBindingState.OffByModule || row.State == ChordBindingState.Incomplete)
+                && row.ModulePage.HasValue;
+            KitCommand? detailLink = null;
+            if (opensModule)
+            {
+                string targetPage = row.ModulePage!.Value.ToString();
+                string linkCaption = T(row.State == ChordBindingState.OffByModule ? "turn on.." : "open..");
+                detailLink = new KitCommand("open-module", linkCaption, ctx =>
+                {
+                    ctx.Session?.Navigate(targetPage, null!);
+                    return Task.CompletedTask;
+                });
+            }
             return new ValueRowState(row.Caption, row.ChordText.Length > 0 ? row.ChordText : T("Not assigned"), ChordTone(row))
             {
                 LtrValue = row.ChordText.Length > 0,
+                Dimmed = row.State != ChordBindingState.Active,
                 Detail = saidByRow ? "" : stateText,
+                DetailLink = detailLink,
                 On = row.HasSwitch ? row.SwitchOn : (bool?)null,
                 Toggle = ctx => RunAndRefresh(ctx, () => OverviewSwitch(row, !row.SwitchOn)),
                 Commands = commands ?? Array.Empty<KitCommand>(),
+                Options = options,
             };
         }
 
@@ -254,6 +259,7 @@ namespace CyrFlip.Modern.Ui
                 case ChordKind.TrafficLight: _s.Request(SettingsAreas.TrafficLightHotkeyEdit, null); break;
                 case ChordKind.ExchangeSend: _s.Request(SettingsAreas.ExchangeSendHotkeyEdit, null); break;
                 case ChordKind.ExchangeGet: _s.Request(SettingsAreas.ExchangeGetHotkeyEdit, null); break;
+                case ChordKind.Scheduled: _s.Request(SettingsAreas.ScheduledHotkeyEdit, null); break;
                 case ChordKind.Conversion:
                 case ChordKind.Translation:
                 case ChordKind.Launcher:
@@ -304,6 +310,7 @@ namespace CyrFlip.Modern.Ui
                 case ChordKind.TrafficLight: _s.Commit(SettingsAreas.TrafficLight, c => c.EnableTrafficLightHotkey = on); break;
                 case ChordKind.ExchangeSend: _s.Commit(SettingsAreas.ExchangeClipboard, c => c.EnableExchangeClipboardSendHotkey = on); break;
                 case ChordKind.ExchangeGet: _s.Commit(SettingsAreas.ExchangeClipboard, c => c.EnableExchangeClipboardGetHotkey = on); break;
+                case ChordKind.Scheduled: _s.Commit(SettingsAreas.Scheduled, c => c.EnableScheduledManagerHotkey = on); break;
                 case ChordKind.Screenshot: _s.Commit(SettingsAreas.Graphics, c => c.EnableScreenshotHotkey = on); break;
                 case ChordKind.ScreenshotFull: _s.Commit(SettingsAreas.Graphics, c => c.EnableScreenshotFullHotkey = on); break;
                 case ChordKind.ScreenshotAnnotateArea: _s.Commit(SettingsAreas.Graphics, c => c.EnableScreenshotAnnotateAreaHotkey = on); break;
@@ -457,7 +464,7 @@ namespace CyrFlip.Modern.Ui
 
         private string VersionLine()
         {
-            string line = Localization.Format(T, "Version {0}", SupportBundle.AppVersion());
+            string line = Localization.Format(T, "Version {0}", KitAboutVersion.Normalize(SupportBundle.AppVersion()));
             return PackageInfo.IsPackaged ? line + " (Microsoft Store)" : line;
         }
 
@@ -480,7 +487,7 @@ namespace CyrFlip.Modern.Ui
                         OpenAddress(Owner(ctx), AboutResources.AuthorSiteUrl);
                         return Task.CompletedTask;
                     })
-                    { Glyph = AppGlyphs.Info },
+                    { Glyph = AppGlyphs.OpenExternal },
                 },
             };
 
@@ -534,14 +541,14 @@ namespace CyrFlip.Modern.Ui
                 {
                     rows.Add(new ActionSetting("resource." + item.Id, "")
                     {
-                        Glyph = AppGlyphs.ExchangeServer,
                         Commands = new[]
                         {
                             new KitCommand("open", item.Caption, ctx =>
                             {
                                 OpenAddress(Owner(ctx), ExchangePortalLinks.ForLanguage(ExchangePortalPage.Server, _s.Config.UiLanguage));
                                 return Task.CompletedTask;
-                            }),
+                            })
+                            { Glyph = AppGlyphs.ExchangeServer },
                         },
                     });
                 }
@@ -556,7 +563,7 @@ namespace CyrFlip.Modern.Ui
                                 OpenAddress(Owner(ctx), AboutResources.UrlFor(item, _s.Config.UiLanguage));
                                 return Task.CompletedTask;
                             })
-                            { Glyph = AppGlyphs.Info },
+                            { Glyph = AppGlyphs.OpenExternal },
                         },
                     });
                 }
@@ -595,16 +602,18 @@ namespace CyrFlip.Modern.Ui
             _exportBusy = true;
             await SettingsToolPages.Refresh(ctx.Session);
             bool retry = false;
+            bool saved = false;
             try
             {
                 string destination = picker.FileName;
                 Task work = Task.Run(() =>
                 {
                     SupportBundle.Result result = SupportBundle.CreateDefault(_s.Config, DateTime.Now);
-                    File.Copy(result.ArchivePath, destination, overwrite: true);
+                    CarriedFileOps.CopyFile(result.ArchivePath, destination, overwrite: true);
                 });
                 BusyDialogSpec.RunModal(owner, _s.Config.UiLanguage, work, null);
                 await work;
+                saved = true;
             }
             catch (Exception ex)
             {
@@ -615,6 +624,8 @@ namespace CyrFlip.Modern.Ui
                 _exportBusy = false;
                 await SettingsToolPages.Refresh(ctx.Session);
             }
+            if (saved && SettingsCorePages.Ask(_s, owner, Localization.Format(T, "Diagnostics saved to {0}. Open the folder?", picker.FileName), false, 64))
+                OpenAddress(owner, Path.GetDirectoryName(picker.FileName)!);
             if (retry) await ExportDiagnosticsAsync(ctx);
         }
 

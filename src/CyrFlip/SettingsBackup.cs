@@ -11,7 +11,7 @@ namespace CyrFlip
     /// documents included - into <c>%USERPROFILE%\Documents\CyrFlip\Backups</c>, the one silent-write
     /// location a packaged full-trust process has that Windows never redirects, so it survives a Store
     /// uninstall. Debounced: one write per quiet minute after the last <see cref="AppConfig.Saved"/>,
-    /// a flush on a clean exit and on session end, keep-last-3 pruned like the import snapshots.
+    /// a flush on clean exit and a best-effort write at sign-out. Ordinary writes keep the newest three.
     ///
     /// <para>The writer answers one gate before every write: the restore question must be settled and
     /// the switch on. While the question is open the app writes no backup at all - a defaults-only
@@ -131,12 +131,21 @@ namespace CyrFlip
             WriteNow();
         }
 
-        /// <summary>The clean-exit and session-end flush: an explicit write past the debounce, gated the same way.</summary>
+        /// <summary>The clean-exit flush: an explicit write past the debounce, gated the same way.</summary>
         public void Flush()
         {
             _idle.Stop();
             _dirty = false;
             if (MayWrite) WriteNow();
+        }
+
+        // Stop the WinForms timer here. The worker may still be writing when Windows ends the process.
+        internal Action? PrepareSessionEndBackup()
+        {
+            _idle.Stop();
+            _dirty = false;
+            if (!MayWrite) return null;
+            return () => WriteNow(sessionEnding: true);
         }
 
         /// <summary>The newest backup file, newest first over the writer's own naming.</summary>
@@ -156,7 +165,7 @@ namespace CyrFlip
         }
 
         /// <summary>One backup file: the full v2 export by the transfer writer, byte for byte.</summary>
-        internal void WriteNow()
+        internal void WriteNow(bool sessionEnding = false)
         {
             if (!MayWrite) return;
             try
@@ -164,6 +173,8 @@ namespace CyrFlip
                 Directory.CreateDirectory(Folder);
                 string file = Path.Combine(Folder, SettingsFileWriter.DefaultFileName(DateTime.Now));
                 SettingsFileWriter.Save(file, _config, _scenarios());
+                // Pruning can launch FileDO and Written refreshes the UI. Leave both to a normal write.
+                if (sessionEnding) return;
                 Prune();
                 Written?.Invoke();
             }
@@ -177,7 +188,7 @@ namespace CyrFlip
         internal void Prune()
         {
             foreach (string path in Files().Skip(3))
-                File.Delete(path);
+                CarriedFileOps.DeleteFile(path);
         }
     }
 

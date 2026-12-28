@@ -34,11 +34,40 @@ namespace CyrFlip
         }
 
         public static void Request(string controllerName, string controllerId, string verb, string risk, string outcome, int exit,
-            IEnumerable<string> argNames)
+            IEnumerable<string> argNames, string product = "")
         {
             string args = string.Join(", ", argNames.Select(a => Clean(a, 32)));
-            Write(Clean(controllerName, 40) + " (" + Short(controllerId) + ") | " + Clean(verb, 40) + " | " + risk + " | " + outcome
-                  + " | exit " + exit.ToString(CultureInfo.InvariantCulture) + (args.Length > 0 ? " | args: " + args : ""));
+            string safeProduct = CleanProduct(product);
+            Write(Clean(controllerName, ExchangeClient.MaxDeviceNameChars) + " (" + Short(controllerId) + ") | " + Clean(verb, 40) + " | " + risk + " | " + outcome
+                  + " | exit " + exit.ToString(CultureInfo.InvariantCulture)
+                  + (args.Length > 0 ? " | args: " + args : "")
+                  + (safeProduct.Length > 0 ? " | product=" + safeProduct : ""));
+        }
+
+        /// <summary>A newly joined device took the <c>new-devices</c> template (rule 9).</summary>
+        public static void NewDevice(string deviceName, string deviceId, IEnumerable<string> classes, string product = "")
+        {
+            string safeProduct = CleanProduct(product);
+            Write("new-device | " + Clean(deviceName, ExchangeClient.MaxDeviceNameChars) + " (" + Short(deviceId) + ") | " + string.Join(",", classes)
+                  + (safeProduct.Length > 0 ? " | product=" + safeProduct : ""));
+        }
+
+        internal static string CleanProduct(string? product)
+        {
+            if (string.IsNullOrWhiteSpace(product)) return "";
+            string cleaned = Clean(product, 40);
+            return cleaned == "?" ? "" : cleaned;
+        }
+
+        /// <summary>Local target access mode change (REMOTE-CONTROL 0.29 rule 36, T5 audit entry with caller PID).</summary>
+        public static void ModeChanged(string mode, uint callerPid, bool restoredGrants)
+        {
+            string safeMode = string.Equals(mode, AppConfig.RemoteAccessModePersonal, StringComparison.OrdinalIgnoreCase)
+                ? AppConfig.RemoteAccessModePersonal
+                : AppConfig.RemoteAccessModeStrict;
+            string line = "mode -> " + safeMode + " | cli | pid " + callerPid.ToString(CultureInfo.InvariantCulture)
+                + (restoredGrants ? " | restored-grants" : "");
+            Write(line);
         }
 
         public static void SealedFailed(string clearFrom, string failure)

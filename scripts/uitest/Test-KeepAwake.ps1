@@ -8,8 +8,8 @@
 # The script drives the persisted state (HKCU\Software\CyrFlip, written by the two toggles) and
 # restarts CyrFlip, so it covers the restore-at-startup path as well as the P/Invoke:
 #
-#   both saved on  -> CyrFlip.exe listed under DISPLAY and under SYSTEM;
-#   both saved off -> CyrFlip.exe listed under neither.
+#   both saved on  -> the exe listed under DISPLAY and under SYSTEM;
+#   both saved off -> the exe listed under neither.
 #
 #   .\scripts\uitest\Test-KeepAwake.ps1
 #
@@ -39,13 +39,13 @@ Write-Host "Subject: $($banner.BannerText)" -ForegroundColor Cyan
 
 function Get-SavedSwitch {
     param([string]$Name)
-    $value = (Get-ItemProperty $regPath -Name $Name -ErrorAction SilentlyContinue).$Name
+    $value = Get-FileDoRegistryValue $regPath $Name
     if ($null -eq $value) { 0 } else { [int]$value }
 }
 
 function Set-SavedSwitches {
     param([int]$SystemAwake, [int]$ScreenOn)
-    New-Item -Path $regPath -Force | Out-Null
+    if (-not (Test-FileDoRegistryKey $regPath)) { New-Item -Path $regPath -Force | Out-Null }   # -Force on an existing key deletes every value and subkey in it
     Set-ItemProperty $regPath -Name KeepSystemAwake -Value $SystemAwake -Type DWord
     Set-ItemProperty $regPath -Name KeepScreenOn -Value $ScreenOn -Type DWord
 }
@@ -59,7 +59,7 @@ function Get-PowerRequests {
     Remove-FileDoItem -Path $out -Permanent -IgnoreErrors
     Start-Process powershell -Verb RunAs -Wait -ArgumentList `
         '-NoProfile', '-Command', "powercfg /requests | Out-File -Encoding utf8 '$out'"
-    if (-not (Test-Path $out)) {
+    if ((Test-FileDoPaths -Path $out)[$out] -eq 'none') {
         Write-Host "powercfg produced no output - was the UAC prompt declined?" -ForegroundColor Yellow
         Add-CheckFinding -Severity notverified -Name 'uac-declined' -Reason 'powercfg produced no output (UAC prompt declined)'
         Complete-Check
@@ -67,7 +67,7 @@ function Get-PowerRequests {
 
     $sections = @{}
     $current = $null
-    foreach ($line in Get-Content $out) {
+    foreach ($line in (Read-FileDoFiles -Path $out -As ContentLines -Encoding ([Text.Encoding]::Default))[$out]) {
         if ($line -match '^([A-Z]+):\s*$') { $current = $Matches[1]; $sections[$current] = @() }
         elseif ($current -and $line.Trim()) { $sections[$current] += $line.Trim() }
     }
@@ -83,7 +83,7 @@ function Test-CyrFlipRequest {
     letter, so the full path from Get-CyrFlipExe never matches literally.
     #>
     param([hashtable]$Sections, [string]$Section)
-    $needle = "net48\CyrFlip.exe"
+    $needle = Join-Path (Split-Path (Split-Path $exe -Parent) -Leaf) (Split-Path $exe -Leaf)
     @($Sections[$Section]) -join "`n" -match [regex]::Escape($needle)
 }
 

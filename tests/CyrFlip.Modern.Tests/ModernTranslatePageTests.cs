@@ -49,8 +49,24 @@ namespace CyrFlip.Modern.Tests
             Assert.False(Row(page, "setting.translate-access-key").VisibleWhen!());
             Assert.False(Row(page, "translate.openai-actions").VisibleWhen!());
             Assert.False(Row(page, "translate.remote-warning").VisibleWhen!());
+            SettingGroup server = page.Groups.Single(g => g.Id == "translate/ollama");
+            Assert.Equal("Ollama", server.DynamicCaption!());
+            Assert.True(Row(page, "setting.translate-endpoint").VisibleWhen!());
+            Assert.True(Row(page, "setting.translate-model").VisibleWhen!());
+            Assert.False(Row(page, "setting.translate-endpoint-openai").VisibleWhen!());
+            Assert.False(Row(page, "setting.translate-model-openai").VisibleWhen!());
 
             config.TranslateServerMode = TranslateServerModes.OpenAi;
+            Assert.Equal("OpenAI-compatible", server.DynamicCaption!());
+            Assert.False(Row(page, "setting.translate-endpoint").VisibleWhen!());
+            Assert.False(Row(page, "setting.translate-model").VisibleWhen!());
+            var address = Assert.IsType<TextSetting>(Row(page, "setting.translate-endpoint-openai"));
+            Assert.True(address.VisibleWhen!());
+            Assert.Equal(OllamaClient.DefaultOpenAiEndpoint, address.Placeholder);
+            Assert.DoesNotContain("11434", address.Description);
+            var openAiModel = Assert.IsType<TextSetting>(Row(page, "setting.translate-model-openai"));
+            Assert.True(openAiModel.VisibleWhen!());
+            Assert.DoesNotContain("aya", openAiModel.Description);
             Assert.False(Row(page, "translate.ollama-note").VisibleWhen!());
             Assert.False(Row(page, "translate.actions").VisibleWhen!());
             Assert.False(Row(page, "setting.translate-auto-start").VisibleWhen!());

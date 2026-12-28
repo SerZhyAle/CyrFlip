@@ -41,10 +41,10 @@ namespace CyrFlip.Tests
             /// <summary>The time of the last event, in the hook's tick base.</summary>
             public uint Now => _time;
 
-            public ChordMatcher.Verdict Physical(uint vk, bool down, uint scan = 0, uint gap = 30)
+            public ChordMatcher.Verdict Physical(uint vk, bool down, uint scan = 0, uint gap = 30, uint flags = 0)
             {
                 _time += gap;
-                return Matcher.Observe(vk, scan, 0, down, _time, IntPtr.Zero);
+                return Matcher.Observe(vk, scan, flags, down, _time, IntPtr.Zero);
             }
 
             public ChordMatcher.Verdict Ours(uint vk, bool down)
@@ -77,6 +77,31 @@ namespace CyrFlip.Tests
             Assert.Equal(ChordMatcher.Verdict.Swallow, kb.Physical(F12, false)); // the release
             // And the next event of that key is an ordinary one again.
             Assert.Equal(ChordMatcher.Verdict.Pass, kb.Physical(F12, false));
+        }
+
+        [Fact]
+        public void NumpadEnterOwnsOnlyItsOwnRepeatsAndRelease()
+        {
+            var kb = new Keyboard();
+            kb.Physical(LCtrl, true);
+            kb.Physical(LShift, true);
+
+            var mainEnter = Hotkey.Parse("Ctrl+Shift+Enter");
+            var numpadEnter = Hotkey.Parse("Ctrl+Shift+NumpadEnter");
+            uint mainVk = (uint)Hotkey.TriggerVk(Hotkey.VK_RETURN, extended: false);
+            uint keypadVk = (uint)Hotkey.TriggerVk(Hotkey.VK_RETURN, extended: true);
+            Assert.True(kb.Matcher.Matches(mainEnter, mainVk));
+            Assert.False(kb.Matcher.Matches(mainEnter, keypadVk));
+            Assert.True(kb.Matcher.Matches(numpadEnter, keypadVk));
+            Assert.False(kb.Matcher.Matches(numpadEnter, mainVk));
+
+            Assert.Equal(ChordMatcher.Verdict.Candidate, kb.Physical(Hotkey.VK_RETURN, true, flags: LLKHF_EXTENDED));
+            kb.Matcher.Fired(keypadVk, kb.Now);
+            Assert.Equal(ChordMatcher.Verdict.Candidate, kb.Physical(Hotkey.VK_RETURN, true));
+            Assert.Equal(ChordMatcher.Verdict.Pass, kb.Physical(Hotkey.VK_RETURN, false));
+            Assert.Equal(ChordMatcher.Verdict.Swallow, kb.Physical(Hotkey.VK_RETURN, true, flags: LLKHF_EXTENDED));
+            Assert.Equal(ChordMatcher.Verdict.Swallow, kb.Physical(Hotkey.VK_RETURN, false, flags: LLKHF_EXTENDED));
+            Assert.Equal(ChordMatcher.Verdict.Candidate, kb.Physical(Hotkey.VK_RETURN, true, flags: LLKHF_EXTENDED));
         }
 
         [Fact]

@@ -66,6 +66,9 @@ namespace CyrFlip
                     case QuickNoteAddResult.Added:
                         return AppCommandResponse.Done(T("Added the note."),
                             new Dictionary<string, object> { ["noteId"] = id.ToString("D") });
+                    case QuickNoteAddResult.TooLarge:
+                        return AppCommandResponse.Refused(AppCommandReasons.TooLarge, AppCommandExit.Usage,
+                            Localization.Format(T, "The fragment is larger than {0} KB and does not fit in a note.", QuickNote.MaxBytes / 1024));
                     case QuickNoteAddResult.Failed:
                         return AppCommandResponse.Failed(AppCommandReasons.StoreFailed, AppCommandExit.Failed,
                             T("The note could not be written. It was not saved."));
@@ -109,7 +112,9 @@ namespace CyrFlip
                     ["total"] = matches.Count,
                     ["notes"] = notes,
                 };
-                return AppCommandResponse.Done(Localization.Format(T, "Notes listed: {0} of {1}.", notes.Length, matches.Count), data);
+                return AppCommandResponse.Done(AppCommandsInspection.ListMessage(
+                    Localization.Format(T, "Notes listed: {0} of {1}.", notes.Length, matches.Count), data,
+                    ("notes", new[] { "id", "title", "updatedUtc", "preview" })), data);
             }
             catch (Exception ex)
             {

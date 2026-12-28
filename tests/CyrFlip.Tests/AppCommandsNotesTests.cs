@@ -385,6 +385,33 @@ namespace CyrFlip.Tests
             Assert.Equal(QuickNoteAddResult.Unavailable, service.TryAdd(null, "after", out _));
         }
 
+        [Fact]
+        public void TryAddRefusesBodiesAboveFiveHundredTwelveKilobytesUtf8()
+        {
+            using QuickNotesService service = Service();
+            int created = 0, changed = 0, saved = 0, local = 0, failed = 0;
+            service.Created += (_, _) => created++;
+            service.Changed += (_, _) => changed++;
+            service.Saved += (_, _) => saved++;
+            service.LocalChanged += _ => local++;
+            service.SaveFailed += (_, _) => failed++;
+
+            Assert.Equal(QuickNoteAddResult.TooLarge, service.TryAdd("Big", new string('N', QuickNote.MaxBytes + 1), out Guid overAscii));
+            Assert.Equal(Guid.Empty, overAscii);
+            Assert.Equal(QuickNoteAddResult.TooLarge, service.TryAdd("BigRu", new string('я', QuickNote.MaxBytes / 2 + 1), out Guid overUtf8));
+            Assert.Equal(Guid.Empty, overUtf8);
+            Assert.Empty(service.Notes);
+            Assert.False(File.Exists(_path));
+            Assert.False(service.SaveFailing);
+            Assert.Equal(0, created + changed + saved + local + failed);
+
+            Assert.Equal(QuickNoteAddResult.Added, service.TryAdd("Exact", new string('N', QuickNote.MaxBytes), out Guid exactAscii));
+            Assert.NotEqual(Guid.Empty, exactAscii);
+            Assert.Equal(QuickNoteAddResult.Added, service.TryAdd("ExactRu", new string('я', QuickNote.MaxBytes / 2), out Guid exactUtf8));
+            Assert.NotEqual(Guid.Empty, exactUtf8);
+            Assert.Equal(2, service.Notes.Count);
+        }
+
         // ------------------------------------------------------------------ note list
 
         [Fact]
@@ -996,7 +1023,7 @@ namespace CyrFlip.Tests
         }
 
         [Fact]
-        public async Task NoLogLineAndNoMessageHoldsACharacterOfANote()
+        public async Task OnlyTheListAnswerHoldsNoteTextAndNoLogLineDoes()
         {
             using QuickNotesService service = Service();
 
@@ -1009,8 +1036,10 @@ namespace CyrFlip.Tests
             string addLine = AppCommandsLog.Line(DateTime.Now, "note add", "cli", 42, add);
             string listLine = AppCommandsLog.Line(DateTime.Now, "note list", "cli", 42, list);
             string exportLine = AppCommandsLog.Line(DateTime.Now, "note export", "cli", 42, exported);
-            foreach (string text in new[] { addLine, listLine, exportLine, add.Message, list.Message, refused.Message, exported.Message })
+            foreach (string text in new[] { addLine, listLine, exportLine, add.Message, refused.Message, exported.Message })
                 Assert.DoesNotContain(Marker, text);
+            // The caller asked for the rows (CYRFLP-0406): the list answer carries them, the log never does.
+            Assert.Contains(Marker, list.Message);
             Assert.EndsWith(" count=1", listLine);
             Assert.EndsWith(" count=1", exportLine);
             Assert.DoesNotContain("count=", addLine);

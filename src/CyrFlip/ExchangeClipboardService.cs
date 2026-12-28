@@ -78,15 +78,23 @@ namespace CyrFlip
         private readonly AppConfig _config;
         private readonly ExchangeClient _client;
         private readonly Action _saveAccounts;
+        private readonly IExchangeCircleSecretStore _circleStore;
 
-        public ExchangeClipboardService(AppConfig config, ExchangeClient client, Action saveAccounts)
+        public ExchangeClipboardService(AppConfig config, ExchangeClient client, Action saveAccounts,
+            IExchangeCircleSecretStore? circleStore = null)
         {
             _config = config;
             _client = client;
             _saveAccounts = saveAccounts;
+            _circleStore = circleStore ?? ExchangeCircleSecrets.Current;
         }
 
         public static string LabelOf(ExchangeAccountEntry e) => e.Login + " @ " + e.Address;
+
+        /// <summary>The two lines an account list shows (CYRFLP-0359): the account's display name first and the
+        /// address under it; without a name the address is the only line.</summary>
+        public static (string Name, string Address) HeadingOf(ExchangeAccountEntry e)
+            => string.IsNullOrWhiteSpace(e.DisplayName) ? (LabelOf(e), "") : (e.DisplayName.Trim(), LabelOf(e));
 
         // ================= send =================
 
@@ -136,15 +144,41 @@ namespace CyrFlip
                 if (key == null) return ExchangeCodes.KeyLost;
 
                 // The control stream: who is on the account, with which keys (the list), checked first.
-                ExchangeOutcome<List<ExchangePeer>> listed = await ListPeersAsync(entry, ct).ConfigureAwait(false);
+                ExchangeOutcome<(List<ExchangePeer> Peers, ExchangeWelcome Welcome)> listed = await ListPeersWithWelcomeAsync(entry, ct).ConfigureAwait(false);
                 if (!listed.Ok) return listed.Code;
-                List<ExchangePeer> peers = listed.Value!;
+                List<ExchangePeer> peers = listed.Value.Peers;
+                ExchangeWelcome welcome = listed.Value.Welcome;
+                bool personalMode = _config.IsPersonalMode;
+                ExchangeCircleSecret? circleState = personalMode ? _circleStore.Load(entry.Id) : null;
+                HashSet<string>? verifiedCircleIds = null;
                 bool learned;
-                lock (entry) learned = ExchangeRecipients.Learn(entry.DeviceId, peers, entry.TrustedKeys);
-                if (learned) _saveAccounts();
+                bool pruned = false;
+                bool cachedName;
+                if (personalMode)
+                {
+                    byte[] scope = ExchangeCircleWorkflow.ScopeBytesOf(entry, welcome);
+                    verifiedCircleIds = ExchangePersonalMode.VerifyCirclePeerIds(entry, peers, circleState, scope, out _);
+                    lock (entry)
+                    {
+                        learned = ExchangePersonalMode.LearnVerified(entry.DeviceId, peers, entry.TrustedKeys, verifiedCircleIds);
+                        pruned = ExchangePersonalMode.PruneRetainedPeers(entry, peers, circleState?.EvictedDeviceIds);
+                        cachedName = ExchangeDeviceName.CacheSelfName(entry, peers);
+                    }
+                }
+                else
+                {
+                    lock (entry)
+                    {
+                        learned = ExchangeRecipients.Learn(entry.DeviceId, peers, entry.TrustedKeys);
+                        cachedName = ExchangeDeviceName.CacheSelfName(entry, peers);
+                    }
+                }
+                if (learned || pruned || cachedName) _saveAccounts();
                 ExchangeRecipients.Classify(entry.DeviceId, peers, entry.TrustedKeys, result.DevicesWithoutKeyNames, result.DevicesKeyChangedNames);
 
-                List<ExchangePeer> chosen = ExchangeRecipients.Select(entry.DeviceId, peers, entry.TrustedKeys, ExchangeE2e.MaxRecipients);
+                List<ExchangePeer> chosen = personalMode
+                    ? ExchangePersonalMode.SelectClipboardRecipients(entry, peers, verifiedCircleIds!, circleState?.EvictedDeviceIds, ExchangeE2e.MaxRecipients)
+                    : ExchangeRecipients.Select(entry.DeviceId, peers, entry.TrustedKeys, ExchangeE2e.MaxRecipients);
                 var recipients = new List<ExchangeE2eRecipient>();
                 foreach (ExchangePeer p in chosen)
                 {
@@ -200,6 +234,7 @@ namespace CyrFlip
 
             ExchangeAccountEntry? best = null;
             ExchangeValueHeader? bestHeader = null;
+            HashSet<string>? bestVerifiedCircleIds = null;
             DateTimeOffset bestAt = DateTimeOffset.MinValue;
             int empty = 0;
 
@@ -213,13 +248,19 @@ namespace CyrFlip
                 if (entry.IsGuest) { result.Code = ExchangeCodes.NotPermitted; continue; }
                 if (ct.IsCancellationRequested) { result.Code = ExchangeCodes.Cancelled; continue; }
 
-                ExchangeOutcome<ExchangeValueHeader?> info = await InfoOfEntryAsync(entry, ct).ConfigureAwait(false);
+                ExchangeOutcome<(ExchangeValueHeader? Header, HashSet<string>? VerifiedCircleIds)> info = await InfoOfEntryAsync(entry, ct).ConfigureAwait(false);
                 if (!info.Ok) { result.Code = info.Code; ExchangeClipboardLog.Log("get-info", "none", 0, ordinal, info.Code); continue; }
-                ExchangeValueHeader? header = info.Value;
+                ExchangeValueHeader? header = info.Value.Header;
                 if (header == null) { empty++; continue; }
 
                 DateTimeOffset at = ParseTime(header.StoredAt);
-                if (best == null || at > bestAt) { best = entry; bestHeader = header; bestAt = at; }
+                if (best == null || at > bestAt)
+                {
+                    best = entry;
+                    bestHeader = header;
+                    bestVerifiedCircleIds = info.Value.VerifiedCircleIds;
+                    bestAt = at;
+                }
             }
 
             if (best == null || bestHeader == null)
@@ -232,9 +273,9 @@ namespace CyrFlip
 
             int bestOrdinal = entries.IndexOf(best);
             ExchangeEntryResult chosen = report.Entries[bestOrdinal];
-            ExchangeOutcome<ExchangeReceivedValue> value = await DownloadAsync(best, bestHeader.ClipId, ct).ConfigureAwait(false);
+            ExchangeOutcome<ExchangeReceivedValue> value = await DownloadAsync(best, bestHeader.ClipId, bestVerifiedCircleIds, ct).ConfigureAwait(false);
             if (!value.Ok && value.Code == ExchangeCodes.Unavailable)
-                value = await DownloadAsync(best, null, ct).ConfigureAwait(false); // replaced since the header: take the current one
+                value = await DownloadAsync(best, null, bestVerifiedCircleIds, ct).ConfigureAwait(false); // replaced since the header: take the current one
             if (!value.Ok)
             {
                 chosen.Code = value.Code;
@@ -250,32 +291,59 @@ namespace CyrFlip
             return report;
         }
 
-        private async Task<ExchangeOutcome<ExchangeValueHeader?>> InfoOfEntryAsync(ExchangeAccountEntry entry, CancellationToken ct)
+        private async Task<ExchangeOutcome<(ExchangeValueHeader? Header, HashSet<string>? VerifiedCircleIds)>> InfoOfEntryAsync(ExchangeAccountEntry entry, CancellationToken ct)
         {
             ExchangeOutcome<ExchangeSession> opened = await _client.OpenAsync(entry, ct).ConfigureAwait(false);
             if (!opened.Ok)
             {
                 ApplyAndSave(entry, opened.Code);
-                return ExchangeOutcome.Fail<ExchangeValueHeader?>(opened.Code);
+                return ExchangeOutcome.Fail<(ExchangeValueHeader? Header, HashSet<string>? VerifiedCircleIds)>(opened.Code);
             }
             using (ExchangeSession session = opened.Value!)
             {
                 ApplyAndSave(entry, null, session);
                 string? blocked = PrecheckWelcome(entry, session.Welcome);
-                if (blocked != null) return ExchangeOutcome.Fail<ExchangeValueHeader?>(blocked);
+                if (blocked != null) return ExchangeOutcome.Fail<(ExchangeValueHeader? Header, HashSet<string>? VerifiedCircleIds)>(blocked);
 
                 // the same stream's directory teaches the keys of the account's devices before a box is opened
                 ExchangeOutcome<List<ExchangePeer>> listed = await _client.ListAsync(session, ct).ConfigureAwait(false);
-                if (!listed.Ok) return ExchangeOutcome.Fail<ExchangeValueHeader?>(listed.Code);
+                if (!listed.Ok) return ExchangeOutcome.Fail<(ExchangeValueHeader? Header, HashSet<string>? VerifiedCircleIds)>(listed.Code);
+                bool personalMode = _config.IsPersonalMode;
+                HashSet<string>? verifiedCircleIds = null;
                 bool learned;
-                lock (entry) learned = ExchangeRecipients.Learn(entry.DeviceId, listed.Value!, entry.TrustedKeys);
-                if (learned) _saveAccounts();
+                bool pruned = false;
+                bool cachedName;
+                if (personalMode)
+                {
+                    ExchangeCircleSecret? circleState = _circleStore.Load(entry.Id);
+                    byte[] scope = ExchangeCircleWorkflow.ScopeBytesOf(entry, session.Welcome);
+                    verifiedCircleIds = ExchangePersonalMode.VerifyCirclePeerIds(entry, listed.Value!, circleState, scope, out _);
+                    lock (entry)
+                    {
+                        learned = ExchangePersonalMode.LearnVerified(entry.DeviceId, listed.Value!, entry.TrustedKeys, verifiedCircleIds);
+                        pruned = ExchangePersonalMode.PruneRetainedPeers(entry, listed.Value!, circleState?.EvictedDeviceIds);
+                        cachedName = ExchangeDeviceName.CacheSelfName(entry, listed.Value!);
+                    }
+                }
+                else
+                {
+                    lock (entry)
+                    {
+                        learned = ExchangeRecipients.Learn(entry.DeviceId, listed.Value!, entry.TrustedKeys);
+                        cachedName = ExchangeDeviceName.CacheSelfName(entry, listed.Value!);
+                    }
+                }
+                if (learned || pruned || cachedName) _saveAccounts();
 
-                return await _client.InfoAsync(session, ct).ConfigureAwait(false);
+                ExchangeOutcome<ExchangeValueHeader?> info = await _client.InfoAsync(session, ct).ConfigureAwait(false);
+                return info.Ok
+                    ? ExchangeOutcome.Success((info.Value, verifiedCircleIds))
+                    : ExchangeOutcome.Fail<(ExchangeValueHeader? Header, HashSet<string>? VerifiedCircleIds)>(info.Code);
             }
         }
 
-        private async Task<ExchangeOutcome<ExchangeReceivedValue>> DownloadAsync(ExchangeAccountEntry entry, string? clipId, CancellationToken ct)
+        private async Task<ExchangeOutcome<ExchangeReceivedValue>> DownloadAsync(ExchangeAccountEntry entry, string? clipId,
+            HashSet<string>? verifiedCircleIds, CancellationToken ct)
         {
             using (ExchangeDeviceKey? key = LoadDeviceKey(entry))
             {
@@ -284,11 +352,14 @@ namespace CyrFlip
                 string folder = ExchangeClipboardSink.FolderOf(_config);
                 ExchangeReceivedValue? received = null;
                 string? partPath = null;
+                bool personalMode = _config.IsPersonalMode;
+                ICollection<string>? evictedIds = personalMode ? _circleStore.Load(entry.Id)?.EvictedDeviceIds : null;
                 try
                 {
                     ExchangeOutcome<ExchangeValueHeader?> got = await _client.GetAsync(entry, clipId,
                         welcome => PrecheckWelcome(entry, welcome),
-                        (header, stream) => Consume(entry, key, header, stream, folder, out received, out partPath), ct).ConfigureAwait(false);
+                        (header, stream) => Consume(entry, key, header, stream, folder, personalMode, verifiedCircleIds, evictedIds,
+                            out received, out partPath), ct).ConfigureAwait(false);
                     if (!got.Ok) return ExchangeOutcome.Fail<ExchangeReceivedValue>(got.Code);
                     if (got.Value == null || received == null) return ExchangeOutcome.Fail<ExchangeReceivedValue>(ExchangeCodes.ClipboardEmpty);
                     received.SourceDeviceName = got.Value.SourceDeviceName;
@@ -320,7 +391,8 @@ namespace CyrFlip
         /// else the code. Runs on a pool thread inside the stream; it reads exactly <c>header.Size</c> bytes.
         /// </summary>
         private string? Consume(ExchangeAccountEntry entry, ExchangeDeviceKey key, ExchangeValueHeader header, Stream stream,
-            string folder, out ExchangeReceivedValue? received, out string? partPath)
+            string folder, bool personalMode, ICollection<string>? verifiedCircleIds, ICollection<string>? evictedIds,
+            out ExchangeReceivedValue? received, out string? partPath)
         {
             received = null;
             partPath = null;
@@ -329,7 +401,9 @@ namespace CyrFlip
             if (header.Kind != ExchangeWire.KindSealed || header.BoxJson.Length == 0) return ExchangeCodes.SealedFailed;
 
             bool opened = ExchangeE2e.TryOpenBox(ExchangeE2e.BoxContextClipboard, header.BoxJson, entry.DeviceId, key,
-                from => ExchangeRecipients.TrustedKemOf(entry.TrustedKeys, from, DecodeKem),
+                from => personalMode
+                    ? ExchangePersonalMode.ResolveAllowedClipboardSenderKey(entry, from, verifiedCircleIds, evictedIds, DecodeKem)
+                    : ExchangeRecipients.TrustedKemOf(entry.TrustedKeys, from, DecodeKem),
                 out byte[]? boxPayload, out byte[]? contentKey, out _);
             if (!opened || boxPayload == null || contentKey == null) return ExchangeCodes.SealedFailed;
 
@@ -414,20 +488,22 @@ namespace CyrFlip
             return null;
         }
 
-        private async Task<ExchangeOutcome<List<ExchangePeer>>> ListPeersAsync(ExchangeAccountEntry entry, CancellationToken ct)
+        private async Task<ExchangeOutcome<(List<ExchangePeer> Peers, ExchangeWelcome Welcome)>> ListPeersWithWelcomeAsync(ExchangeAccountEntry entry, CancellationToken ct)
         {
             ExchangeOutcome<ExchangeSession> opened = await _client.OpenAsync(entry, ct).ConfigureAwait(false);
             if (!opened.Ok)
             {
                 ApplyAndSave(entry, opened.Code);
-                return ExchangeOutcome.Fail<List<ExchangePeer>>(opened.Code);
+                return ExchangeOutcome.Fail<(List<ExchangePeer> Peers, ExchangeWelcome Welcome)>(opened.Code);
             }
             using (ExchangeSession session = opened.Value!)
             {
                 ApplyAndSave(entry, null, session);
                 string? blocked = PrecheckWelcome(entry, session.Welcome);
-                if (blocked != null) return ExchangeOutcome.Fail<List<ExchangePeer>>(blocked);
-                return await _client.ListAsync(session, ct).ConfigureAwait(false);
+                if (blocked != null) return ExchangeOutcome.Fail<(List<ExchangePeer> Peers, ExchangeWelcome Welcome)>(blocked);
+                ExchangeOutcome<List<ExchangePeer>> listed = await _client.ListAsync(session, ct).ConfigureAwait(false);
+                if (!listed.Ok) return ExchangeOutcome.Fail<(List<ExchangePeer> Peers, ExchangeWelcome Welcome)>(listed.Code);
+                return ExchangeOutcome.Success((listed.Value!, session.Welcome));
             }
         }
 

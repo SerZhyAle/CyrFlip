@@ -87,6 +87,7 @@ namespace CyrFlip.Tests
         {
             var scenario = new LauncherScenario
             {
+                Id = Guid.NewGuid(),
                 Name = "Calc",
                 Path = @"C:\Tools\secret-tool.exe",
                 Arguments = "--token SECRET-ARGUMENT",
@@ -107,6 +108,43 @@ namespace CyrFlip.Tests
             string json = AppCommandProtocol.DataJson(answer);
             Assert.DoesNotContain("SECRET-ARGUMENT", json);
             Assert.DoesNotContain("secret-tool", json);
+        }
+
+        [Fact]
+        public void ScenarioListFlagsTheEntriesThatShareAnId()
+        {
+            var id = Guid.NewGuid();
+            var scenarios = new[]
+            {
+                new LauncherScenario { Id = id, Name = "A" },
+                new LauncherScenario { Id = id, Name = "B" },
+                new LauncherScenario { Id = Guid.NewGuid(), Name = "C" },
+            };
+
+            AppCommandResponse answer = AppCommandsInspection.ScenarioList(scenarios, T);
+
+            var items = ((object[])answer.Data!["scenarios"]).Cast<Dictionary<string, object>>().ToArray();
+            Assert.Equal(true, items[0]["duplicateId"]);
+            Assert.Equal(true, items[1]["duplicateId"]);
+            Assert.False(items[2].ContainsKey("duplicateId"));
+            Assert.Contains("duplicateId", answer.Message);
+        }
+
+        [Fact]
+        public void ScenarioListFlagsAnEntryWhoseFileHasNoId()
+        {
+            var scenarios = new[]
+            {
+                new LauncherScenario { Name = "no id in the file" },
+                new LauncherScenario { Id = Guid.NewGuid(), Name = "own id" },
+            };
+
+            AppCommandResponse answer = AppCommandsInspection.ScenarioList(scenarios, T);
+
+            var items = ((object[])answer.Data!["scenarios"]).Cast<Dictionary<string, object>>().ToArray();
+            Assert.Equal(true, items[0]["unstableId"]);
+            Assert.False(items[1].ContainsKey("unstableId"));
+            Assert.Contains("unstableId", answer.Message);
         }
 
         [Theory]
@@ -156,6 +194,19 @@ namespace CyrFlip.Tests
             Assert.Equal("no-chord", Reason(Chords(new AppConfig { CaseHotkey = "" }), "Case"));
             Assert.Equal("unparsable", Reason(Chords(new AppConfig { CaseHotkey = "Ctrl+Shift+Hyper+F12" }), "Case"));
             Assert.Equal("module-off", Reason(Chords(new AppConfig { EnableQuickNotes = false }), "QuickNotes"));
+            Assert.Equal("module-off", Reason(Chords(new AppConfig { EnableClipboardHistory = false }), "History"));
+        }
+
+        [Fact]
+        public void HistoryChordReportsModuleOffUntilClipboardHistoryIsEnabled()
+        {
+            Dictionary<string, object> offRow = ChordOfKind(Chords(new AppConfig()), "History");
+            Assert.Equal(false, offRow["live"]);
+            Assert.Equal("module-off", offRow["reason"]);
+
+            Dictionary<string, object> onRow = ChordOfKind(Chords(new AppConfig { EnableClipboardHistory = true }), "History");
+            Assert.Equal(true, onRow["live"]);
+            Assert.Null(onRow["reason"]);
         }
 
         [Fact]
@@ -193,6 +244,43 @@ namespace CyrFlip.Tests
 
             Assert.Equal("incomplete", row["reason"]);
             Assert.Equal(false, row["live"]);
+        }
+
+        [Fact]
+        public void ChordsListMessageListsOneLinePerChordWithStateAndReason()
+        {
+            var config = new AppConfig
+            {
+                EnableCaseHotkey = false,
+                CaseHotkey = "Ctrl+Shift+F10",
+                ClipboardHistoryHotkey = "Ctrl+Shift+F10",
+            };
+
+            AppCommandResponse answer = Chords(config);
+            var chords = (object[])answer.Data!["chords"];
+            string[] lines = answer.Message.Split('\n');
+
+            Assert.Equal(AppCommandExit.Done, answer.ExitCode);
+            Assert.Equal(chords.Length + 1, lines.Length);
+            Assert.Equal($"Chords listed: {chords.Length}.", lines[0]);
+
+            string caseLine = Assert.Single(lines, l => l.Contains("(Case:)"));
+            Assert.Contains(" | Ctrl+Shift+F10 | off | not-live | own-switch", caseLine);
+
+            string historyLine = Assert.Single(lines, l => l.Contains("(History:)"));
+            Assert.Contains(" | Ctrl+Shift+F10 | on | not-live | module-off", historyLine);
+        }
+
+        [Fact]
+        public void ChordsListMessageOmitsReasonWhenLiveWithoutClash()
+        {
+            var config = new AppConfig { EnableClipboardHistory = true };
+
+            AppCommandResponse answer = Chords(config);
+            string[] lines = answer.Message.Split('\n');
+
+            string historyLine = Assert.Single(lines, l => l.Contains("(History:)"));
+            Assert.EndsWith(" | on | live", historyLine);
         }
 
         // ------------------------------------------------------------------ diagnostics paths
@@ -276,6 +364,25 @@ namespace CyrFlip.Tests
 
             Assert.Equal(AppCommandExit.Usage, answer.ExitCode);
             Assert.Equal(AppCommandReasons.BadArgument, answer.Reason);
+        }
+
+        [Fact]
+        public void ListMessagePrintsOneLinePerItemAndStaysBounded()
+        {
+            var item = new Dictionary<string, object> { ["name"] = "a\nb", ["pid"] = 7, ["hidden"] = false };
+            var data = new Dictionary<string, object> { ["items"] = new object[] { item } };
+
+            string one = AppCommandsInspection.ListMessage("Head.", data, ("items", new[] { "name", "title", "pid", "hidden" }));
+
+            Assert.Equal("Head.\na b | - | pid=7 | hidden=no", one);
+
+            var many = new object[2000];
+            for (int i = 0; i < many.Length; i++)
+                many[i] = new Dictionary<string, object> { ["name"] = new string('<', 20) };
+            var big = new Dictionary<string, object> { ["items"] = many };
+            string bounded = AppCommandsInspection.ListMessage("Head.", big, ("items", new[] { "name" }));
+
+            Assert.True(System.Text.Encoding.UTF8.GetByteCount(bounded) <= 16 * 1024);
         }
 
         [Fact]

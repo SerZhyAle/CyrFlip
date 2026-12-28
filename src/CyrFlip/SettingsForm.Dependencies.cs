@@ -12,7 +12,7 @@ namespace CyrFlip
     /// another page - and the only signal was a pale caption. This is the "dependency pass": one declarative
     /// table (<see cref="BuildDependencyNotes"/>) of which controls a switch (or a missing backup) takes away,
     /// and one method (<see cref="ApplyDependencyNotes"/>) that, after every refresh, shows a muted one-line
-    /// note next to each row that is really unavailable and hides it when the row is available again.
+    /// note once per group and cause while a row of it is really unavailable, and hides it otherwise.
     ///
     /// <para>Three decisions carry it. <b>The note is a label of its own</b>, never the row's hint rewritten:
     /// the hint is a registered source caption the language pass owns, and a note written into it would be
@@ -31,13 +31,12 @@ namespace CyrFlip
         /// <summary>The <see cref="Control.Tag"/> of a dependency note, so the search index and the width clamp can tell it from a row.</summary>
         internal const string DependencyNoteTag = "dependency-note";
 
-        /// <summary>One row's explanation: the controls it greys, the sentence, and the label that carries it.</summary>
+        /// <summary>One group's explanation of one cause: the controls it greys, the sentence, and the label that carries it.</summary>
         private sealed class DependencyRule
         {
-            public DependencyRule(Control row, Label? hint, Func<string?> reason)
+            public DependencyRule(Control row, Func<string?> reason)
             {
                 Row = row;
-                Hint = hint;
                 Reason = reason;
                 Note = new Label
                 {
@@ -46,15 +45,13 @@ namespace CyrFlip
                     Visible = false,
                     MaximumSize = new Size(890, 0),
                     ForeColor = ThemePalette.Light.TextMuted,
-                    Margin = new Padding(row.Margin.Left + (hint?.Margin.Left ?? 3), 0, 3, 6),
+                    Margin = new Padding(row.Margin.Left + 3, 0, 3, 6),
                     Tag = DependencyNoteTag,
                 };
             }
 
-            /// <summary>The row block the note stands beside: a direct child of a group's body (or of a flat page's panel).</summary>
+            /// <summary>The first row block the note covers: a direct child of a group's body (or of a flat page's panel).</summary>
             public Control Row { get; set; }
-            /// <summary>The row's own hint, when it has one - the note then sits under it and takes its inset.</summary>
-            public Label? Hint { get; }
             /// <summary>The sentence, or null while the rule does not apply (the switch is on).</summary>
             public Func<string?> Reason { get; }
             public List<Control> Dependents { get; } = new List<Control>();
@@ -82,8 +79,8 @@ namespace CyrFlip
         /// </summary>
         private void BuildDependencyNotes()
         {
-            // The clipboard history: its own switch greys the pause, the window memory and the opacity.
-            WhileOff(_history, _pause, _historyStartup, _opacity);
+            // The clipboard history: its own switch greys the pause, the window memory, the opacity and the buttons.
+            WhileOff(_history, _pause, _historyStartup, _opacity, _historySearch, _historyClear);
             // The master hotkey switch greys the two chords that live on other pages than itself.
             WhileOff(_enableHotkeys, _caseEnabled, _historyEnabled);
             // The text menu is a mouse chord: the keyboard master does not gate it, its own switch does.
@@ -108,7 +105,7 @@ namespace CyrFlip
             WhileOff(_launcherEnabled, launcher.ToArray());
             WhileOff(_exchangeClipboardEnabled, _exchangeControls.ToArray());
             // The three restore buttons: nothing was saved yet.
-            NothingToRestore(_restoreSettings);
+            NothingToRestoreBeforeImport(_restoreSettings);
             NothingToRestore(_restoreLayouts);
             NothingToRestore(_restoreLanguageHotkeys);
 
@@ -121,7 +118,7 @@ namespace CyrFlip
             // The master's own caption is what the user sees on the switch, in the language on screen. The
             // literals are written at the call, so the source gate sees them as registered keys.
             Func<string?> reason = () => master.Checked ? null
-                : Localization.Format(Translate, "Unavailable while «{0}» is off - turn that switch on first.", master.Text);
+                : Localization.Format(Translate, "Unavailable while \"{0}\" is off - turn that switch on first.", master.Text);
             foreach (Control dependent in dependents) Depend(dependent, master, reason);
         }
 
@@ -129,10 +126,14 @@ namespace CyrFlip
         private void NothingToRestore(Button button)
             => Depend(button, button, () => Translate("Nothing to restore yet: CyrFlip saves the original state just before the first change."));
 
+        /// <summary>The settings-transfer restore button is unavailable until the first import saves a snapshot.</summary>
+        private void NothingToRestoreBeforeImport(Button button)
+            => Depend(button, button, () => Translate("Nothing to restore yet: CyrFlip saves the original state just before the first import."));
+
         /// <summary>
-        /// Registers one dependent under its row. A row with a hint of its own gets its own note under it;
-        /// the unhinted rows of one group that wait on the same cause share one note, shown above the first
-        /// of them - a table and its buttons are one fact, not five.
+        /// Registers one dependent under its row. The rows of one group that wait on the same cause share one
+        /// note, shown above the first of them: the reason is said once per section and the controls below are
+        /// just greyed (CYRFLP-0345).
         /// </summary>
         private void Depend(Control dependent, object cause, Func<string?> reason)
         {
@@ -140,21 +141,16 @@ namespace CyrFlip
             if (dependent is Label) return;
             Control? row = RowBlockOf(dependent);
             if (row == null) return;
-            Label? hint = HintWithin(row);
 
-            DependencyRule? rule = null;
-            if (hint != null)
-                rule = _dependencyRules.FirstOrDefault(r => ReferenceEquals(r.Row, row) && r.Hint != null);
-            else
-                rule = _dependencyRules.FirstOrDefault(r => r.Hint == null && ReferenceEquals(r.Row.Parent, row.Parent)
-                    && ReferenceEquals(CauseOf(r), cause));
+            DependencyRule? rule = _dependencyRules.FirstOrDefault(r => ReferenceEquals(r.Row.Parent, row.Parent)
+                && ReferenceEquals(CauseOf(r), cause));
             if (rule == null)
             {
-                rule = new DependencyRule(row, hint, reason);
+                rule = new DependencyRule(row, reason);
                 _dependencyRules.Add(rule);
                 _ruleCauses[rule] = cause;
             }
-            else if (rule.Hint == null && row.Parent!.Controls.GetChildIndex(row) < rule.Row.Parent!.Controls.GetChildIndex(rule.Row))
+            else if (row.Parent!.Controls.GetChildIndex(row) < rule.Row.Parent!.Controls.GetChildIndex(rule.Row))
                 rule.Row = row;   // the note goes above the first of the rows it covers
             if (!rule.Dependents.Contains(dependent)) rule.Dependents.Add(dependent);
         }
@@ -178,19 +174,7 @@ namespace CyrFlip
             return null;
         }
 
-        /// <summary>The hint of the setting built inside this row, if the row was made by <c>Setting</c> or <c>HotkeyRow</c>.</summary>
-        private Label? HintWithin(Control row)
-        {
-            foreach (KeyValuePair<Control, Label> pair in _rowHints)
-            {
-                if (ReferenceEquals(pair.Key, row)) return pair.Value;
-                for (Control? up = pair.Key.Parent; up != null; up = up.Parent)
-                    if (ReferenceEquals(up, row)) return pair.Value;
-            }
-            return null;
-        }
-
-        /// <summary>Puts every note in the tree: under its row's hint, or above the first row it covers.</summary>
+        /// <summary>Puts every note in the tree, above the first row it covers.</summary>
         private void PlaceDependencyNotes()
         {
             foreach (DependencyRule rule in _dependencyRules)
@@ -199,7 +183,7 @@ namespace CyrFlip
                 if (parent == null) continue;
                 parent.Controls.Add(rule.Note);
                 int at = parent.Controls.GetChildIndex(rule.Row);
-                parent.Controls.SetChildIndex(rule.Note, rule.Hint != null ? at + 1 : at);
+                parent.Controls.SetChildIndex(rule.Note, at);
             }
         }
 
@@ -223,7 +207,7 @@ namespace CyrFlip
                 bool unavailable = reason != null && rule.Dependents.Any(d => !d.Enabled);
                 string text = unavailable ? reason! : "";
                 wanted.Add(new KeyValuePair<DependencyRule, string>(rule, text));
-                // Text, or the inset under the hint that the font pass has just moved.
+                // Text, or the row inset that the font pass has just moved.
                 if (rule.Applied != text || rule.Note.Margin.Left != InsetOf(rule)) layoutChanges = true;
             }
 
@@ -313,8 +297,8 @@ namespace CyrFlip
             return false;
         }
 
-        /// <summary>The note's left inset: the hint's (re-measured with the font), the row's own margin on top.</summary>
-        private static int InsetOf(DependencyRule rule) => rule.Row.Margin.Left + (rule.Hint?.Margin.Left ?? 3);
+        /// <summary>The note's left inset: the row's own margin (re-measured with the font) and the caption inset.</summary>
+        private static int InsetOf(DependencyRule rule) => rule.Row.Margin.Left + 3;
 
         /// <summary>The controls a screen reader lands on inside a dependent: itself, or every editor and command under a block.</summary>
         private static IEnumerable<Control> EditorsOf(Control control)

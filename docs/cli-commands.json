@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "product": "CyrFlip",
   "exe": "CyrFlip.exe",
-  "cliVersion": "1.18",
+  "cliVersion": "1.27",
   "commands": [
     {
       "name": "commands",
@@ -75,7 +75,8 @@
         { "name": "pid", "kind": "int", "description": "its process id" },
         { "name": "acceptsRestrictedCommands", "kind": "bool", "description": "whether 'Let other programs ask CyrFlip to work with my files, screen, clipboard or the network' is on" },
         { "name": "modules", "kind": "object", "description": "which opt-in modules are on, by name: quickNotes, translate, scenarioLauncher, exchangeClipboard, trafficLight, symbols, clipboardHistory, contextMenu" },
-        { "name": "remoteCommands", "kind": "bool", "description": "whether 'Listen to commands from my other devices' is on, on the Exchange server page (REMOTE-CONTROL rule 8)" }
+        { "name": "remoteCommands", "kind": "bool", "description": "whether 'Listen to commands from my other devices' is on, on the Exchange server page (REMOTE-CONTROL rule 8)" },
+        { "name": "historyPaused", "kind": "bool", "description": "whether recording of the clipboard history is paused; present only while the clipboardHistory module is on" }
       ],
       "remote": { "confirm": "grant", "since": "1.1" },
       "risk": "safe",
@@ -284,7 +285,7 @@
       ],
       "returns": [
         { "name": "count", "kind": "int", "description": "number of scenarios" },
-        { "name": "scenarios", "kind": "array", "description": "objects with id (guid), name, kind (program, script or yt-dlp), runAsAdmin (bool), hasHotkey (bool); never the program path or its arguments, where tokens live" }
+        { "name": "scenarios", "kind": "array", "description": "objects with id (guid), name, kind (program, script or yt-dlp), runAsAdmin (bool), hasHotkey (bool), and duplicateId (bool, present only when true: several scenario files carry this id, so it does not name one scenario; CyrFlip renumbers all but one when it next loads the folder for writing - list again after that), and unstableId (bool, present only when true: the scenario file has no id of its own, so this id is temporary, differs on the next listing and does not work with scenario run --id; use --name, or list again after CyrFlip has loaded the folder for writing); never the program path or its arguments, where tokens live" }
       ],
       "risk": "reads-user-data",
       "coldStart": "oneshot",
@@ -547,69 +548,93 @@
     {
       "name": "text convert",
       "aliases": [],
-      "summary": "Convert a text typed in one keyboard layout into what the same keys give in another layout.",
-      "synopsis": "CyrFlip.exe text convert --text <text> --from <code|klid> --to <code|klid> [--symbols true|false] [--json] [--result <path>]",
+      "summary": "Convert a text - or a batch file of texts - typed in one keyboard layout into what the same keys give in another layout.",
+      "synopsis": "CyrFlip.exe text convert (--text <text> | --in <path> --out <path> [--format lines|json] [--overwrite]) --from <code|klid> --to <code|klid> [--symbols true|false] [--json] [--result <path>]",
       "args": [
-        { "name": "text", "kind": "string", "required": true, "description": "The text, at most 32768 characters (and 32 KiB as UTF-8, the command line's argument bound). A text whose converted form would not fit in one answer, about 64 KiB, is refused." },
+        { "name": "text", "kind": "string", "required": false, "description": "One text to convert, at most 32768 characters (and 32 KiB as UTF-8, the command line's argument bound). A text whose converted form would not fit in one answer, about 64 KiB, is refused. Give either --text or --in, not both." },
+        { "name": "in", "kind": "path", "required": false, "description": "Batch input file (UTF-8, at most 10 MiB and 50000 items, each item at most 32768 characters): either one text per line or a JSON array of strings. Requires --out; relative paths are taken from the caller's working directory. Give either --text or --in, not both." },
+        { "name": "out", "kind": "path", "required": false, "description": "Output file for the converted batch, written in input order (one result per input, UTF-8 without BOM, whole or not at all). Required with --in and refused with --text; the folder must exist and is never created." },
+        { "name": "format", "kind": "enum", "required": false, "values": ["lines", "json"], "description": "Batch file format for --in and --out: lines (one text per line) or json (JSON array of strings). When omitted, a .json extension on --in selects json and any other extension selects lines. Allowed only with --in." },
+        { "name": "overwrite", "kind": "bool", "required": false, "default": false, "description": "Replace the --out file when it already exists. Without it an existing file is left alone and the command exits 11. Allowed only with --in." },
         { "name": "from", "kind": "string", "required": true, "description": "The layout the text was typed in: a language code or a KLID. A code that matches several installed layouts takes the first in Windows' order; give a KLID to be exact." },
         { "name": "to", "kind": "string", "required": true, "description": "The layout it should read in; written like from." },
         { "name": "symbols", "kind": "enum", "required": false, "values": ["true", "false"], "default": true, "description": "Also swap a key that is punctuation in both layouts. true when absent, whatever the setting in CyrFlip says; give the word after it (--symbols false) or after an equals sign (--symbols=false)." },
         { "name": "json", "kind": "bool", "required": false, "default": false, "description": "Print the response line itself." },
         { "name": "result", "kind": "path", "required": false, "description": "Where to write the response data as JSON." }
       ],
+      "oneOf": [["text", "in"]],
       "returns": [
-        { "name": "text", "kind": "string", "description": "the converted text" },
-        { "name": "changed", "kind": "bool", "description": "false when nothing in the text had a counterpart" }
+        { "name": "text", "kind": "string", "description": "the converted text (--text form)" },
+        { "name": "changed", "kind": "bool", "description": "false when nothing in the text (or in any batch item) had a counterpart" },
+        { "name": "path", "kind": "path", "description": "the output file written (--in/--out form)" },
+        { "name": "format", "kind": "string", "description": "lines or json (--in/--out form)" },
+        { "name": "count", "kind": "int", "description": "number of items converted (--in/--out form)" },
+        { "name": "changedCount", "kind": "int", "description": "number of items that changed (--in/--out form)" }
       ],
       "remote": { "confirm": "grant", "since": "1.3" },
       "risk": "safe",
       "coldStart": "oneshot",
       "wait": "done",
-      "timeoutMs": 5000,
+      "timeoutMs": 30000,
       "interactive": false,
       "idempotent": true,
       "exitCodes": [
         { "code": 0, "meaning": "converted" },
         { "code": 2, "meaning": "the running copy is older and takes no commands, or it did not answer in time" },
-        { "code": 10, "meaning": "no text, an empty text or one over the limit, a converted text too long to answer, a value that names no layout, a layout that is not installed on this PC (US 00000409 with Russian 00000419 is converted even without the Russian keyboard), or the same layout on both sides" },
-        { "code": 11, "meaning": "busy: a dialog or the first-run tour is open" },
-        { "code": 12, "meaning": "the running copy runs as administrator and this caller does not" }
+        { "code": 10, "meaning": "neither or both of --text and --in, --out/--format/--overwrite with --text, --in without --out, empty or over-limit text or batch file, invalid UTF-8 or JSON array, invalid path, a converted single text too long to answer, a value that names no layout, a layout that is not installed on this PC (US 00000409 with Russian 00000419 is converted even without the Russian keyboard), or the same layout on both sides" },
+        { "code": 11, "meaning": "busy (a dialog or the first-run tour is open), --in or the --out folder does not exist (reason target-missing), or --out exists without --overwrite (reason exists)" },
+        { "code": 12, "meaning": "the running copy runs as administrator and this caller does not" },
+        { "code": 13, "meaning": "the disk is full" },
+        { "code": 14, "meaning": "--in could not be read, or --out could not be written" }
       ],
       "examples": [
-        { "shell": "powershell", "line": "Start-Process .\\CyrFlip.exe -ArgumentList 'text convert --text ghbdtn --from en --to ru --result C:\\temp\\t.json' -Wait", "expect": "C:\\temp\\t.json holds {\"text\":\"привет\",\"changed\":true}" }
+        { "shell": "powershell", "line": "Start-Process .\\CyrFlip.exe -ArgumentList 'text convert --text ghbdtn --from en --to ru --result C:\\temp\\t.json' -Wait", "expect": "C:\\temp\\t.json holds {\"text\":\"привет\",\"changed\":true}" },
+        { "shell": "powershell", "line": "& .\\cyrflip.com text convert --in C:\\temp\\names.txt --out C:\\temp\\fixed.txt --from en --to ru --overwrite --json", "expect": "exit 0; C:\\temp\\fixed.txt holds one converted line per input line in the same order" }
       ],
       "since": "1.0"
     },
     {
       "name": "text flip-case",
       "aliases": [],
-      "summary": "Invert the case of every letter of a text - the fix for CapsLock left on.",
-      "synopsis": "CyrFlip.exe text flip-case --text <text> [--json] [--result <path>]",
+      "summary": "Invert the case of every letter of a text - or a batch file of texts - the fix for CapsLock left on.",
+      "synopsis": "CyrFlip.exe text flip-case (--text <text> | --in <path> --out <path> [--format lines|json] [--overwrite]) [--json] [--result <path>]",
       "args": [
-        { "name": "text", "kind": "string", "required": true, "description": "The text, at most 32768 characters (and 32 KiB as UTF-8, the command line's argument bound)." },
+        { "name": "text", "kind": "string", "required": false, "description": "One text to flip, at most 32768 characters (and 32 KiB as UTF-8, the command line's argument bound). Give either --text or --in, not both." },
+        { "name": "in", "kind": "path", "required": false, "description": "Batch input file (UTF-8, at most 10 MiB and 50000 items, each item at most 32768 characters): either one text per line or a JSON array of strings. Requires --out; relative paths are taken from the caller's working directory. Give either --text or --in, not both." },
+        { "name": "out", "kind": "path", "required": false, "description": "Output file for the flipped batch, written in input order (one result per input, UTF-8 without BOM, whole or not at all). Required with --in and refused with --text; the folder must exist and is never created." },
+        { "name": "format", "kind": "enum", "required": false, "values": ["lines", "json"], "description": "Batch file format for --in and --out: lines (one text per line) or json (JSON array of strings). When omitted, a .json extension on --in selects json and any other extension selects lines. Allowed only with --in." },
+        { "name": "overwrite", "kind": "bool", "required": false, "default": false, "description": "Replace the --out file when it already exists. Without it an existing file is left alone and the command exits 11. Allowed only with --in." },
         { "name": "json", "kind": "bool", "required": false, "default": false, "description": "Print the response line itself." },
         { "name": "result", "kind": "path", "required": false, "description": "Where to write the response data as JSON." }
       ],
+      "oneOf": [["text", "in"]],
       "returns": [
-        { "name": "text", "kind": "string", "description": "the text with each letter's case inverted" },
-        { "name": "changed", "kind": "bool", "description": "false when the text has no cased letter" }
+        { "name": "text", "kind": "string", "description": "the text with each letter's case inverted (--text form)" },
+        { "name": "changed", "kind": "bool", "description": "false when the text (or every batch item) has no cased letter" },
+        { "name": "path", "kind": "path", "description": "the output file written (--in/--out form)" },
+        { "name": "format", "kind": "string", "description": "lines or json (--in/--out form)" },
+        { "name": "count", "kind": "int", "description": "number of items flipped (--in/--out form)" },
+        { "name": "changedCount", "kind": "int", "description": "number of items that changed (--in/--out form)" }
       ],
       "remote": { "confirm": "grant", "since": "1.3" },
       "risk": "safe",
       "coldStart": "oneshot",
       "wait": "done",
-      "timeoutMs": 5000,
+      "timeoutMs": 30000,
       "interactive": false,
       "idempotent": true,
       "exitCodes": [
         { "code": 0, "meaning": "flipped" },
         { "code": 2, "meaning": "the running copy is older and takes no commands, or it did not answer in time" },
-        { "code": 10, "meaning": "no text, an empty text or one over the limit, or a flipped text too long to answer" },
-        { "code": 11, "meaning": "busy: a dialog or the first-run tour is open" },
-        { "code": 12, "meaning": "the running copy runs as administrator and this caller does not" }
+        { "code": 10, "meaning": "neither or both of --text and --in, --out/--format/--overwrite with --text, --in without --out, empty or over-limit text or batch file, invalid UTF-8 or JSON array, invalid path, or a flipped single text too long to answer" },
+        { "code": 11, "meaning": "busy (a dialog or the first-run tour is open), --in or the --out folder does not exist (reason target-missing), or --out exists without --overwrite (reason exists)" },
+        { "code": 12, "meaning": "the running copy runs as administrator and this caller does not" },
+        { "code": 13, "meaning": "the disk is full" },
+        { "code": 14, "meaning": "--in could not be read, or --out could not be written" }
       ],
       "examples": [
-        { "shell": "powershell", "line": "Start-Process .\\CyrFlip.exe -ArgumentList 'text flip-case --text \"hELLO\" --result C:\\temp\\t.json' -Wait", "expect": "C:\\temp\\t.json holds {\"text\":\"Hello\",\"changed\":true}" }
+        { "shell": "powershell", "line": "Start-Process .\\CyrFlip.exe -ArgumentList 'text flip-case --text \"hELLO\" --result C:\\temp\\t.json' -Wait", "expect": "C:\\temp\\t.json holds {\"text\":\"Hello\",\"changed\":true}" },
+        { "shell": "powershell", "line": "& .\\cyrflip.com text flip-case --in C:\\temp\\names.json --out C:\\temp\\fixed.json --overwrite --json", "expect": "exit 0; C:\\temp\\fixed.json holds a JSON array of case-flipped strings in input order" }
       ],
       "since": "1.0"
     },
@@ -1163,16 +1188,27 @@
     {
       "name": "trafficlight status",
       "aliases": [],
-      "summary": "Say what the availability traffic light knows: each target's label, kind, light, whether the look is stale and when it was last checked - without starting a check.",
-      "synopsis": "CyrFlip.exe trafficlight status [--target <label>] [--json] [--result <path>]",
+      "summary": "Say what the availability traffic light knows: each target's label, kind, light, whether the look is stale and when it was last checked, or the whole board as one summary without labels - without starting a check.",
+      "synopsis": "CyrFlip.exe trafficlight status [--target <label> | --summary] [--json] [--result <path>]",
       "args": [
         { "name": "target", "kind": "string", "required": false, "description": "Keep only the targets with this label: the whole label, compared without regard to case. A label that matches nothing answers 0 with count 0. Without it every target is listed." },
+        { "name": "summary", "kind": "bool", "required": false, "default": false, "description": "Answer the whole board as one reading, with no label, kind or address, so reason label-unsafe never applies. Not together with target." },
         { "name": "json", "kind": "bool", "required": false, "default": false, "description": "Print the response line itself." },
         { "name": "result", "kind": "path", "required": false, "description": "Where to write the response data as JSON." }
       ],
       "returns": [
-        { "name": "count", "kind": "int", "description": "number of tiles returned" },
-        { "name": "tiles", "kind": "array", "description": "objects with label (at most 64 characters), kind (ping, tcp, http, folder, drive, sftp or exchange), state (ok, degraded, down, unknown for a target never checked, off for a target switched off, invalid for an address that does not validate), stale (bool: the look is older than three intervals, or the computer is offline), lastCheckedUtc (UTC to the second, yyyy-MM-ddTHH:mm:ssZ; absent when no check has completed). Never an address, a host, a path, a port, a URL or a fingerprint" }
+        { "name": "count", "kind": "int", "description": "number of tiles returned; not with summary" },
+        { "name": "tiles", "kind": "array", "description": "not with summary: objects with label (at most 64 characters), kind (ping, tcp, http, folder, drive, sftp or exchange), state (ok, degraded, down, unknown for a target never checked, off for a target switched off, invalid for an address that does not validate), stale (bool: the look is older than three intervals, or the computer is offline), lastCheckedUtc (UTC to the second, yyyy-MM-ddTHH:mm:ssZ; absent when no check has completed). Never an address, a host, a path, a port, a URL or a fingerprint" },
+        { "name": "state", "kind": "string", "description": "with summary: the worst over the targets that are switched on (down, then degraded, then unknown - an invalid address counts as that - then ok); off when every target is switched off, none when there are no targets" },
+        { "name": "total", "kind": "int", "description": "with summary: number of targets switched on" },
+        { "name": "ok", "kind": "int", "description": "with summary: switched-on targets that are ok" },
+        { "name": "degraded", "kind": "int", "description": "with summary: switched-on targets that are degraded" },
+        { "name": "down", "kind": "int", "description": "with summary: switched-on targets that are down" },
+        { "name": "unknown", "kind": "int", "description": "with summary: switched-on targets never checked" },
+        { "name": "invalid", "kind": "int", "description": "with summary: switched-on targets whose address does not validate" },
+        { "name": "off", "kind": "int", "description": "with summary: targets switched off" },
+        { "name": "stale", "kind": "bool", "description": "with summary: true when the look at any switched-on target is stale" },
+        { "name": "lastCheckedUtc", "kind": "string", "description": "with summary: the latest completed check of a switched-on target (UTC to the second); null when none has completed" }
       ],
       "risk": "reads-user-data",
       "coldStart": "refuse",
@@ -1184,31 +1220,43 @@
         { "code": 0, "meaning": "answered (no match and an empty board are still 0)" },
         { "code": 1, "meaning": "the command failed unexpectedly (reason error; the log bundle on the About page has the type), or the answer would pass 64 KiB (reason response-too-large; ask for one target with --target)" },
         { "code": 2, "meaning": "the running copy is older and takes no commands, or it did not answer in time" },
-        { "code": 10, "meaning": "--target given without a label" },
-        { "code": 11, "meaning": "CyrFlip is not running, the traffic light module is off (reason module-off), a target the request covers has a label that is also its address or a part of it (reason label-unsafe: nothing is listed and the label is not named - give that target a label of its own in the settings), or busy" },
+        { "code": 10, "meaning": "--target given without a label, or together with --summary" },
+        { "code": 11, "meaning": "CyrFlip is not running, the traffic light module is off (reason module-off), a target the request covers (never with --summary) has a label that is also its address or a part of it (reason label-unsafe: nothing is listed and the label is not named - give that target a label of its own in the settings), or busy" },
         { "code": 12, "meaning": "other programs may not ask for this yet - the setting is off - or the running copy runs as administrator" }
       ],
       "examples": [
-        { "shell": "powershell", "line": "Start-Process .\\CyrFlip.exe -ArgumentList 'trafficlight status --target \"Backup server\" --result C:\\temp\\light.json' -Wait", "expect": "C:\\temp\\light.json holds the tile of that target with its label, kind, state, stale and lastCheckedUtc" }
+        { "shell": "powershell", "line": "Start-Process .\\CyrFlip.exe -ArgumentList 'trafficlight status --target \"Backup server\" --result C:\\temp\\light.json' -Wait", "expect": "C:\\temp\\light.json holds the tile of that target with its label, kind, state, stale and lastCheckedUtc" },
+        { "shell": "powershell", "line": "Start-Process .\\CyrFlip.exe -ArgumentList 'trafficlight status --summary --result C:\\temp\\lamp.json' -Wait", "expect": "C:\\temp\\lamp.json holds the worst state and the counts, with no label and no address" }
       ],
       "since": "1.0"
     },
     {
       "name": "trafficlight check",
       "aliases": [],
-      "summary": "Check one target of the availability traffic light, or all of them, now, wait until the checks have finished and say what they found.",
-      "synopsis": "CyrFlip.exe trafficlight check (--target <label> | --all) [--json] [--result <path>]",
+      "summary": "Check one target of the availability traffic light, or all of them, now, wait until the checks have finished and say what they found - per target, or for the whole board as one summary without labels.",
+      "synopsis": "CyrFlip.exe trafficlight check (--target <label> | --all [--summary]) [--json] [--result <path>]",
       "args": [
         { "name": "target", "kind": "string", "required": false, "description": "Check the targets with this label: the whole label, compared without regard to case. Exactly one of target and all." },
         { "name": "all", "kind": "bool", "required": false, "default": false, "description": "Check every target. Exactly one of target and all." },
+        { "name": "summary", "kind": "bool", "required": false, "default": false, "description": "With all: answer the whole board after the checks as one reading, with no label, kind or address, so reason label-unsafe never applies. Not together with target." },
         { "name": "json", "kind": "bool", "required": false, "default": false, "description": "Print the response line itself." },
         { "name": "result", "kind": "path", "required": false, "description": "Where to write the response data as JSON." }
       ],
       "oneOf": [["target", "all"]],
       "returns": [
-        { "name": "count", "kind": "int", "description": "number of tiles returned: the checks that finished" },
-        { "name": "tiles", "kind": "array", "description": "objects with label, kind, state, stale and lastCheckedUtc of the moment the check finished, as for trafficlight status; a light that settles only after the target's number of failures stays as it was" },
-        { "name": "notChecked", "kind": "int", "description": "number of targets that were not checked and are named in the message: switched off, an address that does not validate, a network target while the computer is offline, changed while the check ran, or busy because an earlier check of the target has reported but its call has not returned; absent when none" }
+        { "name": "count", "kind": "int", "description": "number of tiles returned: the checks that finished; not with summary" },
+        { "name": "tiles", "kind": "array", "description": "not with summary: objects with label, kind, state, stale and lastCheckedUtc of the moment the check finished, as for trafficlight status; a light that settles only after the target's number of failures stays as it was" },
+        { "name": "notChecked", "kind": "int", "description": "number of targets that were not checked and are named in the message: switched off, an address that does not validate, a network target while the computer is offline, changed while the check ran, or busy because an earlier check of the target has reported but its call has not returned; absent when none. With summary the targets are only counted, not named" },
+        { "name": "state", "kind": "string", "description": "with summary: the whole board after the checks, as state of trafficlight status --summary" },
+        { "name": "total", "kind": "int", "description": "with summary: number of targets switched on" },
+        { "name": "ok", "kind": "int", "description": "with summary: switched-on targets that are ok" },
+        { "name": "degraded", "kind": "int", "description": "with summary: switched-on targets that are degraded" },
+        { "name": "down", "kind": "int", "description": "with summary: switched-on targets that are down" },
+        { "name": "unknown", "kind": "int", "description": "with summary: switched-on targets never checked" },
+        { "name": "invalid", "kind": "int", "description": "with summary: switched-on targets whose address does not validate" },
+        { "name": "off", "kind": "int", "description": "with summary: targets switched off" },
+        { "name": "stale", "kind": "bool", "description": "with summary: true when the look at any switched-on target is stale" },
+        { "name": "lastCheckedUtc", "kind": "string", "description": "with summary: the latest completed check of a switched-on target (UTC to the second); null when none has completed" }
       ],
       "risk": "leaves-machine",
       "coldStart": "refuse",
@@ -1220,12 +1268,13 @@
         { "code": 0, "meaning": "every check that could be started has finished (a label that matches nothing, an empty board and targets that were not checked are still 0 - read count and notChecked)" },
         { "code": 1, "meaning": "the command failed unexpectedly (reason error; the log bundle on the About page has the type), or the answer would pass 64 KiB (reason response-too-large; ask for one target with --target)" },
         { "code": 2, "meaning": "the running copy is older and takes no commands, or the checks did not finish in time; they go on, and the answer is not given" },
-        { "code": 10, "meaning": "neither or both of target and all, --all=false, or --target without a label" },
-        { "code": 11, "meaning": "CyrFlip is not running, the traffic light module is off (reason module-off), a target the request covers has a label that is also its address or a part of it (reason label-unsafe: no tile is answered and the label is not named - give that target a label of its own in the settings), or busy" },
+        { "code": 10, "meaning": "neither or both of target and all, --all=false, --target without a label, or --summary together with --target" },
+        { "code": 11, "meaning": "CyrFlip is not running, the traffic light module is off (reason module-off), a target the request covers (never with --summary) has a label that is also its address or a part of it (reason label-unsafe: no tile is answered and the label is not named - give that target a label of its own in the settings), or busy" },
         { "code": 12, "meaning": "other programs may not ask for this yet - the setting is off - or the running copy runs as administrator" }
       ],
       "examples": [
-        { "shell": "powershell", "line": "(Start-Process .\\CyrFlip.exe -ArgumentList 'trafficlight check --target \"Backup server\" --result C:\\temp\\light.json' -Wait -PassThru).ExitCode", "expect": "0 once the check has finished; C:\\temp\\light.json holds the target's fresh tile" }
+        { "shell": "powershell", "line": "(Start-Process .\\CyrFlip.exe -ArgumentList 'trafficlight check --target \"Backup server\" --result C:\\temp\\light.json' -Wait -PassThru).ExitCode", "expect": "0 once the check has finished; C:\\temp\\light.json holds the target's fresh tile" },
+        { "shell": "powershell", "line": "Start-Process .\\CyrFlip.exe -ArgumentList 'trafficlight check --all --summary --result C:\\temp\\lamp.json' -Wait", "expect": "C:\\temp\\lamp.json holds the worst state and the counts after the checks, with no label and no address" }
       ],
       "since": "1.0"
         },
@@ -1791,8 +1840,11 @@
       "name": "device status",
       "aliases": [],
       "summary": "Report the state of this device in one answer: battery and charging, uptime and idle time, screen and lock, master volume and mute, keep-awake. Read-only; nothing is changed.",
-      "synopsis": "CyrFlip.exe device status",
-      "args": [],
+      "synopsis": "CyrFlip.exe device status [--json] [--result <path>]",
+      "args": [
+        { "name": "json", "kind": "bool", "required": false, "default": false, "description": "Print the response line itself." },
+        { "name": "result", "kind": "path", "required": false, "description": "Where to write the response data as JSON." }
+      ],
       "returns": [
         { "name": "batteryPercent", "kind": "int", "description": "the battery charge 0 to 100, or -1 when the device has no battery" },
         { "name": "charging", "kind": "bool", "description": "whether the battery is charging now" },
@@ -1800,7 +1852,7 @@
         { "name": "idleSeconds", "kind": "int", "description": "how long since the last input of a person on this device" },
         { "name": "screenOn", "kind": "bool", "description": "whether the screen is on" },
         { "name": "locked", "kind": "bool", "description": "whether the session is locked" },
-        { "name": "volume", "kind": "int", "description": "the master volume 0 to 100" },
+        { "name": "volume", "kind": "int", "description": "the master volume 0 to 100, or -1 when the audio endpoint could not be read" },
         { "name": "muted", "kind": "bool", "description": "whether the master volume is muted" },
         { "name": "keepAwake", "kind": "bool", "description": "whether a keep-awake request of CyrFlip is holding this device awake" }],
       "remote": { "confirm": "grant", "since": "1.2" },
@@ -1812,13 +1864,13 @@
       "idempotent": true,
       "exitCodes": [
         { "code": 0, "meaning": "the state is in the answer's data" },
-        { "code": 1, "meaning": "a part of the state could not be read from Windows" },
+        { "code": 1, "meaning": "a part of the state could not be read from Windows; the readable parts are still returned" },
         { "code": 2, "meaning": "the running copy did not answer in time" },
         { "code": 10, "meaning": "an unknown option" },
         { "code": 12, "meaning": "Commands from other programs is off, or the running copy runs as administrator and this caller does not" }
       ],
       "examples": [
-        { "shell": "powershell", "line": "(Start-Process .\\CyrFlip.exe -ArgumentList 'device status' -Wait -PassThru).ExitCode", "expect": "0; data holds batteryPercent, charging, uptimeSeconds, idleSeconds, screenOn, locked, volume, muted and keepAwake" }
+        { "shell": "powershell", "line": "(Start-Process .\\CyrFlip.exe -ArgumentList 'device status --json' -Wait -PassThru).ExitCode", "expect": "0; data holds batteryPercent, charging, uptimeSeconds, idleSeconds, screenOn, locked, volume, muted and keepAwake; if audio cannot be read, exit 1 with volume -1 and the other fields intact" }
       ],
       "since": "1.2"
     },
@@ -2291,6 +2343,232 @@
         { "shell": "cmd", "line": "start /wait CyrFlip.exe exchange status --json", "expect": "exit 0; prints the JSON status line" }
       ],
       "since": "1.4"
+    },
+    {
+      "name": "exchange sign-in",
+      "aliases": [],
+      "summary": "Sign this PC in to an existing exchange account using a password or one-time pairing code read from a file. Verifies the server certificate before sending any credential.",
+      "synopsis": "CyrFlip.exe exchange sign-in (--server <host:port> | --connection-file <path>) [--login <name>] --secret-file <path> [--code] [--fingerprint <SHA256:..>] [--device-name <text>] [--replace] [--json] [--result <path>]",
+      "args": [
+        { "name": "server", "kind": "string", "required": false, "description": "Address of the exchange server, host:port; requires --login." },
+        { "name": "connection-file", "kind": "path", "required": false, "description": "UTF-8 file holding one FMSEXCH1 connection string; supplies server, optional pin and optional login." },
+        { "name": "login", "kind": "string", "required": false, "description": "Account login name; may be omitted when the connection string carries it." },
+        { "name": "secret-file", "kind": "path", "required": true, "description": "UTF-8 file holding the account password or, with --code, the one-time pairing code; read once, never logged and never returned." },
+        { "name": "code", "kind": "bool", "required": false, "default": false, "description": "Treat the content of --secret-file as a one-time pairing code instead of the account password." },
+        { "name": "fingerprint", "kind": "string", "required": false, "description": "Expected server certificate leaf fingerprint (SHA256:..); required when Windows does not trust the certificate and the connection string does not pin it." },
+        { "name": "device-name", "kind": "string", "required": false, "description": "Device name to register in the account; defaults to <host> (CyrFlip) on new enrollments and keeps the stored name on --replace." },
+        { "name": "replace", "kind": "bool", "required": false, "default": false, "description": "Re-enroll an existing signed-in entry for the same server and login instead of returning already." },
+        { "name": "json", "kind": "bool", "required": false, "default": false, "description": "Print the response line itself." },
+        { "name": "result", "kind": "path", "required": false, "description": "Where to write the response data as JSON." }
+      ],
+      "oneOf": [["server", "connection-file"]],
+      "returns": [
+        { "name": "outcome", "kind": "string", "description": "signed-in, already (this server and login are already signed in, nothing was sent) or untrusted (certificate was not trusted or did not match --fingerprint)" },
+        { "name": "fingerprint", "kind": "string", "description": "only with untrusted: the SHA256:.. certificate fingerprint the server presented" }
+      ],
+      "risk": "leaves-machine",
+      "coldStart": "start",
+      "wait": "done",
+      "timeoutMs": 60000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        { "code": 0, "meaning": "signed in, or already signed in to that account" },
+        { "code": 1, "meaning": "the server refused the sign-in, or CyrFlip could not be started" },
+        { "code": 2, "meaning": "the running copy is older and takes no commands, or it did not answer in time" },
+        { "code": 10, "meaning": "invalid or missing option, or untrusted-cert (certificate needs --fingerprint or does not match)" },
+        { "code": 11, "meaning": "a named file could not be read or was empty, or busy" },
+        { "code": 12, "meaning": "other programs may not ask for this - the setting is off - or the running copy runs as administrator" },
+        { "code": 15, "meaning": "the server could not be reached or did not answer" }
+      ],
+      "examples": [
+        { "shell": "powershell", "line": "(Start-Process .\\CyrFlip.exe -ArgumentList 'exchange sign-in --server media.example.org:22022 --login alice --secret-file C:\\temp\\pass.txt --fingerprint SHA256:..' -Wait -PassThru).ExitCode", "expect": "0 when signed in or already signed in" }
+      ],
+      "since": "1.26"
+    },
+    {
+      "name": "exchange sign-out",
+      "aliases": [],
+      "summary": "Sign this PC out of one matching exchange account (or all configured accounts when no filter is given): revokes the device on the server when reachable and deletes local secrets.",
+      "synopsis": "CyrFlip.exe exchange sign-out [--server <host:port>] [--login <name>] --yes [--json] [--result <path>]",
+      "args": [
+        { "name": "server", "kind": "string", "required": false, "description": "Address (host:port) of the exchange server to sign out from; omit to sign out all configured accounts." },
+        { "name": "login", "kind": "string", "required": false, "description": "Account login to match together with --server." },
+        { "name": "yes", "kind": "bool", "required": true, "description": "Required consent: signing in again needs the password or a pairing code." },
+        { "name": "json", "kind": "bool", "required": false, "default": false, "description": "Print the response line itself." },
+        { "name": "result", "kind": "path", "required": false, "description": "Where to write the response data as JSON." }
+      ],
+      "returns": [
+        { "name": "outcome", "kind": "string", "description": "signed-out or none (no matching account was configured)" },
+        { "name": "removedCount", "kind": "int", "description": "number of local account entries removed" },
+        { "name": "serverTold", "kind": "bool", "description": "false when the server could not be reached to revoke at least one removed entry" }
+      ],
+      "risk": "leaves-machine",
+      "coldStart": "start",
+      "wait": "done",
+      "timeoutMs": 60000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        { "code": 0, "meaning": "no matching account remains on this PC" },
+        { "code": 1, "meaning": "CyrFlip could not be started" },
+        { "code": 2, "meaning": "the running copy is older and takes no commands, or it did not answer in time" },
+        { "code": 10, "meaning": "missing --yes, --login without --server, or invalid option" },
+        { "code": 11, "meaning": "busy: a dialog or the first-run tour is open" },
+        { "code": 12, "meaning": "other programs may not ask for this - the setting is off - or the running copy runs as administrator" }
+      ],
+      "examples": [
+        { "shell": "powershell", "line": "(Start-Process .\\CyrFlip.exe -ArgumentList 'exchange sign-out --server media.example.org:22022 --login alice --yes' -Wait -PassThru).ExitCode", "expect": "0 when the matching account is removed" }
+      ],
+      "since": "1.26"
+    },
+    {
+      "name": "exchange link",
+      "aliases": [],
+      "summary": "Create a one-time 600 s FMSLINK1 link file (--out) or link this PC into an account's personal access circle from a link file (--from). Local-only; never logs or returns secrets.",
+      "synopsis": "CyrFlip.exe exchange link (--out <file> [--overwrite] | --from <file> [--device-name <text>]) [--json] [--result <path>]",
+      "args": [
+        { "name": "out", "kind": "path", "required": false, "description": "Write a one-time 600 s FMSLINK1 link file atomically with a current-user-only ACL. The parent folder must exist; an existing file is refused without --overwrite." },
+        { "name": "from", "kind": "path", "required": false, "description": "Read a one-time FMSLINK1 link file once (UTF-8, max 4096 bytes), enroll e2e-v1 and circle-v1, complete joinProof/inviterProof and key pinning, and switch this PC to Personal mode." },
+        { "name": "overwrite", "kind": "bool", "required": false, "default": false, "description": "With --out: replace an existing file at that path." },
+        { "name": "device-name", "kind": "string", "required": false, "description": "With --from: device name to register in the account; defaults to <host> (CyrFlip) on new enrollments and keeps the stored name when re-enrolling." },
+        { "name": "json", "kind": "bool", "required": false, "default": false, "description": "Print the response line itself." },
+        { "name": "result", "kind": "path", "required": false, "description": "Where to write the response data as JSON." }
+      ],
+      "oneOf": [["out", "from"]],
+      "returns": [
+        { "name": "outcome", "kind": "string", "description": "link-written, linked or untrusted (certificate was not trusted or did not match the link file fingerprint)" },
+        { "name": "linkIdHash", "kind": "string", "description": "first 8 lower-case hex characters of SHA-256 of the link id (never the link id or secret)" },
+        { "name": "expiresAt", "kind": "string", "description": "only with --out: UTC expiry timestamp (yyyy-MM-ddTHH:mm:ssZ)" },
+        { "name": "circleEpoch", "kind": "int", "description": "only with --from when linked: active circle epoch" },
+        { "name": "fingerprint", "kind": "string", "description": "only with untrusted: the SHA256:.. certificate fingerprint the server presented" }
+      ],
+      "risk": "leaves-machine",
+      "coldStart": "start",
+      "wait": "done",
+      "timeoutMs": 60000,
+      "interactive": false,
+      "idempotent": false,
+      "exitCodes": [
+        { "code": 0, "meaning": "link file written or this device linked" },
+        { "code": 1, "meaning": "the server refused or does not support personal mode, or CyrFlip could not be started" },
+        { "code": 2, "meaning": "no answer in time, or the running copy is older and takes no commands" },
+        { "code": 10, "meaning": "invalid, missing, conflicting, or expired option/link file, or untrusted-cert" },
+        { "code": 11, "meaning": "no account is signed in, the parent folder of --out or the file in --from does not exist, --out exists without --overwrite (reason exists), or busy" },
+        { "code": 12, "meaning": "other programs may not ask for this - the setting is off - or the running copy runs as administrator" },
+        { "code": 13, "meaning": "the disk is full; the link file was not written" },
+        { "code": 14, "meaning": "the link file could not be read or written" },
+        { "code": 15, "meaning": "the server could not be reached or did not answer" }
+      ],
+      "examples": [
+        { "shell": "powershell", "line": "(Start-Process .\\CyrFlip.exe -ArgumentList 'exchange link --out C:\\temp\\device.fmslink' -Wait -PassThru).ExitCode", "expect": "0 when the one-time link file is written with a current-user-only ACL" }
+      ],
+      "since": "1.27"
+    },
+    {
+      "name": "exchange devices",
+      "aliases": [],
+      "summary": "List known exchange account devices with personal-circle link state and zero secrets, keys, tokens, server addresses, or logins.",
+      "synopsis": "CyrFlip.exe exchange devices [--json] [--result <path>]",
+      "args": [
+        { "name": "json", "kind": "bool", "required": false, "default": false, "description": "Print the response line itself." },
+        { "name": "result", "kind": "path", "required": false, "description": "Where to write the response data as JSON." }
+      ],
+      "returns": [
+        { "name": "state", "kind": "string", "description": "online, connecting, disconnected, module-off or no-account" },
+        { "name": "streamOnline", "kind": "bool", "description": "whether at least one account stream is online" },
+        { "name": "devices", "kind": "array", "description": "known devices with deviceId, name, product, program, online, lastSeen, thisDevice, linked (bool) and optional circleEpoch" }
+      ],
+      "risk": "reads-user-data",
+      "coldStart": "start",
+      "wait": "done",
+      "timeoutMs": 5000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        { "code": 0, "meaning": "listed (an empty list is still 0)" },
+        { "code": 1, "meaning": "CyrFlip could not be started" },
+        { "code": 2, "meaning": "the running copy is older and takes no commands, or it did not answer in time" },
+        { "code": 11, "meaning": "busy: a dialog or the first-run tour is open" },
+        { "code": 12, "meaning": "other programs may not ask for this - the setting is off - or the running copy runs as administrator" }
+      ],
+      "examples": [
+        { "shell": "powershell", "line": "Start-Process .\\CyrFlip.exe -ArgumentList 'exchange devices --result C:\\temp\\devices.json' -Wait", "expect": "C:\\temp\\devices.json lists known devices and linked/circleEpoch with no secrets" }
+      ],
+      "since": "1.27"
+    },
+    {
+      "name": "exchange device-remove",
+      "aliases": [],
+      "summary": "Remove another device from the exchange account: sends revoke first and rotates the circle secret to epoch E+1 when inside a personal access circle.",
+      "synopsis": "CyrFlip.exe exchange device-remove --device <deviceId> --yes [--json] [--result <path>]",
+      "args": [
+        { "name": "device", "kind": "string", "required": true, "description": "Device id of the other device to remove (use exchange sign-out to remove this device)." },
+        { "name": "yes", "kind": "bool", "required": true, "description": "Required consent: removing revokes the device and rotates the circle key when linked." },
+        { "name": "json", "kind": "bool", "required": false, "default": false, "description": "Print the response line itself." },
+        { "name": "result", "kind": "path", "required": false, "description": "Where to write the response data as JSON." }
+      ],
+      "returns": [
+        { "name": "outcome", "kind": "string", "description": "removed" },
+        { "name": "deviceId", "kind": "string", "description": "id of the removed device" },
+        { "name": "rotated", "kind": "bool", "description": "true when a circle secret rotation box was sealed and published at E+1" },
+        { "name": "circleEpoch", "kind": "int", "description": "present when rotated is true: the new circle epoch" }
+      ],
+      "risk": "leaves-machine",
+      "coldStart": "start",
+      "wait": "done",
+      "timeoutMs": 60000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        { "code": 0, "meaning": "device removed (and circle key rotated when linked)" },
+        { "code": 1, "meaning": "the server refused the removal, or CyrFlip could not be started" },
+        { "code": 2, "meaning": "the running copy is older and takes no commands, or it did not answer in time" },
+        { "code": 10, "meaning": "missing --yes, empty or self --device, or invalid option" },
+        { "code": 11, "meaning": "no signed-in account, no matching device was found, or busy" },
+        { "code": 12, "meaning": "other programs may not ask for this - the setting is off - or the running copy runs as administrator" },
+        { "code": 15, "meaning": "the server could not be reached or did not answer" }
+      ],
+      "examples": [
+        { "shell": "powershell", "line": "(Start-Process .\\CyrFlip.exe -ArgumentList 'exchange device-remove --device <id> --yes' -Wait -PassThru).ExitCode", "expect": "0 when the device is revoked and the circle key rotated" }
+      ],
+      "since": "1.27"
+    },
+    {
+      "name": "exchange mode",
+      "aliases": [],
+      "summary": "Switch the local remote-access mode between personal and strict. Widening to personal requires --yes; switching to strict restores preserved grants. Writes an audit entry with caller PID and raises a notice.",
+      "synopsis": "CyrFlip.exe exchange mode <personal|strict> [--yes] [--json] [--result <path>]",
+      "args": [
+        { "name": "mode", "kind": "enum", "required": true, "positional": true, "values": ["personal", "strict"], "description": "Target local access mode: personal or strict." },
+        { "name": "yes", "kind": "bool", "required": false, "default": false, "description": "Required when widening from strict to personal." },
+        { "name": "json", "kind": "bool", "required": false, "default": false, "description": "Print the response line itself." },
+        { "name": "result", "kind": "path", "required": false, "description": "Where to write the response data as JSON." }
+      ],
+      "returns": [
+        { "name": "outcome", "kind": "string", "description": "changed or already" },
+        { "name": "mode", "kind": "string", "description": "active local access mode (personal or strict)" },
+        { "name": "changed", "kind": "bool", "description": "true when the mode changed" },
+        { "name": "restoredGrants", "kind": "bool", "description": "true when switching to strict restored preserved per-command grants" }
+      ],
+      "risk": "leaves-machine",
+      "coldStart": "start",
+      "wait": "done",
+      "timeoutMs": 10000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        { "code": 0, "meaning": "mode changed or already active" },
+        { "code": 1, "meaning": "CyrFlip could not be started" },
+        { "code": 2, "meaning": "the running copy is older and takes no commands, or it did not answer in time" },
+        { "code": 10, "meaning": "invalid mode, missing --yes when widening to personal, or unknown option" },
+        { "code": 11, "meaning": "busy: a dialog or the first-run tour is open" },
+        { "code": 12, "meaning": "other programs may not ask for this - the setting is off - or the running copy runs as administrator" }
+      ],
+      "examples": [
+        { "shell": "powershell", "line": "(Start-Process .\\CyrFlip.exe -ArgumentList 'exchange mode strict' -Wait -PassThru).ExitCode", "expect": "0; restores preserved grants, logs the caller PID, and shows a notice" }
+      ],
+      "since": "1.27"
     },
     {
       "name": "window list",
@@ -3906,6 +4184,309 @@
         { "shell": "powershell", "line": "(Start-Process .\\CyrFlip.exe -ArgumentList 'screen restore' -Wait -PassThru).ExitCode", "expect": "0 and the earlier Windows desktop look is back" }
       ],
       "since": "1.17"
+    },
+    {
+      "name": "schedule list",
+      "aliases": [],
+      "summary": "List the scheduled file operations with their next run and their last result; with no copy running the operations are read and no scheduler is started.",
+      "synopsis": "CyrFlip.exe schedule list [--json] [--result <path>]",
+      "args": [
+        { "name": "json", "kind": "bool", "required": false, "default": false, "description": "Print the response line itself." },
+        { "name": "result", "kind": "path", "required": false, "description": "Where to write the response data as JSON." }
+      ],
+      "returns": [
+        { "name": "operations", "kind": "array", "description": "one object per scheduled operation: id (a GUID), name, action (copy, move, delete, archive, fill-free-space, backup or unknown), source, destination (empty when the action has none), enabled, startTime (24-hour HH:mm local wall clock), intervalMinutes, nextRun (ISO 8601 with the offset, or null while the operation is off or parked) and lastResult (none, ok, failed, refused, wall, cancelled, skipped or unknown); for backup operations also retention (generations, keep-days or keep-days+keep-monthly), keep or keepDays, keepMonthly and skipLinks; no file name, credential or error text" }
+      ],
+      "risk": "reads-user-data",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 5000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        { "code": 0, "meaning": "answered" },
+        { "code": 1, "meaning": "reading failed, or the answer would pass 64 KiB (reason response-too-large)" },
+        { "code": 2, "meaning": "not proven: the running copy is older and takes no commands, or it did not answer in time" },
+        { "code": 11, "meaning": "the scheduled file operations are switched off or are not part of this edition (reason module-off), or busy" },
+        { "code": 12, "meaning": "other programs may not ask for this - the setting is off - or the running copy runs as administrator" }
+      ],
+      "examples": [
+        { "shell": "cmd", "line": "start /wait CyrFlip.exe schedule list --result C:\\temp\\ops.json", "expect": "C:\\temp\\ops.json holds an object with an operations array" }
+      ],
+      "since": "1.19"
+    },
+    {
+      "name": "schedule history",
+      "aliases": [],
+      "summary": "Print the journal of the scheduled file operations, newest first; with no copy running the journal is read and no scheduler is started.",
+      "synopsis": "CyrFlip.exe schedule history [--operation <id|name>] [--last <n>] [--json] [--result <path>]",
+      "args": [
+        { "name": "operation", "kind": "string", "required": false, "description": "Filter by operation id or exact name." },
+        { "name": "last", "kind": "int", "required": false, "default": 50, "description": "Maximum number of newest entries to return (1 to 500)." },
+        { "name": "json", "kind": "bool", "required": false, "default": false, "description": "Print the response line itself." },
+        { "name": "result", "kind": "path", "required": false, "description": "Where to write the response data as JSON." }
+      ],
+      "returns": [
+        { "name": "entries", "kind": "array", "description": "newest-first journal objects: time (ISO 8601 with offset), operationId, operation, kind (run or note), trigger, outcome, files, failed, bytes, durationMs, generation, retiredGeneration, retiredCount, keptCount, keepDays, monthlyKept, skippedLinks (each int or null), detail, and leftOut (array of \"reason|path\" strings naming what an incomplete backup left out, reason one of locked, changed or name-unsupported; at most 100, empty otherwise)" },
+        { "name": "truncated", "kind": "bool", "description": "present and true only when the answer of a running copy would pass 64 KiB: entries then holds the newest ones that fit, or the newest one alone with a shortened leftOut" }
+      ],
+      "risk": "reads-user-data",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 5000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        { "code": 0, "meaning": "answered" },
+        { "code": 1, "meaning": "reading failed, or not even one shortened entry fits 64 KiB (reason response-too-large)" },
+        { "code": 2, "meaning": "not proven: the running copy is older and takes no commands, or it did not answer in time" },
+        { "code": 10, "meaning": "invalid --last value (1 to 500)" },
+        { "code": 11, "meaning": "the scheduled file operations are switched off or are not part of this edition (reason module-off), or busy" },
+        { "code": 12, "meaning": "other programs may not ask for this - the setting is off - or the running copy runs as administrator" }
+      ],
+      "examples": [
+        { "shell": "cmd", "line": "start /wait CyrFlip.exe schedule history --last 20 --result C:\\temp\\hist.json", "expect": "C:\\temp\\hist.json holds an object with an entries array" }
+      ],
+      "since": "1.19"
+    },
+    {
+      "name": "schedule add",
+      "aliases": [],
+      "summary": "Create or update a scheduled backup operation without opening a window.",
+      "synopsis": "CyrFlip.exe schedule add --action backup --source <folder> --destination <folder> --daily <HH:mm> [--keep <1-999> | --keep-days <1-999> [--keep-monthly]] [--skip-links] [--name <text>] [--json] [--result <path>]",
+      "args": [
+        { "name": "action", "kind": "enum", "required": true, "values": ["backup"], "description": "Operation action (backup)." },
+        { "name": "source", "kind": "path", "required": true, "description": "Absolute drive or UNC source folder." },
+        { "name": "destination", "kind": "path", "required": true, "description": "Absolute drive or UNC destination folder outside the source." },
+        { "name": "daily", "kind": "string", "required": true, "description": "Daily run time in 24-hour HH:mm form (local wall clock)." },
+        { "name": "keep", "kind": "int", "required": false, "default": 7, "description": "How many numbered generations to keep (1 to 999; cannot be combined with --keep-days)." },
+        { "name": "keep-days", "kind": "int", "required": false, "description": "Keep dated backups for this many days (1 to 999); cannot be combined with --keep." },
+        { "name": "keep-monthly", "kind": "bool", "required": false, "default": false, "description": "Keep the earliest backup of each calendar month indefinitely (requires --keep-days)." },
+        { "name": "skip-links", "kind": "bool", "required": false, "default": false, "description": "Skip junctions and symbolic links instead of refusing the backup." },
+        { "name": "name", "kind": "string", "required": false, "description": "Display name for the operation." },
+        { "name": "json", "kind": "bool", "required": false, "default": false, "description": "Print the response line itself." },
+        { "name": "result", "kind": "path", "required": false, "description": "Where to write the response data as JSON." }
+      ],
+      "returns": [
+        { "name": "id", "kind": "string", "description": "operation id (GUID)" },
+        { "name": "created", "kind": "bool", "description": "true when a new operation was created; false when an existing matching one was updated" },
+        { "name": "nextRun", "kind": "string", "description": "next scheduled run (ISO 8601 with offset)" }
+      ],
+      "risk": "writes-user-data",
+      "coldStart": "start",
+      "wait": "done",
+      "timeoutMs": 30000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        { "code": 0, "meaning": "saved" },
+        { "code": 1, "meaning": "CyrFlip or its scheduler could not be started" },
+        { "code": 2, "meaning": "not proven: the running copy is older and takes no commands, or it did not answer in time" },
+        { "code": 10, "meaning": "invalid option, refused definition or FileDO without the needed backup support" },
+        { "code": 11, "meaning": "the scheduled file operations are switched off or are not part of this edition (reason module-off), or busy" },
+        { "code": 12, "meaning": "other programs may not ask for this - the setting is off - or the running copy runs as administrator" }
+      ],
+      "examples": [
+        { "shell": "cmd", "line": "start /wait CyrFlip.exe schedule add --action backup --source P:\\MyProject --destination D:\\Backup --daily 13:00 --keep-days 7 --result C:\\temp\\add.json", "expect": "0 and C:\\temp\\add.json holds the operation id" }
+      ],
+      "since": "1.19"
+    },
+    {
+      "name": "schedule remove",
+      "aliases": [],
+      "summary": "Delete a scheduled operation definition without touching any backup files.",
+      "synopsis": "CyrFlip.exe schedule remove <id|name> [--json] [--result <path>]",
+      "args": [
+        { "name": "target", "kind": "string", "required": true, "positional": true, "description": "Operation id or exact operation name." },
+        { "name": "json", "kind": "bool", "required": false, "default": false, "description": "Print the response line itself." },
+        { "name": "result", "kind": "path", "required": false, "description": "Where to write the response data as JSON." }
+      ],
+      "returns": [
+        { "name": "id", "kind": "string", "description": "id of the removed operation" },
+        { "name": "removed", "kind": "bool", "description": "true when the definition was deleted" }
+      ],
+      "risk": "writes-user-data",
+      "coldStart": "start",
+      "wait": "done",
+      "timeoutMs": 30000,
+      "interactive": false,
+      "idempotent": false,
+      "exitCodes": [
+        { "code": 0, "meaning": "removed" },
+        { "code": 1, "meaning": "CyrFlip or its scheduler could not be started" },
+        { "code": 2, "meaning": "not proven: the running copy is older and takes no commands, or it did not answer in time" },
+        { "code": 10, "meaning": "unknown option or ambiguous operation name" },
+        { "code": 11, "meaning": "operation not found, busy, or the scheduled file operations are switched off or are not part of this edition (reason module-off)" },
+        { "code": 12, "meaning": "other programs may not ask for this - the setting is off - or the running copy runs as administrator" }
+      ],
+      "examples": [
+        { "shell": "cmd", "line": "start /wait CyrFlip.exe schedule remove \"MyProject\"", "expect": "0 and the definition is deleted while backup files remain" }
+      ],
+      "since": "1.19"
+    },
+    {
+      "name": "schedule run",
+      "aliases": [],
+      "summary": "Queue one scheduled operation or all enabled operations for immediate execution; with --wait, wait for completion and exit with its outcome.",
+      "synopsis": "CyrFlip.exe schedule run (<id|name> | --all) [--wait] [--json] [--result <path>]",
+      "args": [
+        { "name": "target", "kind": "string", "required": false, "positional": true, "description": "Operation id or exact operation name." },
+        { "name": "all", "kind": "bool", "required": false, "default": false, "description": "Queue every enabled operation not already queued." },
+        { "name": "wait", "kind": "bool", "required": false, "default": false, "description": "Wait for the queued runs to finish and return the run outcome." },
+        { "name": "json", "kind": "bool", "required": false, "default": false, "description": "Print the response line itself." },
+        { "name": "result", "kind": "path", "required": false, "description": "Where to write the response data as JSON." }
+      ],
+      "oneOf": [["target", "all"]],
+      "returns": [
+        { "name": "queued", "kind": "int", "description": "number of operations queued" },
+        { "name": "completed", "kind": "bool", "description": "true when --wait waited until every queued run finished" },
+        { "name": "succeeded", "kind": "int", "description": "runs that ended ok (when --wait)" },
+        { "name": "failed", "kind": "int", "description": "runs that did not end ok (when --wait)" },
+        { "name": "outcome", "kind": "string", "description": "queued, or the run outcome token (ok, failed, refused, wall, cancelled, skipped)" }
+      ],
+      "risk": "writes-user-data",
+      "coldStart": "start",
+      "wait": "accepted",
+      "timeoutMs": 600000,
+      "interactive": false,
+      "idempotent": false,
+      "exitCodes": [
+        { "code": 0, "meaning": "queued, or every waited run finished ok" },
+        { "code": 1, "meaning": "the waited run failed, or CyrFlip could not be started" },
+        { "code": 2, "meaning": "not proven: the running copy is older and takes no commands, or it did not answer in time" },
+        { "code": 10, "meaning": "missing target or --all, unknown option or ambiguous operation name" },
+        { "code": 11, "meaning": "operation not found, paused, nothing to run, already running, busy, or the scheduled file operations are switched off or are not part of this edition (reason module-off)" },
+        { "code": 12, "meaning": "other programs may not ask for this - the setting is off - or the running copy runs as administrator" },
+        { "code": 13, "meaning": "no space on the target disk" },
+        { "code": 15, "meaning": "network or remote share failure" },
+        { "code": 16, "meaning": "cancelled" }
+      ],
+      "examples": [
+        { "shell": "cmd", "line": "start /wait CyrFlip.exe schedule run --all --wait", "expect": "0 when every enabled operation finished without errors" }
+      ],
+      "since": "1.19"
+    },
+    {
+      "name": "schedule open",
+      "aliases": [],
+      "summary": "Open the scheduled file operations manager window, or open the new-operation editor pre-filled with a folder, drive or file source.",
+      "synopsis": "CyrFlip.exe schedule open [--folder <path>] [--json] [--result <path>]",
+      "args": [
+        { "name": "folder", "kind": "path", "required": false, "description": "Folder, drive or existing file path to pre-fill as the new operation's source (an existing file resolves to its parent folder)." },
+        { "name": "json", "kind": "bool", "required": false, "default": false, "description": "Print the response line itself." },
+        { "name": "result", "kind": "path", "required": false, "description": "Where to write the response data as JSON." }
+      ],
+      "returns": [
+        { "name": "opened", "kind": "bool", "description": "true when the window was opened or activated." },
+        { "name": "folder", "kind": "string", "description": "Canonical folder path when --folder was given; omitted otherwise." }
+      ],
+      "risk": "safe",
+      "coldStart": "start",
+      "wait": "done",
+      "timeoutMs": 30000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        { "code": 0, "meaning": "answered" },
+        { "code": 1, "meaning": "the window could not be opened" },
+        { "code": 2, "meaning": "not proven: the running copy is older and takes no commands, or it did not answer in time" },
+        { "code": 10, "meaning": "bad --folder path" },
+        { "code": 11, "meaning": "the scheduled file operations are switched off or are not part of this edition (reason module-off)" },
+        { "code": 12, "meaning": "other programs may not ask for this - the setting is off - or the running copy runs as administrator" }
+      ],
+      "examples": [
+        { "shell": "cmd", "line": "CyrFlip.exe schedule open", "expect": "opens or activates the Scheduled file operations manager window" },
+        { "shell": "cmd", "line": "CyrFlip.exe schedule open --folder C:\\Data\\Docs", "expect": "opens the manager window and the new-operation editor pre-filled with C:\\Data\\Docs" }
+      ],
+      "since": "1.21"
+    },
+    {
+      "name": "schedule service status",
+      "aliases": [],
+      "summary": "Show the registration state of CyrFlip's scheduled-operations Windows service.",
+      "synopsis": "CyrFlip.exe schedule service status [--json] [--result <path>]",
+      "args": [
+        { "name": "json", "kind": "bool", "required": false, "default": false, "description": "Print the response line itself." },
+        { "name": "result", "kind": "path", "required": false, "description": "Where to write the response data as JSON." }
+      ],
+      "returns": [
+        { "name": "state", "kind": "string", "description": "Service state token (Gone, Running, Starting, Stopped, CannotLogOn, Stopping, OtherProgram, Unknown)." },
+        { "name": "product", "kind": "string", "description": "Registered product id, when any." },
+        { "name": "errorCode", "kind": "int", "description": "Win32 error code, when applicable." }
+      ],
+      "risk": "reads-user-data",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 5000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        { "code": 0, "meaning": "service status read" },
+        { "code": 1, "meaning": "failed to query service status" },
+        { "code": 11, "meaning": "scheduled file operations are not part of this edition (reason module-off)" }
+      ],
+      "examples": [
+        { "shell": "cmd", "line": "CyrFlip.exe schedule service status --json", "expect": "0 with JSON service state" }
+      ],
+      "since": "1.20"
+    },
+    {
+      "name": "schedule service register",
+      "aliases": [],
+      "summary": "Register CyrFlip's scheduled-operations Windows service under your Windows account (prompts for password under UAC). Not available in Store or x86 editions.",
+      "synopsis": "CyrFlip.exe schedule service register [--json] [--result <path>]",
+      "args": [
+        { "name": "json", "kind": "bool", "required": false, "default": false, "description": "Print the response line itself." },
+        { "name": "result", "kind": "path", "required": false, "description": "Where to write the response data as JSON." }
+      ],
+      "returns": [
+        { "name": "registered", "kind": "bool", "description": "true when the service was registered" },
+        { "name": "message", "kind": "string", "description": "Result message." }
+      ],
+      "risk": "writes-user-data",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 120000,
+      "interactive": true,
+      "idempotent": false,
+      "exitCodes": [
+        { "code": 0, "meaning": "service registered" },
+        { "code": 1, "meaning": "registration failed" },
+        { "code": 11, "meaning": "not available in Store or x86 editions (reason module-off)" }
+      ],
+      "examples": [
+        { "shell": "cmd", "line": "CyrFlip.exe schedule service register", "expect": "0 when the service is registered" }
+      ],
+      "since": "1.20"
+    },
+    {
+      "name": "schedule service remove",
+      "aliases": [],
+      "summary": "Remove CyrFlip's scheduled-operations Windows service. Run this before deleting the program.",
+      "synopsis": "CyrFlip.exe schedule service remove [--json] [--result <path>]",
+      "args": [
+        { "name": "json", "kind": "bool", "required": false, "default": false, "description": "Print the response line itself." },
+        { "name": "result", "kind": "path", "required": false, "description": "Where to write the response data as JSON." }
+      ],
+      "returns": [
+        { "name": "removed", "kind": "bool", "description": "true when the service was removed" },
+        { "name": "message", "kind": "string", "description": "Result message." }
+      ],
+      "risk": "writes-user-data",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 30000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        { "code": 0, "meaning": "service removed" },
+        { "code": 1, "meaning": "removal failed" },
+        { "code": 11, "meaning": "not available in Store or x86 editions (reason module-off)" }
+      ],
+      "examples": [
+        { "shell": "cmd", "line": "CyrFlip.exe schedule service remove", "expect": "0 when the service is removed" }
+      ],
+      "since": "1.20"
     }
   ]
 }

@@ -2,6 +2,7 @@ using System;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
+using Sza.ClipboardGuard;
 using static CyrFlip.WindowInterop;
 
 namespace CyrFlip
@@ -333,7 +334,7 @@ namespace CyrFlip
                 // SetClipboardData answers NULL for a delayed format on success too, so success is
                 // judged by what the clipboard now announces.
                 if (!IsClipboardFormatAvailable(CF_UNICODETEXT)) return false;
-                Win32Clipboard.SetCompanions(offer.Locale, offer.Marks);
+                Win32Clipboard.SetCompanionsOpen(offer.Locale, offer.Marks);
                 _current = offer;
                 ok = true;
             }

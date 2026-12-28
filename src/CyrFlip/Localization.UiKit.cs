@@ -17,13 +17,9 @@ namespace CyrFlip
                 ru: "Ещё", uk: "Ще", de: "Mehr", it: "Altro", es: "Más", fr: "Plus",
                 pt: "Mais", ar: "المزيد", hi: "और", bn: "আরও", ur: "مزید", zh: "更多");
 
-            Add("Loading..",
-                ru: "Загрузка..", uk: "Завантаження..", de: "Wird geladen..", it: "Caricamento..", es: "Cargando..", fr: "Chargement..",
-                pt: "Carregando..", ar: "جارٍ التحميل..", hi: "लोड हो रहा है..", bn: "লোড হচ্ছে..", ur: "لوڈ ہو رہا ہے..", zh: "正在加载..");
-
             Add("Reset",
                 ru: "Сбросить", uk: "Скинути", de: "Zurücksetzen", it: "Ripristina", es: "Restablecer", fr: "Réinitialiser",
-                pt: "Repor", ar: "إعادة تعيين", hi: "रीसेट करें", bn: "রিসেট করুন", ur: "ری سیٹ کریں", zh: "重置");
+                pt: "Redefinir", ar: "إعادة تعيين", hi: "रीसेट करें", bn: "রিসেট করুন", ur: "ری سیٹ کریں", zh: "重置");
 
             Add("Browse...",
                 ru: "Обзор...", uk: "Огляд...", de: "Durchsuchen...", it: "Sfoglia...", es: "Examinar...", fr: "Parcourir...",
@@ -54,11 +50,6 @@ namespace CyrFlip
                 ru: "Задан", uk: "Задано", de: "Festgelegt", it: "Impostata", es: "Establecida", fr: "Défini",
                 pt: "Definida", ar: "معيّنة", hi: "सेट है", bn: "সেট করা আছে", ur: "مقرر ہے", zh: "已设置");
 
-            Add("Path not found",
-                ru: "Путь не найден", uk: "Шлях не знайдено", de: "Pfad nicht gefunden", it: "Percorso non trovato",
-                es: "Ruta no encontrada", fr: "Chemin introuvable", pt: "Caminho não encontrado", ar: "المسار غير موجود",
-                hi: "पथ नहीं मिला", bn: "পথ পাওয়া যায়নি", ur: "راستہ نہیں ملا", zh: "未找到路径");
-
             Add("Invalid value",
                 ru: "Недопустимое значение", uk: "Недопустиме значення", de: "Ungültiger Wert", it: "Valore non valido",
                 es: "Valor no válido", fr: "Valeur invalide", pt: "Valor inválido", ar: "قيمة غير صالحة",
@@ -71,10 +62,6 @@ namespace CyrFlip
             Add("Refresh",
                 ru: "Обновить", uk: "Оновити", de: "Aktualisieren", it: "Aggiorna", es: "Actualizar", fr: "Actualiser",
                 pt: "Atualizar", ar: "تحديث", hi: "रीफ़्रेश करें", bn: "রিফ্রেশ করুন", ur: "ریفریش کریں", zh: "刷新");
-
-            Add("Filter",
-                ru: "Фильтр", uk: "Фільтр", de: "Filter", it: "Filtro", es: "Filtro", fr: "Filtre",
-                pt: "Filtro", ar: "تصفية", hi: "फ़िल्टर", bn: "ফিল্টার", ur: "فلٹر", zh: "筛选");
 
             Add("Nothing selected",
                 ru: "Ничего не выбрано", uk: "Нічого не вибрано", de: "Nichts ausgewählt", it: "Nessuna selezione",
@@ -122,10 +109,6 @@ namespace CyrFlip
                 es: "Longitud mínima: {0}", fr: "Longueur minimale : {0}", pt: "Comprimento mínimo: {0}", ar: "الحد الأدنى للطول: {0}",
                 hi: "न्यूनतम लंबाई: {0}", bn: "সর্বনিম্ন দৈর্ঘ্য: {0}", ur: "کم از کم لمبائی: {0}", zh: "最短长度：{0}");
 
-            Add("Copied",
-                ru: "Скопировано", uk: "Скопійовано", de: "Kopiert", it: "Copiato", es: "Copiado", fr: "Copié",
-                pt: "Copiado", ar: "تم النسخ", hi: "कॉपी किया गया", bn: "কপি করা হয়েছে", ur: "کاپی ہو گیا", zh: "已复制");
-
             // ---- Captions of the 64-bit edition's dialogs and pages ----
             Add("Language",
                 ru: "Язык", uk: "Мова", de: "Sprache", it: "Lingua", es: "Idioma", fr: "Langue",
@@ -169,7 +152,7 @@ namespace CyrFlip
             // The two drawing captures: the chord rows of the screenshots page in both editions.
             Add("Capture a selected region and draw on it. One chord cannot belong to two CyrFlip actions.",
                 ru: "Снимает выделенную область и открывает её для рисования. Одну комбинацию нельзя отдать двум действиям CyrFlip.",
-                uk: "Знімає виділену область і відкриває її для малювання. Одну комбінацію не можна віддати двом діям CyrFlip.",
+                uk: "Знімає виділену область і відкриває її для малювання. Одну гарячу клавішу не можна віддати двом діям CyrFlip.",
                 de: "Nimmt einen ausgewählten Ausschnitt auf und öffnet ihn zum Zeichnen. Eine Kombination kann nicht zwei CyrFlip-Aktionen gehören.",
                 it: "Cattura un'area selezionata e la apre per disegnarci sopra. Una combinazione non può appartenere a due azioni di CyrFlip.",
                 es: "Captura una zona seleccionada y la abre para dibujar sobre ella. Una combinación no puede pertenecer a dos acciones de CyrFlip.",
@@ -183,12 +166,12 @@ namespace CyrFlip
 
             Add("Capture every display as one picture and draw on it. One chord cannot belong to two CyrFlip actions.",
                 ru: "Снимает все дисплеи одной картинкой и открывает её для рисования. Одну комбинацию нельзя отдать двум действиям CyrFlip.",
-                uk: "Знімає всі дисплеї однією картинкою й відкриває її для малювання. Одну комбінацію не можна віддати двом діям CyrFlip.",
+                uk: "Знімає всі дисплеї однією картинкою й відкриває її для малювання. Одну гарячу клавішу не можна віддати двом діям CyrFlip.",
                 de: "Nimmt alle Bildschirme als ein Bild auf und öffnet es zum Zeichnen. Eine Kombination kann nicht zwei CyrFlip-Aktionen gehören.",
                 it: "Cattura tutti gli schermi come un'unica immagine e la apre per disegnarci sopra. Una combinazione non può appartenere a due azioni di CyrFlip.",
                 es: "Captura todas las pantallas como una sola imagen y la abre para dibujar sobre ella. Una combinación no puede pertenecer a dos acciones de CyrFlip.",
                 fr: "Capture tous les écrans en une seule image et l'ouvre pour dessiner dessus. Une combinaison ne peut pas appartenir à deux actions de CyrFlip.",
-                pt: "Captura todos os ecrãs como uma só imagem e abre-a para desenhar sobre ela. Uma combinação não pode pertencer a duas ações do CyrFlip.",
+                pt: "Captura todas as telas como uma só imagem e abre para desenhar sobre ela. Uma combinação não pode pertencer a duas ações do CyrFlip.",
                 ar: "يلتقط كل الشاشات كصورة واحدة ويفتحها للرسم عليها. لا يمكن إسناد اختصار واحد إلى إجراءين في CyrFlip.",
                 hi: "सभी डिस्प्ले का एक ही चित्र लेता है और उस पर चित्र बनाने के लिए खोलता है। एक संयोजन CyrFlip की दो क्रियाओं को नहीं दिया जा सकता।",
                 bn: "সব ডিসপ্লে এক ছবি হিসেবে নেয় এবং তার ওপর আঁকার জন্য খোলে। একটি সমন্বয় CyrFlip-এর দুটি কাজে দেওয়া যায় না।",
@@ -205,7 +188,7 @@ namespace CyrFlip
             Add("30 minutes",
                 ru: "30 минут", uk: "30 хвилин", de: "30 Minuten", it: "30 minuti",
                 es: "30 minutos", fr: "30 minutes", pt: "30 minutos",
-                ar: "30 دقيقة", hi: "30 मिनट", bn: "30 মিনিট",
+                ar: "\u200E30 دقيقة", hi: "30 मिनट", bn: "30 মিনিট",
                 ur: "30 منٹ", zh: "30 分钟");
 
             Add("1 hour",
@@ -258,7 +241,7 @@ namespace CyrFlip
 
             Add("PC and screen",
                 ru: "Компьютер и экран", uk: "Комп'ютер і екран", de: "PC und Bildschirm", it: "PC e schermo",
-                es: "PC y pantalla", fr: "PC et écran", pt: "PC e ecrã",
+                es: "PC y pantalla", fr: "PC et écran", pt: "PC e tela",
                 ar: "الكمبيوتر والشاشة", hi: "पीसी और स्क्रीन", bn: "পিসি ও স্ক্রিন",
                 ur: "پی سی اور اسکرین", zh: "电脑和屏幕");
 

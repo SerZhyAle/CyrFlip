@@ -71,15 +71,28 @@ namespace CyrFlip.Modern.Ui
         public bool ExchangeCancelVisible { get; set; }
         public string ExchangeCancelText { get; set; } = "";
 
+        public bool ScheduledVisible { get; set; }
+        public string ScheduledManagerText { get; set; } = "";
+        public string? ScheduledManagerShortcut { get; set; }
+        public string ScheduledJournalText { get; set; } = "";
+
         public string ScreenshotRegionText { get; set; } = "";
         public string? ScreenshotRegionShortcut { get; set; }
         public string ScreenshotFullText { get; set; } = "";
         public string? ScreenshotFullShortcut { get; set; }
 
+        public string HotkeysEnabledText { get; set; } = "";
+        public bool HotkeysEnabled { get; set; }
         public string HotkeysOverviewText { get; set; } = "";
         public string HelpText { get; set; } = "";
         public string SettingsText { get; set; } = "";
         public string ExitText { get; set; } = "";
+
+        /// <summary>Height the root menu may take, in DIP; 0 means no limit (CYRFLP-0504).</summary>
+        public double MaxMenuHeight { get; set; }
+        public string IndicatorsGroupText { get; set; } = "";
+        public string KeepAwakeGroupText { get; set; } = "";
+        public string ScreenshotsGroupText { get; set; } = "";
     }
 
     internal sealed class TrayMenuActions
@@ -105,8 +118,11 @@ namespace CyrFlip.Modern.Ui
         public Action ExchangeSend { get; set; } = () => { };
         public Action ExchangeGet { get; set; } = () => { };
         public Action ExchangeCancel { get; set; } = () => { };
+        public Action ShowScheduledManager { get; set; } = () => { };
+        public Action ShowScheduledJournal { get; set; } = () => { };
         public Action ScreenshotRegion { get; set; } = () => { };
         public Action ScreenshotFull { get; set; } = () => { };
+        public Action ToggleHotkeysEnabled { get; set; } = () => { };
         public Action ShowHotkeysPopup { get; set; } = () => { };
         public Action OpenHelp { get; set; } = () => { };
         public Action Exit { get; set; } = () => { };
@@ -119,9 +135,11 @@ namespace CyrFlip.Modern.Ui
     {
         public static IReadOnlyList<KitCommand> BuildCommands(TrayMenuSnapshot snap, TrayMenuActions actions)
         {
-            var list = new List<KitCommand>
+            var list = new List<KitCommand>();
+            if (snap.HistoryEnabled)
+                list.Add(Cmd("tray.history.show", snap.ShowHistoryText, actions.ToggleHistoryWindow, shortcut: snap.HistoryShortcut));
+            list.AddRange(new[]
             {
-                Cmd("tray.history.show", snap.ShowHistoryText, actions.ToggleHistoryWindow, shortcut: snap.HistoryShortcut),
                 Cmd("tray.history.enable", snap.HistoryEnabledText, actions.ToggleHistoryEnabled, isChecked: () => snap.HistoryEnabled),
                 Cmd("tray.history.pause", snap.HistoryPauseText, actions.ToggleHistoryPause,
                     isChecked: () => snap.HistoryPaused, canRun: _ => snap.HistoryEnabled),
@@ -137,7 +155,7 @@ namespace CyrFlip.Modern.Ui
                 {
                     Submenu = () => BuildKeepAwakeTimedSubmenu(snap, actions),
                 },
-            };
+            });
 
             if (snap.KeepAwakeTimerActive)
             {
@@ -176,15 +194,82 @@ namespace CyrFlip.Modern.Ui
             }
             if (snap.ExchangeCancelVisible)
                 AddModuleItem(Cmd("tray.exchange.cancel", snap.ExchangeCancelText, actions.ExchangeCancel));
+            if (snap.ScheduledVisible)
+            {
+                AddModuleItem(Cmd("tray.scheduled.manager", snap.ScheduledManagerText, actions.ShowScheduledManager, shortcut: snap.ScheduledManagerShortcut));
+                AddModuleItem(Cmd("tray.scheduled.journal", snap.ScheduledJournalText, actions.ShowScheduledJournal));
+            }
 
             AddModuleItem(Cmd("tray.screenshot.region", snap.ScreenshotRegionText, actions.ScreenshotRegion, shortcut: snap.ScreenshotRegionShortcut));
             list.Add(Cmd("tray.screenshot.full", snap.ScreenshotFullText, actions.ScreenshotFull, shortcut: snap.ScreenshotFullShortcut));
+            list.Add(Cmd("tray.hotkeys.enable", snap.HotkeysEnabledText, actions.ToggleHotkeysEnabled, isChecked: () => snap.HotkeysEnabled));
             list.Add(Cmd("tray.hotkeys", snap.HotkeysOverviewText, actions.ShowHotkeysPopup));
             list.Add(Cmd("tray.help", snap.HelpText, actions.OpenHelp));
             list.Add(Cmd("tray.settings", snap.SettingsText, actions.OpenSettings));
             list.Add(Cmd("tray.exit", snap.ExitText, actions.Exit, startsGroup: true));
 
+            FitHeight(list, snap);
             return list;
+        }
+
+        // Estimated kit menu metrics in DIP: a row measured 24 at 200% (rounded up), a separator, the frame.
+        private const double RowHeight = 25;
+        private const double SeparatorHeight = 2;
+        private const double FrameHeight = 8;
+
+        internal static double EstimateHeight(IReadOnlyList<KitCommand> list)
+        {
+            double height = FrameHeight;
+            for (int i = 0; i < list.Count; i++)
+                height += RowHeight + (i > 0 && list[i].StartsGroup ? SeparatorHeight : 0);
+            return height;
+        }
+
+        /// <summary>
+        /// The kit menu scrolls past the work area and hides Settings and Exit, so whole groups move into
+        /// submenus, one at a time, until the root menu fits (CYRFLP-0504).
+        /// </summary>
+        private static void FitHeight(List<KitCommand> list, TrayMenuSnapshot snap)
+        {
+            if (snap.MaxMenuHeight <= 0) return;
+            var folds = new (string Id, string Caption, string[] Prefixes)[]
+            {
+                ("tray.group.keepawake", snap.KeepAwakeGroupText, new[] { "tray.keepawake", "tray.keepscreen" }),
+                ("tray.group.indicators", snap.IndicatorsGroupText, new[] { "tray.cursor", "tray.caret", "tray.dot" }),
+                ("tray.group.history", snap.HistoryEnabledText, new[] { "tray.history." }),
+                ("tray.group.screenshots", snap.ScreenshotsGroupText, new[] { "tray.screenshot." }),
+            };
+            foreach (var fold in folds)
+            {
+                if (EstimateHeight(list) <= snap.MaxMenuHeight) return;
+                Predicate<KitCommand> member = c => Array.Exists(fold.Prefixes, p => c.Id.StartsWith(p, StringComparison.Ordinal));
+                int first = list.FindIndex(member);
+                if (first < 0) continue;
+
+                var children = new List<KitCommand>();
+                foreach (KitCommand command in list.FindAll(member))
+                {
+                    // The timed entries join this submenu directly instead of nesting a second one.
+                    if (command.Id == "tray.keepawake.timed" && command.Submenu != null)
+                    {
+                        KitCommand[] timed = command.Submenu();
+                        timed[0].StartsGroup = true;
+                        children.AddRange(timed);
+                    }
+                    else children.Add(command);
+                }
+
+                bool startsGroup = list[first].StartsGroup;
+                list[first].StartsGroup = false;
+                KitCommand[] items = children.ToArray();
+                var parent = new KitCommand(fold.Id, fold.Caption, _ => Task.CompletedTask)
+                {
+                    Submenu = () => items,
+                };
+                parent.StartsGroup = startsGroup;
+                list.RemoveAll(member);
+                list.Insert(first, parent);
+            }
         }
 
         private static KitCommand[] BuildKeepAwakeTimedSubmenu(TrayMenuSnapshot snap, TrayMenuActions actions)

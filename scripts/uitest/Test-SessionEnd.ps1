@@ -38,7 +38,7 @@ $layoutKlid = Join-Path $dataDir 'layout-klid.txt'
 $journal = Join-Path $dataDir 'quick-notes.log'
 $state = Join-Path $env:TEMP 'cyrflip-session-end-test.json'
 $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
-$autostart = $null -ne (Get-ItemProperty -Path $runKey -Name 'CyrFlip' -ErrorAction SilentlyContinue)
+$autostart = $null -ne (Get-FileDoRegistryValue $runKey 'CyrFlip')
 $running = Test-FileDoProcessRunning 'CyrFlip'
 
 "data folder : $dataDir"
@@ -51,16 +51,17 @@ function Pass([string]$message) { Write-Host "PASS  $message" -ForegroundColor G
 
 if ($Before) {
     if (-not $running) { Fail 'CyrFlip is not running - start it first'; exit 1 }
-    if (Test-Path $layout) { Pass 'layout.txt exists while CyrFlip runs' } else { Fail 'layout.txt is missing while CyrFlip runs' }
+    $beforeState = Test-FileDoPaths -Path @($layout, $journal)
+    if ($beforeState[$layout] -ne 'none') { Pass 'layout.txt exists while CyrFlip runs' } else { Fail 'layout.txt is missing while CyrFlip runs' }
     if ($autostart) { Write-Warning 'Autostart is on: -After cannot prove the layout files were retracted.' }
 
     $record = [ordered]@{ taken = (Get-Date).ToUniversalTime().ToString('o'); journalBytes = -1; journalWrite = $null }
-    if (Test-Path $journal) {
-        $item = Get-Item $journal
-        $record.journalBytes = $item.Length
-        $record.journalWrite = $item.LastWriteTimeUtc.ToString('o')
+    if ($beforeState[$journal] -ne 'none') {
+        $item = (Get-FileDoPathInfo -Path $journal)[$journal]
+        $record.journalBytes = $item.sizeBytes
+        $record.journalWrite = $item.modifiedUtc.ToString('o')
     }
-    $record | ConvertTo-Json | Set-Content -Path $state -Encoding UTF8
+    Write-FileDoText -Path $state -Content (($record | ConvertTo-Json) + [Environment]::NewLine) -Bom:($PSVersionTable.PSEdition -eq 'Desktop')
     ''
     'Now, by hand:'
     '  1. Open Settings once and close it (the window that used to veto the sign-out).'
@@ -71,21 +72,22 @@ if ($Before) {
     exit ($(if ($failed) { 1 } else { 0 }))
 }
 
-if (-not (Test-Path $state)) { Fail 'no -Before record found - run with -Before first'; exit 1 }
-$record = Get-Content $state -Raw | ConvertFrom-Json
+$afterState = Test-FileDoPaths -Path @($state, $layout, $layoutKlid, $journal)
+if ($afterState[$state] -eq 'none') { Fail 'no -Before record found - run with -Before first'; exit 1 }
+$record = (Read-FileDoFiles -Path $state -As Raw -Encoding ([Text.Encoding]::Default))[$state] | ConvertFrom-Json
 
 if ($running) {
     Fail 'CyrFlip is already running - the absence check needs it not started (autostart off?)'
 } else {
-    if (Test-Path $layout) { Fail 'layout.txt survived the sign-out' } else { Pass 'layout.txt was retracted' }
-    if (Test-Path $layoutKlid) { Fail 'layout-klid.txt survived the sign-out' } else { Pass 'layout-klid.txt was retracted' }
+    if ($afterState[$layout] -ne 'none') { Fail 'layout.txt survived the sign-out' } else { Pass 'layout.txt was retracted' }
+    if ($afterState[$layoutKlid] -ne 'none') { Fail 'layout-klid.txt survived the sign-out' } else { Pass 'layout-klid.txt was retracted' }
 }
 
-if (Test-Path $journal) {
-    $item = Get-Item $journal
+if ($afterState[$journal] -ne 'none') {
+    $item = (Get-FileDoPathInfo -Path $journal)[$journal]
     $taken = [DateTime]::Parse($record.taken).ToUniversalTime()
-    if ($item.LastWriteTimeUtc -gt $taken) {
-        Pass "quick-notes.log was written after -Before ($($record.journalBytes) -> $($item.Length) bytes)"
+    if ($item.modifiedUtc -gt $taken) {
+        Pass "quick-notes.log was written after -Before ($($record.journalBytes) -> $($item.sizeBytes) bytes)"
     } else {
         Fail 'quick-notes.log was not written after -Before - the pending edit was lost'
     }

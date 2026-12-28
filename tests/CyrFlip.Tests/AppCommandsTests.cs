@@ -40,7 +40,7 @@ namespace CyrFlip.Tests
         {
             var risks = new[] { "safe", "reads-user-data", "writes-user-data", "leaves-machine", "device-power" };
             var cold = new[] { "start", "oneshot", "refuse" };
-            Assert.Equal("1.18", Manifest.CliVersion);
+            Assert.Equal("1.27", Manifest.CliVersion);
             foreach (AppCommandSpec c in Manifest.Commands)
             {
                 Assert.Contains(c.Risk, risks);
@@ -66,12 +66,15 @@ namespace CyrFlip.Tests
         }
 
         [Fact]
-        public void NoVerbOfThisCommandSetTakesASecret()
+        public void NoVerbOfThisCommandSetTakesASecretOnTheCommandLine()
         {
-            // C12 holds vacuously: no option is a secret, a password or a secret file.
+            // APP-COMMANDS rule 5 (case C12): secrets travel only through a path option (--secret-file), never a string value.
             foreach (AppCommandSpec c in Manifest.Commands)
                 foreach (AppCommandArg a in c.Args)
+                {
+                    if (a.Kind == "path" && string.Equals(a.Name, "secret-file", StringComparison.Ordinal)) continue;
                     Assert.DoesNotMatch("(?i)secret|password|token", a.Name);
+                }
         }
 
         [Fact]
@@ -96,6 +99,15 @@ namespace CyrFlip.Tests
             }
             Guid id = Guid.NewGuid();
             Assert.Equal(LauncherIpc.RunPrefix + id.ToString("D"), AppCommandLine.Parse(new[] { "/launcher-run:" + id.ToString("N") }).LegacyToken);
+        }
+
+        [Theory]
+        [InlineData("--help")]
+        [InlineData("-h")]
+        [InlineData("/?|--json")]
+        public void TheUsualHelpSpellingsListTheCommands(string line)
+        {
+            Assert.Equal("commands", AppCommandLine.Parse(Args(line)).Invocation!.Spec.Name);
         }
 
         [Theory]

@@ -103,6 +103,48 @@ namespace CyrFlip.Tests
             });
         }
 
+        /// <summary>CYRFLP-0431: a search opens its first hit; one with no hit says so and can be cleared.</summary>
+        [Fact]
+        public void ASearchWithNoHitSaysSoAndAHitOpensTheFirstMatch()
+        {
+            OnUiThread(() =>
+            {
+                using QuickNotesService service = Service("search-feedback");
+                service.EnsureLoaded();
+                QuickNote older = service.CreateDraft(QuickNoteKind.Text);
+                older.RawText = "apple";
+                service.Commit(older);
+                QuickNote newer = service.CreateDraft(QuickNoteKind.Text);
+                newer.RawText = "pear";
+                service.Commit(newer);
+                var config = new AppConfig { UiLanguage = "English", QuickNotesSelected = newer.Id.ToString("D") };
+                using var window = new QuickNotesWindow(service, config, () => { }, () => { });
+                window.Show();
+                Application.DoEvents();
+                object Field(string name) => typeof(QuickNotesWindow).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(window)!;
+                void Search(string query)
+                {
+                    ((TextBox)Field("_search")).Text = query;
+                    typeof(QuickNotesWindow).GetMethod("RefreshList", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(window, null);
+                    typeof(QuickNotesWindow).GetMethod("OpenFirstMatch", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(window, null);
+                }
+
+                Search("apple");
+                Assert.Same(older, Field("_current"));
+                Assert.False(((Label)Field("_mismatch")).Visible);
+
+                Search("no such text");
+                Assert.True(((Control)Field("_emptySearch")).Visible);
+                Assert.False(((ListView)Field("_list")).Visible);
+                Assert.True(((Label)Field("_mismatch")).Visible);
+
+                ((Button)Field("_clearSearch")).PerformClick();
+                Assert.Equal("", ((TextBox)Field("_search")).Text);
+                Assert.True(((ListView)Field("_list")).Visible);
+                Assert.False(((Label)Field("_mismatch")).Visible);
+            });
+        }
+
         [System.Runtime.InteropServices.DllImport("user32.dll")]
         private static extern bool GetClientRect(IntPtr hWnd, out WindowInterop.RECT rect);
 
@@ -389,6 +431,34 @@ namespace CyrFlip.Tests
             });
         }
 
+        /// <summary>CYRFLP-0326: the search, name and body edit boxes carry distinct localized accessible names.</summary>
+        [Fact]
+        public void EditControlsCarryAccessibleNamesInAppliedLanguage()
+        {
+            OnUiThread(() =>
+            {
+                string english = Localization.Names[Array.IndexOf(Localization.Codes, "en")];
+                string russian = Localization.Names[Array.IndexOf(Localization.Codes, "ru")];
+                using QuickNotesService service = Service("a11y-edits");
+                using var window = new QuickNotesWindow(service, new AppConfig { UiLanguage = english }, () => { }, () => { });
+
+                var search = (TextBox)typeof(QuickNotesWindow).GetField("_search", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(window)!;
+                var title = (TextBox)typeof(QuickNotesWindow).GetField("_title", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(window)!;
+                var editor = (TextBox)typeof(QuickNotesWindow).GetField("_editor", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(window)!;
+
+                Assert.Equal(Localization.Translate(english, "Search"), search.AccessibleName);
+                Assert.Equal(Localization.Translate(english, "Name (optional)"), title.AccessibleName);
+                Assert.Equal(Localization.Translate(english, "Text"), editor.AccessibleName);
+                Assert.Equal(3, new[] { search.AccessibleName, title.AccessibleName, editor.AccessibleName }.Distinct().Count());
+
+                window.ApplyLanguage(russian);
+
+                Assert.Equal(Localization.Translate(russian, "Search"), search.AccessibleName);
+                Assert.Equal(Localization.Translate(russian, "Name (optional)"), title.AccessibleName);
+                Assert.Equal(Localization.Translate(russian, "Text"), editor.AccessibleName);
+            });
+        }
+
         /// <summary>QN-10: switching from an Indic UI back to a Latin one gives the default face back.</summary>
         [Fact]
         public void SwitchingBackFromHindiRestoresTheDefaultFont()
@@ -405,6 +475,24 @@ namespace CyrFlip.Tests
                 window.ApplyLanguage(english);
 
                 Assert.Equal(System.Drawing.SystemFonts.MessageBoxFont.FontFamily.Name, window.Font.FontFamily.Name);
+            });
+        }
+
+        /// <summary>CYRFLP-0330: Russian "Changed" column header uses the full word and fits its column width.</summary>
+        [Fact]
+        public void RussianChangedColumnHeaderUsesFullWordAndFitsColumnWidth()
+        {
+            OnUiThread(() =>
+            {
+                string russian = Localization.Names[Array.IndexOf(Localization.Codes, "ru")];
+                using QuickNotesService service = Service("ru-changed-col");
+                using var window = new QuickNotesWindow(service, new AppConfig { UiLanguage = russian }, () => { }, () => { });
+                var list = (ListView)typeof(QuickNotesWindow).GetField("_list", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(window)!;
+
+                Assert.Equal("Изменена", list.Columns[2].Text);
+                int headerWidth = TextRenderer.MeasureText(list.Columns[2].Text, list.Font).Width;
+                Assert.True(list.Columns[2].Width >= headerWidth,
+                    $"Column width {list.Columns[2].Width} is narrower than header '{list.Columns[2].Text}' ({headerWidth}).");
             });
         }
     }

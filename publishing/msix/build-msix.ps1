@@ -2,7 +2,8 @@
     Builds an MSIX package for CyrFlip (Microsoft Store / sideload).
 
     What it does:
-      1. Takes CyrFlip.exe from the released ZIP, or from an explicitly pre-built output (-NoBuild).
+      1. Takes CyrFlip.exe from the released ZIP, or from an explicitly pre-built output (-NoBuild), or publishes
+         it from the files on disk (-FromDisk, a local build: .\build-msix.ps1 -FromDisk).
       2. Derives a Store-legal 4-part version (revision forced to 0) from the exe's YY.M.D.HHmm stamp.
       3. Stages the exe + THIRD-PARTY-NOTICES.txt, copies the logo PNGs the identity generator cut (assets/identity/msix/, PRODUCT-IDENTITY).
       4. Fills the AppxManifest.xml placeholders (Identity Name / Publisher / version). The identity
@@ -41,6 +42,9 @@ param(
     [string] $ReleaseZip,
     [string] $Version,
     [switch] $NoBuild,
+    # A local build of the files on disk, committed or not: publishes the mainline itself, stamps the current
+    # time when -Version is left out, and asks for no tag. The release chain never passes it.
+    [switch] $FromDisk,
     [switch] $SelfSign,
     # A local test identity, for a sideload beside the Store build - never for Partner Center.
     [switch] $TestIdentity
@@ -93,65 +97,86 @@ $Stage     = Join-Path $MsixDir 'stage'
 $Dist      = Join-Path $MsixDir 'dist'
 $Manifest  = Join-Path $MsixDir 'AppxManifest.xml'
 $ExtractedRelease = $null
+# A refused package must not leave its unpacked copy in the temp folder.
+trap { if ($ExtractedRelease) { Remove-FileDoItem -Path $ExtractedRelease -Permanent -IgnoreErrors }; break }
 
 function Find-SdkTool([string] $name) {
-    $tool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\$name" -ErrorAction SilentlyContinue |
-        Sort-Object FullName -Descending | Select-Object -First 1
+    $kitsBin = 'C:\Program Files (x86)\Windows Kits\10\bin'
+    $escaped = [regex]::Escape($name)
+    $tool = if ((Test-FileDoPaths -Path $kitsBin)[$kitsBin] -eq 'dir') {
+        Find-FileDoFile -Root $kitsBin -Name $name |
+            Where-Object { $_ -match "[\\/]10[\\/]bin[\\/][^\\/]+[\\/]x64[\\/]$escaped$" } |
+            Sort-Object -Descending | Select-Object -First 1
+    } else { $null }
     if (-not $tool) { throw "$name not found. Install the Windows 10/11 SDK (winget install Microsoft.WindowsSDK)." }
-    return $tool.FullName
+    return $tool
 }
 
-# --- 1. Select the released payload ----------------------------------------
+# --- 1. Select the payload -------------------------------------------------
+if ($FromDisk -and ($ReleaseZip -or $NoBuild)) { throw '-FromDisk publishes its own exe - do not pass -ReleaseZip or -NoBuild with it.' }
+if ($FromDisk -and -not $Version) { $Version = (Get-Date).ToString('yy.M.d.HHmm') }
 if (-not $Version -or $Version -notmatch '^\d{2}\.(?:[1-9]|1[0-2])\.(?:[1-9]|[12]\d|3[01])\.\d{4}$') {
     throw 'Pass -Version YY.M.D.HHmm from the release tag.'
 }
 if ($ReleaseZip -and $NoBuild) { throw 'Use either -ReleaseZip or -NoBuild, not both.' }
-if ($ReleaseZip) {
-    if (-not (Test-Path $ReleaseZip)) { throw "Release ZIP not found: $ReleaseZip" }
+if ($FromDisk) {
+    # The temporary publish folder is removed with the same cleanup as a ZIP extraction.
     $ExtractedRelease = Join-Path ([IO.Path]::GetTempPath()) ('CyrFlip-msix-' + [Guid]::NewGuid().ToString('N'))
-    Expand-FileDoZip -Path $ReleaseZip -Destination $ExtractedRelease -Force
-    $LegacyExe = @(Get-ChildItem $ExtractedRelease -Recurse -File -Filter 'CyrFlip_x86.exe')
+    & dotnet publish $Csproj -c $Configuration -r win-x64 "-p:Version=$Version" -o $ExtractedRelease --nologo
+    if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed (exit $LASTEXITCODE)." }
+    $Exe = Join-Path $ExtractedRelease 'CyrFlip.exe'
+    $PayloadFolder = $ExtractedRelease
+}
+elseif ($ReleaseZip) {
+    if ((Test-FileDoPaths -Path $ReleaseZip)[$ReleaseZip] -eq 'none') { throw "Release ZIP not found: $ReleaseZip" }
+    $ExtractedRelease = Join-Path ([IO.Path]::GetTempPath()) ('CyrFlip-msix-' + [Guid]::NewGuid().ToString('N'))
+    Expand-FileDoZip -Path $ReleaseZip -Destination $ExtractedRelease -Force -Permanent
+    $LegacyExe = @(Find-FileDoFile -Root $ExtractedRelease -Name 'CyrFlip_x86.exe')
     if ($LegacyExe.Count -gt 0) { throw 'Release ZIP contains CyrFlip_x86.exe - MSIX packages only the x64 mainline CyrFlip.exe.' }
-    $Exe = @(Get-ChildItem $ExtractedRelease -Recurse -File -Filter 'CyrFlip.exe')
+    $Exe = @(Find-FileDoFile -Root $ExtractedRelease -Name 'CyrFlip.exe')
     if ($Exe.Count -ne 1) { throw "Release ZIP must contain exactly one CyrFlip.exe (found $($Exe.Count))." }
-    $Exe = $Exe[0].FullName
+    $Exe = $Exe[0]
     $PayloadFolder = Split-Path $Exe -Parent
 }
 elseif ($NoBuild) {
     $Exe = Join-Path $OutDir 'CyrFlip.exe'
-    if (-not (Test-Path $Exe)) {
+    $legacyOutput = Join-Path $OutDir 'CyrFlip_x86.exe'
+    $outputState = Test-FileDoPaths -Path $Exe, $legacyOutput
+    if ($outputState[$Exe] -eq 'none') {
         throw "CyrFlip.exe not found at $Exe. Check out tag v$Version into a clean tree and run " +
             "'dotnet publish src\CyrFlip.Modern\CyrFlip.Modern.csproj -c $Configuration -r win-x64 -p:Version=$Version' first - the preflight's own build " +
             "lives in a temporary worktree that is gone once release.ps1 finishes."
     }
-    if (Test-Path (Join-Path $OutDir 'CyrFlip_x86.exe')) {
+    if ($outputState[$legacyOutput] -ne 'none') {
         throw "Output folder $OutDir contains CyrFlip_x86.exe - MSIX packages only the x64 mainline CyrFlip.exe."
     }
     $PayloadFolder = $OutDir
 }
 else {
-    throw 'Refusing to build an unverified working tree for the Store. Pass -ReleaseZip, or -NoBuild with a build of the tag''s own commit.'
+    throw 'Pass -ReleaseZip, -NoBuild with a build of the tag''s own commit, or -FromDisk for a local build of the files on disk.'
 }
 
 # --- 2. Store-legal version (revision must be 0) ----------------------------
 # Exe is stamped YY.M.D.HHmm. Map to Major.Minor.Build.0 within the 0..65535 per-part limit:
 #   Major = YY, Minor = M*100+D, Build = HHmm, Revision = 0  (monotonic over time, unique per minute).
-$versionInfo = (Get-Item $Exe).VersionInfo
+$versionInfo = Get-FileDoFileVersion -Path $Exe
 $fileVer = $versionInfo.FileVersion
 if ([version]$fileVer -ne [version]$Version) {
     throw "Payload FileVersion '$fileVer' does not match release tag version '$Version'."
 }
 # Which commit the exe was built from, not only which version it says (S0038 RP-3; release.yml checks
 # the same): a Release build of any tree passes the FileVersion gate, and would go to the Store as code
-# no tag names.
-$tagCommit = (git -C $RepoRoot rev-parse --verify --quiet "v$Version^{commit}")
-if ($LASTEXITCODE -ne 0 -or -not $tagCommit) { throw "Tag v$Version is not known here - run 'git fetch --tags' first." }
+# no tag names. -FromDisk is that build on purpose, so it has no tag to be compared with.
 if ($versionInfo.ProductVersion -match 'debug-trace') {
     throw "Payload ProductVersion '$($versionInfo.ProductVersion)' carries debug-trace instrumentation - Store packages must use the normal Release build."
 }
-$wantProduct = "$Version+$($tagCommit.Trim())"
-if ($versionInfo.ProductVersion -ne $wantProduct) {
-    throw "Payload ProductVersion '$($versionInfo.ProductVersion)' is not '$wantProduct' - it was not built from tag v$Version."
+if (-not $FromDisk) {
+    $tagCommit = (git -C $RepoRoot rev-parse --verify --quiet "v$Version^{commit}")
+    if ($LASTEXITCODE -ne 0 -or -not $tagCommit) { throw "Tag v$Version is not known here - run 'git fetch --tags' first." }
+    $wantProduct = "$Version+$($tagCommit.Trim())"
+    if ($versionInfo.ProductVersion -ne $wantProduct) {
+        throw "Payload ProductVersion '$($versionInfo.ProductVersion)' is not '$wantProduct' - it was not built from tag v$Version."
+    }
 }
 $p = $fileVer.Split('.')
 if ($p.Count -lt 4) { throw "Unexpected exe version '$fileVer' (want YY.M.D.HHmm)." }
@@ -160,15 +185,46 @@ $MsixVersion = "$yy.$($m*100+$d).$hhmm.0"
 Write-Host "Exe version $fileVer  ->  MSIX version $MsixVersion" -ForegroundColor Green
 
 # --- 3. Stage payload -------------------------------------------------------
-if (Test-Path $Stage) { Remove-FileDoItem -Path $Stage -Permanent }
-New-Item -ItemType Directory -Path (Join-Path $Stage 'Assets') -Force | Out-Null
+if ((Test-FileDoPaths -Path $Stage)[$Stage] -ne 'none') { Remove-FileDoItem -Path $Stage -Permanent }
+New-FileDoDirectory -Path (Join-Path $Stage 'Assets') -Permanent
 Copy-FileDoItem -Source $Exe -Destination $Stage -Replace -Permanent
 # Apache-2.0 notice for the vendored Material Icons glyphs (ICON-EXTERNAL rule 5): the copy inside the
 # release ZIP when building from one, else the repository's own. Missing = a failed build.
-$notices = Join-Path $PayloadFolder 'THIRD-PARTY-NOTICES.txt'
-if (-not (Test-Path $notices)) { $notices = Join-Path $RepoRoot 'THIRD-PARTY-NOTICES.txt' }
-if (-not (Test-Path $notices)) { throw 'THIRD-PARTY-NOTICES.txt not found in the release payload or the repository root.' }
-Copy-FileDoItem -Source $notices -Destination $Stage -Replace -Permanent
+$payloadNotices = Join-Path $PayloadFolder 'THIRD-PARTY-NOTICES.txt'
+$repoNotices = Join-Path $RepoRoot 'THIRD-PARTY-NOTICES.txt'
+$noticesState = Test-FileDoPaths -Path $payloadNotices, $repoNotices
+$notices = if ($noticesState[$payloadNotices] -ne 'none') { $payloadNotices } else { $repoNotices }
+if ($noticesState[$notices] -eq 'none') { throw 'THIRD-PARTY-NOTICES.txt not found in the release payload or the repository root.' }
+$StagedNotices = Join-Path $Stage 'THIRD-PARTY-NOTICES.txt'
+Copy-FileDoItem -Source $notices -Destination $StagedNotices -Replace -Permanent
+
+# Carried x64 FileDO (CYRFLP-0262, canon "Carried FileDO"): reuse from the release ZIP when present,
+# else stage fresh via scripts/Stage-FileDo.ps1 (allowing local build only on -FromDisk).
+$StageFileDoDir = Join-Path $Stage 'filedo'
+$PayloadFileDoDir = Join-Path $PayloadFolder 'filedo'
+$RequiredCarriedFiles = @('filedo.exe', 'filedo.carried', 'LICENSE', 'THIRD-PARTY-NOTICES.txt', 'filedo-version.txt')
+$carriedExe = Join-Path $PayloadFileDoDir 'filedo.exe'
+$carriedState = Test-FileDoPaths -Path @($RequiredCarriedFiles | ForEach-Object { Join-Path $PayloadFileDoDir $_ })
+if ($ReleaseZip -and $carriedState[$carriedExe] -eq 'file') {
+    New-FileDoDirectory -Path $StageFileDoDir -Permanent
+    foreach ($cf in $RequiredCarriedFiles) {
+        $srcCf = Join-Path $PayloadFileDoDir $cf
+        if ($carriedState[$srcCf] -ne 'file') {
+            throw "Release ZIP payload is missing filedo\$cf (CYRFLP-0262)."
+        }
+        Copy-FileDoItem -Source $srcCf -Destination (Join-Path $StageFileDoDir $cf) -Replace -Permanent
+    }
+}
+else {
+    $stageFileDoArgs = @{
+        Destination = $StageFileDoDir
+        NoticesPath = $StagedNotices
+    }
+    if ($FromDisk) { $stageFileDoArgs.AllowLocalBuild = $true }
+    & (Join-Path $RepoRoot 'scripts\Stage-FileDo.ps1') @stageFileDoArgs
+    if ($LASTEXITCODE -ne 0) { throw "scripts/Stage-FileDo.ps1 failed (exit $LASTEXITCODE)." }
+}
+
 if ($ExtractedRelease) {
     try { Remove-FileDoItem -Path $ExtractedRelease -Permanent } catch { Write-Warning "Could not remove temporary release extraction: $ExtractedRelease" }
     $ExtractedRelease = $null
@@ -187,22 +243,25 @@ foreach ($sz in $TargetSizes) {
     $MsixLogoFiles.Add("Square44x44Logo.targetsize-${sz}_altform-unplated.png")
     $MsixLogoFiles.Add("Square44x44Logo.targetsize-${sz}_altform-lightunplated.png")
 }
+$logoState = Test-FileDoPaths -Path @($MsixLogoFiles | ForEach-Object { Join-Path $LogoDir $_ })
 foreach ($logo in $MsixLogoFiles) {
     $from = Join-Path $LogoDir $logo
-    if (-not (Test-Path -LiteralPath $from)) { throw "MSIX logo not found: $from - run the identity generator: dotnet run --project tools/IconGen" }
+    if ($logoState[$from] -eq 'none') { throw "MSIX logo not found: $from - run the identity generator: dotnet run --project tools/IconGen" }
     Copy-FileDoItem -Source $from -Destination (Join-Path $Stage "Assets\$logo") -Replace -Permanent
 }
 Write-Host "Copied $($MsixLogoFiles.Count) logo assets."
 
 # --- 4. Fill the manifest placeholders --------------------------------------
-$xml = Get-Content $Manifest -Raw
+# Encoding.Default is what Get-Content / Set-Content use per host: UTF-8 on PowerShell 7, ANSI on 5.1.
+$xml = (Read-FileDoFiles -Path $Manifest -As Raw -Encoding ([Text.Encoding]::Default))[$Manifest]
 $xml = $xml.Replace('__IDENTITY_NAME__',     $IdentityName)
 $xml = $xml.Replace('__PUBLISHER__',         $Publisher)
 $xml = $xml.Replace('__PUBLISHER_DISPLAY__', $PublisherDisplayName)
 $xml = $xml.Replace('__VERSION__',           $MsixVersion)
 # AppxManifest.xml must be at the package root.
 $StagedManifest = Join-Path $Stage 'AppxManifest.xml'
-Set-Content -Path $StagedManifest -Value $xml -Encoding UTF8
+# Equals Set-Content -Encoding UTF8: a trailing newline, and a BOM on Windows PowerShell only.
+Write-FileDoText -Path $StagedManifest -Content ($xml + [Environment]::NewLine) -Encoding ([Text.UTF8Encoding]::new($PSVersionTable.PSVersion.Major -lt 6))
 
 # --- 4b. Index Square44x44Logo targetsize/altform qualifiers into resources.pri (ICON-RENDER rule 9) ---
 $makepri = Find-SdkTool 'makepri.exe'
@@ -214,12 +273,12 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "makepri new failed (exit $LASTEXITCODE)." }
 }
 finally {
-    if (Test-Path -LiteralPath $priConfig) { Remove-FileDoItem -Path $priConfig -Permanent -IgnoreErrors }
+    if ((Test-FileDoPaths -Path $priConfig)[$priConfig] -ne 'none') { Remove-FileDoItem -Path $priConfig -Permanent -IgnoreErrors }
 }
 Write-Host 'Generated resources.pri.'
 
 # --- 5. Pack ----------------------------------------------------------------
-New-Item -ItemType Directory -Path $Dist -Force | Out-Null
+New-FileDoDirectory -Path $Dist -Permanent
 # WINDOWS-STORE rule 2: the unsigned Store upload and the locally self-signed package never share
 # one output name - sharing is how a signed build overwrites, or gets mistaken for, the upload.
 $MsixName = "CyrFlip-$MsixVersion-x64$(if ($SelfSign) { '-selfsigned' }).msix"
@@ -277,6 +336,11 @@ try {
     if ($entryNames -notcontains 'THIRD-PARTY-NOTICES.txt') {
         throw 'Read-back: THIRD-PARTY-NOTICES.txt is not in the packed archive (WINDOWS-STORE rule 4).'
     }
+    foreach ($carriedEntry in @('filedo/filedo.exe', 'filedo/filedo.carried', 'filedo/LICENSE', 'filedo/THIRD-PARTY-NOTICES.txt', 'filedo/filedo-version.txt')) {
+        if ($entryNames -notcontains $carriedEntry) {
+            throw "Read-back: $carriedEntry is not in the packed archive (CYRFLP-0262, canon Carried FileDO)."
+        }
+    }
     if ($entryNames -notcontains 'resources.pri') {
         throw 'Read-back: resources.pri is not in the packed archive (ICON-RENDER rule 9).'
     }
@@ -286,8 +350,9 @@ try {
         }
     }
     if ($entryNames -notcontains 'AppxManifest.xml') { throw 'Read-back: no AppxManifest.xml in the packed archive.' }
-    Expand-FileDoArchiveEntry -Path $MsixPath -Entry 'AppxManifest.xml' -OutFile $readbackManifest -Replace
-    $packedManifest = [xml][IO.File]::ReadAllText($readbackManifest, [System.Text.Encoding]::UTF8)
+    Expand-FileDoArchiveEntry -Path $MsixPath -Entry 'AppxManifest.xml' -OutFile $readbackManifest -Replace -Permanent
+    $manifestXmlRaw = (Read-FileDoFiles -Path $readbackManifest)[$readbackManifest]
+    $packedManifest = [xml]$manifestXmlRaw
     $identity = $packedManifest.Package.Identity
     # Reserved values, not the parameter values: the bare-build trap was a script defaulting to a
     # self-sign placeholder publisher and producing a Store-invalid package that agreed with itself.
@@ -307,6 +372,13 @@ try {
     if ($displayName -ne $wantDisplayName) {
         throw "Read-back: packed PublisherDisplayName '$displayName' is not the reserved '$wantDisplayName'."
     }
+    $apps = @($packedManifest.Package.Applications.Application)
+    if ($apps.Count -ne 1 -or $apps[0].Executable -ne 'CyrFlip.exe') {
+        throw "Read-back: AppxManifest.xml must declare exactly one Application (CyrFlip.exe); carried filedo.exe stays private (SIBLING-INVOCATION 0.3 rule 7)."
+    }
+    if ($manifestXmlRaw -match 'Alias="[^"]*filedo') {
+        throw "Read-back: AppxManifest.xml must not register a filedo execution alias (SIBLING-INVOCATION 0.3 rule 7)."
+    }
 }
 finally { Remove-FileDoItem -Path $readbackManifest -Permanent -IgnoreErrors }
 $signatureState = if ($SelfSign) { 'AppxSignature.p7x present (signed - local test only)' } else { 'no AppxSignature.p7x (unsigned, Store-ready)' }
@@ -321,8 +393,11 @@ Write-Host "Read-back OK: Identity $wantName / $wantPublisher / $MsixVersion, Pu
 $savedExit = if (Test-Path variable:global:LASTEXITCODE) { $global:LASTEXITCODE } else { 0 }
 try {
     $ledgerNote = if ($SelfSign) { 'self-signed local package, not for the Store' } else { 'unsigned, Store-ready' }
-    $ledgerOut = @(& pwsh -NoProfile -File (Join-Path $RepoRoot 'scripts\release-ledger.ps1') build -Package cyrflip -Kind release -Version $Version -Flavor msix -Artifact "publishing/msix/dist/$MsixName" -Note $ledgerNote 2>&1)
-    if ($LASTEXITCODE -eq 0) { Write-Host "  release ledger: release build $Version (msix) recorded (releases\)" }
+    # A -FromDisk package is a test build: the ledger's 'release' rows stay the published versions.
+    $ledgerKind = if ($FromDisk) { 'test' } else { 'release' }
+    if ($FromDisk) { $ledgerNote = "local build of the files on disk, $ledgerNote" }
+    $ledgerOut = @(& pwsh -NoProfile -File (Join-Path $RepoRoot 'scripts\release-ledger.ps1') build -Package cyrflip -Kind $ledgerKind -Version $Version -Flavor msix -Artifact "publishing/msix/dist/$MsixName" -Note $ledgerNote 2>&1)
+    if ($LASTEXITCODE -eq 0) { Write-Host "  release ledger: $ledgerKind build $Version (msix) recorded (releases\)" }
     else { Write-Host "  release ledger: not recorded (exit $LASTEXITCODE): $($ledgerOut | Select-Object -Last 1)" -ForegroundColor Yellow }
 } catch {
     Write-Host "  release ledger: not recorded ($($_.Exception.Message))" -ForegroundColor Yellow

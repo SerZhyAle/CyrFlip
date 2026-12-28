@@ -35,7 +35,7 @@ namespace CyrFlip
 
             _hook.UpdateEnabled(_config.EnableHotkeys);
             _hook.UpdateCaseEnabled(_config.EnableCaseHotkey);
-            _hook.UpdateHistoryEnabled(_config.EnableHistoryHotkey);
+            _hook.UpdateHistoryEnabled(HistoryChordLive);
             _hook.UpdateQuickNotesEnabled(QuickNotesChordLive);
             _hook.UpdateScreenshotEnabled(ScreenshotChordLive);
             _hook.UpdateScreenshotFolderEnabled(ScreenshotFolderChordLive);
@@ -43,6 +43,7 @@ namespace CyrFlip
             _hook.UpdateSymbolsEnabled(_config.EnableHotkeys && SymbolsChordLive);
             _hook.UpdateTrafficLightEnabled(_config.EnableHotkeys && TrafficLightChordLive);
 
+            _historyChordWasLive = HistoryChordLive;
             _quickNotesChordWasLive = QuickNotesChordLive;
             _screenshotChordWasLive = ScreenshotChordLive;
             _screenshotFolderChordWasLive = ScreenshotFolderChordLive;
@@ -52,6 +53,7 @@ namespace CyrFlip
 
             _hook.UpdateConversionProfiles(_config.LayoutConversionProfiles);
             BindTranslationHotkeys();
+            RefreshScheduledChord();
             RefreshContextMenuBinding();
             RefreshLauncherSurfaces();
             ApplyTrafficLightModule();

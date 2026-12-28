@@ -7,6 +7,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using Sza.ClipboardGuard;
 using static CyrFlip.WindowInterop;
 
 namespace CyrFlip
@@ -84,7 +85,7 @@ namespace CyrFlip
         public int SkippedRecords { get; private set; }
 
         public ClipboardHistoryService(bool enabled, bool paused)
-            : this(enabled, paused, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CyrFlip"))
+            : this(enabled, paused, DataFolder.Current)
         {
         }
 
@@ -203,7 +204,13 @@ namespace CyrFlip
             _enabled = value;
             if (value) { StartReplay(); Capture(); }
         }
-        public void SetPaused(bool value) { _paused = value; }
+        public void SetPaused(bool value)
+        {
+            if (_paused == value) return;
+            _paused = value;
+            RaiseChanged();   // the strip shows the pause, whichever surface switched it (CYRFLP-0427)
+        }
+        public bool Paused => _paused;
 
         /// <summary>
         /// A CyrFlip operation starts borrowing the clipboard: nothing it does is a copy the user made.

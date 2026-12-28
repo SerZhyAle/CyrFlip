@@ -95,6 +95,7 @@ namespace CyrFlip
         // The module-and-own-switch half of "is this chord bound", without the master switch and without
         // the chord text. CyrFlipContext's *ChordLive properties call these, so the hook and the overview
         // (ticket S0056, B1) are made from one condition and cannot drift apart when a module gets a switch.
+        public static bool HistoryLive(AppConfig config) => config.EnableClipboardHistory && config.EnableHistoryHotkey;
         public static bool QuickNotesLive(AppConfig config) => config.EnableQuickNotes && config.EnableQuickNotesHotkey;
         public static bool SymbolsLive(AppConfig config) => config.EnableSymbols && config.EnableSymbolsHotkey;
         public static bool TrafficLightLive(AppConfig config) => config.EnableTrafficLight && config.EnableTrafficLightHotkey;
@@ -111,12 +112,19 @@ namespace CyrFlip
         public static bool TextMenuLive(AppConfig config) => config.EnableContextMenu && config.EnableTextMenuHotkey;
         public static bool ExchangeSendLive(AppConfig config) => config.EnableExchangeClipboard && config.EnableExchangeClipboardSendHotkey;
         public static bool ExchangeGetLive(AppConfig config) => config.EnableExchangeClipboard && config.EnableExchangeClipboardGetHotkey;
+        // The scheduled operations exist in the x64 edition only (CYRFLP-0254): on net48 the chord is never live.
+        public static bool ScheduledLive(AppConfig config)
+#if NETFRAMEWORK
+            => false;
+#else
+            => config.ScheduledWorkerEnabled && config.EnableScheduledManagerHotkey;
+#endif
 
         public static bool IsCaseActive(AppConfig config)
             => config.EnableHotkeys && config.EnableCaseHotkey && Hotkey.TryParse(config.CaseHotkey, out _);
 
         public static bool IsHistoryActive(AppConfig config)
-            => config.EnableHotkeys && config.EnableHistoryHotkey && Hotkey.TryParse(config.ClipboardHistoryHotkey, out _);
+            => config.EnableHotkeys && HistoryLive(config) && Hotkey.TryParse(config.ClipboardHistoryHotkey, out _);
 
         public static bool IsQuickNotesActive(AppConfig config)
             => config.EnableHotkeys && QuickNotesLive(config) && Hotkey.TryParse(config.QuickNotesHotkey, out _);
@@ -150,6 +158,9 @@ namespace CyrFlip
 
         public static bool IsExchangeGetActive(AppConfig config)
             => config.EnableHotkeys && ExchangeGetLive(config) && Hotkey.TryParse(config.ExchangeClipboardGetHotkey, out _);
+
+        public static bool IsScheduledActive(AppConfig config)
+            => config.EnableHotkeys && ScheduledLive(config) && Hotkey.TryParse(config.ScheduledManagerHotkey, out _);
 
         public static bool IsConversionActive(AppConfig config, LayoutConversionProfile profile)
             => config.EnableHotkeys && profile != null && profile.Enabled && profile.IsUsable && Hotkey.TryParse(profile.Hotkey, out _);

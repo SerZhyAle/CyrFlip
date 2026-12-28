@@ -200,6 +200,26 @@ namespace CyrFlip.Tests
         }
 
         [Fact]
+        public void TextDrawnBelowFullSizeIsMeasuredAtTheSizeItIsDrawn()
+        {
+            var host = new FakeHost { Picture = null };
+            // Three quarters of the measured size: 15-pixel lines instead of 20.
+            foreach ((string name, int y) in new[] { ("Cancel", 10), ("Assign", 40) })
+            {
+                AuditElement label = El("text", name, 10, y, 45, 15);
+                label.Font = GuessedFont;
+                host.Add(label);
+            }
+            AuditElement cut = El("text", "A far longer caption", 10, 70, 60, 15);
+            cut.Font = GuessedFont;
+            host.Add(cut);
+
+            Dictionary<string, object> finding = Assert.Single(Findings(Run(host, "--checks", "clipped")));
+            Assert.Equal("A far longer caption", finding["name"]);
+            Assert.Equal(150, finding["needPx"]);
+        }
+
+        [Fact]
         public void AWrappingCheckboxWithRoomForTwoLinesIsNotCut()
         {
             var host = new FakeHost();
@@ -274,6 +294,18 @@ namespace CyrFlip.Tests
         }
 
         [Fact]
+        public void ASingleGlyphNarrowerThanItsBoxIsNotCut()
+        {
+            var host = new FakeHost();
+            AuditElement glyph = El("text", "\u25B4", 100, 100, 10, 20);
+            glyph.Font = GuessedFont;
+            host.Add(glyph);
+            Letters(host.Picture!, Black, new Rectangle(103, 108, 4, 4));
+
+            Assert.Empty(Findings(Run(host, "--checks", "clipped")));
+        }
+
+        [Fact]
         public void WithoutAPictureTheRunSaysWhatItCouldNotCheckAndDoesNotPass()
         {
             var host = new FakeHost { Picture = null };
@@ -315,6 +347,22 @@ namespace CyrFlip.Tests
 
             AppCommandResponse response = Run(host, "--checks", "overlap");
             Assert.Equal(new[] { "outside-container", "outside-window" }, Rules(response));
+        }
+
+        [Fact]
+        public void AButtonCutAtTheRightEdgeIsFoundInAVerticalScrollerAndInAList()
+        {
+            var host = new FakeHost();
+            AuditElement body = El("pane", "Body", 0, 0, 600, 200);
+            body.ScrollsDown = true;
+            body.Add(El("button", "In the scroller", 560, 20, 90, 26));
+            host.Add(body);
+            AuditElement list = El("list", "Rows", 0, 220, 600, 100);
+            list.Add(El("button", "In the list", 560, 240, 90, 26));
+            host.Add(list);
+
+            AppCommandResponse response = Run(host, "--checks", "overlap");
+            Assert.Equal(new[] { "outside-window", "outside-window" }, Rules(response));
         }
 
         [Fact]

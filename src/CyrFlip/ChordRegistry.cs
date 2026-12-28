@@ -33,6 +33,8 @@ namespace CyrFlip
         ExchangeSend,
         /// <summary>Get clipboard from exchange server (S0074).</summary>
         ExchangeGet,
+        /// <summary>Opens the scheduled-operations manager window (CYRFLP-0254, x64 only).</summary>
+        Scheduled,
         /// <summary>A Windows direct-language hotkey (<see cref="LanguageHotkeys"/>) - read-only here.</summary>
         WindowsLanguage,
     }
@@ -107,6 +109,7 @@ namespace CyrFlip
             Add(ChordKind.TrafficLight, "", config.TrafficLightHotkey, null);
             Add(ChordKind.ExchangeSend, "", config.ExchangeClipboardSendHotkey, null);
             Add(ChordKind.ExchangeGet, "", config.ExchangeClipboardGetHotkey, null);
+            Add(ChordKind.Scheduled, "", config.ScheduledManagerHotkey, null);
             foreach (LayoutConversionProfile profile in config.LayoutConversionProfiles)
                 if (profile != null) Add(ChordKind.Conversion, profile.Id, profile.Hotkey, profile);
             foreach (TranslationProfile profile in config.TranslateProfiles)
@@ -199,6 +202,7 @@ namespace CyrFlip
                 case ChordKind.TrafficLight: return T("Availability traffic light");
                 case ChordKind.ExchangeSend: return T("Send clipboard to server");
                 case ChordKind.ExchangeGet: return T("Get clipboard from server");
+                case ChordKind.Scheduled: return T("Scheduled operations");
                 case ChordKind.Conversion:
                     var conversion = (LayoutConversionProfile)source!;
                     return layoutName(conversion.SourceKlid) + " ⇄ " + layoutName(conversion.TargetKlid);

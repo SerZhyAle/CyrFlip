@@ -35,8 +35,9 @@ namespace CyrFlip
     /// itself and removes it on uninstall, and a link written by the app would outlive the package.
     ///
     /// Two rules keep the links honest. A start from a <see cref="IsTransientLocation">transient
-    /// folder</see> (a ZIP opened in Explorer runs from %TEMP%; a developer build from bin\) creates
-    /// and changes nothing - the link would point at a file that is about to vanish. A start from
+    /// folder</see> (a ZIP opened in Explorer runs from %TEMP%; a developer build from bin\; a network
+    /// share or mapped network drive) creates
+    /// and changes nothing - the link would point at a file that is about to vanish or lives off-PC. A start from
     /// anywhere else re-points an existing CyrFlip link at the running exe, the same way
     /// <see cref="Autostart.SyncToThisExe"/> keeps the Run entry current, so moving the folder does
     /// not leave a dead shortcut behind.
@@ -113,12 +114,14 @@ namespace CyrFlip
 
         /// <summary>
         /// A folder a shortcut must never point into: the temp folder (Explorer runs an exe from
-        /// inside a ZIP by extracting it there) and a build output folder (<c>\bin\Debug\</c>,
-        /// <c>\bin\Release\</c>).
+        /// inside a ZIP by extracting it there), a build output folder (<c>\bin\Debug\</c>,
+        /// <c>\bin\Release\</c>), or a network share (UNC path, <c>\\?\UNC\</c>, or a mapped
+        /// network drive via <see cref="LaunchTargets.IsRemotePath"/>).
         /// </summary>
         internal static bool IsTransientLocation(string exePath, string tempPath)
         {
             if (string.IsNullOrEmpty(exePath)) return true;
+            if (LaunchTargets.IsRemotePath(exePath)) return true;
             string full = Normalize(exePath);
             if (!string.IsNullOrEmpty(tempPath))
             {

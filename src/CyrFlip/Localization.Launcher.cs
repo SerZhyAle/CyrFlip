@@ -15,10 +15,10 @@ namespace CyrFlip
             // Enable group, where the switch is (the long two-sentence key below is no longer shown).
             Add("Run your programs, scripts and yt-dlp downloads from the tray, this table, a shortcut or the taskbar.",
                 ru: "Запускайте свои программы, скрипты и загрузки yt-dlp из трея, этой таблицы, по комбинации или с панели задач.",
-                uk: "Запускайте свої програми, скрипти та завантаження yt-dlp з трея, цієї таблиці, за комбінацією або з панелі завдань.",
+                uk: "Запускайте свої програми, скрипти та завантаження yt-dlp з трея, цієї таблиці, гарячою клавішею або з панелі завдань.",
                 de: "Starten Sie Ihre Programme, Skripte und yt-dlp-Downloads über das Tray, diese Tabelle, ein Tastenkürzel oder die Taskleiste.",
                 it: "Avvia i tuoi programmi, script e download yt-dlp dalla tray, da questa tabella, con una scorciatoia o dalla barra delle applicazioni.",
-                es: "Ejecute sus programas, scripts y descargas de yt-dlp desde la bandeja, esta tabla, un atajo o la barra de tareas.",
+                es: "Ejecuta tus programas, scripts y descargas de yt-dlp desde la bandeja, esta tabla, un atajo o la barra de tareas.",
                 fr: "Lancez vos programmes, scripts et téléchargements yt-dlp depuis la zone de notification, ce tableau, un raccourci ou la barre des tâches.",
                 pt: "Execute seus programas, scripts e downloads do yt-dlp pela bandeja, por esta tabela, por um atalho ou pela barra de tarefas.",
                 ar: "شغّل برامجك وسكربتاتك وتنزيلات yt-dlp من الصينية أو من هذا الجدول أو باختصار أو من شريط المهام.",
@@ -27,47 +27,19 @@ namespace CyrFlip
                 ur: "اپنے پروگرام، اسکرپٹس اور yt-dlp ڈاؤن لوڈز ٹرے سے، اس جدول سے، شارٹ کٹ سے یا ٹاسک بار سے چلائیں۔",
                 zh: "可从托盘、此表格、快捷键或任务栏运行您的程序、脚本和 yt-dlp 下载。");
 
-            Add("While the switch is off, CyrFlip behaves exactly as before - no tray entry and no Jump List tasks.",
-                ru: "Пока выключатель снят, CyrFlip ведёт себя как раньше - ни пункта в трее, ни задач в Jump List.",
-                uk: "Поки перемикач вимкнено, CyrFlip поводиться як раніше - ні пункту в треї, ні завдань у Jump List.",
-                de: "Solange der Schalter aus ist, verhält sich CyrFlip wie zuvor - kein Tray-Eintrag, keine Jump-List-Aufgaben.",
-                it: "Finché l'interruttore è disattivato, CyrFlip si comporta come prima: nessuna voce nella tray e nessuna attività nella Jump List.",
-                es: "Mientras el interruptor esté apagado, CyrFlip se comporta como antes: sin entrada en la bandeja ni tareas en la Jump List.",
-                fr: "Tant que l'interrupteur est désactivé, CyrFlip se comporte comme avant - aucune entrée dans la zone de notification, aucune tâche dans la Jump List.",
-                pt: "Enquanto o interruptor estiver desligado, o CyrFlip se comporta como antes - sem item na bandeja e sem tarefas na Jump List.",
-                ar: "ما دام المفتاح مطفأً يتصرف CyrFlip كما كان - لا عنصر في الصينية ولا مهام في Jump List.",
-                hi: "जब तक स्विच बंद है, CyrFlip पहले जैसा ही व्यवहार करता है - न ट्रे में कोई पंक्ति, न Jump List में कार्य।",
-                bn: "সুইচ বন্ধ থাকা পর্যন্ত CyrFlip আগের মতোই আচরণ করে - ট্রেতে কোনো আইটেম নেই, Jump List-এ কোনো কাজ নেই।",
-                ur: "جب تک سوئچ بند ہے، CyrFlip پہلے جیسا ہی رہتا ہے - نہ ٹرے میں کوئی اندراج، نہ Jump List میں کام۔",
-                zh: "开关关闭时，CyrFlip 的行为与以前完全相同 - 托盘中没有该项，Jump List 中也没有任务。");
-
             Add("A global shortcut runs the scenario from anywhere: assign it with the Shortcut button or the row's context menu.",
                 ru: "У каждого сценария может быть своя глобальная комбинация: назначьте её кнопкой «Комбинация...» или через контекстное меню строки, и сценарий будет запускаться откуда угодно.",
-                uk: "У кожного сценарію може бути своя глобальна комбінація: призначте її кнопкою «Комбінація...» або через контекстне меню рядка, і сценарій запускатиметься звідки завгодно.",
+                uk: "У кожного сценарію може бути своя глобальна гаряча клавіша: призначте її кнопкою «Гаряча клавіша...» або через контекстне меню рядка, і сценарій запускатиметься звідки завгодно.",
                 de: "Jedes Szenario kann ein eigenes globales Tastenkürzel haben: weisen Sie es über die Schaltfläche „Tastenkürzel...“ oder das Kontextmenü der Zeile zu, und das Szenario läuft von überall.",
                 it: "Ogni scenario può avere una sua scorciatoia globale: assegnala con il pulsante «Scorciatoia...» o con il menu contestuale della riga, e lo scenario parte da qualsiasi punto.",
-                es: "Cada escenario puede tener su propio atajo global: asígnelo con el botón «Atajo...» o con el menú contextual de la fila, y el escenario se ejecutará desde cualquier lugar.",
+                es: "Cada escenario puede tener su propio atajo global: asígnalo con el botón «Atajo...» o con el menú contextual de la fila, y el escenario se ejecutará desde cualquier lugar.",
                 fr: "Chaque scénario peut avoir son propre raccourci global : attribuez-le avec le bouton « Raccourci... » ou le menu contextuel de la ligne, et le scénario se lancera depuis n'importe où.",
                 pt: "Cada cenário pode ter seu próprio atalho global: atribua-o com o botão «Atalho...» ou o menu de contexto da linha, e o cenário será executado de qualquer lugar.",
                 ar: "يمكن لكل سيناريو أن يكون له اختصار عام خاص: عيّنه بزر «اختصار...» أو من قائمة سياق الصف، وسيعمل السيناريو من أي مكان.",
-                hi: "हर परिदृश्य का अपना ग्लोबल शॉर्टकट हो सकता है: इसे «शॉर्टकट...» बटन या पंक्ति के कॉन्टेक्स्ट मेनू से दें, और परिदृश्य कहीं से भी चलेगा।",
-                bn: "প্রতিটি দৃশ্যপটের নিজস্ব গ্লোবাল শর্টকাট থাকতে পারে: «শর্টকাট...» বোতাম বা সারির কনটেক্সট মেনু দিয়ে দিন, তাহলে দৃশ্যপট যেকোনো জায়গা থেকে চলবে।",
+                hi: "हर परिदृश्य का अपना ग्लोबल शॉर्टकट हो सकता है: इसे “शॉर्टकट...” बटन या पंक्ति के कॉन्टेक्स्ट मेनू से दें, और परिदृश्य कहीं से भी चलेगा।",
+                bn: "প্রতিটি দৃশ্যপটের নিজস্ব গ্লোবাল শর্টকাট থাকতে পারে: “শর্টকাট...” বোতাম বা সারির কনটেক্সট মেনু দিয়ে দিন, তাহলে দৃশ্যপট যেকোনো জায়গা থেকে চলবে।",
                 ur: "ہر منظرنامے کا اپنا عالمی شارٹ کٹ ہو سکتا ہے: «شارٹ کٹ...» بٹن یا قطار کے کانٹیکسٹ مینو سے دیں، اور منظرنامہ کہیں سے بھی چلے گا۔",
                 zh: "每个场景都可以有自己的全局快捷键：通过“快捷键...”按钮或行的上下文菜单指定，即可在任何地方运行该场景。");
-
-            Add("Your programs, scripts and yt-dlp downloads: run them from the tray menu, from this table, with a global shortcut, or from the Jump List of the CyrFlip taskbar icon. While the switch is off, CyrFlip behaves exactly as before - no tray entry and no Jump List tasks.",
-                ru: "Ваши программы, скрипты и загрузки yt-dlp: запуск из меню в трее, из этой таблицы, по глобальной комбинации и из Jump List значка CyrFlip на панели задач. Пока выключатель снят, CyrFlip ведёт себя как раньше - ни пункта в трее, ни задач в Jump List.",
-                uk: "Ваші програми, скрипти та завантаження yt-dlp: запуск із меню в треї, з цієї таблиці, за глобальною комбінацією та з Jump List значка CyrFlip на панелі завдань. Поки перемикач вимкнено, CyrFlip поводиться як раніше - ні пункту в треї, ні завдань у Jump List.",
-                de: "Ihre Programme, Skripte und yt-dlp-Downloads: Start über das Tray-Menü, diese Tabelle, ein globales Tastenkürzel oder die Jump List des CyrFlip-Taskleistensymbols. Solange der Schalter aus ist, verhält sich CyrFlip wie zuvor - kein Tray-Eintrag, keine Jump-List-Aufgaben.",
-                it: "I tuoi programmi, script e download yt-dlp: avvio dal menu nella tray, da questa tabella, con una scorciatoia globale o dalla Jump List dell'icona CyrFlip sulla barra delle applicazioni. Finché l'interruttore è disattivato, CyrFlip si comporta come prima: nessuna voce nella tray e nessuna attività nella Jump List.",
-                es: "Sus programas, scripts y descargas de yt-dlp: ejecútelos desde el menú de la bandeja, desde esta tabla, con un atajo global o desde la Jump List del icono de CyrFlip en la barra de tareas. Mientras el interruptor esté apagado, CyrFlip se comporta como antes: sin entrada en la bandeja ni tareas en la Jump List.",
-                fr: "Vos programmes, scripts et téléchargements yt-dlp : lancez-les depuis le menu de la zone de notification, depuis ce tableau, avec un raccourci global ou depuis la Jump List de l'icône CyrFlip dans la barre des tâches. Tant que l'interrupteur est désactivé, CyrFlip se comporte comme avant - aucune entrée dans la zone de notification, aucune tâche dans la Jump List.",
-                pt: "Seus programas, scripts e downloads do yt-dlp: execute-os pelo menu da bandeja, por esta tabela, com um atalho global ou pela Jump List do ícone do CyrFlip na barra de tarefas. Enquanto o interruptor estiver desligado, o CyrFlip se comporta como antes - sem item na bandeja e sem tarefas na Jump List.",
-                ar: "برامجك وسكربتاتك وتنزيلات yt-dlp: شغّلها من قائمة صينية النظام، أو من هذا الجدول، أو باختصار عام، أو من Jump List لأيقونة CyrFlip في شريط المهام. ما دام المفتاح مطفأً يتصرف CyrFlip كما كان - لا عنصر في الصينية ولا مهام في Jump List.",
-                hi: "आपके प्रोग्राम, स्क्रिप्ट और yt-dlp डाउनलोड: इन्हें ट्रे मेनू से, इस तालिका से, ग्लोबल शॉर्टकट से या टास्कबार पर CyrFlip आइकन की Jump List से चलाएँ। जब तक स्विच बंद है, CyrFlip पहले जैसा ही व्यवहार करता है - न ट्रे में कोई पंक्ति, न Jump List में कार्य।",
-                bn: "আপনার প্রোগ্রাম, স্ক্রিপ্ট ও yt-dlp ডাউনলোড: ট্রে মেনু থেকে, এই টেবিল থেকে, গ্লোবাল শর্টকাট দিয়ে বা টাস্কবারে CyrFlip আইকনের Jump List থেকে চালান। সুইচ বন্ধ থাকা পর্যন্ত CyrFlip আগের মতোই আচরণ করে - ট্রেতে কোনো আইটেম নেই, Jump List-এ কোনো কাজ নেই।",
-                ur: "آپ کے پروگرام، اسکرپٹس اور yt-dlp ڈاؤن لوڈز: انہیں ٹرے مینو سے، اس جدول سے، عالمی شارٹ کٹ سے یا ٹاسک بار پر CyrFlip آئیکن کی Jump List سے چلائیں۔ جب تک سوئچ بند ہے، CyrFlip پہلے جیسا ہی رہتا ہے - نہ ٹرے میں کوئی اندراج، نہ Jump List میں کام۔",
-                zh: "您的程序、脚本和 yt-dlp 下载：可从托盘菜单、此表格、全局快捷键或任务栏 CyrFlip 图标的 Jump List 启动。开关关闭时，CyrFlip 的行为与以前完全相同 - 托盘中没有该项，Jump List 中也没有任务。");
 
             Add("Enable quick launch",
                 ru: "Включить быстрый запуск", uk: "Увімкнути швидкий запуск", de: "Schnellstart aktivieren",
@@ -75,33 +47,24 @@ namespace CyrFlip
                 pt: "Ativar o início rápido", ar: "تفعيل التشغيل السريع", hi: "त्वरित लॉन्च चालू करें",
                 bn: "দ্রুত চালু সক্রিয় করুন", ur: "فوری لانچ فعال کریں", zh: "启用快速启动");
 
-            Add("Adds a scenario submenu to the tray menu and tasks to the taskbar Jump List (right-click the CyrFlip taskbar icon). Scenarios are stored one XML file each and are kept when the feature is switched off.",
-                ru: "Добавляет подменю сценариев в меню трея и задачи в Jump List панели задач (правый клик по значку CyrFlip на панели задач). Сценарии хранятся по одному XML-файлу и не удаляются при выключении.",
-                uk: "Додає підменю сценаріїв у меню трея та завдання в Jump List панелі завдань (правий клік по значку CyrFlip на панелі завдань). Сценарії зберігаються по одному XML-файлу і не видаляються при вимкненні.",
-                de: "Fügt dem Tray-Menü ein Szenario-Untermenü und der Jump List der Taskleiste Aufgaben hinzu (Rechtsklick auf das CyrFlip-Taskleistensymbol). Szenarien werden je in einer XML-Datei gespeichert und beim Abschalten nicht gelöscht.",
-                it: "Aggiunge un sottomenu di scenari al menu della tray e attività alla Jump List della barra delle applicazioni (clic destro sull'icona CyrFlip). Gli scenari sono salvati in un file XML ciascuno e non vengono eliminati alla disattivazione.",
-                es: "Agrega un submenú de escenarios al menú de la bandeja y tareas a la Jump List de la barra de tareas (clic derecho en el icono de CyrFlip). Cada escenario se guarda en un archivo XML y no se elimina al desactivar la función.",
-                fr: "Ajoute un sous-menu de scénarios au menu de la zone de notification et des tâches à la Jump List de la barre des tâches (clic droit sur l'icône CyrFlip). Chaque scénario est stocké dans un fichier XML et n'est pas supprimé à la désactivation.",
-                pt: "Adiciona um submenu de cenários ao menu da bandeja e tarefas à Jump List da barra de tarefas (clique com o botão direito no ícone do CyrFlip). Cada cenário fica em um arquivo XML e não é excluído ao desligar o recurso.",
-                ar: "يضيف قائمة فرعية للسيناريوهات إلى قائمة الصينية ومهامَّ إلى Jump List في شريط المهام (انقر بزر الفأرة الأيمن على أيقونة CyrFlip). يُحفظ كل سيناريو في ملف XML ولا يُحذف عند إيقاف الميزة.",
-                hi: "ट्रे मेनू में परिदृश्यों का उपमेनू और टास्कबार की Jump List में कार्य जोड़ता है (टास्कबार पर CyrFlip आइकन पर राइट-क्लिक करें)। हर परिदृश्य एक XML फ़ाइल में सहेजा जाता है और सुविधा बंद करने पर हटाया नहीं जाता।",
-                bn: "ট্রে মেনুতে দৃশ্যপটের সাবমেনু এবং টাস্কবারের Jump List-এ কাজ যোগ করে (টাস্কবারে CyrFlip আইকনে ডান ক্লিক)। প্রতিটি দৃশ্যপট একটি XML ফাইলে থাকে এবং বৈশিষ্ট্য বন্ধ করলেও মুছে যায় না।",
-                ur: "ٹرے مینو میں منظرناموں کا ذیلی مینو اور ٹاسک بار کی Jump List میں کام شامل کرتا ہے (ٹاسک بار پر CyrFlip آئیکن پر دایاں کلک)۔ ہر منظرنامہ ایک XML فائل میں محفوظ ہوتا ہے اور فیچر بند کرنے پر حذف نہیں ہوتا۔",
-                zh: "在托盘菜单中添加场景子菜单，并在任务栏 Jump List 中添加任务（右键点击任务栏上的 CyrFlip 图标）。每个场景保存为一个 XML 文件，关闭该功能时不会被删除。");
+            Add("Adds a scenario submenu to the tray and a taskbar icon (left-click opens the list, right-click opens the taskbar task list). While off, CyrFlip adds no tray entry or taskbar icon; saved scenarios stay on disk.",
+                ru: "Добавляет подменю сценариев в трей и значок на панель задач (левый клик открывает список, правый - список задач на панели задач). Пока функция выключена, CyrFlip не добавляет пункт в трей и значок на панель задач; сохранённые сценарии остаются на диске.",
+                uk: "Додає підменю сценаріїв у трей і значок на панель завдань (лівий клік відкриває список, правий - список завдань на панелі завдань). Поки функцію вимкнено, CyrFlip не додає пункт у трей і значок на панель завдань; збережені сценарії залишаються на диску.",
+                de: "Fügt dem Tray ein Szenario-Untermenü und ein Taskleistensymbol hinzu (Linksklick öffnet die Liste, Rechtsklick die Aufgabenliste der Taskleiste). Wenn aus, legt CyrFlip weder einen Tray-Eintrag noch ein Taskleistensymbol an; gespeicherte Szenarien bleiben erhalten.",
+                it: "Aggiunge un sottomenu di scenari nella tray e un'icona sulla barra delle applicazioni (clic sinistro per l'elenco, clic destro per l'elenco attività della barra delle applicazioni). Quando è disattivato, CyrFlip non aggiunge voci nella tray né icone sulla barra; gli scenari salvati restano sul disco.",
+                es: "Agrega un submenú de escenarios en la bandeja y un icono en la barra de tareas (clic izquierdo abre la lista, clic derecho abre la lista de tareas de la barra de tareas). Cuando está desactivado, CyrFlip no agrega elementos ni icono; los escenarios guardados permanecen en el disco.",
+                fr: "Ajoute un sous-menu de scénarios dans la zone de notification et une icône dans la barre des tâches (clic gauche pour la liste, clic droit pour la liste des tâches de la barre des tâches). Une fois désactivé, CyrFlip n'ajoute ni entrée ni icône ; les scénarios enregistrés restent sur le disque.",
+                pt: "Adiciona um submenu de cenários à bandeja e um ícone na barra de tarefas (clique esquerdo abre a lista, clique direito abre a lista de tarefas da barra de tarefas). Quando desligado, o CyrFlip não adiciona item na bandeja nem ícone; os cenários salvos permanecem no disco.",
+                ar: "يضيف قائمة فرعية للسيناريوهات إلى الصينية وأيقونة في شريط المهام (النقر الأيسر يفتح القائمة، والأيمن يفتح قائمة المهام في شريط المهام). عند الإيقاف لا يضيف CyrFlip عنصراً في الصينية ولا أيقونة؛ وتبقى السيناريوهات المحفوظة على القرص.",
+                hi: "ट्रे में परिदृश्यों का उपमेनू और टास्कबार पर आइकन जोड़ता है (बायाँ क्लिक सूची खोलता है, दायाँ क्लिक टास्कबार की कार्य सूची खोलता है)। बंद रहने पर CyrFlip ट्रे में कोई पंक्ति या टास्कबार आइकन नहीं जोड़ता; सहेजे गए परिदृश्य डिस्क पर बने रहते हैं।",
+                bn: "ট্রেতে দৃশ্যপটের সাবমেনু এবং টাস্কবারে একটি আইকন যোগ করে (বাঁ ক্লিকে তালিকা এবং ডান ক্লিকে টাস্কবারের কাজের তালিকা খোলে)। বন্ধ থাকলে CyrFlip ট্রেতে কোনো আইটেম বা টাস্কবার আইকন যোগ করে না; সংরক্ষিত দৃশ্যপট ডিস্কে থেকে যায়।",
+                ur: "ٹرے میں منظرناموں کا ذیلی مینو اور ٹاسک بار پر آئیکن شامل کرتا ہے (بایاں کلک فہرست کھولتا ہے، دایاں کلک ٹاسک بار کی کاموں کی فہرست کھولتا ہے)۔ بند ہونے پر CyrFlip ٹرے میں کوئی اندراج یا ٹاسک بار آئیکن شامل نہیں کرتا؛ محفوظ شدہ منظرنامے ڈسک پر رہتے ہیں۔",
+                zh: "在托盘中添加场景子菜单并在任务栏添加图标（左键打开列表，右键打开任务栏任务列表）。关闭时，CyrFlip 不会添加托盘项或任务栏图标；已保存的场景会保留在磁盘上。");
 
-            Add("Taskbar button: left-click for the scenario list, right-click for the Windows Jump List.",
-                ru: "Значок на панели задач: левый клик - список сценариев, правый - Jump List Windows.",
-                uk: "Значок на панелі завдань: лівий клік - список сценаріїв, правий - Jump List Windows.",
-                de: "Taskleistensymbol: Linksklick zeigt die Szenarioliste, Rechtsklick die Windows-Jump-List.",
-                it: "Icona nella barra delle applicazioni: clic sinistro per l'elenco degli scenari, clic destro per la Jump List di Windows.",
-                es: "Icono en la barra de tareas: clic izquierdo para la lista de escenarios, clic derecho para la Jump List de Windows.",
-                fr: "Icône dans la barre des tâches : clic gauche pour la liste des scénarios, clic droit pour la Jump List de Windows.",
-                pt: "Ícone na barra de tarefas: clique com o botão esquerdo abre a lista de cenários, com o direito abre a Jump List do Windows.",
-                ar: "أيقونة شريط المهام: النقر بالزر الأيسر يعرض قائمة السيناريوهات، والنقر بالزر الأيمن يفتح Jump List في ويندوز.",
-                hi: "टास्कबार आइकन: बायाँ क्लिक परिदृश्यों की सूची दिखाता है, दायाँ क्लिक Windows की Jump List खोलता है।",
-                bn: "টাস্কবার আইকন: বাঁ ক্লিকে দৃশ্যপটের তালিকা, ডান ক্লিকে Windows-এর Jump List।",
-                ur: "ٹاسک بار آئیکن: بائیں کلک سے منظرناموں کی فہرست، دائیں کلک سے ونڈوز کی Jump List۔",
-                zh: "任务栏图标：左键点击显示场景列表，右键点击打开 Windows 的 Jump List。");
+            Add("{0} of {1}",
+                ru: "{0} из {1}", uk: "{0} з {1}", de: "{0} von {1}", it: "{0} di {1}",
+                es: "{0} de {1}", fr: "{0} sur {1}", pt: "{0} de {1}", ar: "{0} من {1}",
+                hi: "{1} में से {0}", bn: "{1}-এর মধ্যে {0}", ur: "{1} میں سے {0}", zh: "{0} / {1}");
 
             Add("Search:",
                 ru: "Поиск:", uk: "Пошук:", de: "Suche:", it: "Cerca:", es: "Buscar:", fr: "Recherche :",
@@ -146,7 +109,7 @@ namespace CyrFlip
                 pt: "Executar", ar: "تنفيذ", hi: "चालू करें", bn: "চালু করুন", ur: "چالو کریں", zh: "运行");
 
             Add("Shortcut...",
-                ru: "Комбинация...", uk: "Комбінація...", de: "Tastenkürzel...", it: "Scorciatoia...",
+                ru: "Комбинация...", uk: "Гаряча клавіша...", de: "Tastenkürzel...", it: "Scorciatoia...",
                 es: "Atajo...", fr: "Raccourci...", pt: "Atalho...", ar: "اختصار...", hi: "शॉर्टकट...",
                 bn: "শর্টকাট...", ur: "شارٹ کٹ...", zh: "快捷键...");
 
@@ -193,10 +156,10 @@ namespace CyrFlip
 
             Add("Remove the scenario \"{0}\"?",
                 ru: "Удалить сценарий «{0}»?", uk: "Видалити сценарій «{0}»?",
-                de: "Szenario \"{0}\" löschen?", it: "Rimuovere lo scenario \"{0}\"?",
+                de: "Szenario „{0}“ löschen?", it: "Rimuovere lo scenario \"{0}\"?",
                 es: "¿Eliminar el escenario \"{0}\"?", fr: "Supprimer le scénario « {0} » ?",
                 pt: "Remover o cenário \"{0}\"?", ar: "هل تريد حذف السيناريو «{0}»؟",
-                hi: "परिदृश्य \"{0}\" हटाएँ?", bn: "দৃশ্যপট \"{0}\" মুছবেন?", ur: "منظرنامہ «{0}» حذف کریں؟",
+                hi: "परिदृश्य “{0}” हटाएँ?", bn: "দৃশ্যপট “{0}” মুছবেন?", ur: "منظرنامہ «{0}» حذف کریں؟",
                 zh: "删除场景“{0}”？");
 
             // ---- Export / import ----
@@ -210,10 +173,10 @@ namespace CyrFlip
 
             Add("Scenario \"{0}\" exported.",
                 ru: "Сценарий «{0}» экспортирован.", uk: "Сценарій «{0}» експортовано.",
-                de: "Szenario \"{0}\" exportiert.", it: "Scenario \"{0}\" esportato.",
+                de: "Szenario „{0}“ exportiert.", it: "Scenario \"{0}\" esportato.",
                 es: "Escenario \"{0}\" exportado.", fr: "Scénario « {0} » exporté.",
                 pt: "Cenário \"{0}\" exportado.", ar: "تم تصدير السيناريو «{0}».",
-                hi: "परिदृश्य \"{0}\" निर्यात किया गया।", bn: "দৃশ্যপট \"{0}\" রপ্তানি হয়েছে।",
+                hi: "परिदृश्य “{0}” निर्यात किया गया।", bn: "দৃশ্যপট “{0}” রপ্তানি হয়েছে।",
                 ur: "منظرنامہ «{0}» ایکسپورٹ ہو گیا۔", zh: "场景“{0}”已导出。");
 
             Add("Export failed: {0}",
@@ -225,16 +188,16 @@ namespace CyrFlip
 
             Add("Could not delete scenario \"{0}\": {1}",
                 ru: "Не удалось удалить сценарий «{0}»: {1}", uk: "Не вдалося видалити сценарій «{0}»: {1}",
-                de: "Szenario \"{0}\" konnte nicht gelöscht werden: {1}", it: "Impossibile eliminare lo scenario \"{0}\": {1}",
+                de: "Szenario „{0}“ konnte nicht gelöscht werden: {1}", it: "Impossibile eliminare lo scenario \"{0}\": {1}",
                 es: "No se pudo eliminar el escenario \"{0}\": {1}", fr: "Impossible de supprimer le scénario « {0} » : {1}",
                 pt: "Não foi possível excluir o cenário \"{0}\": {1}", ar: "تعذّر حذف السيناريو «{0}»: {1}",
-                hi: "परिदृश्य \"{0}\" हटाया नहीं जा सका: {1}", bn: "দৃশ্যপট \"{0}\" মোছা যায়নি: {1}",
+                hi: "परिदृश्य “{0}” हटाया नहीं जा सका: {1}", bn: "দৃশ্যপট “{0}” মোছা যায়নি: {1}",
                 ur: "منظرنامہ «{0}» حذف نہیں ہو سکا: {1}", zh: "无法删除场景“{0}”：{1}");
 
             Add("Select a scenario XML file",
                 ru: "Выберите XML-файл сценария", uk: "Виберіть XML-файл сценарію",
                 de: "Szenario-XML-Datei auswählen", it: "Seleziona un file XML di scenario",
-                es: "Seleccione un archivo XML de escenario", fr: "Sélectionnez un fichier XML de scénario",
+                es: "Selecciona un archivo XML de escenario", fr: "Sélectionnez un fichier XML de scénario",
                 pt: "Selecione um arquivo XML de cenário", ar: "اختر ملف XML للسيناريو",
                 hi: "परिदृश्य की XML फ़ाइल चुनें", bn: "দৃশ্যপটের XML ফাইল নির্বাচন করুন",
                 ur: "منظرنامے کی XML فائل منتخب کریں", zh: "选择场景 XML 文件");
@@ -248,15 +211,15 @@ namespace CyrFlip
 
             Add("Imported scenario \"{0}\".",
                 ru: "Импортирован сценарий «{0}».", uk: "Імпортовано сценарій «{0}».",
-                de: "Szenario \"{0}\" importiert.", it: "Scenario \"{0}\" importato.",
+                de: "Szenario „{0}“ importiert.", it: "Scenario \"{0}\" importato.",
                 es: "Escenario \"{0}\" importado.", fr: "Scénario « {0} » importé.",
                 pt: "Cenário \"{0}\" importado.", ar: "تم استيراد السيناريو «{0}».",
-                hi: "परिदृश्य \"{0}\" आयात किया गया।", bn: "দৃশ্যপট \"{0}\" আমদানি হয়েছে।",
+                hi: "परिदृश्य “{0}” आयात किया गया।", bn: "দৃশ্যপট “{0}” আমদানি হয়েছে।",
                 ur: "منظرنامہ «{0}» امپورٹ ہو گیا۔", zh: "已导入场景“{0}”。");
 
             Add("Its shortcut is already taken, so it was not carried over.",
                 ru: "Его комбинация уже занята, поэтому не перенесена.",
-                uk: "Його сполучення вже зайняте, тому не перенесено.",
+                uk: "Його гаряча клавіша вже зайнята, тому її не перенесено.",
                 de: "Sein Tastenkürzel ist bereits belegt und wurde daher nicht übernommen.",
                 it: "La sua scorciatoia è già in uso, quindi non è stata importata.",
                 es: "Su atajo ya está en uso, por lo que no se importó.",
@@ -308,7 +271,7 @@ namespace CyrFlip
                 ur: "چھوڑی گئی خراب فائلیں: {0}۔", zh: "已跳过损坏文件：{0} 个。");
 
             Add("Shortcuts already taken, so not carried over: {0}.",
-                ru: "Комбинации уже заняты, поэтому не перенесены: {0}.", uk: "Сполучення вже зайняті, тому не перенесено: {0}.",
+                ru: "Комбинации уже заняты, поэтому не перенесены: {0}.", uk: "Гарячі клавіші вже зайняті, тому їх не перенесено: {0}.",
                 de: "Bereits belegte Tastenkürzel, daher nicht übernommen: {0}.", it: "Scorciatoie già in uso, quindi non importate: {0}.",
                 es: "Atajos ya en uso, por lo que no se importaron: {0}.", fr: "Raccourcis déjà pris, donc non repris : {0}.",
                 pt: "Atalhos já em uso, por isso não importados: {0}.", ar: "اختصارات مستخدمة بالفعل، لذلك لم تُنقل: {0}.",
@@ -373,10 +336,10 @@ namespace CyrFlip
             // ---- Launch errors ----
             Add("Couldn't start \"{0}\": {1}",
                 ru: "Не удалось запустить «{0}»: {1}", uk: "Не вдалося запустити «{0}»: {1}",
-                de: "\"{0}\" konnte nicht gestartet werden: {1}", it: "Impossibile avviare \"{0}\": {1}",
+                de: "„{0}“ konnte nicht gestartet werden: {1}", it: "Impossibile avviare \"{0}\": {1}",
                 es: "No se pudo iniciar \"{0}\": {1}", fr: "Impossible de lancer « {0} » : {1}",
                 pt: "Não foi possível iniciar \"{0}\": {1}", ar: "تعذّر تشغيل «{0}»: {1}",
-                hi: "\"{0}\" शुरू नहीं हो सका: {1}", bn: "\"{0}\" চালু করা যায়নি: {1}",
+                hi: "“{0}” शुरू नहीं हो सका: {1}", bn: "“{0}” চালু করা যায়নি: {1}",
                 ur: "«{0}» شروع نہیں ہو سکا: {1}", zh: "无法启动“{0}”：{1}");
 
             Add("The scenario has no path set.",
@@ -395,10 +358,10 @@ namespace CyrFlip
 
             Add("\"{0}\" was not found as a file or on PATH.",
                 ru: "«{0}» не найден ни как файл, ни в PATH.", uk: "«{0}» не знайдено ні як файл, ні в PATH.",
-                de: "\"{0}\" wurde weder als Datei noch im PATH gefunden.", it: "\"{0}\" non trovato né come file né nel PATH.",
+                de: "„{0}“ wurde weder als Datei noch im PATH gefunden.", it: "\"{0}\" non trovato né come file né nel PATH.",
                 es: "\"{0}\" no se encontró como archivo ni en PATH.", fr: "« {0} » introuvable comme fichier ou dans le PATH.",
                 pt: "\"{0}\" não foi encontrado como arquivo nem no PATH.", ar: "لم يُعثر على «{0}» كملف ولا في PATH.",
-                hi: "\"{0}\" न फ़ाइल के रूप में मिला, न PATH में।", bn: "\"{0}\" ফাইল হিসেবে বা PATH-এ পাওয়া যায়নি।",
+                hi: "“{0}” न फ़ाइल के रूप में मिला, न PATH में।", bn: "“{0}” ফাইল হিসেবে বা PATH-এ পাওয়া যায়নি।",
                 ur: "«{0}» نہ فائل کے طور پر ملا نہ PATH میں۔", zh: "“{0}”既不是文件，也不在 PATH 中。");
 
             Add("A yt-dlp scenario needs the link prompt, which is unavailable in this context.",
@@ -462,7 +425,7 @@ namespace CyrFlip
                 uk: "yt-dlp не знайдено в PATH. Встановіть його, щоб команда yt-dlp працювала в терміналі.",
                 de: "yt-dlp wurde nicht im PATH gefunden. Installieren Sie es, damit der Befehl yt-dlp im Terminal funktioniert.",
                 it: "yt-dlp non trovato nel PATH. Installalo perché il comando yt-dlp funzioni nel terminale.",
-                es: "yt-dlp no se encontró en PATH. Instálelo para que el comando yt-dlp funcione en una terminal.",
+                es: "yt-dlp no se encontró en PATH. Instálalo para que el comando yt-dlp funcione en una terminal.",
                 fr: "yt-dlp introuvable dans le PATH. Installez-le pour que la commande yt-dlp fonctionne dans un terminal.",
                 pt: "yt-dlp não foi encontrado no PATH. Instale-o para que o comando yt-dlp funcione no terminal.",
                 ar: "لم يُعثر على yt-dlp في PATH. ثبّته حتى يعمل أمر yt-dlp في الطرفية.",
@@ -473,18 +436,18 @@ namespace CyrFlip
 
             Add("Cannot use the download folder \"{0}\": {1}",
                 ru: "Не удалось использовать папку загрузки «{0}»: {1}", uk: "Не вдалося використати папку завантаження «{0}»: {1}",
-                de: "Download-Ordner \"{0}\" kann nicht verwendet werden: {1}", it: "Impossibile usare la cartella di download \"{0}\": {1}",
+                de: "Download-Ordner „{0}“ kann nicht verwendet werden: {1}", it: "Impossibile usare la cartella di download \"{0}\": {1}",
                 es: "No se puede usar la carpeta de descarga \"{0}\": {1}", fr: "Impossible d'utiliser le dossier de téléchargement « {0} » : {1}",
                 pt: "Não é possível usar a pasta de download \"{0}\": {1}", ar: "تعذّر استخدام مجلد التنزيل «{0}»: {1}",
-                hi: "डाउनलोड फ़ोल्डर \"{0}\" उपयोग नहीं हो सका: {1}", bn: "ডাউনলোড ফোল্ডার \"{0}\" ব্যবহার করা যায়নি: {1}",
+                hi: "डाउनलोड फ़ोल्डर “{0}” उपयोग नहीं हो सका: {1}", bn: "ডাউনলোড ফোল্ডার “{0}” ব্যবহার করা যায়নি: {1}",
                 ur: "ڈاؤن لوڈ فولڈر «{0}» استعمال نہیں ہو سکا: {1}", zh: "无法使用下载文件夹“{0}”：{1}");
 
             Add("The scenario was not found - open CyrFlip to refresh the Jump List.",
-                ru: "Сценарий не найден - обновите Jump List, открыв CyrFlip.",
-                uk: "Сценарій не знайдено - оновіть Jump List, відкривши CyrFlip.",
+                ru: "Сценарий не найден - откройте CyrFlip, чтобы обновить список задач на панели задач.",
+                uk: "Сценарій не знайдено - відкрийте CyrFlip, щоб оновити список завдань на панелі завдань.",
                 de: "Das Szenario wurde nicht gefunden - öffnen Sie CyrFlip, um die Jump List zu aktualisieren.",
                 it: "Scenario non trovato - apri CyrFlip per aggiornare la Jump List.",
-                es: "No se encontró el escenario; abra CyrFlip para actualizar la Jump List.",
+                es: "No se encontró el escenario; abre CyrFlip para actualizar la Jump List.",
                 fr: "Scénario introuvable - ouvrez CyrFlip pour actualiser la Jump List.",
                 pt: "O cenário não foi encontrado - abra o CyrFlip para atualizar a Jump List.",
                 ar: "لم يُعثر على السيناريو - افتح CyrFlip لتحديث Jump List.",
@@ -602,7 +565,7 @@ namespace CyrFlip
                 zh: "每次运行时都会询问链接。yt-dlp 程序必须在 PATH 中可用。");
 
             Add("Scenario launch shortcut",
-                ru: "Комбинация запуска сценария", uk: "Комбінація запуску сценарію",
+                ru: "Комбинация запуска сценария", uk: "Гаряча клавіша запуску сценарію",
                 de: "Startkürzel des Szenarios", it: "Scorciatoia di avvio dello scenario",
                 es: "Atajo de inicio del escenario", fr: "Raccourci de lancement du scénario",
                 pt: "Atalho de início do cenário", ar: "اختصار تشغيل السيناريو",
@@ -612,14 +575,14 @@ namespace CyrFlip
             Add("Select a program or script",
                 ru: "Выберите программу или скрипт", uk: "Виберіть програму або скрипт",
                 de: "Programm oder Skript auswählen", it: "Seleziona un programma o script",
-                es: "Seleccione un programa o script", fr: "Sélectionnez un programme ou un script",
+                es: "Selecciona un programa o script", fr: "Sélectionnez un programme ou un script",
                 pt: "Selecione um programa ou script", ar: "اختر برنامجاً أو سكربتاً",
                 hi: "प्रोग्राम या स्क्रिप्ट चुनें", bn: "প্রোগ্রাম বা স্ক্রিপ্ট নির্বাচন করুন",
                 ur: "پروگرام یا اسکرپٹ منتخب کریں", zh: "选择程序或脚本");
 
             Add("Select the working folder",
                 ru: "Выберите рабочую папку", uk: "Виберіть робочу папку", de: "Arbeitsordner auswählen",
-                it: "Seleziona la cartella di lavoro", es: "Seleccione la carpeta de trabajo",
+                it: "Seleziona la cartella di lavoro", es: "Selecciona la carpeta de trabajo",
                 fr: "Sélectionnez le dossier de travail", pt: "Selecione a pasta de trabalho",
                 ar: "اختر مجلد العمل", hi: "कार्य फ़ोल्डर चुनें", bn: "কার্য ফোল্ডার নির্বাচন করুন",
                 ur: "ورکنگ فولڈر منتخب کریں", zh: "选择工作文件夹");
@@ -627,7 +590,7 @@ namespace CyrFlip
             Add("Select the download folder",
                 ru: "Выберите папку загрузки", uk: "Виберіть папку завантаження",
                 de: "Download-Ordner auswählen", it: "Seleziona la cartella di download",
-                es: "Seleccione la carpeta de descarga", fr: "Sélectionnez le dossier de téléchargement",
+                es: "Selecciona la carpeta de descarga", fr: "Sélectionnez le dossier de téléchargement",
                 pt: "Selecione a pasta de download", ar: "اختر مجلد التنزيل", hi: "डाउनलोड फ़ोल्डर चुनें",
                 bn: "ডাউনলোড ফোল্ডার নির্বাচন করুন", ur: "ڈاؤن لوڈ فولڈر منتخب کریں", zh: "选择下载文件夹");
 

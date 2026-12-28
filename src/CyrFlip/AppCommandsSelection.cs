@@ -275,6 +275,9 @@ namespace CyrFlip
                     case QuickNoteAddResult.Added:
                         return AppCommandResponse.Done(T("Added the note."),
                             new Dictionary<string, object> { ["noteId"] = id.ToString("D") });
+                    case QuickNoteAddResult.TooLarge:
+                        return AppCommandResponse.Refused(AppCommandReasons.TooLarge, AppCommandExit.Usage,
+                            Localization.Format(T, "The fragment is larger than {0} KB and does not fit in a note.", QuickNote.MaxBytes / 1024));
                     case QuickNoteAddResult.Failed:
                         return AppCommandResponse.Failed(AppCommandReasons.StoreFailed, AppCommandExit.Failed,
                             T("The note could not be written. It was not saved."));
@@ -407,7 +410,9 @@ namespace CyrFlip
                 case TranslationStatus.Ok:
                     string message = T("The translation is ready.");
                     if (result.Partial)
-                        message += " " + T("The model stopped early, so the translation is partial.");
+                        message += " " + (result.ConnectionDropped
+                            ? T("The connection to the translation server dropped early, so the translation is partial.")
+                            : T("The model stopped early, so the translation is partial."));
                     if (truncated)
                         message += " " + Localization.Format(T,
                             "The text was longer than {0} characters, so the translation covers the first {0}.",

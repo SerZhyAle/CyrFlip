@@ -1,13 +1,91 @@
 # Third-party notices
 
-CyrFlip itself is licensed as stated in the `LICENSE` file. This file lists the third-party material that is
-copied into CyrFlip's source or distribution and the licence under which it is used.
+CyrFlip itself is licensed as stated in the `LICENSE` file. This file lists the third-party and shared first-party
+material copied into CyrFlip's source, website, or binary distributions, and the licence under which each component
+is used.
+
+## Distribution coverage
+
+- **64-bit mainline (`CyrFlip.exe`, `src/CyrFlip.Modern/CyrFlip.Modern.csproj`):** ships as a self-contained
+  single-file `.NET 10` (`net10.0-windows`, `win-x64`) executable in the GitHub Release x64 ZIP (beside
+  `cyrflip.com` and carried `filedo/filedo.exe`), winget (`SerZhyAle.CyrFlip`), and the Microsoft Store MSIX
+  package (`SZA.CyrFlip`, beside carried `filedo/filedo.exe`). Bundles the `.NET 10` / Windows Desktop runtime,
+  all x64 NuGet dependencies listed below (including transitive packages), vendored Material Icons glyphs,
+  Unicode Character Database symbol data, and embedded offline help (`site/help/`, including `Sza.UiKit.Web`).
+- **32-bit maintenance edition (`CyrFlip_x86.exe`, `src/CyrFlip/CyrFlip.csproj`):** ships in the GitHub Release
+  x86 ZIP beside `cyrflip.com` (`src/CyrFlip.Cli/CyrFlip.Cli.csproj`, zero runtime NuGet dependencies). Targets
+  the Windows-installed `.NET Framework 4.8` (`Microsoft.NETFramework.ReferenceAssemblies 1.0.3` is build-time
+  only with `PrivateAssets="all"` and does not ship). Ships only the five shared SZA support DLLs
+  (`Sza.ActivationKit.dll`, `Sza.AtomicFile.dll`, `Sza.ClipboardGuard.dll`, `Sza.DiagnosticsKit.dll`,
+  `Sza.FileEngineKit.dll`), vendored Material Icons glyphs, Unicode Character Database symbol data, and embedded
+  offline help (`site/help/`). Does not ship `Sza.UiKit`, `Sza.ScheduledKit`, `Sza.ExchangeKit`,
+  `Sza.ExchangeKit.Core`, `SSH.NET`, `BouncyCastle.Cryptography`, `Microsoft.Extensions.*`, `ZXing.Net`,
+  `Magick.NET`, `.NET 10`, or `filedo.exe`.
+- **Carried FileDO (`filedo/filedo.exe`, x64 ZIP and MSIX only):** staged at package build time by
+  `scripts/Stage-FileDo.ps1`, which copies `filedo/LICENSE` and `filedo/THIRD-PARTY-NOTICES.txt` alongside the
+  binary and appends the staged FileDO release's `LICENSE` and `THIRD-PARTY-NOTICES.txt` verbatim to the
+  packaged copy of this file.
+- **Website (`site/`):** static GitHub Pages site serving the self-hosted WOFF2 fonts, `Sza.UiKit.Web`, and
+  inline Material Icons vocabulary SVGs.
+
+## Third-party runtime libraries (x64 `CyrFlip.exe` only)
+
+The following third-party NuGet packages are bundled into the self-contained single-file x64 `CyrFlip.exe`
+(GitHub Release x64 ZIP, winget, and MSIX), resolved transitively via `Sza.ScheduledKit 26.1228.1406` and
+`Sza.ExchangeKit 26.1228.1204`. None of these ship in the x86 maintenance edition.
+
+### .NET 10 Runtime and Windows Desktop Runtime (`win-x64`)
+
+- **What:** self-contained `.NET 10` runtime (`Microsoft.NETCore.App.Runtime.win-x64`) and Windows Desktop
+  runtime (`Microsoft.WindowsDesktop.App.Runtime.win-x64`, WPF and Windows Forms) bundled into `CyrFlip.exe`.
+- **Author:** Microsoft Corporation
+- **Source:** <https://github.com/dotnet/runtime>, <https://github.com/dotnet/wpf>, <https://github.com/dotnet/winforms>
+- **Licence:** MIT License - Copyright (c) .NET Foundation and Contributors. Additional third-party notices for
+  components embedded in the .NET runtime are published in the upstream `THIRD-PARTY-NOTICES.TXT` at
+  <https://github.com/dotnet/runtime/blob/main/THIRD-PARTY-NOTICES.TXT>.
+
+### SSH.NET
+
+- **What:** `SSH.NET` version `2026.0.0` (`Renci.SshNet.dll`), transitive dependency of `Sza.ScheduledKit 26.1228.1406`.
+- **Author:** Renci
+- **Copyright:** Copyright © Renci 2010-2026
+- **Source:** <https://github.com/sshnet/SSH.NET>
+- **Licence:** MIT License - <https://github.com/sshnet/SSH.NET/blob/master/LICENSE>
+
+### BouncyCastle.Cryptography
+
+- **What:** `BouncyCastle.Cryptography` version `2.7.0` (`BouncyCastle.Cryptography.dll`), transitive dependency
+  of `SSH.NET 2026.0.0`.
+- **Author:** Legion of the Bouncy Castle Inc.
+- **Copyright:** Copyright © Legion of the Bouncy Castle Inc. 2000-2026
+- **Source:** <https://github.com/bcgit/bc-csharp> (<https://www.bouncycastle.org/stable/nuget/csharp/website>)
+- **Licence:** MIT License - <https://github.com/bcgit/bc-csharp/blob/master/LICENSE.md>
+
+### Microsoft.Extensions.Logging.Abstractions and Microsoft.Extensions.DependencyInjection.Abstractions
+
+- **What:** `Microsoft.Extensions.Logging.Abstractions` version `8.0.3`
+  (`Microsoft.Extensions.Logging.Abstractions.dll`) and `Microsoft.Extensions.DependencyInjection.Abstractions`
+  version `8.0.2` (`Microsoft.Extensions.DependencyInjection.Abstractions.dll`), transitive dependencies of
+  `SSH.NET 2026.0.0`.
+- **Author:** Microsoft Corporation
+- **Copyright:** © Microsoft Corporation. All rights reserved.
+- **Source:** <https://github.com/dotnet/runtime> (<https://dot.net/>)
+- **Licence:** MIT License - <https://github.com/dotnet/runtime/blob/main/LICENSE.TXT>
+
+### ZXing.Net and ZXing.Net.Bindings.Windows.Compatibility
+
+- **What:** `ZXing.Net` version `0.16.11` (`zxing.dll`) and `ZXing.Net.Bindings.Windows.Compatibility` version
+  `0.16.16` (`ZXing.Windows.Compatibility.dll`), transitive dependencies of `Sza.ExchangeKit 26.1228.1204`
+  (via `Sza.ScheduledKit 26.1228.1406`).
+- **Author:** Michael Jahn
+- **Source:** <https://github.com/micjahn/ZXing.Net>
+- **Licence:** Apache License, Version 2.0 - <https://www.apache.org/licenses/LICENSE-2.0>
 
 ## Material Icons (vocabulary glyphs)
 
 - **What:** the icon silhouettes of the shared iconography vocabulary (contracts `ICON-SET`, `ICON-RENDER`),
-  vendored into CyrFlip as SVG path data (`src/CyrFlip/Glyphs.g.cs`, generated by `tools/IconGen`) and, for the
-  site, inlined as SVG. Each glyph is a Material Icons shape.
+  vendored into CyrFlip as SVG path data (`src/CyrFlip/Glyphs.g.cs`, generated by `scripts/IconGen`) and, for
+  the site under `site/`, inlined as SVG. Each glyph is a Material Icons shape.
 - **Author:** Google LLC
 - **Source:** <https://github.com/google/material-design-icons>
 - **Licence:** Apache License, Version 2.0 - <https://www.apache.org/licenses/LICENSE-2.0>
@@ -20,60 +98,151 @@ OF ANY KIND, either express or implied. See the License for the specific languag
 limitations under the License.
 
 The path data was taken unchanged from the catalog's `iconography/glyphs/<id>.svg` files (vocabulary version
-0.10); CyrFlip applies colour and scale at draw time only.
+`0.54`); CyrFlip applies colour and scale at draw time only.
 
 ### Vendored glyph ids
 
-<!-- This list is the set of vocabulary ids the app vendors. Keep it in step with the id list given to the
-     generator (`tools/IconGen -- glyphs`); a glyph added there without a line here ships without its notice. -->
+<!-- This list is the set of vocabulary ids the app vendors. Keep it in step with `scripts/IconGen/glyph-ids.txt`
+     (passed to `dotnet run --project scripts/IconGen -- glyphs`); a glyph added there without a line here ships
+     without its notice. -->
 
 - `action.confirm`
-- `app.settings`
-- `app.info`
-- `action.translate`
-- `action.move-up`
+- `action.convert-layout`
+- `action.delete`
+- `action.download`
 - `action.move-down`
-- `action.search`
+- `action.move-up`
 - `action.pin`
 - `action.pin--off`
-- `action.delete`
+- `action.search`
+- `action.translate`
+- `app.info`
+- `app.settings`
+- `app.shortcuts`
+- `app.tour`
+- `content.apps`
+- `content.note`
+- `feature.clipboard-history`
+- `feature.layout-indicator`
+- `feature.quick-launch`
 - `nav.close`
 - `nav.exit`
-- `action.download`
-- `content.apps`
+- `system.screenshot`
+- `nav.expand`
+- `nav.collapse`
+- `system.input-language`
+- `feature.symbols`
+- `app.shortcut-overview`
+- `nav.back`
+- `nav.forward`
+- `action.cancel`
+- `action.add`
+- `action.remove`
+- `action.copy`
+- `action.paste`
+- `action.edit`
+- `action.export`
+- `action.import`
+- `action.refresh`
+- `action.run`
+- `action.reset`
+- `action.undo`
+- `action.test-connection`
+- `action.install`
+- `action.choose-folder`
+- `action.choose-file`
+- `action.verify`
+- `action.clear-input`
+- `action.clear-all`
+- `action.email`
+- `action.create-note`
+- `content.folder`
+- `content.checklist`
+- `app.help`
+- `feature.selection-menu`
+- `feature.network-monitor`
+- `status.ok`
+- `status.warning`
+- `status.error`
+- `status.unknown`
+- `action.send-clipboard`
+- `action.receive-clipboard`
+- `source.exchange-server`
+- `nav.dropdown`
+- `nav.menu`
+- `nav.more`
+- `nav.open-external`
+- `status.locked`
+- `action.unarchive`
+- `content.devices`
+- `media.play`
+- `source.recent`
+- `source.resource`
+- `system.internet`
+- `app.schedule`
 
-The landing pages under `docs/` inline `action.confirm` (the check mark on the copy button).
+The pages under `site/` also inline vocabulary SVGs (such as `action.confirm` and theme/navigation glyphs).
 
 ## Outfit and Plus Jakarta Sans (website typefaces)
 
-- **What:** the two typefaces of the GitHub Pages site (`docs/`), served from the site itself as WOFF2 files in
-  `docs/assets/fonts/` (`docs/style.css` `@font-face`), so a visit to the site contacts no font host. The app does not
-  use them.
+- **What:** the two typefaces of the GitHub Pages site (`site/`), served from the site itself as WOFF2 files in
+  `site/assets/fonts/` (`site/style.css` `@font-face`), so a visit to the site contacts no font host. The app
+  does not use them.
 - **Authors:** Outfit - The Outfit Project Authors; Plus Jakarta Sans - The Plus Jakarta Sans Project Authors
   (Tokotype)
 - **Source:** <https://github.com/Outfitio/Outfit-Fonts>, <https://github.com/tokotype/PlusJakartaSans>
 - **Licence:** SIL Open Font License, Version 1.1 - <https://openfontlicense.org>. The full licence texts are
-  `docs/assets/fonts/OFL-Outfit.txt` and `docs/assets/fonts/OFL-PlusJakartaSans.txt`. The files are the unmodified
-  subsets that the fonts' public distribution (Google Fonts) serves; the fonts are not sold on their own.
+  `site/assets/fonts/OFL-Outfit.txt` and `site/assets/fonts/OFL-PlusJakartaSans.txt`. The files are the
+  unmodified subsets that the fonts' public distribution (Google Fonts) serves; the fonts are not sold on their
+  own.
 
 ## Unicode Character Database (UnicodeData.txt)
 
-- **What:** character names and code point data used at build time to generate the symbols palette (`src/CyrFlip/Symbols.g.cs`, ticket S0056).
+- **What:** character names and code point data used at build time to generate the symbols palette
+  (`src/CyrFlip/Symbols.g.cs`, ticket S0056). Ships compiled into both x64 `CyrFlip.exe` and x86
+  `CyrFlip_x86.exe`.
 - **Author:** Unicode, Inc.
 - **Source:** <https://www.unicode.org/Public/UCD/latest/ucd/UnicodeData.txt>
-- **Licence:** Unicode License Agreement - Data Files and Software (<https://www.unicode.org/copyright.html>). Copyright © 1991-2024 Unicode, Inc. All rights reserved. Distributed under the Terms of Use in <https://www.unicode.org/copyright.html>.
+- **Licence:** Unicode License Agreement - Data Files and Software (<https://www.unicode.org/copyright.html>).
+  Copyright © 1991-2024 Unicode, Inc. All rights reserved. Distributed under the Terms of Use in
+  <https://www.unicode.org/copyright.html>.
 
 ## Sza.UiKit.Web (web component library)
 
-- **What:** the vendored additive web component library (`docs/assets/uikit/` for the public site and `docs/help/uikit/` for offline help), version `0.1.0` (token source `Sza.UiKit 0.3.0`, governing contract `PAGE-STYLE 3.15`, recorded in `VERSION.json`).
+- **What:** the vendored additive web component library (`site/assets/uikit/` for the public site and
+  `site/help/uikit/` for offline help embedded into both x64 and x86 executables), version `0.1.0` (token source
+  `Sza.UiKit 0.3.0`, governing contract `PAGE-STYLE 3.15`, recorded in `site/assets/uikit/VERSION.json` and
+  `site/help/uikit/VERSION.json`).
 - **Author:** Serhii Zhyhunenko (SZA)
 - **Source:** <https://github.com/SerZhyAle/FastMediaSorter_Lite> (`src/UiKitWeb/`)
-- **Licence:** MIT License - Copyright (c) 2025 Serhii Zhyhunenko (SZA). Full text in `docs/assets/uikit/LICENSE.txt` and `docs/help/uikit/LICENSE.txt`.
+- **Licence:** MIT License - Copyright (c) 2025 Serhii Zhyhunenko (SZA). Full text in
+  `site/assets/uikit/LICENSE.txt` and `site/help/uikit/LICENSE.txt`.
 
-## Sza.UiKit (Windows desktop UI kit)
+## Shared SZA desktop packages (repo-local NuGet feeds)
 
-- **What:** the shared WPF interface kit consumed by the `.NET 10` x64 mainline (`src/CyrFlip.Modern/CyrFlip.Modern.csproj`) via the pinned NuGet package `packages/uikit/Sza.UiKit.0.6.0.nupkg` (version `0.6.0`).
-- **Author:** Serhii Zhyhunenko (SZA)
-- **Source:** <https://github.com/SerZhyAle/FastMediaSorter_Lite> (`src/UiKit/`)
-- **Licence:** MIT License - Copyright (c) 2025 Serhii Zhyhunenko (SZA). Packaged in `packages/uikit/Sza.UiKit.0.6.0.nupkg`.
+All packages below are first-party libraries authored by Serhii Zhyhunenko (SZA) and licensed under the MIT
+License, consumed from repo-local `packages/` feeds.
 
+### x64 mainline only (`src/CyrFlip.Modern/CyrFlip.Modern.csproj`, bundled in `CyrFlip.exe` / MSIX)
+
+- **`Sza.UiKit` `26.1228.244`:** shared WPF interface kit (`packages/uikit/Sza.UiKit.26.1228.244.nupkg`).
+  Source: <https://github.com/SerZhyAle/FastMediaSorter_Lite> (`src/UiKit/`). Licence: MIT License.
+- **`Sza.ScheduledKit` `26.1228.1406`:** scheduled-operations worker (`packages/scheduledkit/Sza.ScheduledKit.26.1228.1406.nupkg`).
+  Licence: MIT License.
+- **`Sza.ExchangeKit` `26.1228.1204`:** exchange client library, transitive dependency of `Sza.ScheduledKit 26.1228.1406`
+  (`packages/scheduledkit/Sza.ExchangeKit.26.1228.1204.nupkg`). Licence: MIT License.
+- **`Sza.ExchangeKit.Core` `26.1228.1204`:** WinForms-free exchange client core, transitive dependency of `Sza.ExchangeKit 26.1228.1204`
+  (`packages/scheduledkit/Sza.ExchangeKit.Core.26.1228.1204.nupkg`). Licence: MIT License.
+
+### Shared by both x64 (`CyrFlip.exe`) and x86 (`CyrFlip_x86.exe`)
+
+- **`Sza.ActivationKit` `26.1227.1030`:** shared activation library
+  (`packages/activationkit/Sza.ActivationKit.26.1227.1030.nupkg`). Licence: MIT License.
+- **`Sza.AtomicFile` `26.1227.1405`:** shared atomic-file helper
+  (`packages/atomicfile/Sza.AtomicFile.26.1227.1405.nupkg`). Licence: MIT License.
+- **`Sza.ClipboardGuard` `26.1228.1512`:** shared Win32 clipboard guard
+  (`packages/clipboardguard/Sza.ClipboardGuard.26.1228.1512.nupkg`). Licence: MIT License.
+- **`Sza.DiagnosticsKit` `26.1227.1529`:** shared diagnostics library
+  (`packages/diagnosticskit/Sza.DiagnosticsKit.26.1227.1529.nupkg`). Licence: MIT License.
+- **`Sza.FileEngineKit` `26.1227.1036`:** shared sibling-invocation library
+  (`packages/fileenginekit/Sza.FileEngineKit.26.1227.1036.nupkg`). Licence: MIT License.

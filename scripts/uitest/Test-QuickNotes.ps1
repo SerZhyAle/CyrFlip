@@ -1,4 +1,4 @@
-# The quick notes, end to end - the part xUnit cannot reach.
+﻿# The quick notes, end to end - the part xUnit cannot reach.
 #
 # QuickNoteTests, QuickNotesOrderTests, QuickNotesStoreTests and QuickNotesServiceTests cover the
 # model, the order, the journal and the CRUD, all against a fake cipher in a temp folder. Three
@@ -25,8 +25,9 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$exe = Join-Path $repo "src\CyrFlip\bin\$Configuration\net48\CyrFlip.exe"
+$exe = Join-Path $repo "src\CyrFlip\bin\$Configuration\net48\CyrFlip_x86.exe"
 
+. (Join-Path $repo 'scripts\FileDoCli.ps1')
 Import-Module (Join-Path $PSScriptRoot 'CyrFlip.UiTest.psm1') -Force
 Import-Module (Join-Path $repo 'scripts\checks\CheckVerdict.psm1') -Force
 
@@ -51,10 +52,10 @@ $diag = Join-Path $logDir 'quick-notes-diagnostics.log'
 $reg = 'HKCU:\Software\CyrFlip'
 $enabled = 0
 $chord = '(unset)'
-if (Test-Path $reg) {
-    $values = Get-ItemProperty $reg
-    if ($null -ne $values.EnableQuickNotes) { $enabled = [int]$values.EnableQuickNotes }
-    if ($values.QuickNotesHotkey) { $chord = $values.QuickNotesHotkey }
+$values = Get-FileDoRegistryValues -Key $reg
+if ($values) {
+    if ($values.ContainsKey('EnableQuickNotes')) { $enabled = [int]$values['EnableQuickNotes'].Value }
+    if ($values.ContainsKey('QuickNotesHotkey') -and $values['QuickNotesHotkey'].Value) { $chord = $values['QuickNotesHotkey'].Value }
 }
 "feature enabled   : $enabled"
 "chord             : $chord"
@@ -67,16 +68,17 @@ if ($enabled -ne 1) {
 
 # ---- The journal on disk ----
 
-if (-not (Test-Path $journal)) {
+$fileState = Test-FileDoPaths -Path @($journal, $backup, $diag, $exe)
+if ($fileState[$journal] -eq 'none') {
     Write-Warning 'No journal yet: create one note first, then run this again.'
     Add-CheckFinding -Severity notverified -Name 'journal-absent' -Reason 'No journal file found (create a note first)'
     Complete-Check
 }
 
-$lines = @(Get-Content $journal)
+$lines = @((Read-FileDoFiles -Path $journal -As ContentLines -Encoding ([Text.Encoding]::Default))[$journal])
 "journal lines     : $($lines.Count)"
-"journal bytes     : $((Get-Item $journal).Length)"
-"backup present    : $(Test-Path $backup)"
+"journal bytes     : $((Get-FileDoPathInfo -Path $journal)[$journal].sizeBytes)"
+"backup present    : $($fileState[$backup] -ne 'none')"
 
 # Nothing readable beside the encrypted record. Every line must be base64 and nothing else: a record
 # written in the clear by a future change would show up here and nowhere else.
@@ -114,15 +116,14 @@ if ($decoded -eq 0) {
     Add-CheckFinding -Severity advisory -Name 'dpapi-partial-unreadable' -Reason "$failed record(s) did not decrypt"
 }
 
-if (Test-Path $diag) {
+if ($fileState[$diag] -ne 'none') {
+    $diagLines = @((Read-FileDoFiles -Path $diag -As ContentLines -Encoding ([Text.Encoding]::Default))[$diag])
     'diagnostics tail  :'
-    Get-Content $diag -Tail 5 | ForEach-Object { "  $_" }
-}
+    $diagLines | Select-Object -Last 5 | ForEach-Object { "  $_" }
 
-# The diagnostics file must hold no note text. It is in the support bundle's whitelist, so anything
-# that leaked into it would be mailed to the author.
-if (Test-Path $diag) {
-    $diagText = Get-Content $diag -Raw
+    # The diagnostics file must hold no note text. It is in the support bundle's whitelist, so anything
+    # that leaked into it would be mailed to the author.
+    $diagText = $diagLines -join "`n"
     if ($diagText -match 'note text|Title|RawText') {
         Write-Host 'FAIL: the diagnostics log looks like it is carrying note content.' -ForegroundColor Red
         Add-CheckFinding -Severity fail -Name 'diag-log-leak' -Reason 'diagnostics log appears to carry note content'
@@ -192,7 +193,7 @@ Step 3 is the one worth being fussy about: the copy behind it is scaffolding, an
 of the feature is that the history stays the record of what YOU copied.
 '@
 
-if (-not (Test-Path $exe)) {
+if ($fileState[$exe] -eq 'none') {
     Write-Warning "Built exe not found at $exe - build first if you want to run it from here."
 }
 

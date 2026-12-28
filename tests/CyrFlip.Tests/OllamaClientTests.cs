@@ -313,6 +313,22 @@ namespace CyrFlip.Tests
         public void OnlyThisMachineCountsAsLoopback(string url, bool loopback)
             => Assert.Equal(loopback, OllamaClient.IsLoopback(url));
 
+        [Theory]
+        [InlineData("http://localhost:11434", true)]
+        [InlineData("http://LOCALHOST:11434", true)]
+        [InlineData("http://127.0.0.1:11434", true)]
+        [InlineData("http://127.0.0.5:11434", true)]
+        [InlineData("http://[::1]:11434", true)]
+        [InlineData("http://127.0.0.1:54321", false)]
+        [InlineData("http://localhost:8080", false)]
+        [InlineData("http://[::1]:12345", false)]
+        [InlineData("http://localhost", false)]
+        [InlineData("https://127.0.0.1:11434", false)]
+        [InlineData("http://192.168.1.20:11434", false)]
+        [InlineData("not a url", false)]
+        public void OnlyLoopbackHttpOnDefaultPortCountsAsDefaultLocalOllama(string url, bool expected)
+            => Assert.Equal(expected, OllamaClient.IsDefaultLocalEndpoint(url));
+
         [Fact]
         public void TheHostIsWhatTheMessageNames()
         {
@@ -349,6 +365,52 @@ namespace CyrFlip.Tests
             var client = new OllamaClient("", transport);
 
             Assert.Null(await client.GenerateAsync("nope", "s", "p", 5, null, 1000, 5000, 0, CancellationToken.None));
+        }
+
+        [Fact]
+        public async Task AConnectionDropAfterPartialOutputReturnsTheTextSoFarAndFlagsIt()
+        {
+            var transport = new FakeTransport { PostSucceeds = false };
+            transport.Lines.Enqueue(new[] { "{\"model\":\"test:1b\",\"response\":\"PartialAnswer\",\"done\":false}" });
+            var client = new OllamaClient("", transport);
+            var chunks = new List<string>();
+
+            string? answer = await client.GenerateAsync("test:1b", "s", "p", 5, chunks.Add, 1000, 5000, 0, CancellationToken.None);
+
+            Assert.Equal("PartialAnswer", answer);
+            Assert.Equal(new[] { "PartialAnswer" }, chunks);
+            Assert.True(client.LastStoppedEarly);
+            Assert.True(client.LastConnectionDropped);
+            Assert.Equal("", client.LastError);
+        }
+
+        [Fact]
+        public async Task AnHttpErrorWithAResponseFieldIsStillAFailure()
+        {
+            var transport = new FakeOutcomeTransport { Outcome = OllamaPostOutcome.HttpError };
+            transport.Lines.Enqueue(new[] { "{\"response\":\"error body\"}" });
+            var client = new OllamaClient("", transport);
+
+            Assert.Null(await client.GenerateAsync("test:1b", "s", "p", 5, null, 1000, 5000, 0, CancellationToken.None));
+            Assert.False(client.LastStoppedEarly);
+            Assert.False(client.LastConnectionDropped);
+        }
+
+        [Fact]
+        public async Task AConnectionDropAfterAServerErrorLineIsStillAFailure()
+        {
+            var transport = new FakeTransport { PostSucceeds = false };
+            transport.Lines.Enqueue(new[]
+            {
+                "{\"model\":\"test:1b\",\"response\":\"PartialAnswer\",\"done\":false}",
+                "{\"error\":\"backend failed\"}",
+            });
+            var client = new OllamaClient("", transport);
+
+            Assert.Null(await client.GenerateAsync("test:1b", "s", "p", 5, null, 1000, 5000, 0, CancellationToken.None));
+            Assert.Equal("backend failed", client.LastError);
+            Assert.False(client.LastStoppedEarly);
+            Assert.False(client.LastConnectionDropped);
         }
 
         [Fact]
@@ -442,6 +504,29 @@ namespace CyrFlip.Tests
                 public readonly string Url;
                 public readonly string Body;
                 public Posted(string url, string body) { Url = url; Body = body; }
+            }
+        }
+
+        private sealed class FakeOutcomeTransport : IOllamaStreamOutcomeTransport
+        {
+            public OllamaPostOutcome Outcome = OllamaPostOutcome.Ok;
+            public readonly Queue<string[]> Lines = new Queue<string[]>();
+
+            public Task<string?> GetStringAsync(string url, int timeoutMs, CancellationToken ct)
+                => Task.FromResult<string?>(null);
+
+            public async Task<bool> PostLinesAsync(string url, string json, Action<string> onLine,
+                int timeoutMs, int idleTimeoutMs, int maxAnswerMs, CancellationToken ct)
+                => await PostLinesWithOutcomeAsync(url, json, null, onLine, timeoutMs, idleTimeoutMs, maxAnswerMs, ct)
+                    == OllamaPostOutcome.Ok;
+
+            public Task<OllamaPostOutcome> PostLinesWithOutcomeAsync(string url, string json, string? bearerToken,
+                Action<string> onLine, int timeoutMs, int idleTimeoutMs, int maxAnswerMs, CancellationToken ct)
+            {
+                if (Lines.Count > 0)
+                    foreach (string line in Lines.Dequeue())
+                        onLine(line);
+                return Task.FromResult(Outcome);
             }
         }
     }

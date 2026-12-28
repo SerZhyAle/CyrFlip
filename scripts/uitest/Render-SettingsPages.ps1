@@ -29,13 +29,14 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'FileDoCli.ps1')
 $bin = if ($Bin) { (Resolve-Path -LiteralPath $Bin).ProviderPath } else { Join-Path $repo 'src\CyrFlip.Modern\bin\Release\net10.0-windows\win-x64' }
 if (-not $Output) { $Output = Join-Path $repo 'dist\settings-pages' }
 $Output = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Output)
 $Pages = @($Pages | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 
 if ($DrawWith) {
-    New-Item -ItemType Directory -Force -Path $Output | Out-Null
+    New-FileDoDirectory -Path $Output -Permanent
     $DrawWith = (Resolve-Path -LiteralPath $DrawWith).ProviderPath
     if ($Audit) { $Audit = (Resolve-Path -LiteralPath $Audit).ProviderPath }
     Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms, System.Drawing
@@ -56,13 +57,15 @@ if ($DrawWith) {
     exit 0
 }
 
-if (-not (Test-Path -LiteralPath (Join-Path $bin 'CyrFlip.dll'))) {
+$builtDll = Join-Path $bin 'CyrFlip.dll'
+if ((Test-FileDoPaths -Path $builtDll)[$builtDll] -eq 'none') {
     Write-Host 'settings-pages: COULD NOT VERIFY (no built CyrFlip.dll - run .\build.ps1 once)'
     exit 2
 }
 function Get-Newest([string]$folder) {
-    Get-ChildItem -LiteralPath $folder -Directory -Filter '10.*' -ErrorAction SilentlyContinue |
-        Sort-Object { [version]($_.Name -replace '-.*') } | Select-Object -Last 1
+    if ((Test-FileDoPaths -Path $folder)[$folder] -ne 'dir') { return $null }
+    Get-FileDoList -Path $folder -Name '10.*' -Type dir |
+        Sort-Object { [version]($_.name -replace '-.*') } | Select-Object -Last 1
 }
 $dotnet = Split-Path (Get-Command dotnet).Source
 $sdk = Get-Newest (Join-Path $dotnet 'sdk')
@@ -72,24 +75,24 @@ if (-not $sdk -or @($packs).Count -ne 2) {
     exit 2
 }
 
-New-Item -ItemType Directory -Force -Path $Output | Out-Null
+New-FileDoDirectory -Path $Output -Permanent
 $work = Join-Path $repo 'temp\settings-pages'
-New-Item -ItemType Directory -Force -Path $work | Out-Null
+New-FileDoDirectory -Path $work -Permanent
 $dll = Join-Path $work 'CyrFlip.Modern.Tests.dll'
 # WindowsBase.dll of the base pack is an empty forwarder that hides the real one of the desktop pack.
-$references = @($packs | ForEach-Object { Get-ChildItem -LiteralPath (Join-Path $_.FullName 'ref\net10.0') -Filter *.dll } |
-        Where-Object { -not ($_.Name -eq 'WindowsBase.dll' -and $_.FullName -like '*NETCore.App.Ref*') } | ForEach-Object FullName) +
-    (Join-Path $bin 'CyrFlip.dll'), (Join-Path $bin 'Sza.UiKit.dll')
-$sources = @(Get-ChildItem -LiteralPath (Join-Path $repo 'src\CyrFlip.Modern\Ui'), (Join-Path $repo 'src\CyrFlip.Modern\Host') -Filter *.cs |
-        Where-Object Name -NE 'CyrFlipContext.SettingsWpf.cs' | ForEach-Object FullName) +   # a part of a class of the built assembly
+$references = @($packs | ForEach-Object { Get-FileDoList -Path (Join-Path $_.fullPath 'ref\net10.0') -Name '*.dll' -Type file } |
+        Where-Object { -not ($_.name -eq 'WindowsBase.dll' -and $_.fullPath -like '*NETCore.App.Ref*') } | ForEach-Object fullPath) +
+    (Join-Path $bin 'CyrFlip.dll'), (Join-Path $bin 'Sza.UiKit.dll') + @(Get-FileDoList -Path $bin -Name 'Sza.ScheduledKit*.dll' -Type file | ForEach-Object fullPath)
+$sources = @((Join-Path $repo 'src\CyrFlip.Modern\Ui'), (Join-Path $repo 'src\CyrFlip.Modern\Host') | ForEach-Object { Get-FileDoList -Path $_ -Name '*.cs' -Type file } |
+        Where-Object name -NotLike 'CyrFlipContext.*.cs' | ForEach-Object fullPath) +   # a part of a class of the built assembly
     (Join-Path $repo 'src\CyrFlip\Glyphs.g.cs'), (Join-Path $PSScriptRoot 'SettingsPageHarness.cs')
 $response = @('/nologo', '/target:library', '/nullable:enable', '/langversion:latest', '/unsafe', '/nowarn:CS0436,CS1701,CS1702',
     '/warnaserror+:CS0108,CS0162,CS0164,CS0168,CS0219,CS0414,CS0649,CS1998',
     '/define:TRACE,WINDOWS,NET10_0,NET10_0_OR_GREATER', "/out:`"$dll`"") +
     @($references | ForEach-Object { "/r:`"$_`"" }) + @($sources | ForEach-Object { "`"$_`"" })
 $responseFile = Join-Path $work 'compile.rsp'
-[IO.File]::WriteAllLines($responseFile, [string[]]$response)
-& dotnet (Join-Path $sdk.FullName 'Roslyn\bincore\csc.dll') /noconfig "@$responseFile" | Write-Host
+Write-FileDoText -Path $responseFile -Content (($response -join [Environment]::NewLine) + [Environment]::NewLine)
+& dotnet (Join-Path $sdk.fullPath 'Roslyn\bincore\csc.dll') /noconfig "@$responseFile" | Write-Host
 if ($LASTEXITCODE -ne 0) { Write-Host 'settings-pages: FAIL (1) - sources do not compile'; exit 1 }
 if ($CompileOnly) { Write-Host "Compiled $dll"; exit 0 }
 

@@ -56,12 +56,26 @@ function Find-SharedPreflight {
     }
     $cache = Join-Path (Join-Path (Join-Path (Join-Path (Join-Path $HOME '.claude') 'plugins') 'cache') 'sza-unified-rules') 'sza'
     if (-not (Test-Path -LiteralPath $cache)) { return $null }
-    $newest = @(Get-ChildItem -LiteralPath $cache -Directory -ErrorAction SilentlyContinue | Sort-Object -Descending -Property @{
-        Expression = { $v = $null; if ([version]::TryParse($_.Name, [ref]$v)) { $v } else { [version]'0.0' } }
-    }, Name)
-    foreach ($dir in $newest) {
-        $candidate = Join-Path (Join-Path $dir.FullName 'tools') 'Store-Preflight.ps1'
-        if (Test-Path -LiteralPath $candidate) { return $candidate }
+    if (-not (Get-Command Get-FileDoList -ErrorAction SilentlyContinue) -and $PSScriptRoot) {
+        $fileDoCli = Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'scripts\FileDoCli.ps1'
+        if (Test-Path -LiteralPath $fileDoCli -PathType Leaf) { . $fileDoCli }
+    }
+    $listed = if (Get-Command Get-FileDoList -ErrorAction SilentlyContinue) {
+        @(Get-FileDoList -Path $cache -Type dir)
+    } else {
+        @(Get-ChildItem -LiteralPath $cache -Directory -ErrorAction SilentlyContinue |
+            ForEach-Object { [pscustomobject]@{ fullPath = $_.FullName; name = $_.Name } })
+    }
+    $newest = @($listed | Sort-Object -Descending -Property @{
+        Expression = { $v = $null; if ([version]::TryParse($_.name, [ref]$v)) { $v } else { [version]'0.0' } }
+    }, name)
+    $candidates = @($newest | ForEach-Object { Join-Path (Join-Path $_.fullPath 'tools') 'Store-Preflight.ps1' })
+    if ($candidates.Count -eq 0) { return $null }
+    if (Get-Command Test-FileDoPaths -ErrorAction SilentlyContinue) {
+        $found = Test-FileDoPaths -Path $candidates
+        foreach ($candidate in $candidates) { if ($found[$candidate] -ne 'none') { return $candidate } }
+    } else {
+        foreach ($candidate in $candidates) { if (Test-Path -LiteralPath $candidate) { return $candidate } }
     }
     return $null
 }
@@ -130,7 +144,16 @@ function Invoke-StoreChannelPreflight {
         }
         try {
             $folder = Split-Path -Parent $Evidence
-            if ($folder -and -not (Test-Path -LiteralPath $folder)) { New-Item -ItemType Directory -Path $folder -Force | Out-Null }
+            # The existence check stays native (filedo:FILEDO-1460): it runs on every gate case. FileDO is
+            # loaded only when the folder really has to be made.
+            if ($folder -and -not (Test-Path -LiteralPath $folder)) {
+                if (-not (Get-Command New-FileDoDirectory -ErrorAction SilentlyContinue) -and $PSScriptRoot) {
+                    $fileDoCli = Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'scripts\FileDoCli.ps1'
+                    if (Test-Path -LiteralPath $fileDoCli -PathType Leaf) { . $fileDoCli }
+                }
+                if (Get-Command New-FileDoDirectory -ErrorAction SilentlyContinue) { New-FileDoDirectory -Path $folder -Permanent }
+                else { New-Item -ItemType Directory -Path $folder -Force | Out-Null }
+            }
             [IO.File]::AppendAllText($Evidence, ((ConvertTo-Json $record -Compress) + "`n"), (New-Object Text.UTF8Encoding($false)))
         }
         catch { Write-Host "Store channel preflight: the evidence line could not be written ($($_.Exception.GetType().Name))." }

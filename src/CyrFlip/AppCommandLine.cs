@@ -66,8 +66,8 @@ namespace CyrFlip
 
     /// <summary>
     /// The command-line grammar of APP-COMMANDS rules 1 to 3 (ticket S0107), pure and shared: a cold start and the
-    /// running copy read a command with this same parser, so they can never disagree about it. A verb is one or two
-    /// words of the manifest, compared without regard to case; an option is <c>--kebab-case</c>, its value after
+    /// running copy read a command with this same parser, so they can never disagree about it. A verb is one or more
+    /// words of the manifest (longest match first), compared without regard to case; an option is <c>--kebab-case</c>, its value after
     /// <c>=</c> or as the next argument; <c>--</c> ends the options; values are never case-folded. Strict: an
     /// unknown verb, an unknown option, a missing or a wrong value, a request over 64 KiB or one argument over
     /// 32 KiB is refused, never truncated and never half-run.
@@ -87,6 +87,9 @@ namespace CyrFlip
             // A frozen spelling keeps its old reading, its arguments after it ignored as they always were (rule 2).
             string? legacy = LauncherIpc.ParseCommand(args);
             if (legacy != null) return AppCommandLineResult.Legacy(legacy);
+            // The spellings a script author tries first are read as the command list (CYRFLP-0451).
+            if (args[0] == "--help" || args[0] == "-h" || args[0] == "/?")
+                args = new[] { "commands" }.Concat(args.Skip(1)).ToArray();
 
             int total = 0;
             foreach (string arg in args)
@@ -99,11 +102,20 @@ namespace CyrFlip
 
             AppCommandSpec? spec = null;
             int words = 0;
-            if (args.Length >= 2) { spec = manifest.Find(args[0] + " " + args[1]); words = 2; }
-            if (spec == null) { spec = manifest.Find(args[0]); words = 1; }
+            int maxWords = 0;
+            foreach (AppCommandSpec command in manifest.Commands)
+            {
+                int count = CountWords(command.Name);
+                if (count > maxWords) maxWords = count;
+            }
+            for (int n = Math.Min(args.Length, maxWords); n >= 1; n--)
+            {
+                spec = manifest.Find(n == 1 ? (args[0] ?? "") : string.Join(" ", args, 0, n));
+                if (spec != null) { words = n; break; }
+            }
             if (spec == null)
                 return AppCommandLineResult.Refuse(AppCommandReasons.UnknownVerb,
-                    "Unknown command \"{0}\". Run \"CyrFlip.exe commands\" to see the list.", Clip(args[0]));
+                    "Unknown command \"{0}\". Run \"CyrFlip.exe commands\" to see the list.", Clip(args[0] ?? ""));
 
             string[] rest = args.Skip(words).ToArray();
             return ParseOptions(spec, rest);
@@ -114,13 +126,17 @@ namespace CyrFlip
         {
             var options = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             bool optionsEnded = false;
+            AppCommandArg? positional = spec.Args.FirstOrDefault(a => a.Positional);
             for (int i = 0; i < rest.Count; i++)
             {
                 string token = rest[i] ?? "";
                 if (!optionsEnded && token == "--") { optionsEnded = true; continue; }
                 if (optionsEnded || !token.StartsWith("--", StringComparison.Ordinal))
-                    // No verb of this command set takes a value without an option name.
+                {
+                    // Only a verb whose manifest marks an option positional takes a value without its name.
+                    if (positional != null && !options.ContainsKey(positional.Name)) { options[positional.Name] = token; continue; }
                     return AppCommandLineResult.Refuse(AppCommandReasons.BadArgument, "Unexpected argument \"{0}\".", Clip(token));
+                }
 
                 string body = token.Substring(2);
                 string? value = null;
@@ -138,7 +154,9 @@ namespace CyrFlip
                     // the option is its value (rule 1: "its value after = or as the next argument"); only a bare
                     // option, or one followed by another option or "--", means true. A word that is neither true
                     // nor false is then refused by name instead of being an unexplained stray argument.
-                    if (value == null && i + 1 < rest.Count && !(rest[i + 1] ?? "").StartsWith("--", StringComparison.Ordinal))
+                    if (value == null && i + 1 < rest.Count && !(rest[i + 1] ?? "").StartsWith("--", StringComparison.Ordinal)
+                        // Beside a positional value only true or false belongs to the switch; a name is the target.
+                        && (positional == null || bool.TryParse(rest[i + 1], out _)))
                         value = rest[++i] ?? "";
                     value ??= "true";
                     if (!value.Equals("true", StringComparison.OrdinalIgnoreCase) && !value.Equals("false", StringComparison.OrdinalIgnoreCase))
@@ -187,6 +205,14 @@ namespace CyrFlip
                 case "path": return value.Length > 0;
                 default: return true;
             }
+        }
+
+        private static int CountWords(string name)
+        {
+            int words = 1;
+            for (int i = 0; i < name.Length; i++)
+                if (name[i] == ' ') words++;
+            return words;
         }
 
         /// <summary>A refused token is echoed in the message; a long one is cut so the sentence stays one line.</summary>

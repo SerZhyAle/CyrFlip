@@ -115,6 +115,16 @@ namespace CyrFlip.Tests
                 MouseChord.Parse("Shift+MiddleClick").Display(_ => "middle mouse button"));
         }
 
+        /// <summary>CYRFLP-0394: bare middle click has no leading modifier, so its first letter is capitalized.</summary>
+        [Fact]
+        public void DisplayCapitalizesBareMiddleClick()
+        {
+            Assert.Equal("Middle mouse button",
+                MouseChord.Parse("MiddleClick").Display(_ => "middle mouse button"));
+            Assert.Equal("Средняя кнопка мыши",
+                MouseChord.Parse("MiddleClick").Display(_ => "средняя кнопка мыши"));
+        }
+
         [Fact]
         public void ButtonNameKeyIsTheRussianSourceString()
         {

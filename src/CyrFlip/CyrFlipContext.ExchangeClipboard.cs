@@ -6,6 +6,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using Sza.ClipboardGuard;
 
 namespace CyrFlip
 {
@@ -452,11 +453,9 @@ namespace CyrFlip
 
         // ---------------------------------------------------------------- chords
 
-        private void OnSetExchangeSendHotkey()
+        private void OnSetExchangeSendHotkey(string? chord = null)
         {
-            using var dlg = new HotkeyDialog(_exchangeSendHotkey.Display, T("Set send clipboard shortcut"), _config.UiLanguage);
-            if (dlg.ShowDialog(DialogOwner()) != DialogResult.OK || dlg.CapturedHotkey == null) return;
-            if (!Hotkey.TryParse(dlg.CapturedHotkey, out Hotkey next) || !ChordIsFree(next, ChordKind.ExchangeSend)) return;
+            if (!TryResolveChord(chord, () => _exchangeSendHotkey.Display, T("Set send clipboard shortcut"), ChordKind.ExchangeSend, out Hotkey next)) return;
 
             _exchangeSendHotkey = next;
             _config.ExchangeClipboardSendHotkey = next.Display;
@@ -467,11 +466,9 @@ namespace CyrFlip
             RefreshSettingsState();
         }
 
-        private void OnSetExchangeGetHotkey()
+        private void OnSetExchangeGetHotkey(string? chord = null)
         {
-            using var dlg = new HotkeyDialog(_exchangeGetHotkey.Display, T("Set get clipboard shortcut"), _config.UiLanguage);
-            if (dlg.ShowDialog(DialogOwner()) != DialogResult.OK || dlg.CapturedHotkey == null) return;
-            if (!Hotkey.TryParse(dlg.CapturedHotkey, out Hotkey next) || !ChordIsFree(next, ChordKind.ExchangeGet)) return;
+            if (!TryResolveChord(chord, () => _exchangeGetHotkey.Display, T("Set get clipboard shortcut"), ChordKind.ExchangeGet, out Hotkey next)) return;
 
             _exchangeGetHotkey = next;
             _config.ExchangeClipboardGetHotkey = next.Display;

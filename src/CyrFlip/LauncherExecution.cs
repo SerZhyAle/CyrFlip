@@ -53,6 +53,9 @@ namespace CyrFlip
         /// <summary>Longest "extra yt-dlp parameters" string that is ever passed.</summary>
         public const int MaxYtDlpFormatLength = 200;
 
+        /// <summary>Win32 MAX_PATH less the terminating NUL: cmd.exe refuses longer paths when LongPathsEnabled is off.</summary>
+        internal const int MaxLegacyWin32Path = 259;
+
         /// <summary>
         /// One token of the extra yt-dlp parameters. No quote, no <c>%</c>, no <c>^</c>, <c>&amp;</c>
         /// or <c>|</c> - nothing cmd would read - so each token can travel quoted on the command line
@@ -78,9 +81,20 @@ namespace CyrFlip
             }
 
             string kind = KindOf(resolved!);
+            string targetPath = resolved!;
+            if (string.Equals(kind, "script", StringComparison.Ordinal) && IsBatchScript(targetPath))
+            {
+                if (!TryPrepareCmdTarget(targetPath, AreLongPathsEnabled, TryGetShortPath, out string? cmdTarget, out string? pathErrorKey))
+                {
+                    LauncherLog.Log($"Launch blocked for {Describe(item)}: the target path cannot be passed to cmd.exe");
+                    return LauncherLaunchResult.Fail(translate(pathErrorKey!));
+                }
+                targetPath = cmdTarget!;
+            }
+
             try
             {
-                ProcessStartInfo startInfo = BuildStartInfo(item, resolved!);
+                ProcessStartInfo startInfo = BuildStartInfo(item, targetPath);
                 // The handle is released as soon as the log has the pid (S0066 L-7): the child
                 // runs on; only our kernel handle used to wait for a finalizer.
                 using Process? process = Process.Start(startInfo);
@@ -521,6 +535,113 @@ namespace CyrFlip
                 }
             }
             return null;
+        }
+
+        private static bool IsBatchScript(string path)
+        {
+            try
+            {
+                string ext = Path.GetExtension(path);
+                return string.Equals(ext, ".bat", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(ext, ".cmd", StringComparison.OrdinalIgnoreCase);
+            }
+            catch (ArgumentException) { return false; }
+        }
+
+        /// <summary>
+        /// Prepares a resolved <c>.bat</c>/<c>.cmd</c> path for <c>cmd.exe</c> (CYRFLP-0461).
+        /// <c>cmd.exe</c> exits with code 1 on any <c>\\?\</c> extended-length path even when
+        /// <c>LongPathsEnabled</c> is on, and rejects paths over 259 characters when it is off -
+        /// while <c>Process.Start</c> still reports success because <c>cmd.exe</c> itself started.
+        /// </summary>
+        internal static bool TryPrepareCmdTarget(string resolvedPath, Func<bool> longPathsEnabled,
+            Func<string, string?> shortenPath, out string? cmdTarget, out string? errorKey)
+        {
+            cmdTarget = null;
+            errorKey = null;
+
+            string plain = StripExtendedPrefix(resolvedPath);
+            if (plain.StartsWith(@"\\?\", StringComparison.Ordinal))
+            {
+                errorKey = "Could not start process.";
+                return false;
+            }
+
+            if (plain.Length <= MaxLegacyWin32Path || longPathsEnabled())
+            {
+                cmdTarget = plain;
+                return true;
+            }
+
+            string? shortened = shortenPath(resolvedPath);
+            if (!string.IsNullOrEmpty(shortened))
+            {
+                string shortPlain = StripExtendedPrefix(shortened!);
+                if (!shortPlain.StartsWith(@"\\?\", StringComparison.Ordinal) && shortPlain.Length <= MaxLegacyWin32Path)
+                {
+                    cmdTarget = shortPlain;
+                    return true;
+                }
+            }
+
+            errorKey = "The path to the file is too long.";
+            return false;
+        }
+
+        /// <summary>Removes <c>\\?\</c> from drive paths and turns <c>\\?\UNC\</c> back into <c>\\</c>; leaves device paths alone.</summary>
+        internal static string StripExtendedPrefix(string path)
+        {
+            if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
+                return @"\\" + path.Substring(8);
+            if (path.StartsWith(@"\\?\", StringComparison.Ordinal) && IsDrivePathAt(path, 4))
+                return path.Substring(4);
+            return path;
+        }
+
+        private static string ToExtendedPath(string path)
+        {
+            if (path.StartsWith(@"\\?\", StringComparison.Ordinal))
+                return path;
+            if (path.StartsWith(@"\\", StringComparison.Ordinal))
+                return @"\\?\UNC\" + path.Substring(2);
+            return IsDrivePathAt(path, 0) ? @"\\?\" + path : path;
+        }
+
+        private static bool IsDrivePathAt(string path, int offset)
+            => path.Length >= offset + 3
+                && ((path[offset] >= 'A' && path[offset] <= 'Z') || (path[offset] >= 'a' && path[offset] <= 'z'))
+                && path[offset + 1] == ':'
+                && path[offset + 2] == '\\';
+
+        private static bool AreLongPathsEnabled()
+        {
+            try
+            {
+                using Microsoft.Win32.RegistryKey? key =
+                    Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\FileSystem", false);
+                return key?.GetValue("LongPathsEnabled") is int enabled && enabled == 1;
+            }
+            catch { return false; }
+        }
+
+        private static string? TryGetShortPath(string path)
+        {
+            try
+            {
+                string query = ToExtendedPath(path);
+                var buffer = new StringBuilder(Math.Max(query.Length + 16, 512));
+                uint length = WindowInterop.GetShortPathName(query, buffer, (uint)buffer.Capacity);
+                if (length >= buffer.Capacity)
+                {
+                    buffer = new StringBuilder((int)length + 1);
+                    length = WindowInterop.GetShortPathName(query, buffer, (uint)buffer.Capacity);
+                }
+                if (length == 0 || length >= buffer.Capacity)
+                    return null;
+                string plain = StripExtendedPrefix(buffer.ToString());
+                return plain.Length > 0 && plain.Length <= MaxLegacyWin32Path ? plain : null;
+            }
+            catch { return null; }
         }
 
         private static bool ContainsControlChar(string value)

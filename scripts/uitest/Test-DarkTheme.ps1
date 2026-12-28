@@ -32,15 +32,15 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path (Split-Path $PSScriptRoot -Parent) 'FileDoCli.ps1')
 Import-Module (Join-Path $PSScriptRoot 'CyrFlip.UiTest.psm1') -Force
 Add-Type -AssemblyName System.Windows.Forms
-New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+New-FileDoDirectory -Path $OutDir -Permanent
 
 $exe = Get-CyrFlipExe -Configuration $Configuration -ExePath $ExePath -Edition modern
 $appKey = 'HKCU:\Software\CyrFlip'
 $personalize = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
-$originalTheme = (Get-ItemProperty $appKey -Name Theme -ErrorAction SilentlyContinue).Theme
-$originalTab = (Get-ItemProperty $appKey -Name SettingsTab -ErrorAction SilentlyContinue).SettingsTab
-$originalPageId = (Get-ItemProperty $appKey -Name SettingsPageId -ErrorAction SilentlyContinue).SettingsPageId
-$originalApps = (Get-ItemProperty $personalize -Name AppsUseLightTheme -ErrorAction SilentlyContinue).AppsUseLightTheme
+$originalTheme = Get-FileDoRegistryValue $appKey Theme
+$originalTab = Get-FileDoRegistryValue $appKey SettingsTab
+$originalPageId = Get-FileDoRegistryValue $appKey SettingsPageId
+$originalApps = Get-FileDoRegistryValue $personalize AppsUseLightTheme
 $wasRunning = Test-CyrFlipRunning
 $profileState = Enter-CyrFlipSettingsProfile
 $results = New-Object System.Collections.Generic.List[object]
@@ -52,13 +52,9 @@ function Judge([string]$name, [string]$path, [string]$expect, [double]$top = 1.0
     "{0,-34} {1,-5} luminance {2,5}  {3}" -f $name, $expect, $lum, $(if ($ok) { 'PASS' } else { 'FAIL' })
 }
 
-function Open-Settings {
+function Open-Settings([int]$PageIndex = -1) {
     # Started with /launcher-settings (see Start-InMode) the app opens the window itself - no mouse.
-    $w = Wait-AppWindow -TimeoutSeconds 15
-    if (-not $w) { throw 'The settings window did not open.' }
-    [void][CyrFlipUi]::SetForegroundWindow($w.Handle)
-    Start-Sleep -Milliseconds 700
-    $w
+    Wait-CyrFlipSettingsWindow -ExpectedPageIndex $PageIndex -TimeoutSeconds 15 -Activate -RequireForeground
 }
 
 function Save-TrayMenu([string]$path) {
@@ -66,7 +62,7 @@ function Save-TrayMenu([string]$path) {
     Invoke-TrayClick -Button Right
     Start-Sleep -Milliseconds 700
     $menu = Get-AppWindows | Where-Object { $before -notcontains $_.Handle -and $_.Height -gt 60 } | Select-Object -First 1
-    if (-not $menu) { Write-Warning 'The tray menu did not open - is the icon in the hidden-icons flyout?'; return $null }
+    if (-not $menu) { throw 'The requested tray menu did not open; the tray capture is unverified.' }
     $shot = Save-WindowShot -Handle $menu.Handle -Path $path
     [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
     Start-Sleep -Milliseconds 300
@@ -92,7 +88,7 @@ try {
                 if ($pageKey) { New-ItemProperty $appKey -Name SettingsPageId -Value $pageKey -PropertyType String -Force | Out-Null }
             }
             Start-InMode $mode
-            $settings = Open-Settings
+            $settings = Open-Settings $pageIndex
             $suffix = if ($pageIndex -ge 0) { "-page$pageIndex" } else { '' }
             $shot = Save-WindowShot -Handle $settings.Handle -Path (Join-Path $OutDir "settings-$mode$suffix.png")
             Judge "settings window ($mode mode$suffix)" $shot.Path $mode
@@ -129,7 +125,7 @@ try {
 }
 finally {
     Stop-CyrFlipApp
-    if (Test-Path -LiteralPath $appKey) {
+    if (Test-FileDoRegistryKey $appKey) {
         if ($null -eq $originalTab) { Remove-ItemProperty $appKey -Name SettingsTab -ErrorAction SilentlyContinue }
         else { New-ItemProperty $appKey -Name SettingsTab -Value $originalTab -PropertyType DWord -Force | Out-Null }
         if ($null -eq $originalPageId) { Remove-ItemProperty $appKey -Name SettingsPageId -ErrorAction SilentlyContinue }

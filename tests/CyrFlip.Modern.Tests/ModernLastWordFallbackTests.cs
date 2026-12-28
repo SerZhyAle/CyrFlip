@@ -35,12 +35,53 @@ namespace CyrFlip.Modern.Tests
                 Assert.False(string.IsNullOrWhiteSpace(group.Caption), language);
                 Assert.False(string.IsNullOrWhiteSpace(toggle.Caption), language);
                 Assert.False(string.IsNullOrWhiteSpace(toggle.Description), language);
+                Assert.DoesNotContain("Off by default", toggle.Description, StringComparison.OrdinalIgnoreCase);
                 Assert.False(toggle.Read!());
 
                 toggle.Write!(true);
                 Assert.True(config.FixLastWordWhenNoSelection);
                 Assert.Equal(SettingsAreas.LastWordFallback, committedArea);
                 Assert.True(toggle.Read!());
+
+                // CYRFLP-0318: the case-flip shortcut row must not repeat the checkbox caption or description.
+                SettingGroup caseGroup = page.Groups!.Single(g => g.Id == "conversions/case");
+                BoolSetting caseToggle = caseGroup.Rows!.OfType<BoolSetting>().Single(r => r.Id == "setting.case-fix-enabled");
+                ShortcutSetting caseChord = caseGroup.Rows!.OfType<ShortcutSetting>().Single(r => r.Id == "setting.case-fix-chord");
+                Assert.NotEqual(caseToggle.Caption, caseChord.Caption);
+                Assert.False(string.IsNullOrWhiteSpace(caseToggle.Description), language);
+                Assert.True(string.IsNullOrEmpty(caseChord.Description), language);
+                Assert.NotNull(caseChord.Keywords);
+                Assert.Contains(caseToggle.Caption, caseChord.Keywords!);
+            }
+        }
+
+        [Fact]
+        public void LastWordFallbackDescriptionOmitsOffByDefaultInAll13Languages()
+        {
+            string key = "When you press a layout-conversion or case-fix shortcut with no selection, CyrFlip selects the single word immediately before the cursor, converts it in place, and restores your clipboard. Manual selections still take priority; terminals, read-only fields, empty fields, and positions right after spaces or punctuation are skipped.";
+            string[] prefixes =
+            {
+                "Off by default",
+                "Выключено по умолчанию",
+                "Вимкнено типово",
+                "Standardmäßig aus",
+                "Disattivato per impostazione predefinita",
+                "Desactivado de forma predeterminada",
+                "Désactivé par défaut",
+                "Desativado por padrão",
+                "معطّل افتراضيًا",
+                "डिफ़ॉल्ट रूप से बंद",
+                "ডিফল্টভাবে বন্ধ",
+                "پہلے سے بند ہے",
+                "默认关闭",
+            };
+            foreach (string language in Localization.Names)
+            {
+                string translated = Localization.Translate(language, key);
+                Assert.False(string.IsNullOrWhiteSpace(translated), language);
+                Assert.NotEqual(key, language == "English" ? "" : translated);
+                foreach (string prefix in prefixes)
+                    Assert.DoesNotContain(prefix, translated, StringComparison.OrdinalIgnoreCase);
             }
         }
     }

@@ -1,5 +1,5 @@
 Field,ID,Type (Type),default,en-us,ru,ar,bn,zh-hans,fr,de,hi,it,pt-br,es,uk,ur
-Description,2,Text,,"CyrFlip is a tray toolkit for your keyboard and desktop. Out of the box it keeps you in the right layout and fixes text typed in the wrong one; everything else is an optional module you switch on when you need it.
+Description,2,Text,,"See your active keyboard layout right at the text caret and fix wrong-layout text with one hotkey. This tray toolkit also fixes CapsLock and captures screen regions; all other modules stay off until you switch them on.
 
 Type in the right layout. A live layout marker sits next to the blinking text caret, so you always know which layout you are about to type in - even in browsers and the VS Code chat box, where most indicators can't reach. The same marker can replace the I-beam mouse cursor and is shown on the tray icon. Each of the 13 curated languages has its own colour, any other Windows layout still gets its two-letter code, and CapsLock adds a thin frame around the marker.
 
@@ -19,7 +19,7 @@ Privacy: CyrFlip uses a keyboard hook and the clipboard only to detect the activ
 
 On your first launch, a five-step welcome tour introduces CyrFlip and offers to open Settings on General for initial setup. Skip or close it to keep the defaults. Updates do not show it again; replay it from About. Start with Windows stays off until you choose it.
 
-On General, export CyrFlip settings to JSON, preview changes before importing, or restore settings before the last import. The three newest snapshots stay locally. The file excludes notes, clipboard history, launcher scenarios, machine paths and Windows system settings. Enabling history or notes and sending selections to another translation server require separate consent.","CyrFlip - набор инструментов в трее для клавиатуры и рабочего стола. Сразу после запуска он следит, чтобы вы печатали в нужной раскладке, и исправляет текст, набранный в неверной; всё остальное - необязательные модули, которые вы включаете, когда они нужны.
+On General, export CyrFlip settings to JSON, preview changes before importing, or restore settings before the last import. The three newest snapshots stay locally. The file excludes notes, clipboard history, launcher scenarios, machine paths and Windows system settings. Enabling history or notes and sending selections to another translation server require separate consent.","Следите за раскладкой прямо у курсора и исправляйте текст в неверной раскладке одной клавишей. Этот набор инструментов также исправляет CapsLock и делает снимок области экрана; остальные модули выключены, пока вы сами их не включите.
 
 Печатать в нужной раскладке. Живой маркер раскладки стоит рядом с мигающей кареткой, поэтому вы всегда знаете, в какой раскладке сейчас начнёте печатать, - даже в браузерах и в поле чата VS Code, куда большинство индикаторов не дотягивается. Тот же маркер может заменить текстовый курсор мыши (I-beam) и показывается на значке в трее. У каждого из 13 популярных языков свой цвет, любая другая раскладка Windows всё равно получает свой двухбуквенный код, а при включённом CapsLock вокруг маркера появляется тонкая рамка.
 
@@ -39,7 +39,7 @@ On General, export CyrFlip settings to JSON, preview changes before importing, o
 
 При первом запуске знакомство из пяти шагов представляет CyrFlip и предлагает открыть общие настройки для первоначальной настройки. Пропустите или закройте его, чтобы оставить значения по умолчанию. Обновления не показывают его снова; повторить можно на странице «О программе». Автозапуск остаётся выключенным, пока вы его не выберете.
 
-На странице «Общие» можно экспортировать настройки CyrFlip в JSON, просмотреть изменения перед импортом и вернуть настройки до импорта. Три последних снимка сохраняются локально. Файл не содержит заметок, истории буфера, сценариев запуска, путей этого компьютера или настроек Windows. Включение записи истории и заметок, а также адрес другого сервера перевода требуют отдельного согласия.","‏CyrFlip مجموعة أدوات في علبة النظام للوحة المفاتيح وسطح المكتب. فور تشغيله يُبقيك في التخطيط الصحيح ويصحّح النص المكتوب بتخطيط خاطئ؛ وكل ما عدا ذلك وحدات اختيارية تفعّلها عندما تحتاج إليها.
+На странице «Общие» можно экспортировать настройки CyrFlip в JSON, просмотреть изменения перед импортом и вернуть настройки до импорта. Три последних снимка сохраняются локально. Файл не содержит заметок, истории буфера, сценариев запуска, путей этого компьютера или настроек Windows. Включение записи истории и заметок, а также адрес другого сервера перевода требуют отдельного согласия.","اعرف تخطيط لوحة المفاتيح النشط بجانب المؤشر وصحّح النص المكتوب بتخطيط خاطئ بضغطة مفتاح واحدة. هذه مجموعة أدوات تصحّح أيضاً ‏CapsLock وتلتقط مناطق الشاشة، وتبقى بقية الوحدات معطَّلة حتى تفعّلها.
 
 اكتب بالتخطيط الصحيح. علامة حية للتخطيط تلازم مؤشر الكتابة الوامض، لتعرف دائمًا بأي تخطيط ستكتب - حتى في المتصفحات وفي مربع محادثة ‏VS Code، حيث لا تصل معظم المؤشرات. ويمكن للعلامة نفسها أن تحل محل مؤشر الفأرة على شكل حرف ‏I، وتظهر كذلك على أيقونة علبة النظام. لكل لغة من اللغات الثلاث عشرة المختارة لونها الخاص، وأي تخطيط ويندوز آخر يحصل مع ذلك على رمزه المكوَّن من حرفين، ويضيف ‏CapsLock إطارًا رفيعًا حول العلامة.
 
@@ -59,7 +59,7 @@ On General, export CyrFlip settings to JSON, preview changes before importing, o
 
 عند التشغيل الأول، تعرّفك جولة ترحيب من خمس خطوات على CyrFlip وتتيح فتح الإعدادات العامة للإعداد الأولي. تخطّها أو أغلقها للاحتفاظ بالقيم الافتراضية. لا تعيد التحديثات عرضها؛ يمكنك إعادتها من صفحة حول. يبقى التشغيل مع Windows معطّلًا حتى تختاره.
 
-في «عام»، صدّر إعدادات CyrFlip إلى JSON، وراجع التغييرات قبل الاستيراد أو استعد الإعدادات السابقة. تبقى أحدث ثلاث نسخ محليًا. لا يشمل الملف الملاحظات وسجل الحافظة وسيناريوهات التشغيل والمسارات المحلية وإعدادات Windows. يتطلب التسجيل وخادم ترجمة آخر موافقة منفصلة.","CyrFlip হলো কীবোর্ড ও ডেস্কটপের জন্য ট্রে টুলকিট। শুরু থেকেই এটি আপনাকে সঠিক লেআউটে রাখে এবং ভুল লেআউটে টাইপ করা লেখা ঠিক করে; বাকি সবকিছু ঐচ্ছিক মডিউল, যা দরকার হলে আপনি চালু করেন।
+في «عام»، صدّر إعدادات CyrFlip إلى JSON، وراجع التغييرات قبل الاستيراد أو استعد الإعدادات السابقة. تبقى أحدث ثلاث نسخ محليًا. لا يشمل الملف الملاحظات وسجل الحافظة وسيناريوهات التشغيل والمسارات المحلية وإعدادات Windows. يتطلب التسجيل وخادم ترجمة آخر موافقة منفصلة.","টেক্সট কার্সরের পাশে সক্রিয় লেআউট দেখুন ও ভুল লেআউটে টাইপ করা লেখা এক কী-তে ঠিক করুন। এই টুলকিট CapsLock ঠিক করে ও স্ক্রিনের অংশ ক্যাপচার করে; বাকি সব মডিউল আপনি চালু না করা পর্যন্ত বন্ধ থাকে।
 
 সঠিক লেআউটে টাইপ করুন। ঝিকমিক করা টেক্সট কার্সরের পাশে একটি সরাসরি লেআউট চিহ্ন বসে থাকে, যাতে আপনি সবসময় জানেন পরের অক্ষরটি কোন লেআউটে উঠবে - ব্রাউজারে এবং VS Code-এর চ্যাট বাক্সেও, যেখানে বেশিরভাগ নির্দেশক পৌঁছাতেই পারে না। একই চিহ্ন মাউসের I-আকৃতির পয়েন্টারের জায়গাও নিতে পারে এবং ট্রে আইকনেও দেখা যায়। বাছাই করা ১৩টি ভাষার প্রত্যেকটির নিজস্ব রং আছে, অন্য যেকোনো উইন্ডোজ লেআউটও নিজের দুই-অক্ষরের কোড পায়, আর CapsLock চালু থাকলে চিহ্নের চারপাশে একটি সরু রেখা যুক্ত হয়।
 
@@ -79,7 +79,7 @@ On General, export CyrFlip settings to JSON, preview changes before importing, o
 
 প্রথম চালু হলে পাঁচ ধাপের স্বাগত পরিচিতি CyrFlip সম্পর্কে জানায় এবং প্রাথমিক সেটআপের জন্য সাধারণ সেটিংস খোলার সুযোগ দেয়। ডিফল্ট রাখতে এড়িয়ে যান বা বন্ধ করুন। আপডেটে এটি আবার দেখায় না; পরিচিতি পৃষ্ঠা থেকে আবার দেখা যায়। Windows-এর সঙ্গে শুরু করা বন্ধ থাকে যতক্ষণ না আপনি সেটি বেছে নেন।
 
-সাধারণ পৃষ্ঠায় CyrFlip সেটিংস JSON-এ রপ্তানি করুন, আমদানির আগে পরিবর্তন দেখুন বা আগের সেটিংস ফিরিয়ে আনুন। সর্বশেষ তিনটি কপি স্থানীয়ভাবে থাকে। নোট, ক্লিপবোর্ড ইতিহাস, লঞ্চার দৃশ্য, স্থানীয় পথ এবং Windows সেটিংস এতে নেই। রেকর্ডিং ও অন্য অনুবাদ সার্ভারের জন্য আলাদা সম্মতি দরকার।","CyrFlip 是托盘里的键盘与桌面工具箱。开箱即用，它让你始终用对布局，并修正用错布局输入的文本；其余一切都是可选模块，需要时再开启。
+সাধারণ পৃষ্ঠায় CyrFlip সেটিংস JSON-এ রপ্তানি করুন, আমদানির আগে পরিবর্তন দেখুন বা আগের সেটিংস ফিরিয়ে আনুন। সর্বশেষ তিনটি কপি স্থানীয়ভাবে থাকে। নোট, ক্লিপবোর্ড ইতিহাস, লঞ্চার দৃশ্য, স্থানীয় পথ এবং Windows সেটিংস এতে নেই। রেকর্ডিং ও অন্য অনুবাদ সার্ভারের জন্য আলাদা সম্মতি দরকার।","在文字光标旁实时查看当前键盘布局，并一键修正用错布局输入的文本。这套工具箱还可修正 CapsLock 并截取屏幕区域；其余模块默认关闭，需要时再开启。
 
 用对布局输入。实时布局标记紧贴闪烁的文字光标，让你随时知道接下来会用哪种布局输入，即使在浏览器和 VS Code 的聊天框里也一样，而大多数指示器都到不了那里。同一个标记还可以替换鼠标的工字形光标，并显示在托盘图标上。13 种精选语言各有自己的颜色，其他任何 Windows 布局也会显示自己的两字母代码，开启 CapsLock 时标记周围会加上一圈细边框。
 
@@ -99,7 +99,7 @@ On General, export CyrFlip settings to JSON, preview changes before importing, o
 
 首次启动时，五步欢迎导览会介绍 CyrFlip，并提供打开常规设置进行初始配置的选项。跳过或关闭即可保留默认值。更新后不会再次自动显示；可从关于页面重新查看。随 Windows 启动保持关闭，直到您主动选择。
 
-在“常规”页面将 CyrFlip 设置导出为 JSON，导入前预览更改，或恢复上次导入前的设置。最近三个快照保存在本地。文件不包含笔记、剪贴板历史、启动方案、本机路径或 Windows 系统设置。启用记录或使用其他翻译服务器需要单独同意。","CyrFlip est une boîte à outils dans la zone de notification pour le clavier et le bureau. Dès l'installation, il vous garde dans la bonne disposition et corrige le texte saisi dans la mauvaise ; tout le reste est un module facultatif que vous activez quand vous en avez besoin.
+在“常规”页面将 CyrFlip 设置导出为 JSON，导入前预览更改，或恢复上次导入前的设置。最近三个快照保存在本地。文件不包含笔记、剪贴板历史、启动方案、本机路径或 Windows 系统设置。启用记录或使用其他翻译服务器需要单独同意。","Voyez votre disposition active près du curseur et corrigez le texte saisi dans la mauvaise d'une touche. Cette boîte à outils corrige aussi CapsLock et capture des zones d'écran ; les autres modules restent désactivés jusqu'à activation.
 
 Tapez dans la bonne disposition. Un repère de disposition en direct se place à côté du curseur de texte clignotant, pour que vous sachiez toujours dans quelle disposition vous allez taper - même dans les navigateurs et dans la zone de discussion de VS Code, où la plupart des indicateurs n'arrivent pas. Le même repère peut remplacer le pointeur en I de la souris et s'affiche sur l'icône de la zone de notification. Chacune des 13 langues retenues a sa propre couleur, toute autre disposition Windows reçoit malgré tout son code de deux lettres, et le Verr. Maj. ajoute un fin cadre autour du repère.
 
@@ -119,7 +119,7 @@ Confidentialité : CyrFlip n'utilise le hook clavier que pour reconnaître ses p
 
 Au premier lancement, une visite de bienvenue en cinq étapes présente CyrFlip et propose d’ouvrir les paramètres généraux pour la configuration initiale. Passez-la ou fermez-la pour garder les valeurs par défaut. Les mises à jour ne la réaffichent pas ; retrouvez-la dans À propos. Le démarrage avec Windows reste désactivé tant que vous ne le choisissez pas.
 
-Dans Général, exportez les paramètres CyrFlip en JSON, vérifiez les modifications avant l’import ou restaurez les paramètres précédents. Les trois copies les plus récentes restent locales. Notes, historique du presse-papiers, scénarios, chemins locaux et paramètres Windows sont exclus. L’enregistrement et un autre serveur de traduction demandent un accord séparé.","CyrFlip ist ein Werkzeugkasten im Infobereich für Tastatur und Desktop. Ab Werk sorgt er dafür, dass Sie im richtigen Layout tippen, und korrigiert Text, der im falschen getippt wurde; alles andere ist ein optionales Modul, das Sie einschalten, wenn Sie es brauchen.
+Dans Général, exportez les paramètres CyrFlip en JSON, vérifiez les modifications avant l’import ou restaurez les paramètres précédents. Les trois copies les plus récentes restent locales. Notes, historique du presse-papiers, scénarios, chemins locaux et paramètres Windows sont exclus. L’enregistrement et un autre serveur de traduction demandent un accord séparé.","Sehen Sie Ihr aktives Layout direkt am Textcursor und korrigieren Sie falsch getippten Text per Taste. Dieser Werkzeugkasten behebt auch CapsLock und erfasst Bildschirmbereiche; alle weiteren Module bleiben aus, bis Sie sie einschalten.
 
 Im richtigen Layout tippen. Eine Live-Layoutmarkierung sitzt direkt neben der blinkenden Schreibmarke, damit Sie immer wissen, in welchem Layout Sie gleich tippen - selbst in Browsern und im Chatfeld von VS Code, wohin die meisten Anzeigen nicht reichen. Dieselbe Markierung kann den Textcursor der Maus ersetzen und erscheint im Symbol im Infobereich. Jede der 13 kuratierten Sprachen hat ihre eigene Farbe, jedes andere Windows-Layout erhält weiterhin sein Zweibuchstaben-Kürzel, und CapsLock fügt einen dünnen Rahmen um die Markierung hinzu.
 
@@ -139,7 +139,7 @@ Datenschutz: CyrFlip nutzt einen Tastaturhook ausschließlich, um seine eigenen 
 
 Beim ersten Start stellt eine Einführung in fünf Schritten CyrFlip vor und bietet an, die allgemeinen Einstellungen zur Ersteinrichtung zu öffnen. Überspringen oder schließen Sie sie, um die Vorgaben zu behalten. Nach Updates erscheint sie nicht erneut; unter „Über“ lässt sie sich wiederholen. Der Windows-Autostart bleibt aus, bis Sie ihn wählen.
 
-Unter Allgemein exportieren Sie CyrFlip-Einstellungen als JSON, prüfen Änderungen vor dem Import oder stellen die Einstellungen vor dem letzten Import wieder her. Die drei neuesten Sicherungen bleiben lokal. Notizen, Zwischenablageverlauf, Startszenarien, Rechnerpfade und Windows-Einstellungen sind ausgeschlossen. Aufzeichnung und ein anderer Übersetzungsserver erfordern eine gesonderte Zustimmung.","CyrFlip कीबोर्ड और डेस्कटॉप के लिए ट्रे टूलकिट है। शुरू से ही यह आपको सही लेआउट में रखता है और गलत लेआउट में टाइप किया गया टेक्स्ट ठीक करता है; बाकी सब वैकल्पिक मॉड्यूल हैं, जिन्हें आप ज़रूरत पड़ने पर चालू करते हैं।
+Unter Allgemein exportieren Sie CyrFlip-Einstellungen als JSON, prüfen Änderungen vor dem Import oder stellen die Einstellungen vor dem letzten Import wieder her. Die drei neuesten Sicherungen bleiben lokal. Notizen, Zwischenablageverlauf, Startszenarien, Rechnerpfade und Windows-Einstellungen sind ausgeschlossen. Aufzeichnung und ein anderer Übersetzungsserver erfordern eine gesonderte Zustimmung.","टेक्स्ट कर्सर के पास सक्रिय लेआउट देखें और गलत लेआउट में टाइप टेक्स्ट एक कुंजी से ठीक करें। यह टूलकिट CapsLock सुधारती है और स्क्रीन के हिस्से कैप्चर करती है; बाकी सभी मॉड्यूल तब तक बंद रहते हैं जब तक आप उन्हें चालू न करें।
 
 सही लेआउट में टाइप करें। टिमटिमाते टेक्स्ट कर्सर के पास एक लाइव लेआउट चिह्न टिका रहता है, ताकि आपको हमेशा पता रहे कि अगला अक्षर किस लेआउट में टाइप होगा - ब्राउज़र और VS Code के चैट बॉक्स में भी, जहाँ अधिकतर संकेतक पहुँच ही नहीं पाते। यही चिह्न माउस के I-आकार वाले पॉइंटर की जगह भी ले सकता है और ट्रे आइकन पर भी दिखता है। चुनी गई 13 भाषाओं में से हर एक का अपना रंग है, बाकी किसी भी विंडोज़ लेआउट को भी उसका दो-अक्षरी कोड मिलता है, और CapsLock चालू होने पर चिह्न के चारों ओर एक पतली रेखा जुड़ जाती है।
 
@@ -159,7 +159,7 @@ Unter Allgemein exportieren Sie CyrFlip-Einstellungen als JSON, prüfen Änderun
 
 पहले लॉन्च पर पाँच चरणों का स्वागत परिचय CyrFlip से परिचित कराता है और शुरुआती सेटअप के लिए सामान्य सेटिंग खोलने का विकल्प देता है। डिफ़ॉल्ट रखने के लिए छोड़ें या बंद करें। अपडेट इसे फिर नहीं दिखाते; परिचय पृष्ठ से दोबारा देखें। Windows के साथ शुरुआत तब तक बंद रहती है जब तक आप उसे चुनें।
 
-सामान्य पृष्ठ पर CyrFlip सेटिंग्स JSON में निर्यात करें, आयात से पहले बदलाव देखें या पिछली सेटिंग्स बहाल करें। तीन नवीनतम प्रतियाँ स्थानीय रहती हैं। नोट्स, क्लिपबोर्ड इतिहास, लॉन्चर परिदृश्य, स्थानीय पथ और Windows सेटिंग्स शामिल नहीं हैं। रिकॉर्डिंग और दूसरे अनुवाद सर्वर के लिए अलग सहमति ज़रूरी है।","CyrFlip è un set di strumenti nell'area di notifica per tastiera e desktop. Appena installato ti mantiene nel layout giusto e corregge il testo digitato in quello sbagliato; tutto il resto è un modulo opzionale da attivare quando ti serve.
+सामान्य पृष्ठ पर CyrFlip सेटिंग्स JSON में निर्यात करें, आयात से पहले बदलाव देखें या पिछली सेटिंग्स बहाल करें। तीन नवीनतम प्रतियाँ स्थानीय रहती हैं। नोट्स, क्लिपबोर्ड इतिहास, लॉन्चर परिदृश्य, स्थानीय पथ और Windows सेटिंग्स शामिल नहीं हैं। रिकॉर्डिंग और दूसरे अनुवाद सर्वर के लिए अलग सहमति ज़रूरी है।","Vedi il layout attivo accanto al cursore e correggi il testo digitato in quello sbagliato con un tasto. Questo set di strumenti corregge anche CapsLock e cattura aree dello schermo; tutti gli altri moduli restano spenti finché non li attivi.
 
 Scrivi nel layout giusto. Un indicatore di layout in tempo reale sta accanto al cursore di testo lampeggiante, così sai sempre in quale layout stai per digitare - anche nei browser e nella casella di chat di VS Code, dove la maggior parte degli indicatori non arriva. Lo stesso contrassegno può sostituire il puntatore a barra del mouse e compare sull'icona nell'area di notifica. Ognuna delle 13 lingue selezionate ha il proprio colore, qualunque altro layout di Windows riceve comunque il suo codice di due lettere, e CapsLock aggiunge una sottile cornice attorno al contrassegno.
 
@@ -179,7 +179,7 @@ Privacy: CyrFlip usa un hook della tastiera solo per riconoscere le proprie scor
 
 Al primo avvio, una guida di cinque passi presenta CyrFlip e propone di aprire le impostazioni generali per la configurazione iniziale. Saltala o chiudila per mantenere i valori predefiniti. Gli aggiornamenti non la mostrano di nuovo; puoi rivederla da Informazioni. L’avvio con Windows resta disattivato finché non lo scegli.
 
-In Generale, esporta le impostazioni CyrFlip in JSON, verifica le modifiche prima di importare o ripristina le impostazioni precedenti. Le tre copie più recenti restano locali. Sono esclusi note, cronologia degli appunti, scenari di avvio, percorsi locali e impostazioni Windows. Registrazione e un altro server di traduzione richiedono un consenso separato.","O CyrFlip é uma caixa de ferramentas na bandeja para o teclado e a área de trabalho. Logo de saída, ele mantém você no layout certo e corrige o texto digitado no layout errado; todo o resto é um módulo opcional que você ativa quando precisar.
+In Generale, esporta le impostazioni CyrFlip in JSON, verifica le modifiche prima di importare o ripristina le impostazioni precedenti. Le tre copie più recenti restano locali. Sono esclusi note, cronologia degli appunti, scenari di avvio, percorsi locali e impostazioni Windows. Registrazione e un altro server di traduzione richiedono un consenso separato.","Veja seu layout ativo junto ao cursor e corrija o texto digitado no layout errado com uma tecla. Esta caixa de ferramentas também corrige CapsLock e captura áreas da tela; os demais módulos ficam desligados até você ativá-los.
 
 Digite no layout certo. Uma marca de layout ao vivo fica ao lado do cursor de texto piscante, para você sempre saber em que layout está prestes a digitar - até nos navegadores e na caixa de chat do VS Code, aonde a maioria dos indicadores não chega. A mesma marca pode substituir o ponteiro de texto do mouse e aparece no ícone da área de notificação. Cada um dos 13 idiomas selecionados tem sua própria cor, qualquer outro layout do Windows ainda recebe seu código de duas letras, e o CapsLock acrescenta uma moldura fina em volta da marca.
 
@@ -199,7 +199,7 @@ Privacidade: o CyrFlip usa um hook de teclado apenas para reconhecer os próprio
 
 Na primeira execução, uma apresentação de cinco etapas mostra o CyrFlip e oferece abrir as configurações gerais para a configuração inicial. Pule ou feche para manter os padrões. As atualizações não a exibem novamente; repita em Sobre. A inicialização com Windows fica desativada até você escolhê-la.
 
-Em Geral, exporte as configurações do CyrFlip para JSON, confira as alterações antes de importar ou restaure as configurações anteriores. As três cópias mais recentes ficam locais. Não inclui notas, histórico da área de transferência, cenários, caminhos locais ou ajustes do Windows. A gravação e outro servidor de tradução exigem consentimento separado.","CyrFlip es una caja de herramientas en la bandeja para el teclado y el escritorio. Nada más instalarlo te mantiene en la distribución correcta y corrige el texto escrito con la equivocada; todo lo demás es un módulo opcional que activas cuando lo necesitas.
+Em Geral, exporte as configurações do CyrFlip para JSON, confira as alterações antes de importar ou restaure as configurações anteriores. As três cópias mais recentes ficam locais. Não inclui notas, histórico da área de transferência, cenários, caminhos locais ou ajustes do Windows. A gravação e outro servidor de tradução exigem consentimento separado.","Ve tu distribución activa junto al cursor y corrige el texto escrito en la incorrecta con una tecla. Esta caja de herramientas también corrige CapsLock y captura regiones de pantalla; los demás módulos siguen desactivados hasta que los actives.
 
 Escribe en la distribución correcta. Una marca de distribución en vivo se sitúa junto al cursor de texto parpadeante, para que siempre sepas en qué distribución vas a escribir - incluso en los navegadores y en el cuadro de chat de VS Code, adonde la mayoría de los indicadores no llega. La misma marca puede sustituir el puntero de texto del ratón y aparece en el icono de la bandeja. Cada uno de los 13 idiomas seleccionados tiene su propio color, cualquier otra distribución de Windows recibe igualmente su código de dos letras, y CapsLock añade un fino marco alrededor de la marca.
 
@@ -219,7 +219,7 @@ Privacidad: CyrFlip usa un hook de teclado solo para reconocer sus propios atajo
 
 En el primer inicio, una bienvenida de cinco pasos presenta CyrFlip y ofrece abrir los ajustes generales para la configuración inicial. Omítela o ciérrala para mantener los valores predeterminados. No vuelve a aparecer tras actualizar; puedes repetirla en Acerca de. El inicio con Windows permanece desactivado hasta que lo elijas.
 
-En General, exporta la configuración de CyrFlip a JSON, revisa los cambios antes de importar o restaura la configuración anterior. Las tres copias más recientes se guardan localmente. No incluye notas, historial del portapapeles, escenarios, rutas locales ni ajustes de Windows. La grabación y otro servidor de traducción requieren consentimiento por separado.","CyrFlip - набір інструментів у треї для клавіатури та робочого столу. Одразу після запуску він стежить, щоб ви друкували в потрібній розкладці, і виправляє текст, набраний у хибній; усе інше - необов'язкові модулі, які ви вмикаєте, коли вони потрібні.
+En General, exporta la configuración de CyrFlip a JSON, revisa los cambios antes de importar o restaura la configuración anterior. Las tres copias más recientes se guardan localmente. No incluye notas, historial del portapapeles, escenarios, rutas locales ni ajustes de Windows. La grabación y otro servidor de traducción requieren consentimiento por separado.","Стежте за розкладкою прямо біля курсора й виправляйте текст у хибній розкладці однією клавішею. Цей набір інструментів також виправляє CapsLock і робить знімок області екрана; решта модулів вимкнена, доки ви їх не ввімкнете.
 
 Друкувати в потрібній розкладці. Живий маркер розкладки стоїть поруч із миготливою кареткою, тож ви завжди знаєте, якою розкладкою зараз почнете друкувати, - навіть у браузерах і в полі чату VS Code, куди більшість індикаторів не дотягується. Той самий маркер може замінити текстовий курсор миші (I-beam) і показується на значку в треї. Кожна з 13 популярних мов має власний колір, будь-яка інша розкладка Windows однаково отримує свій дволітерний код, а за увімкненого CapsLock навколо маркера з'являється тонка рамка.
 
@@ -237,7 +237,7 @@ En General, exporta la configuración de CyrFlip a JSON, revisa los cambios ante
 
 Конфіденційність: CyrFlip використовує перехоплення клавіатури та буфер обміну лише для функцій, які запускаєте ви. Не веде журнал натискань і не відкриває жодного мережевого з'єднання, доки ви не ввімкнете одну з двох необов'язкових функцій: переклад - він звертається лише до сервера Ollama, який ви вказали, типово до вашого ж комп'ютера - або буфер на вашому власному сервері обміну, який надсилає вміст вашого буфера обміну, зашифрований на вашому комп'ютері для ваших же пристроїв, на сервер, на якому ви увійшли в акаунт, і лише після натискання його кнопки. Якщо щось пішло не так, вікно налаштувань збирає логи CyrFlip в один архів і відкриває лист до автора з цим вкладенням. Лист надсилаєте ви самі, а історія буфера обміну до архіву не потрапляє. Відкритий вихідний код: https://github.com/SerZhyAle/CyrFlip
 
-На сторінці «Загальні» можна експортувати налаштування CyrFlip у JSON, переглянути зміни перед імпортом і відновити налаштування до імпорту. Три останні знімки зберігаються локально. Файл не містить нотаток, історії буфера, сценаріїв запуску, шляхів цього комп’ютера чи налаштувань Windows. Увімкнення запису історії й нотаток та адреса іншого сервера перекладу потребують окремої згоди.","‏CyrFlip کی بورڈ اور ڈیسک ٹاپ کے لیے ٹرے ٹول کٹ ہے۔ پہلی بار چلاتے ہی یہ آپ کو درست لے آؤٹ میں رکھتی ہے اور غلط لے آؤٹ میں لکھا متن درست کر دیتی ہے؛ باقی سب کچھ اختیاری ماڈیول ہیں جنہیں آپ ضرورت پڑنے پر چالو کرتے ہیں۔
+На сторінці «Загальні» можна експортувати налаштування CyrFlip у JSON, переглянути зміни перед імпортом і відновити налаштування до імпорту. Три останні знімки зберігаються локально. Файл не містить нотаток, історії буфера, сценаріїв запуску, шляхів цього комп’ютера чи налаштувань Windows. Увімкнення запису історії й нотаток та адреса іншого сервера перекладу потребують окремої згоди.","کرسر کے پاس فعال کی بورڈ لے آؤٹ دیکھیں اور غلط لے آؤٹ میں لکھا متن ایک کلید سے درست کریں۔ یہ ٹول کٹ ‏CapsLock کی درستی اور اسکرین کے حصے کا اسکرین شاٹ بھی لیتی ہے؛ باقی تمام ماڈیول آپ کے فعال کرنے تک بند رہتے ہیں۔
 
 درست لے آؤٹ میں لکھیں۔ ٹمٹماتے ٹیکسٹ کرسر کے ساتھ ایک زندہ لے آؤٹ نشان رہتا ہے، تاکہ آپ کو ہمیشہ معلوم رہے کہ آپ کس لے آؤٹ میں لکھنے والے ہیں - براؤزروں میں بھی اور ‏VS Code کے چیٹ باکس میں بھی، جہاں زیادہ تر اشاریے پہنچ ہی نہیں پاتے۔ یہی نشان ماؤس کے ‏I نما پوائنٹر کی جگہ بھی لے سکتا ہے اور ٹرے آئیکن پر بھی نظر آتا ہے۔ منتخب تیرہ زبانوں میں سے ہر ایک کا اپنا رنگ ہے، کوئی بھی دوسرا ونڈوز لے آؤٹ بھی اپنا دو حرفی کوڈ پاتا ہے، اور ‏CapsLock چالو ہو تو نشان کے گرد ایک باریک کنارہ آ جاتا ہے۔
 
@@ -258,124 +258,124 @@ En General, exporta la configuración de CyrFlip a JSON, revisa los cambios ante
 پہلی بار چلانے پر پانچ مراحل کا تعارفی دورہ CyrFlip سے متعارف کراتا ہے اور ابتدائی ترتیب کے لیے عمومی ترتیبات کھولنے کا اختیار دیتا ہے۔ طے شدہ اقدار برقرار رکھنے کے لیے چھوڑیں یا بند کریں۔ اپ ڈیٹ اسے دوبارہ نہیں دکھاتے؛ تعارف کے صفحے سے دوبارہ دیکھ سکتے ہیں۔ Windows کے ساتھ آغاز بند رہتا ہے جب تک آپ اسے منتخب نہ کریں۔
 
 عام صفحے پر CyrFlip ترتیبات JSON میں برآمد کریں، درآمد سے پہلے تبدیلیاں دیکھیں یا سابقہ ترتیبات بحال کریں۔ تازہ ترین تین نقول مقامی رہتی ہیں۔ نوٹس، کلپ بورڈ تاریخ، لانچر منظرنامے، مقامی راستے اور Windows ترتیبات شامل نہیں ہیں۔ ریکارڈنگ اور دوسرے ترجمہ سرور کے لیے الگ رضامندی درکار ہے۔"
-ReleaseNotes,3,Text,,"This release moves CyrFlip to .NET 10 with the updated settings interface and adds major improvements since 26.1127:
+ReleaseNotes,3,Text,,"What is new since 26.12.16:
 
-- External control (off by default): control CyrFlip from your other devices through your exchange server in both directions, plus the new External control panel to send commands and view answers.
-- Screenshots: redaction blocks, callouts, numbered markers and redo in the annotation editor.
-- Window video recording: record a window or screen region to MP4 or GIF from commands.
-- Clipboard history: direct paste into the active window and filters in the history window.
-- Translator: custom local endpoints and direction presets.
-- Fixing the last typed word: convert just the last word without selecting it first.
-- Timed keep-awake: keep the PC or display awake for a chosen duration.
-- New CLI commands for scripts and agents: read windows, operate controls, arrange windows, send keys and pointer input, and check pictures or layout.","Этот релиз переводит CyrFlip на .NET 10 с обновлённым интерфейсом настроек и добавляет крупные изменения со времени 26.1127:
+- Scheduled file operations (64-bit edition, off by default): copy, move, delete, archive and back up folders on a schedule, with a history of every run.
+- My devices: link your devices once with a QR picture, a link file or a 6-digit code. Linked devices share the clipboard and quick notes and accept commands from each other without asking each time.
+- Quick notes changed on another device now arrive by themselves, and you can sign in to an exchange server with a one-time pairing code.
+- Safer text fixing: a very large picture on the clipboard is no longer lost, and a conversion stops if you switch to another window.
+- Fixing the last typed word takes the whole word, back to the previous space. New installs also switch the layout and CapsLock after a fix.
+- Pause all hotkeys from the tray menu, and use the keypad Enter in shortcuts.
+- Windows stay readable and on screen at large scale, with touch and in High Contrast.
+- For scripts: convert a whole file of lines, manage schedules and read the traffic light.","Что нового после 26.12.16:
 
-- Внешнее управление (по умолчанию выключено): двустороннее управление CyrFlip с других ваших устройств через сервер обмена и новая панель внешнего управления для отправки команд и просмотра ответов.
-- Снимки экрана: замазывание, выноски, нумерованные маркеры и повтор действия (redo) в редакторе разметки.
-- Запись видео окна: запись окна или области экрана в MP4 или GIF по команде.
-- История буфера: прямая вставка в активное окно и фильтры в окне истории.
-- Переводчик: собственные локальные адреса и пресеты направлений.
-- Исправление последнего слова: преобразование последнего набранного слова без выделения.
-- Бодрствование по таймеру: удержание ПК или экрана активным на заданное время.
-- Новые CLI-команды для скриптов и агентов: чтение окон, управление элементами, размещение окон, ввод с клавиатуры и мыши, проверка изображений и раскладки.","ينقل هذا الإصدار CyrFlip إلى .NET 10 مع واجهة الإعدادات المحدّثة ويضيف تحسينات رئيسية منذ 26.1127:
+- Файловые операции по расписанию (64-разрядная версия, по умолчанию выключены): копирование, перемещение, удаление, архивирование и резервное копирование папок с историей каждого запуска.
+- Мои устройства: свяжите устройства один раз QR-кодом, файлом связи или кодом из 6 цифр. Связанные устройства делят буфер и быстрые заметки и принимают команды друг друга без вопросов каждый раз.
+- Быстрые заметки, изменённые на другом устройстве, приходят сами, а войти на сервер обмена можно по одноразовому коду сопряжения.
+- Исправлять текст безопаснее: очень большая картинка в буфере больше не теряется, а преобразование останавливается, если вы перешли в другое окно.
+- Исправление последнего слова берёт слово целиком, до предыдущего пробела. В новых установках после исправления переключаются и раскладка, и CapsLock.
+- Все горячие клавиши можно приостановить из меню трея, а Enter цифрового блока - использовать в сочетаниях.
+- Окна остаются читаемыми и не выходят за экран при крупном масштабе, касании и высокой контрастности.
+- Для скриптов: преобразование целого файла строк, управление расписаниями и чтение светофора.","الجديد منذ 26.12.16:
 
-- التحكم الخارجي (معطّل افتراضياً): تحكّم في CyrFlip من أجهزتك الأخرى عبر خادم التبادل في الاتجاهين، مع لوحة التحكم الخارجي الجديدة لإرسال الأوامر وعرض الردود.
-- لقطات الشاشة: حجب البيانات، الشروح، العلامات المرقمة والإعادة في محرر التعليقات.
-- تسجيل فيديو النافذة: تسجيل نافذة أو منطقة من الشاشة بصيغة MP4 أو GIF عبر الأوامر.
-- سجل الحافظة: اللصق المباشر في النافذة النشطة وفلاتر في نافذة السجل.
-- المترجم: نقاط نهاية محلية مخصصة وإعدادات مسبقة للاتجاهات.
-- إصلاح آخر كلمة مكتوبة دون الحاجة إلى تحديدها أولاً.
-- إبقاء الجهاز أو الشاشة مستيقظاً لمدة زمنية محددة.
-- أوامر CLI جديدة للسكربتات والوكلاء: قراءة النوافذ، تشغيل عناصر التحكم، ترتيب النوافذ، إدخال المفاتيح والمؤشر، وفحص الصور والتخطيط.","এই রিলিজটি CyrFlip-কে আপডেট করা সেটিংস ইন্টারফেসসহ .NET 10-এ নিয়ে এসেছে এবং 26.1127-এর পর থেকে বড় উন্নতি যোগ করেছে:
+- عمليات الملفات المجدولة (إصدار 64 بت، معطّلة افتراضياً): نسخ المجلدات ونقلها وحذفها وأرشفتها ونسخها احتياطياً وفق جدول، مع سجل لكل تشغيل.
+- أجهزتي: اربط أجهزتك مرة واحدة برمز QR أو ملف ربط أو رمز من 6 أرقام. تتشارك الأجهزة المرتبطة الحافظة والملاحظات السريعة وتقبل الأوامر من بعضها دون سؤال في كل مرة.
+- تصل الملاحظات السريعة التي تغيّرت على جهاز آخر من تلقاء نفسها، ويمكنك تسجيل الدخول إلى خادم التبادل برمز اقتران لمرة واحدة.
+- تصحيح أكثر أماناً للنص: لم تعد الصورة الكبيرة جداً في الحافظة تضيع، ويتوقف التحويل إذا انتقلت إلى نافذة أخرى.
+- تصحيح آخر كلمة يشمل الكلمة كاملة حتى المسافة السابقة. وفي التثبيتات الجديدة يتبدّل التخطيط وCapsLock أيضاً بعد التصحيح.
+- أوقف كل الاختصارات مؤقتاً من قائمة علبة النظام، واستخدم مفتاح Enter في لوحة الأرقام ضمن الاختصارات.
+- تبقى النوافذ مقروءة وداخل الشاشة عند التكبير ومع اللمس وفي التباين العالي.
+- للسكربتات: تحويل ملف كامل من الأسطر وإدارة الجداول وقراءة إشارة المرور.","26.12.16-এর পর যা নতুন:
 
-- বাহ্যিক নিয়ন্ত্রণ (ডিফল্টভাবে বন্ধ): এক্সচেঞ্জ সার্ভারের মাধ্যমে দুই দিকেই আপনার অন্য ডিভাইস থেকে CyrFlip নিয়ন্ত্রণ, এবং কমান্ড পাঠানো ও উত্তর দেখার নতুন প্যানেল।
-- স্ক্রিনশট: অ্যানোটেশন এডিটরে গোপন অংশ ঢাকা, কলআউট, নম্বরযুক্ত মার্কার এবং রিডু।
-- উইন্ডো ভিডিও রেকর্ডিং: কমান্ডের মাধ্যমে উইন্ডো বা স্ক্রিনের অংশ MP4 বা GIF হিসেবে রেকর্ড করা।
-- ক্লিপবোর্ড ইতিহাস: সক্রিয় উইন্ডোতে সরাসরি পেস্ট এবং ইতিহাস উইন্ডোতে ফিল্টার।
-- অনুবাদক: কাস্টম লোকাল এন্ডপয়েন্ট এবং অনুবাদ দিকের প্রিসেট।
-- শেষ টাইপ করা শব্দ ঠিক করা: আগে নির্বাচন না করেই শেষ শব্দটি রূপান্তর।
-- সময়-নির্ধারিত জাগ্রত রাখা: নির্ধারিত সময়ের জন্য পিসি বা স্ক্রিন জাগ্রত রাখা।
-- স্ক্রিপ্ট ও এজেন্টের জন্য নতুন CLI কমান্ড: উইন্ডো পড়া, কন্ট্রোল চালানো, উইন্ডো সাজানো, কী ও পয়েন্টার ইনপুট এবং ছবি বা লেআউট যাচাই।","此版本将 CyrFlip 迁移到 .NET 10 并带来更新的设置界面，同时包含自 26.1127 以来的主要改进：
+- নির্ধারিত ফাইল অপারেশন (64-বিট সংস্করণ, ডিফল্টভাবে বন্ধ): সময়সূচি অনুযায়ী ফোল্ডার কপি, সরানো, মুছে ফেলা, আর্কাইভ ও ব্যাকআপ, সঙ্গে প্রতিটি রানের ইতিহাস।
+- আমার ডিভাইসগুলো: QR ছবি, লিঙ্ক ফাইল বা 6 সংখ্যার কোড দিয়ে একবার ডিভাইস যুক্ত করুন। যুক্ত ডিভাইসগুলো ক্লিপবোর্ড ও দ্রুত নোট ভাগ করে এবং প্রতিবার না জিজ্ঞেস করে একে অপরের কমান্ড নেয়।
+- অন্য ডিভাইসে বদলানো দ্রুত নোট এখন নিজে থেকেই আসে, আর এককালীন জোড়া লাগানোর কোড দিয়ে এক্সচেঞ্জ সার্ভারে সাইন ইন করা যায়।
+- আরও নিরাপদ লেখা সংশোধন: ক্লিপবোর্ডের খুব বড় ছবি আর হারায় না, এবং অন্য উইন্ডোতে গেলে রূপান্তর থেমে যায়।
+- শেষ শব্দ ঠিক করা এখন আগের স্পেস পর্যন্ত পুরো শব্দ নেয়। নতুন ইনস্টলে সংশোধনের পর লেআউট ও CapsLock-ও বদলায়।
+- ট্রে মেনু থেকে সব হটকী থামান, আর শর্টকাটে নামপ্যাডের Enter ব্যবহার করুন।
+- বড় স্কেল, টাচ ও হাই কনট্রাস্টে উইন্ডো পাঠযোগ্য থাকে এবং স্ক্রিনের বাইরে যায় না।
+- স্ক্রিপ্টের জন্য: লাইনের পুরো ফাইল রূপান্তর, সময়সূচি পরিচালনা এবং ট্র্যাফিক লাইট পড়া।","自 26.12.16 以来的新内容：
 
-- 外部控制（默认关闭）：通过交换服务器从您的其他设备双向控制 CyrFlip，并新增外部控制面板以发送命令和查看回复。
-- 屏幕截图：标注编辑器新增遮罩涂抹、标注框、编号标记和重做功能。
-- 窗口录像：通过命令将窗口或屏幕区域录制为 MP4 或 GIF。
-- 剪贴板历史：支持直接粘贴到当前活动窗口，并在历史窗口中新增筛选器。
-- 翻译器：支持自定义本地端点和翻译方向预设。
-- 修复最后输入的单词：无需先选中即可直接转换最后一个词。
-- 定时防休眠：在指定时长内保持电脑或屏幕唤醒。
-- 面向脚本和代理的新增 CLI 命令：读取窗口、操作控件、排列窗口、发送键盘与指针输入，以及图像和布局检查。","Cette version fait passer CyrFlip à .NET 10 avec l'interface des paramètres mise à jour et apporte de grandes améliorations depuis la 26.1127 :
+- 计划的文件操作（64 位版本，默认关闭）：按计划复制、移动、删除、归档和备份文件夹，并保留每次运行的历史记录。
+- 我的设备：用二维码、关联文件或 6 位数字代码一次性关联您的设备。已关联的设备共享剪贴板和快速笔记，并接受彼此的命令，无需每次询问。
+- 在其他设备上修改的快速笔记现在会自动到达；您还可以使用一次性配对码登录交换服务器。
+- 更安全的文本修正：剪贴板中的超大图片不再丢失；如果您切换到其他窗口，转换会停止。
+- 修正最后输入的单词时会处理整个单词，直到前一个空格。新安装在修正后还会切换键盘布局和 CapsLock。
+- 可从托盘菜单暂停所有快捷键，并可在快捷键中使用数字小键盘的 Enter。
+- 在大比例缩放、触控和高对比度下，窗口保持清晰且不会超出屏幕。
+- 面向脚本：转换整个文本行文件、管理计划以及读取指示灯。","Nouveautés depuis la 26.12.16 :
 
-- Contrôle externe (désactivé par défaut) : pilotez CyrFlip dans les deux sens depuis vos autres appareils via votre serveur d'échange, avec le nouveau panneau dédié pour envoyer des commandes et voir les réponses.
-- Captures d'écran : masquage, bulles, marqueurs numérotés et rétablissement dans l'éditeur d'annotations.
-- Enregistrement vidéo de fenêtre : enregistrez une fenêtre ou une zone en MP4 ou GIF par commande.
-- Historique du presse-papiers : collage direct dans la fenêtre active et filtres dans la fenêtre d'historique.
-- Traducteur : points de terminaison locaux personnalisés et préréglages de directions.
-- Correction du dernier mot saisi sans le sélectionner au préalable.
-- Maintien en éveil temporisé pour le PC ou l'écran pendant une durée choisie.
-- Nouvelles commandes CLI pour scripts et agents : lire les fenêtres, actionner les contrôles, disposer les fenêtres, envoyer touches et pointeur, et vérifier images et disposition.","Diese Version bringt CyrFlip auf .NET 10 mit der überarbeiteten Einstellungsoberfläche und enthält wichtige Neuerungen seit 26.1127:
+- Opérations de fichiers planifiées (édition 64 bits, désactivées par défaut) : copier, déplacer, supprimer, archiver et sauvegarder des dossiers selon un planning, avec l'historique de chaque exécution.
+- Mes appareils : associez vos appareils une seule fois par QR code, fichier d'association ou code à 6 chiffres. Ils partagent le presse-papiers et les notes rapides et acceptent leurs commandes sans demander à chaque fois.
+- Les notes rapides modifiées sur un autre appareil arrivent d'elles-mêmes, et un code d'association à usage unique permet de se connecter à un serveur d'échange.
+- Correction plus sûre : une très grande image du presse-papiers n'est plus perdue, et la conversion s'arrête si vous changez de fenêtre.
+- La correction du dernier mot prend le mot entier, jusqu'à l'espace précédent. Les nouvelles installations changent aussi la disposition et CapsLock après une correction.
+- Suspendez tous les raccourcis depuis le menu de la zone de notification et utilisez Entrée du pavé numérique.
+- Les fenêtres restent lisibles et à l'écran à grande échelle, au toucher et en contraste élevé.
+- Pour les scripts : convertir un fichier de lignes entier, gérer les plannings et lire le feu tricolore.","Neu seit 26.12.16:
 
-- Externe Steuerung (standardmäßig aus): CyrFlip über Ihren Austauschserver bidirektional von anderen Geräten steuern, plus das neue Steuerungsfeld zum Senden von Befehlen und Anzeigen der Antworten.
-- Bildschirmfotos: Schwärzung, Sprechblasen, nummerierte Markierungen und Wiederholen im Editor.
-- Fenster-Videoaufnahme: Ein Fenster oder einen Bereich per Befehl als MP4 oder GIF aufnehmen.
-- Zwischenablageverlauf: Direktes Einfügen ins aktive Fenster und Filter im Verlaufsfenster.
-- Übersetzer: Eigene lokale Endpunkte und Richtungsvorgaben.
-- Letztes getipptes Wort korrigieren, ohne es vorher zu markieren.
-- Zeitgesteuertes Wachhalten für PC oder Bildschirm für eine gewählte Dauer.
-- Neue CLI-Befehle für Skripte und Agenten: Fenster auslesen, Steuerelemente bedienen, Fenster anordnen, Tasten- und Zeigereingaben sowie Bild- und Layoutprüfungen.","यह रिलीज़ अपडेट किए गए सेटिंग्स इंटरफ़ेस के साथ CyrFlip को .NET 10 पर लाता है और 26.1127 के बाद से प्रमुख सुधार जोड़ता है:
+- Geplante Dateivorgänge (64-Bit-Version, standardmäßig aus): Ordner nach Zeitplan kopieren, verschieben, löschen, archivieren und sichern, mit Verlauf jeder Ausführung.
+- Meine Geräte: Verknüpfen Sie Ihre Geräte einmal per QR-Bild, Verknüpfungsdatei oder 6-stelligem Code. Sie teilen Zwischenablage und Schnellnotizen und nehmen Befehle voneinander an, ohne jedes Mal zu fragen.
+- Auf einem anderen Gerät geänderte Schnellnotizen kommen von selbst an, und die Anmeldung am Austauschserver geht auch mit einem einmaligen Kopplungscode.
+- Sicherere Textkorrektur: Ein sehr großes Bild in der Zwischenablage geht nicht mehr verloren, und die Umwandlung stoppt, wenn Sie das Fenster wechseln.
+- Die Korrektur des letzten Wortes nimmt das ganze Wort bis zum vorigen Leerzeichen. Neue Installationen stellen danach auch Layout und CapsLock um.
+- Alle Tastenkürzel im Infobereich-Menü pausieren und die Enter-Taste des Ziffernblocks in Kürzeln nutzen.
+- Fenster bleiben bei großer Skalierung, Touch und hohem Kontrast lesbar und auf dem Bildschirm.
+- Für Skripte: eine ganze Datei mit Zeilen umwandeln, Zeitpläne verwalten und die Ampel lesen.","26.12.16 के बाद नया:
 
-- बाहरी नियंत्रण (डिफ़ॉल्ट रूप से बंद): अपने एक्सचेंज सर्वर के ज़रिए अन्य डिवाइस से दोनों दिशाओं में CyrFlip नियंत्रित करें, साथ ही कमांड भेजने और उत्तर देखने का नया पैनल।
-- स्क्रीनशॉट: एनोटेशन एडिटर में रिडैक्शन, कॉलआउट, क्रमांकित मार्कर और रीडू।
-- विंडो वीडियो रिकॉर्डिंग: कमांड से विंडो या स्क्रीन क्षेत्र को MP4 या GIF में रिकॉर्ड करें।
-- क्लिपबोर्ड इतिहास: सक्रिय विंडो में सीधा पेस्ट और इतिहास विंडो में फ़िल्टर।
-- अनुवादक: कस्टम लोकल एंडपॉइंट और दिशा प्रीसेट।
-- अंतिम टाइप किए गए शब्द को बिना पहले चुने सुधारना।
-- तय समय तक पीसी या स्क्रीन को जगाए रखने का टाइमर।
-- स्क्रिप्ट और एजेंटों के लिए नए CLI कमांड: विंडो पढ़ना, नियंत्रण चलाना, विंडो व्यवस्थित करना, कुंजी और पॉइंटर इनपुट, तथा चित्र व लेआउट जांच।","Questa versione porta CyrFlip a .NET 10 con l'interfaccia delle impostazioni aggiornata e introduce importanti novità dalla 26.1127:
+- निर्धारित फ़ाइल कार्य (64-बिट संस्करण, डिफ़ॉल्ट रूप से बंद): समय-सारणी पर फ़ोल्डर कॉपी करें, ले जाएँ, हटाएँ, संग्रहित करें और बैकअप लें, हर रन के इतिहास के साथ।
+- मेरे डिवाइस: QR चित्र, लिंक फ़ाइल या 6 अंकों के कोड से अपने डिवाइस एक बार जोड़ें। जुड़े डिवाइस क्लिपबोर्ड और त्वरित नोट्स साझा करते हैं और हर बार पूछे बिना एक-दूसरे के कमांड स्वीकार करते हैं।
+- दूसरे डिवाइस पर बदले गए त्वरित नोट्स अब अपने आप आते हैं, और एक बार के पेयरिंग कोड से एक्सचेंज सर्वर में साइन इन किया जा सकता है।
+- सुरक्षित टेक्स्ट सुधार: क्लिपबोर्ड की बहुत बड़ी तस्वीर अब नहीं खोती, और दूसरी विंडो पर जाने पर रूपांतरण रुक जाता है।
+- अंतिम शब्द का सुधार पिछले स्पेस तक पूरा शब्द लेता है। नए इंस्टॉल में सुधार के बाद लेआउट और CapsLock भी बदलते हैं।
+- ट्रे मेनू से सभी हॉटकी रोकें, और शॉर्टकट में कीपैड का Enter इस्तेमाल करें।
+- बड़े स्केल, टच और हाई कंट्रास्ट में विंडो पढ़ने योग्य और स्क्रीन के भीतर रहती हैं।
+- स्क्रिप्ट के लिए: पंक्तियों की पूरी फ़ाइल बदलना, समय-सारणी प्रबंधित करना और ट्रैफ़िक लाइट पढ़ना।","Novità dalla 26.12.16:
 
-- Controllo esterno (disattivato per impostazione predefinita): controlla CyrFlip dai tuoi altri dispositivi tramite il server di scambio in entrambe le direzioni, con il nuovo pannello per inviare comandi e vedere le risposte.
-- Catture schermo: oscuramento, fumetti, indicatori numerati e ripristina nell'editor.
-- Registrazione video finestra: registra una finestra o un'area dello schermo in MP4 o GIF tramite comando.
-- Cronologia appunti: incolla diretta nella finestra attiva e filtri nella finestra della cronologia.
-- Traduttore: endpoint locali personalizzati e preset delle direzioni.
-- Correzione dell'ultima parola digitata senza doverla prima selezionare.
-- Sospensione bloccata a tempo per PC o schermo per una durata scelta.
-- Nuovi comandi CLI per script e agenti: lettura finestre, uso dei controlli, disposizione finestre, invio tasti e puntatore, controlli di immagini e layout.","Esta versão leva o CyrFlip ao .NET 10 com a interface de configurações atualizada e traz melhorias importantes desde a 26.1127:
+- Operazioni sui file pianificate (edizione a 64 bit, disattivate per impostazione predefinita): copia, sposta, elimina, archivia ed esegui il backup delle cartelle secondo una pianificazione, con la cronologia di ogni esecuzione.
+- I miei dispositivi: collega i dispositivi una sola volta con un codice QR, un file di collegamento o un codice di 6 cifre. Condividono appunti e note rapide e accettano i comandi l'uno dell'altro senza chiedere ogni volta.
+- Le note rapide modificate su un altro dispositivo arrivano da sole e puoi accedere a un server di scambio con un codice di abbinamento monouso.
+- Correzione più sicura: un'immagine molto grande negli appunti non va più persa e la conversione si ferma se passi a un'altra finestra.
+- La correzione dell'ultima parola prende la parola intera, fino allo spazio precedente. Le nuove installazioni cambiano anche layout e CapsLock dopo la correzione.
+- Sospendi tutti i tasti rapidi dal menu dell'area di notifica e usa Invio del tastierino numerico.
+- Le finestre restano leggibili e sullo schermo con scala grande, tocco e contrasto elevato.
+- Per gli script: converti un intero file di righe, gestisci le pianificazioni e leggi il semaforo.","Novidades desde a 26.12.16:
 
-- Controle externo (desativado por padrão): controle o CyrFlip a partir de seus outros dispositivos pelo servidor de troca nos dois sentidos, além do novo painel para enviar comandos e ver respostas.
-- Capturas de tela: ocultação, balões de chamada, marcadores numerados e refazer no editor de anotações.
-- Gravação de vídeo de janela: grave uma janela ou região da tela em MP4 ou GIF por comando.
-- Histórico da área de transferência: colagem direta na janela ativa e filtros na janela do histórico.
-- Tradutor: endpoints locais personalizados e predefinições de direção.
-- Correção da última palavra digitada sem precisar selecioná-la antes.
-- Manter ativo temporizado para o PC ou a tela por uma duração escolhida.
-- Novos comandos CLI para scripts e agentes: ler janelas, operar controles, organizar janelas, enviar teclas e ponteiro e verificar imagens ou layout.","Esta versión lleva CyrFlip a .NET 10 con la interfaz de configuración actualizada e incorpora mejoras importantes desde la 26.1127:
+- Operações de arquivos agendadas (edição de 64 bits, desativadas por padrão): copie, mova, exclua, arquive e faça backup de pastas conforme um agendamento, com o histórico de cada execução.
+- Meus dispositivos: vincule seus dispositivos uma única vez com um código QR, um arquivo de vínculo ou um código de 6 dígitos. Eles compartilham a área de transferência e as notas rápidas e aceitam comandos uns dos outros sem perguntar toda vez.
+- As notas rápidas alteradas em outro dispositivo chegam sozinhas, e você pode entrar em um servidor de troca com um código de pareamento de uso único.
+- Correção mais segura: uma imagem muito grande na área de transferência não se perde mais, e a conversão para se você mudar de janela.
+- A correção da última palavra pega a palavra inteira, até o espaço anterior. Novas instalações também trocam o layout e o CapsLock após a correção.
+- Pause todas as teclas de atalho pelo menu da bandeja e use o Enter do teclado numérico.
+- As janelas continuam legíveis e dentro da tela em escala grande, com toque e em alto contraste.
+- Para scripts: converta um arquivo inteiro de linhas, gerencie agendamentos e leia o semáforo.","Novedades desde la 26.12.16:
 
-- Control externo (desactivado por defecto): controla CyrFlip desde tus otros dispositivos a través de tu servidor de intercambio en ambos sentidos, además del nuevo panel para enviar comandos y ver respuestas.
-- Capturas de pantalla: ocultación, llamadas, marcadores numerados y rehacer en el editor de anotaciones.
-- Grabación de vídeo de ventana: graba una ventana o región de la pantalla en MP4 o GIF mediante comandos.
-- Historial del portapapeles: pegado directo en la ventana activa y filtros en la ventana del historial.
-- Traductor: puntos de conexión locales personalizados y preajustes de dirección.
-- Corrección de la última palabra escrita sin tener que seleccionarla antes.
-- Mantener despierto con temporizador para el PC o la pantalla durante un tiempo elegido.
-- Nuevos comandos CLI para scripts y agentes: leer ventanas, operar controles, organizar ventanas, enviar teclas y puntero, y comprobar imágenes o distribución.","Цей реліз переводить CyrFlip на .NET 10 з оновленим інтерфейсом налаштувань і додає великі зміни з часу 26.1127:
+- Operaciones de archivos programadas (edición de 64 bits, desactivadas por defecto): copia, mueve, elimina, archiva y respalda carpetas según una programación, con el historial de cada ejecución.
+- Mis dispositivos: vincula tus dispositivos una sola vez con un código QR, un archivo de vínculo o un código de 6 dígitos. Comparten el portapapeles y las notas rápidas y aceptan órdenes entre sí sin preguntar cada vez.
+- Las notas rápidas cambiadas en otro dispositivo llegan solas, y puedes iniciar sesión en un servidor de intercambio con un código de vinculación de un solo uso.
+- Corrección más segura: una imagen muy grande del portapapeles ya no se pierde, y la conversión se detiene si cambias de ventana.
+- La corrección de la última palabra toma la palabra entera, hasta el espacio anterior. Las instalaciones nuevas también cambian la distribución y CapsLock tras corregir.
+- Pausa todos los atajos de teclado desde el menú de la bandeja y usa Intro del teclado numérico.
+- Las ventanas siguen legibles y dentro de la pantalla con escala grande, con uso táctil y en contraste alto.
+- Para scripts: convierte un archivo entero de líneas, gestiona programaciones y lee el semáforo.","Що нового після 26.12.16:
 
-- Зовнішнє керування (типово вимкнено): двостороннє керування CyrFlip з інших ваших пристроїв через сервер обміну та нова панель зовнішнього керування для надсилання команд і перегляду відповідей.
-- Знімки екрана: приховування, виноски, нумеровані маркери та повтор дії (redo) у редакторі розмітки.
-- Запис відео вікна: запис вікна або області екрана в MP4 чи GIF за командою.
-- Історія буфера: пряма вставка в активне вікно й фільтри у вікні історії.
-- Перекладач: власні локальні адреси та набори напрямків.
-- Виправлення останнього слова: перетворення останнього набраного слова без виділення.
-- Бадьорість за таймером: утримання ПК чи екрана активним на заданий час.
-- Нові CLI-команди для скриптів і агентів: читання вікон, керування елементами, розташування вікон, введення з клавіатури та миші, перевірка зображень і розкладки.","یہ ریلیز اپڈیٹ کردہ ترتیبات کے انٹرفیس کے ساتھ CyrFlip کو .NET 10 پر منتقل کرتی ہے اور 26.1127 کے بعد سے اہم اضافے لاتی ہے:
+- Файлові операції за розкладом (64-розрядна версія, типово вимкнені): копіювання, переміщення, видалення, архівування та резервне копіювання тек з історією кожного запуску.
+- Мої пристрої: пов'яжіть пристрої один раз QR-кодом, файлом зв'язку або кодом із 6 цифр. Пов'язані пристрої ділять буфер і швидкі нотатки та приймають команди один одного без запитань щоразу.
+- Швидкі нотатки, змінені на іншому пристрої, приходять самі, а увійти на сервер обміну можна за одноразовим кодом сполучення.
+- Виправляти текст безпечніше: дуже велике зображення в буфері більше не губиться, а перетворення зупиняється, якщо ви перейшли в інше вікно.
+- Виправлення останнього слова бере слово цілком, до попереднього пробілу. У нових встановленнях після виправлення перемикаються і розкладка, і CapsLock.
+- Усі гарячі клавіші можна призупинити з меню трея, а Enter цифрового блока - використовувати в сполученнях.
+- Вікна лишаються читабельними й не виходять за екран за великого масштабу, дотику та високої контрастності.
+- Для скриптів: перетворення цілого файлу рядків, керування розкладами та читання світлофора.","26.12.16 کے بعد نیا:
 
-- بیرونی کنٹرول (ابتدائی طور پر بند): اپنے ایکسچینج سرور کے ذریعے دوسرے آلات سے دونوں سمتوں میں CyrFlip کو کنٹرول کریں، اور کمانڈ بھیجنے و جوابات دیکھنے کے لیے نیا پینل۔
-- اسکرین شاٹس: اینوٹیشن ایڈیٹر میں چھپانا، کال آؤٹس، نمبر والے مارکرز اور ری ڈو۔
-- ونڈو ویڈیو ریکارڈنگ: کمانڈ کے ذریعے ونڈو یا اسکرین کے حصے کو MP4 یا GIF میں ریکارڈ کریں۔
-- کلپ بورڈ ہسٹری: فعال ونڈو میں براہِ راست پیسٹ اور ہسٹری ونڈو میں فلٹرز۔
-- مترجم: حسبِ ضرورت مقامی اینڈپوائنٹس اور سمتوں کے پری سیٹس۔
-- آخری ٹائپ کیا گیا لفظ منتخب کیے بغیر درست کرنا۔
-- مقررہ وقت تک پی سی یا اسکرین کو بیدار رکھنے کا ٹائمر۔
-- اسکرپٹس اور ایجنٹس کے لیے نئی CLI کمانڈز: ونڈوز پڑھنا، کنٹرول چلانا، ونڈوز ترتیب دینا، کلیدیں اور پوائنٹر بھیجنا، اور تصاویر یا لے آؤٹ جانچنا۔"
+- شیڈول شدہ فائل آپریشنز (64 بٹ ایڈیشن، ابتدائی طور پر بند): شیڈول کے مطابق فولڈرز کاپی، منتقل، حذف، آرکائیو اور بیک اپ کریں، ہر بار چلنے کی تاریخ کے ساتھ۔
+- میرے آلات: QR تصویر، لنک فائل یا 6 ہندسوں کے کوڈ سے اپنے آلات ایک بار جوڑیں۔ منسلک آلات کلپ بورڈ اور فوری نوٹس شیئر کرتے ہیں اور ہر بار پوچھے بغیر ایک دوسرے کی کمانڈز قبول کرتے ہیں۔
+- دوسرے آلے پر بدلے گئے فوری نوٹس اب خود آ جاتے ہیں، اور ایک بار کے جوڑا بنانے کے کوڈ سے ایکسچینج سرور میں سائن ان کیا جا سکتا ہے۔
+- زیادہ محفوظ متن کی درستی: کلپ بورڈ کی بہت بڑی تصویر اب ضائع نہیں ہوتی، اور دوسری ونڈو پر جانے سے تبدیلی رک جاتی ہے۔
+- آخری لفظ کی درستی پچھلی خالی جگہ تک پورا لفظ لیتی ہے۔ نئی تنصیبات میں درستی کے بعد لے آؤٹ اور CapsLock بھی بدلتے ہیں۔
+- ٹرے مینو سے تمام ہاٹ کیز روکیں، اور شارٹ کٹس میں نمبر پیڈ کا Enter استعمال کریں۔
+- بڑے پیمانے، ٹچ اور ہائی کنٹراسٹ میں ونڈوز پڑھنے کے قابل اور اسکرین کے اندر رہتی ہیں۔
+- اسکرپٹس کے لیے: سطروں کی پوری فائل تبدیل کرنا، شیڈول سنبھالنا اور ٹریفک لائٹ پڑھنا۔"
 Title,4,Text,,CyrFlip,CyrFlip,CyrFlip,CyrFlip,CyrFlip,CyrFlip,CyrFlip,CyrFlip,CyrFlip,CyrFlip,CyrFlip,CyrFlip,CyrFlip
 ShortTitle,5,Text,,,,,,,,,,,,,,
 SortTitle,6,Text,,,,,,,,,,,,,,

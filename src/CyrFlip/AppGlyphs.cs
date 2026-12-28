@@ -10,6 +10,7 @@ namespace CyrFlip
     {
         public const string Settings = "app.settings";
         public const string Info = "app.info";
+        public const string OpenExternal = "nav.open-external";
         public const string Translate = "action.translate";
         public const string Search = "action.search";
         public const string Pin = "action.pin";
@@ -52,9 +53,11 @@ namespace CyrFlip
         // nav.collapse - the glyph names the action a click performs). Both records are rtl: fixed.
         public const string Expand = "nav.expand";
         public const string Collapse = "nav.collapse";
+        // The vocabulary's "opens a short list of choices" - the quick notes' "Transfer..." opens one.
+        public const string Dropdown = "nav.dropdown";
         // The command buttons' own meanings (WINDOWS-UI section 11 item 1): the verb of the caption, the
-        // vocabulary's record for it. A button whose verb has no record waits for one (the quick notes'
-        // "Transfer..." - PROPOSAL-2026-10-11-cyrflip-button-meanings), it never borrows a neighbour's.
+        // vocabulary's record for it. A button whose verb has no record waits for one, it never borrows a
+        // neighbour's.
         public const string Confirm = "action.confirm";
         public const string Cancel = "action.cancel";
         public const string Add = "action.add";

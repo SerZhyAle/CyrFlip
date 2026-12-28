@@ -5,6 +5,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using Microsoft.Win32;
+using Sza.ClipboardGuard;
 
 namespace CyrFlip.Modern.Tests
 {
@@ -18,6 +19,8 @@ namespace CyrFlip.Modern.Tests
             LogFolder = Path.Combine(Path.GetTempPath(), "CyrFlipModernTests", "diagnostics-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(LogFolder);
             DiagnosticLog.OverrideFolder = LogFolder;
+            // CYRFLP-0581: a test never starts the FileDO installed on this PC; FileEngineOpsTests bring a fake one.
+            Environment.SetEnvironmentVariable("CYRFLIP_FILEDO_DISABLE", "1");
             AppDomain.CurrentDomain.ProcessExit += (_, _) =>
             {
                 try { Directory.Delete(LogFolder, recursive: true); } catch { }
@@ -95,14 +98,14 @@ namespace CyrFlip.Modern.Tests
         public uint Sequence() => SequenceNumber;
         public bool IsAvailable(uint format) => format != 0 && _formats.ContainsKey(format);
 
-        public ClipboardRead Read(uint format, int maxBytes, out byte[]? data)
+        public ClipboardReadStatus Read(uint format, int maxBytes, out byte[]? data)
         {
             data = null;
-            if (!_formats.TryGetValue(format, out byte[]? stored)) return ClipboardRead.Failed;
-            if (stored == null || stored.Length == 0) return ClipboardRead.Empty;
-            if (stored.Length > maxBytes) return ClipboardRead.TooLarge;
+            if (!_formats.TryGetValue(format, out byte[]? stored)) return ClipboardReadStatus.Failed;
+            if (stored == null || stored.Length == 0) return ClipboardReadStatus.Empty;
+            if (stored.Length > maxBytes) return ClipboardReadStatus.TooLarge;
             data = (byte[])stored.Clone();
-            return ClipboardRead.Ok;
+            return ClipboardReadStatus.Ok;
         }
     }
 

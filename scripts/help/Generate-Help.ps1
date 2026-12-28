@@ -9,11 +9,12 @@ param(
     [ValidateSet('modern','legacy')][string]$Edition = 'modern'
 )
 $ErrorActionPreference = 'Stop'
+$repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+. (Join-Path $repo 'scripts\FileDoCli.ps1')
 if ($Edition -eq 'modern') {
-    $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
     $modernTestsProj = Join-Path $repo 'tests\CyrFlip.Modern.Tests\CyrFlip.Modern.Tests.csproj'
     $builtDll = Join-Path $repo "tests\CyrFlip.Modern.Tests\bin\$Configuration\net10.0-windows\CyrFlip.Modern.Tests.dll"
-    if (-not (Test-Path -LiteralPath $builtDll)) {
+    if ((Test-FileDoPaths -Path @($builtDll))[$builtDll] -eq 'none') {
         Write-Error "Modern test assembly not found: $builtDll. Build CyrFlip.Modern.Tests in $Configuration first."
         exit 1
     }
@@ -43,11 +44,9 @@ if ($PSVersionTable.PSEdition -eq 'Core') {
     & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -STA -ExecutionPolicy Bypass -File $PSCommandPath -Configuration $Configuration -Locale $Locale -Surface $Surface -Edition legacy
     exit $LASTEXITCODE
 }
-$repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-. (Join-Path $repo 'scripts\FileDoCli.ps1')
 $built = Join-Path $repo "tests\CyrFlip.Tests\bin\$Configuration\net48"
 $staging = Join-Path $repo ("dist/help-renderer/" + [guid]::NewGuid().ToString("N"))
-New-Item -ItemType Directory -Path $staging -Force | Out-Null
+New-FileDoDirectory -Path $staging -Permanent
 Copy-FileDoItem -Source $built -Destination $staging -Replace -Permanent
 $assembly = Join-Path $staging "CyrFlip.Tests.dll"
 try {

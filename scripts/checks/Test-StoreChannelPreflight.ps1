@@ -35,7 +35,7 @@ function Assert-Case([string] $Name, [bool] $Condition, [string] $Detail = '') {
     if (-not $Condition) { Add-CheckFinding -Severity fail -Name $Name -Reason $Detail }
 }
 
-if (-not (Test-Path -LiteralPath $caller)) {
+if ((Test-FileDoPaths -Path @($caller))[$caller] -eq 'none') {
     Add-CheckFinding -Severity fail -Name 'caller-missing' -Reason 'publishing\msix\Invoke-StoreChannelPreflight.ps1 does not exist.'
     Complete-Check
 }
@@ -46,7 +46,7 @@ $findShared = & { . $caller; ${function:Find-SharedPreflight} }
 $msixOf = & { . $caller; ${function:Get-MsixVersion} }
 
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ('CyrFlip-storepf-' + [Guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $tmp -Force | Out-Null
+New-FileDoDirectory -Path $tmp -Permanent
 $savedEnv = @{
     PluginRoot = $env:CLAUDE_PLUGIN_ROOT
     Expiry     = $env:CYRFLIP_STORE_CREDENTIAL_EXPIRY
@@ -59,9 +59,16 @@ function Invoke-Caller([hashtable] $Params) {
     return [pscustomobject]@{ Code = [int]$global:LASTEXITCODE; Lines = @($out | Where-Object { $_.Trim() }) }
 }
 
+function Read-Raw([string] $Path) { (Read-FileDoFiles -Path @($Path) -As Raw)[$Path] }
+
+# The bytes of Set-Content -Encoding UTF8: a trailing newline, and a BOM under Windows PowerShell 5.1.
+function Set-Utf8([string] $Path, [string] $Value) {
+    Write-FileDoText -Path $Path -Content ($Value + [Environment]::NewLine) -Bom:($PSVersionTable.PSVersion.Major -lt 6)
+}
+
 function New-Fixture([string] $Name, [string] $Body) {
     $dir = Join-Path $tmp $Name
-    New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    New-FileDoDirectory -Path $dir -Permanent
     $header = @'
 [CmdletBinding()]
 param([string]$StoreId, [Parameter(Mandatory)][string]$ProductName, [string]$PackageVersion, [string]$Package,
@@ -70,18 +77,18 @@ $seen = @{}; foreach ($k in $PSBoundParameters.Keys) { $seen[$k] = $PSBoundParam
 $seen | ConvertTo-Json -Compress | Set-Content -LiteralPath (Join-Path $PSScriptRoot 'args.json')
 '@
     $path = Join-Path $dir 'Store-Preflight.ps1'
-    Set-Content -LiteralPath $path -Value ($header + "`n" + $Body) -Encoding UTF8
+    Set-Utf8 $path ($header + "`n" + $Body)
     return $path
 }
 
 function Read-Evidence([string] $Path) {
-    if (-not (Test-Path -LiteralPath $Path)) { return @() }
-    return @(Get-Content -LiteralPath $Path | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json })
+    if ((Test-FileDoPaths -Path @($Path))[$Path] -eq 'none') { return @() }
+    return @((Read-FileDoFiles -Path @($Path) -As ContentLines)[$Path] | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json })
 }
 
 try {
     $fixtureIdentity = Join-Path $tmp 'identity.json'
-    Set-Content -LiteralPath $fixtureIdentity -Value '{"StoreId":"ABCDEFGHIJKL"}' -Encoding UTF8
+    Set-Utf8 $fixtureIdentity '{"StoreId":"ABCDEFGHIJKL"}'
     $env:CYRFLIP_STORE_CREDENTIAL_EXPIRY = $null
     $evidenceKeys = 'checkedAt,exit,mode,msixVersion,product,storeId'
 
@@ -90,7 +97,7 @@ try {
     $evidence = Join-Path $tmp 'evidence.jsonl'
     $r = Invoke-Caller @{ Version = '26.11.12.1000'; IdentityFile = $fixtureIdentity; PreflightScript = $ok; EvidenceFile = $evidence }
     Assert-Case 'A1-exit-ready' ($r.Code -eq 0) "expected exit 0, got $($r.Code)"
-    $seen = Get-Content -LiteralPath (Join-Path (Split-Path $ok) 'args.json') -Raw | ConvertFrom-Json
+    $seen = Read-Raw (Join-Path (Split-Path $ok) 'args.json') | ConvertFrom-Json
     Assert-Case 'A1-msix-version' ($seen.PackageVersion -eq '26.1112.1000.0') "PackageVersion was '$($seen.PackageVersion)'"
     Assert-Case 'A1-identity-passed' ($seen.IdentityFile -eq $fixtureIdentity) 'the identity file was not handed to the shared script'
     Assert-Case 'A1-name-passed' ($seen.ProductName -eq 'CyrFlip') 'the product name was not handed over'
@@ -101,7 +108,7 @@ try {
     if ($rec.Count -eq 1) {
         Assert-Case 'A1-evidence-keys' ((($rec[0].PSObject.Properties.Name | Sort-Object) -join ',') -eq $evidenceKeys) "keys: $(($rec[0].PSObject.Properties.Name | Sort-Object) -join ',')"
         Assert-Case 'A1-evidence-values' ($rec[0].mode -eq 'ready' -and $rec[0].exit -eq 0 -and $rec[0].storeId -eq 'ABCDEFGHIJKL' -and $rec[0].msixVersion -eq '26.1112.1000.0' -and $rec[0].product -eq 'CyrFlip') 'evidence values differ from the run'
-        Assert-Case 'A1-evidence-no-cli-text' (-not ((Get-Content -LiteralPath $evidence -Raw) -match 'fixture')) 'text from the shared script reached the record'
+        Assert-Case 'A1-evidence-no-cli-text' (-not ((Read-Raw $evidence) -match 'fixture')) 'text from the shared script reached the record'
     }
 
     $refused = New-Fixture 'refused' 'Write-Output "CyrFlip: pending or non-published submission; stop."; exit 1'
@@ -131,24 +138,25 @@ try {
 
     $env:CYRFLIP_STORE_CREDENTIAL_EXPIRY = '2031-02-03'
     $null = Invoke-Caller @{ Version = '26.11.12.1000'; IdentityFile = $fixtureIdentity; PreflightScript = $ok }
-    $seen = Get-Content -LiteralPath (Join-Path (Split-Path $ok) 'args.json') -Raw | ConvertFrom-Json
+    $seen = Read-Raw (Join-Path (Split-Path $ok) 'args.json') | ConvertFrom-Json
     Assert-Case 'A8-expiry-from-env' ($seen.CredentialExpiry -eq '2031-02-03') "CredentialExpiry was '$($seen.CredentialExpiry)'"
     $null = Invoke-Caller @{ Version = '26.11.12.1000'; IdentityFile = $fixtureIdentity; PreflightScript = $ok; CredentialExpiry = '2032-04-05' }
-    $seen = Get-Content -LiteralPath (Join-Path (Split-Path $ok) 'args.json') -Raw | ConvertFrom-Json
+    $seen = Read-Raw (Join-Path (Split-Path $ok) 'args.json') | ConvertFrom-Json
     Assert-Case 'A8-expiry-parameter-wins' ($seen.CredentialExpiry -eq '2032-04-05') "CredentialExpiry was '$($seen.CredentialExpiry)'"
     $env:CYRFLIP_STORE_CREDENTIAL_EXPIRY = $null
     $null = Invoke-Caller @{ Version = '26.11.12.1000'; IdentityFile = $fixtureIdentity; PreflightScript = $ok }
-    $seen = Get-Content -LiteralPath (Join-Path (Split-Path $ok) 'args.json') -Raw | ConvertFrom-Json
+    $seen = Read-Raw (Join-Path (Split-Path $ok) 'args.json') | ConvertFrom-Json
     Assert-Case 'A8-no-expiry-no-argument' (-not ($seen.PSObject.Properties.Name -contains 'CredentialExpiry')) 'an expiry was passed although none is recorded'
 
-    $r = Invoke-Caller @{ Version = '26.13.40.9999'; IdentityFile = $fixtureIdentity; PreflightScript = $ok; EvidenceFile = (Join-Path $tmp 'never.jsonl') }
-    Assert-Case 'A9-bad-version' ($r.Code -eq 1 -and -not (Test-Path -LiteralPath (Join-Path $tmp 'never.jsonl'))) "code $($r.Code); a malformed version must stop before anything is asked or recorded"
+    $neverJsonl = Join-Path $tmp 'never.jsonl'
+    $r = Invoke-Caller @{ Version = '26.13.40.9999'; IdentityFile = $fixtureIdentity; PreflightScript = $ok; EvidenceFile = $neverJsonl }
+    Assert-Case 'A9-bad-version' ($r.Code -eq 1 -and ((Test-FileDoPaths -Path @($neverJsonl))[$neverJsonl] -eq 'none')) "code $($r.Code); a malformed version must stop before anything is asked or recorded"
 
     Assert-Case 'A10-remap' ((& $msixOf '26.10.21.1750') -eq '26.1021.1750.0' -and (& $msixOf '26.1.5.0905') -eq '26.105.905.0' -and (& $msixOf '26.12.31.2359') -eq '26.1231.2359.0') 'the MSIX version remap changed'
 
     $root = Join-Path $tmp 'plugin-root'
-    New-Item -ItemType Directory -Path (Join-Path $root 'tools') -Force | Out-Null
-    Set-Content -LiteralPath (Join-Path $root 'tools\Store-Preflight.ps1') -Value 'exit 0' -Encoding UTF8
+    New-FileDoDirectory -Path (Join-Path $root 'tools') -Permanent
+    Set-Utf8 (Join-Path $root 'tools\Store-Preflight.ps1') 'exit 0'
     $env:CLAUDE_PLUGIN_ROOT = $root
     Assert-Case 'A11-locator-plugin-root-first' ((& $findShared) -eq (Join-Path $root 'tools\Store-Preflight.ps1')) 'CLAUDE_PLUGIN_ROOT was not preferred'
     $env:CLAUDE_PLUGIN_ROOT = (Join-Path $tmp 'no-such-root')
@@ -223,7 +231,7 @@ try {
 
         Remove-Item -LiteralPath Function:\msstore
         $emptyBin = Join-Path $tmp 'empty-bin'
-        New-Item -ItemType Directory -Path $emptyBin -Force | Out-Null
+        New-FileDoDirectory -Path $emptyBin -Permanent
         $env:PATH = $emptyBin
         try { $r = & $run '26.11.12.1000' } finally { $env:PATH = $savedEnv.Path }
         Assert-Case 'B8-no-cli-is-manual' ($r.Code -eq 2 -and $r.Lines.Count -eq 1 -and $r.Lines[0] -match 'Store step is manual') "code $($r.Code): $($r.Lines -join ' | ')"
@@ -233,17 +241,20 @@ try {
         $badKeys = @($rows | Where-Object { (($_.PSObject.Properties.Name | Sort-Object) -join ',') -ne $evidenceKeys }).Count
         Assert-Case 'B9-evidence-keys' ($badKeys -eq 0) 'an evidence line carries a key beyond the six the caller sets'
         Assert-Case 'B9-evidence-modes' ((($rows | ForEach-Object { $_.mode }) -join ',') -eq 'ready,refused,refused,refused,manual,manual,manual') "modes: $((($rows | ForEach-Object { $_.mode }) -join ','))"
-        $recordText = Get-Content -LiteralPath $evidenceB -Raw
+        $recordText = Read-Raw $evidenceB
         Assert-Case 'B9-evidence-no-submission-data' (-not ($recordText -match '1152921504000000000|Submission 15|CyrFlip\.msix|SellerId')) 'a Store response field reached the record'
     }
 
     # ---- C. static -----------------------------------------------------------------------------------------
-    $build = Get-Content -LiteralPath (Join-Path $RepoRoot 'publishing\msix\build-msix.ps1') -Raw
-    $callerText = Get-Content -LiteralPath $caller -Raw
+    $buildPath = Join-Path $RepoRoot 'publishing\msix\build-msix.ps1'
+    $releasePath = Join-Path $RepoRoot 'release.ps1'
+    $static = Read-FileDoFiles -Path @($buildPath, $caller, $releasePath) -As Raw
+    $build = $static[$buildPath]
+    $callerText = $static[$caller]
     $formula = '"$yy.$($m*100+$d).$hhmm.0"'
     Assert-Case 'C1-remap-same-formula' ($build.Contains($formula) -and $callerText.Contains($formula)) 'build-msix.ps1 and Invoke-StoreChannelPreflight.ps1 no longer share the MSIX version formula'
 
-    $release = Get-Content -LiteralPath (Join-Path $RepoRoot 'release.ps1') -Raw
+    $release = $static[$releasePath]
     $call = $release.IndexOf('publishing\msix\Invoke-StoreChannelPreflight.ps1')
     $tag = $release.IndexOf('Tag + push')
     Assert-Case 'C2-before-the-tag' ($call -gt 0 -and $tag -gt $call) 'release.ps1 does not call the Store channel preflight before the tag step'

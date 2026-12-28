@@ -16,13 +16,19 @@ $ErrorActionPreference = 'Stop'
 $ScriptDir = $PSScriptRoot
 $ToolsDir = Split-Path -Parent $ScriptDir
 $RepoRoot = Split-Path -Parent $ToolsDir
+. (Join-Path $ToolsDir 'FileDoCli.ps1')
 
 Import-Module (Join-Path $ScriptDir 'CheckVerdict.psm1') -Force
 
 Set-CheckSubject 'placement-registry'
 
 $jsonlPath = Join-Path $ScriptDir 'check-placement.jsonl'
-if (-not (Test-Path $jsonlPath)) {
+$buildPs1 = Join-Path $RepoRoot 'build.ps1'
+$ciYml = Join-Path $RepoRoot '.github\workflows\ci.yml'
+$releasePs1 = Join-Path $RepoRoot 'release.ps1'
+$releaseYml = Join-Path $RepoRoot '.github\workflows\release.yml'
+$initialExists = Test-FileDoPaths -Path @($jsonlPath, $buildPs1, $ciYml, $releasePs1, $releaseYml)
+if ($initialExists[$jsonlPath] -eq 'none') {
     Add-CheckFinding -Severity fail -Name 'registry-file-missing' -Reason "check-placement.jsonl not found at $jsonlPath"
     Complete-Check
 }
@@ -32,11 +38,26 @@ $localClasses = @('per-change-local', 'ci', 'release-preflight', 'release-tag', 
 $canonicalClasses = @('per-change', 'agent-closure', 'build', 'release', 'hand-run')
 $validClasses = @($localClasses + $canonicalClasses)
 
+$readPaths = [System.Collections.Generic.List[string]]::new()
+$readPaths.Add($jsonlPath)
+foreach ($rp in @($buildPs1, $ciYml, $releasePs1, $releaseYml)) {
+    if ($initialExists[$rp] -ne 'none') { $readPaths.Add($rp) }
+}
+$fileBytes = Read-FileDoFiles -Path $readPaths.ToArray() -As Bytes
+$contentEncoding = if ($PSVersionTable.PSVersion.Major -ge 6) { [Text.Encoding]::UTF8 } else { [Text.Encoding]::Default }
+$jsonlLines = ConvertFrom-FileDoBytes -Bytes $fileBytes[$jsonlPath] -As ContentLines -Encoding $contentEncoding
+$runnerTexts = @{}
+foreach ($rp in @($buildPs1, $ciYml, $releasePs1, $releaseYml)) {
+    if ($fileBytes.ContainsKey($rp)) {
+        $runnerTexts[$rp] = ConvertFrom-FileDoBytes -Bytes $fileBytes[$rp] -As Text -Encoding ([Text.Encoding]::UTF8)
+    }
+}
+
 $policyRecord = $null
 $records = [System.Collections.Generic.List[pscustomobject]]::new()
 $lineNo = 0
 
-foreach ($line in Get-Content $jsonlPath) {
+foreach ($line in $jsonlLines) {
     $lineNo++
     $trimmed = $line.Trim()
     if (-not $trimmed -or $trimmed.StartsWith('#')) { continue }
@@ -105,11 +126,6 @@ else {
 }
 
 # --- 1. Forward check: verify runners only invoke declared checks with proper class ---
-$buildPs1 = Join-Path $RepoRoot 'build.ps1'
-$ciYml = Join-Path $RepoRoot '.github\workflows\ci.yml'
-$releasePs1 = Join-Path $RepoRoot 'release.ps1'
-$releaseYml = Join-Path $RepoRoot '.github\workflows\release.yml'
-
 $runnerFiles = [ordered]@{
     'per-change-local'   = $buildPs1
     'ci'                 = $ciYml
@@ -132,8 +148,8 @@ function Get-RecordClasses([string]$checkName) {
 $checkScriptPattern = '(?:scripts[/\\](?:checks|site|help|cli|audit|uitest|release)[/\\](?:Test-|Audit-|Measure-|Save-|Get-|Render-)[^''"`\s)]+\.ps1|scripts[/\\]Assert-TestRun\.ps1|publishing[/\\]msix[/\\](?:render-listing-mirrors|build-store-listing-csv)\.ps1)'
 foreach ($runnerClass in $runnerFiles.Keys) {
     $runnerPath = $runnerFiles[$runnerClass]
-    if (-not (Test-Path $runnerPath)) { continue }
-    $runnerContent = [System.IO.File]::ReadAllText($runnerPath)
+    if ($initialExists[$runnerPath] -eq 'none') { continue }
+    $runnerContent = $runnerTexts[$runnerPath]
     $invoked = @([regex]::Matches($runnerContent, $checkScriptPattern) | ForEach-Object { $_.Value -replace '\\', '/' } | Select-Object -Unique)
     foreach ($inv in $invoked) {
         $declaredClasses = Get-RecordClasses $inv
@@ -148,14 +164,40 @@ foreach ($runnerClass in $runnerFiles.Keys) {
 }
 
 # --- 1b. Rule 2 CI trigger filter check: no path-filter exclusion hiding tests ---
-if (Test-Path $ciYml) {
-    $ciText = [System.IO.File]::ReadAllText($ciYml)
+if ($initialExists[$ciYml] -ne 'none') {
+    $ciText = $runnerTexts[$ciYml]
     if ($ciText -match '(?m)^\s*(paths|paths-ignore)\s*:') {
         Add-CheckFinding -Severity fail -Name 'ci-path-filter-present' -Reason 'ci.yml declares a paths/paths-ignore filter; CHECK-PLACEMENT rule 2 requires verifying no excluded path hides DocumentationQualityTests or TrustPageTests.'
     }
 }
 
 # --- 2. Backward check: verify every declared runner check is actually referenced in its runner ---
+$opRootPaths = [System.Collections.Generic.List[string]]::new()
+$opRootSeen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+foreach ($record in $records) {
+    $recClasses = if ($record.class -is [System.Array]) { @($record.class) } else { @($record.class) }
+    if ($recClasses -contains 'operator-typed') {
+        $pRoot = Join-Path $RepoRoot $record.check
+        if ($opRootSeen.Add($pRoot)) { $opRootPaths.Add($pRoot) }
+    }
+}
+$opRootExists = if ($opRootPaths.Count -gt 0) { Test-FileDoPaths -Path $opRootPaths.ToArray() } else { @{} }
+$opFallbackPaths = [System.Collections.Generic.List[string]]::new()
+$opFallbackSeen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+foreach ($record in $records) {
+    $recClasses = if ($record.class -is [System.Array]) { @($record.class) } else { @($record.class) }
+    if ($recClasses -contains 'operator-typed') {
+        $pRoot = Join-Path $RepoRoot $record.check
+        if ($opRootExists[$pRoot] -eq 'none') {
+            foreach ($baseDir in @($ScriptDir, $ToolsDir)) {
+                $pAlt = Join-Path $baseDir $record.check
+                if ($opFallbackSeen.Add($pAlt)) { $opFallbackPaths.Add($pAlt) }
+            }
+        }
+    }
+}
+$opFallbackExists = if ($opFallbackPaths.Count -gt 0) { Test-FileDoPaths -Path $opFallbackPaths.ToArray() } else { @{} }
+
 foreach ($record in $records) {
     $classes = if ($record.class -is [System.Array]) { @($record.class) } else { @($record.class) }
     $check = $record.check
@@ -163,18 +205,21 @@ foreach ($record in $records) {
     foreach ($class in $classes) {
         if ($class -eq 'operator-typed' -or $class -eq 'hand-run') {
             if ($class -eq 'operator-typed') {
-                $scriptPath = Join-Path $RepoRoot $check
-                if (-not (Test-Path $scriptPath)) { $scriptPath = Join-Path $ScriptDir $check }
-                if (-not (Test-Path $scriptPath)) { $scriptPath = Join-Path $ToolsDir $check }
-                if (-not (Test-Path $scriptPath)) {
+                $pRoot = Join-Path $RepoRoot $check
+                $foundOp = ($opRootExists[$pRoot] -ne 'none')
+                if (-not $foundOp) {
+                    $foundOp = ($opFallbackExists[(Join-Path $ScriptDir $check)] -ne 'none') -or
+                        ($opFallbackExists[(Join-Path $ToolsDir $check)] -ne 'none')
+                }
+                if (-not $foundOp) {
                     Add-CheckFinding -Severity fail -Name "missing-operator-check-$check" -Reason "Operator check file does not exist: $check"
                 }
             }
         }
         elseif ($runnerFiles.Contains($class)) {
             $runnerPath = $runnerFiles[$class]
-            if (Test-Path $runnerPath) {
-                $runnerContent = [System.IO.File]::ReadAllText($runnerPath)
+            if ($initialExists[$runnerPath] -ne 'none') {
+                $runnerContent = $runnerTexts[$runnerPath]
                 $checkLeaf = Split-Path $check -Leaf
                 $checkBase = [System.IO.Path]::GetFileNameWithoutExtension($check)
                 $found = ($runnerContent.Contains($check) -or $runnerContent.Contains($checkLeaf) -or $runnerContent.Contains($checkBase))
@@ -187,14 +232,14 @@ foreach ($record in $records) {
 }
 
 # --- 3. Strictness check: find all uitest and check scripts and ensure each is in the registry ---
-$allScripts = @(Get-ChildItem (Join-Path $RepoRoot 'scripts') -Recurse -File -Filter '*.ps1' |
-    Where-Object { $_.Name -like 'Test-*.ps1' -or $_.Name -like 'Audit-*.ps1' -or $_.Name -like 'Measure-*.ps1' -or $_.Name -like 'Save-*.ps1' -or $_.Name -like 'Get-*.ps1' -or $_.Name -like '*-Check.ps1' -or $_.Name -like 'Assert-*.ps1' })
+$allScripts = @(Get-FileDoList -Path (Join-Path $RepoRoot 'scripts') -Name '*.ps1' -Type file -Recurse |
+    Where-Object { $_.name -like 'Test-*.ps1' -or $_.name -like 'Audit-*.ps1' -or $_.name -like 'Measure-*.ps1' -or $_.name -like 'Save-*.ps1' -or $_.name -like 'Get-*.ps1' -or $_.name -like '*-Check.ps1' -or $_.name -like 'Assert-*.ps1' })
 
 $registeredChecks = @($records | ForEach-Object { $_.check })
 
 foreach ($scriptFile in $allScripts) {
-    $rel = ($scriptFile.FullName.Substring($RepoRoot.Length)).TrimStart('\', '/') -replace '\\', '/'
-    $leaf = $scriptFile.Name
+    $rel = ($scriptFile.fullPath.Substring($RepoRoot.Length)).TrimStart('\', '/') -replace '\\', '/'
+    $leaf = $scriptFile.name
     $isRegistered = ($registeredChecks -contains $rel) -or ($registeredChecks -contains $leaf)
     if (-not $isRegistered) {
         Add-CheckFinding -Severity fail -Name "undeclared-check-$rel" -Reason "Script '$rel' is not declared in check-placement.jsonl (strictest class violation)"

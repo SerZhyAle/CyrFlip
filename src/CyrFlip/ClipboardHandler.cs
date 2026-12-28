@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Threading;
+using Sza.ClipboardGuard;
 using static CyrFlip.WindowInterop;
 
 namespace CyrFlip
@@ -27,6 +28,7 @@ namespace CyrFlip
         private const int VK_C = 0x43;
         private const int VK_V = 0x56;
         private const int VK_LEFT = 0x25;
+        private const int VK_HOME = 0x24;
         private const int VK_RIGHT = 0x27;
         private const int VK_DELETE = 0x2E;
 
@@ -123,9 +125,9 @@ namespace CyrFlip
             public uint Sequence { get; }
 
             /// <summary>
-            /// The clipboard held something that could not be read - another process kept it locked, or
-            /// its owner failed to render a format. A flip must not go ahead: it would overwrite content
-            /// it has no copy of (FP-5).
+            /// The clipboard held something that could not be backed up - another process kept it locked,
+            /// its owner failed to render the text, or a content format is over its cap. A flip must not
+            /// go ahead: it would overwrite content it has no copy of (FP-5, CYRFLP-0456).
             /// </summary>
             public bool Unreadable { get; }
 
@@ -180,16 +182,16 @@ namespace CyrFlip
         }
 
         /// <summary>
-        /// Cap on a backed-up image. Beyond it the picture is left to its fate rather than copied
-        /// through memory twice on every flip - the old behaviour for every non-text format, now the
-        /// exception rather than the rule.
+        /// Cap on a backed-up image, so a flip never carries a huge scan through memory twice. Over it
+        /// the backup is unreadable and the flip is refused (CYRFLP-0456): going ahead emptied the
+        /// clipboard and left nothing to hand the picture back from.
         /// </summary>
         internal const int MaxBackupImageBytes = 64 * 1024 * 1024;
 
         /// <summary>
-        /// Cap on backed-up text (S0032 FP2-5). Unlike an image, text over it is not dropped but makes
-        /// the backup unreadable - the flip is refused with its balloon rather than destroying a
-        /// clipboard it holds no copy of. 64 MB of UTF-16 is 32 million characters.
+        /// Cap on backed-up text (S0032 FP2-5). Text over it makes the backup unreadable - the flip is
+        /// refused with its balloon rather than destroying a clipboard it holds no copy of. 64 MB of
+        /// UTF-16 is 32 million characters.
         /// </summary>
         internal const int MaxBackupTextBytes = 64 * 1024 * 1024;
 
@@ -199,21 +201,31 @@ namespace CyrFlip
         /// <summary>
         /// Cap on a backed-up file list (S0066 L-10 / LK-3b-09): the one content format that used to
         /// be read at any size, where text and image stop at 64 MB - a 300 000-file Explorer copy
-        /// meant 60 MB of large-object-heap on every chord, selected or not. Over it the list is
-        /// skipped like an oversized picture, never fatal: the clipboard keeps its files.
+        /// meant 60 MB of large-object-heap on every chord, selected or not. Over it the flip is
+        /// refused like an oversized picture (CYRFLP-0456): the clipboard keeps its files.
         /// </summary>
         internal const int MaxBackupFilesBytes = 64 * 1024 * 1024;
 
         private readonly IClipboardReader _reader;
         private readonly Action<IList<KeyStroke>> _send;
+        private readonly Func<IntPtr> _foreground;
+        private readonly Func<IntPtr, bool> _isReadOnlyTarget;
 
-        public ClipboardHandler() : this(Win32Clipboard.Reader, KeyInjection.Send) { }
+        public ClipboardHandler()
+            : this(Win32Clipboard.Reader, KeyInjection.Send, GetForegroundWindow, LastWordFallback.IsReadOnlyTarget) { }
 
         /// <summary>The seams: the clipboard the backup reads and the keyboard every synthesized key goes to.</summary>
         internal ClipboardHandler(IClipboardReader reader, Action<IList<KeyStroke>> send)
+            : this(reader, send, () => IntPtr.Zero, _ => false) { }
+
+        /// <summary>Full seam for unit tests: clipboard reader, key sender, foreground lookup, and read-only target check.</summary>
+        internal ClipboardHandler(IClipboardReader reader, Action<IList<KeyStroke>> send,
+            Func<IntPtr> foreground, Func<IntPtr, bool> isReadOnlyTarget)
         {
             _reader = reader;
             _send = send;
+            _foreground = foreground;
+            _isReadOnlyTarget = isReadOnlyTarget;
         }
 
         /// <summary>
@@ -230,7 +242,7 @@ namespace CyrFlip
         {
             if (profile == null || !profile.IsUsable) return FlipResult.Failed;
 
-            bool reverse = KeyboardLayoutConverter.IsActiveLayout(GetForegroundWindow(), profile.TargetKlid);
+            bool reverse = KeyboardLayoutConverter.IsActiveLayout(_foreground(), profile.TargetKlid);
             string from = reverse ? profile.TargetKlid : profile.SourceKlid;
             string to = reverse ? profile.SourceKlid : profile.TargetKlid;
             // The converted text is in the target layout's language, and that is the locale an ANSI-only
@@ -251,8 +263,8 @@ namespace CyrFlip
         /// is now on screen. The exact analogue of switchLayoutAfter, which likewise sets the layout
         /// the text now reads in rather than merely changing it.
         /// </param>
-        public FlipResult FlipCase(bool syncCapsAfter = false, bool fixLastWordFallback = false)
-            => Run(CaseFlipEngine.Flip, syncCapsAfter: syncCapsAfter, fixLastWordFallback: fixLastWordFallback); // same language: keep the selection's own locale
+        public FlipResult FlipCase(bool syncCapsAfter = false, bool fixLastWordFallback = false, IntPtr expected = default)
+            => Run(CaseFlipEngine.Flip, syncCapsAfter: syncCapsAfter, fixLastWordFallback: fixLastWordFallback, expected: expected); // same language: keep the selection's own locale
 
         /// <summary>
         /// Convert the selection by an explicit layout pair (ticket S0129, the command side): the same pipeline a
@@ -260,9 +272,10 @@ namespace CyrFlip
         /// active-layout auto-reverse - and no layout switch afterwards. The locale of the converted text is the
         /// target layout's, exactly as the chord's conversion sets it.
         /// </summary>
-        public FlipResult ConvertSelection(string fromKlid, string toKlid, bool convertSymbols = true)
+        /// <param name="expected">The window the caller named; anything else in the foreground cancels (CYRFLP-0475).</param>
+        public FlipResult ConvertSelection(string fromKlid, string toKlid, bool convertSymbols = true, IntPtr expected = default)
             => Run(text => KeyboardLayoutConverter.Convert(text, fromKlid, toKlid, convertSymbols),
-                syncCapsAfter: false, locale: InputLayouts.LangIdOf(toKlid));
+                syncCapsAfter: false, locale: InputLayouts.LangIdOf(toKlid), expected: expected);
 
         /// <summary>
         /// Cut / Copy / Paste from the text context menu, <b>through the very pipeline the flips
@@ -329,8 +342,16 @@ namespace CyrFlip
         /// <param name="locale">
         /// The CF_LOCALE to write beside the result; null keeps the one the selection was copied with.
         /// </param>
-        private FlipResult Run(Func<string, string> transform, bool syncCapsAfter, string? targetKlid = null, uint? locale = null, bool fixLastWordFallback = false)
+        private FlipResult Run(Func<string, string> transform, bool syncCapsAfter, string? targetKlid = null, uint? locale = null, bool fixLastWordFallback = false, IntPtr expected = default)
         {
+            if (_isReadOnlyTarget(_foreground()))
+            {
+                // Before backing up or touching the clipboard (CYRFLP-0457 / EC-06): an ES_READONLY or
+                // disabled control ignores Ctrl+V, which used to stall 2 s and lose custom clipboard formats.
+                ClipboardFlipLog.Log("flip skipped: read-only target");
+                return FlipResult.NoSelection;
+            }
+
             ClipboardBackup backup = BackupClipboard(_reader);
             if (backup.Unreadable)
             {
@@ -343,10 +364,10 @@ namespace CyrFlip
             try
             {
                 CaptureResult captured;
-                Win32Clipboard.CaptureRead read;
+                ClipboardCaptureRead read;
                 IntPtr foreground;
                 SideModifiers released = SideModifiers.None;
-                try { captured = CaptureSelection(MaxFlipChars, refuseLineCopy: true, out read, out foreground, out released); }
+                try { captured = CaptureSelection(MaxFlipChars, refuseLineCopy: true, out read, out foreground, out released, expected: expected); }
                 finally { RestorePhysicalModifiers(released); }
 
                 bool usedLastWordFallback = false;
@@ -414,17 +435,17 @@ namespace CyrFlip
             {
                 wasEmpty = reader.CountFormats() == 0;
 
-                // The only content whose failure refuses the flip (S0032 FP2-2): the text is what a
-                // flip overwrites. A picture or a file list its owner fails to render - a huge Excel
-                // range, a broken synthesized bitmap - could not be pasted by anyone either, and
-                // refusing every flip until the next copy over it helped nobody.
+                // Text that fails to read refuses the flip. A picture or a file list its owner fails to
+                // render - a huge Excel range, a broken synthesized bitmap - does not (S0032 FP2-2): it
+                // could not be pasted by anyone either. One that is there but over its cap does
+                // (CYRFLP-0456): it is perfectly pasteable, and the flip would destroy it.
                 hadText = reader.IsAvailable(CF_UNICODETEXT);
                 if (hadText) failed = ReadText(reader, out text);
 
-                if (reader.IsAvailable(CF_DIB) && !ReadContent(reader, CF_DIB, MaxBackupImageBytes, out image))
-                    ClipboardFlipLog.Log("backup: the picture could not be rendered and is not carried");
-                if (reader.IsAvailable(CF_HDROP) && !ReadContent(reader, CF_HDROP, MaxBackupFilesBytes, out files))
-                    ClipboardFlipLog.Log("backup: the file list could not be rendered and is not carried");
+                if (reader.IsAvailable(CF_DIB))
+                    failed |= ReadContent(reader, CF_DIB, MaxBackupImageBytes, "picture", out image);
+                if (reader.IsAvailable(CF_HDROP))
+                    failed |= ReadContent(reader, CF_HDROP, MaxBackupFilesBytes, "file list", out files);
 
                 companions = ReadCompanions(reader);
                 // Reading a delay-rendered format makes its owner render it, and that may move the
@@ -432,6 +453,15 @@ namespace CyrFlip
                 // last read. Otherwise the chord with nothing selected would see "changed" and rewrite
                 // Excel's live copy with text and a picture.
                 sequence = reader.Sequence();
+                // The owner did not answer and a later copy of ours took the clipboard over (CYRFLP-0626):
+                // that number now describes the later copy, and a restore would destroy it.
+                if (reader is IClipboardSessionState state && state.SessionLost)
+                {
+                    failed = true;
+                    text = image = files = null;
+                    wasEmpty = false;
+                    ClipboardFlipLog.Log("backup: the clipboard's owner did not answer and a later operation took over");
+                }
             }
             finally { reader.Close(); }
             // And once more after the close: a render that lands as the clipboard closes moves it too.
@@ -444,23 +474,27 @@ namespace CyrFlip
         /// <summary>The text: true when it failed or is over <see cref="MaxBackupTextBytes"/> - either way unreadable.</summary>
         private static bool ReadText(IClipboardReader reader, out byte[]? text)
         {
-            ClipboardRead result = reader.Read(CF_UNICODETEXT, MaxBackupTextBytes, out text);
-            if (result == ClipboardRead.Ok) return false;
+            ClipboardReadStatus result = reader.Read(CF_UNICODETEXT, MaxBackupTextBytes, out text);
+            if (result == ClipboardReadStatus.Ok) return false;
             text = null;
-            if (result == ClipboardRead.TooLarge)
+            if (result == ClipboardReadStatus.TooLarge)
                 ClipboardFlipLog.Log("backup: the text on the clipboard is over " + MaxBackupTextBytes / (1024 * 1024) + " MB");
-            return result == ClipboardRead.Failed || result == ClipboardRead.TooLarge;
+            return result == ClipboardReadStatus.Failed || result == ClipboardReadStatus.TooLarge;
         }
 
         /// <summary>
-        /// One of the three content formats. False only for a real failure; a format over its cap or
-        /// holding nothing is simply not carried (<paramref name="data"/> null).
+        /// The picture or the file list: true when it is over its cap, so the flip must be refused. One
+        /// that fails to render or holds nothing is simply not carried (<paramref name="data"/> null).
         /// </summary>
-        private static bool ReadContent(IClipboardReader reader, uint format, int maxBytes, out byte[]? data)
+        private static bool ReadContent(IClipboardReader reader, uint format, int maxBytes, string name, out byte[]? data)
         {
-            ClipboardRead result = reader.Read(format, maxBytes, out data);
-            if (result != ClipboardRead.Ok) data = null;
-            return result != ClipboardRead.Failed;
+            ClipboardReadStatus result = reader.Read(format, maxBytes, out data);
+            if (result != ClipboardReadStatus.Ok) data = null;
+            if (result == ClipboardReadStatus.Failed)
+                ClipboardFlipLog.Log("backup: the " + name + " could not be rendered and is not carried");
+            else if (result == ClipboardReadStatus.TooLarge)
+                ClipboardFlipLog.Log("backup: the " + name + " on the clipboard is over " + maxBytes / (1024 * 1024) + " MB");
+            return result == ClipboardReadStatus.TooLarge;
         }
 
         /// <summary>
@@ -473,14 +507,14 @@ namespace CyrFlip
             var companions = new List<KeyValuePair<uint, byte[]>>();
 
             foreach (uint format in new[] { CF_LOCALE, ClipboardFormats.PreferredDropEffect, ClipboardFormats.ShellIdListArray })
-                if (reader.IsAvailable(format) && reader.Read(format, MaxCompanionBytes, out byte[]? data) == ClipboardRead.Ok && data != null)
+                if (reader.IsAvailable(format) && reader.Read(format, MaxCompanionBytes, out byte[]? data) == ClipboardReadStatus.Ok && data != null)
                     companions.Add(new KeyValuePair<uint, byte[]>(format, data));
 
             foreach (uint marker in new[] { ClipboardFormats.ExcludeFromMonitor, ClipboardFormats.ViewerIgnore,
                          ClipboardFormats.CanIncludeInHistory, ClipboardFormats.CanUploadToCloud })
             {
                 if (!reader.IsAvailable(marker)) continue;
-                bool read = reader.Read(marker, MaxCompanionBytes, out byte[]? data) == ClipboardRead.Ok && data != null;
+                bool read = reader.Read(marker, MaxCompanionBytes, out byte[]? data) == ClipboardReadStatus.Ok && data != null;
                 bool usable = read && (marker == ClipboardFormats.ExcludeFromMonitor || marker == ClipboardFormats.ViewerIgnore
                     || data!.Length >= sizeof(uint));
                 companions.Add(new KeyValuePair<uint, byte[]>(marker, usable ? data! : Win32Clipboard.DwordBytes(0)));
@@ -540,7 +574,8 @@ namespace CyrFlip
         /// The consumer's own cap (S0032 FP2-5): a longer selection is refused unread as
         /// <see cref="CaptureResult.TooLarge"/> instead of being marshalled whole into this process.
         /// </param>
-        internal CaptureResult TakeSelection(out string selection, out IntPtr foreground, int maxChars = MaxFlipChars)
+        internal CaptureResult TakeSelection(out string selection, out IntPtr foreground, int maxChars = MaxFlipChars,
+            IntPtr expected = default)
         {
             selection = "";
             foreground = IntPtr.Zero;
@@ -555,7 +590,7 @@ namespace CyrFlip
             try
             {
                 CaptureResult result = CaptureSelection(maxChars, refuseLineCopy: true,
-                    out Win32Clipboard.CaptureRead read, out foreground, out released);
+                    out ClipboardCaptureRead read, out foreground, out released, expected: expected);
                 if (result == CaptureResult.Captured) selection = read.Text;
                 return result;
             }
@@ -575,12 +610,16 @@ namespace CyrFlip
         /// Treat an editor's "no selection - copy the whole line" as nothing selected (FP-4).
         /// </param>
         /// <param name="presenceOnly">A selection over <paramref name="maxChars"/> counts as captured, not too large.</param>
-        private CaptureResult CaptureSelection(int maxChars, bool refuseLineCopy, out Win32Clipboard.CaptureRead read,
-            out IntPtr foreground, out SideModifiers released, bool presenceOnly = false)
+        private CaptureResult CaptureSelection(int maxChars, bool refuseLineCopy, out ClipboardCaptureRead read,
+            out IntPtr foreground, out SideModifiers released, bool presenceOnly = false, IntPtr expected = default)
         {
             read = default;
             read.Text = "";
-            foreground = GetForegroundWindow();
+            released = SideModifiers.None;
+            foreground = _foreground();
+            // The named window lost the foreground before the copy: Ctrl+C would read another program.
+            if (expected != IntPtr.Zero && foreground != expected)
+                return CaptureResult.Cancelled;
             bool remote = RemoteDesktop.IsSlowClipboardTarget(foreground);
             uint initialSeq = GetClipboardSequenceNumber();
 
@@ -592,7 +631,7 @@ namespace CyrFlip
             for (int i = 0; i < polls; i++)
             {
                 Thread.Sleep(40);
-                if (GetForegroundWindow() != foreground)
+                if (_foreground() != foreground)
                     return CaptureResult.Cancelled;
 
                 if (GetClipboardSequenceNumber() == initialSeq) continue;
@@ -633,7 +672,7 @@ namespace CyrFlip
             receipt = default;
 
             // spec §5.3 - focus moved elsewhere mid-flip → don't paste into the wrong window.
-            if (GetForegroundWindow() != foreground)
+            if (!IsStillTarget(foreground))
                 return FlipResult.Cancelled;
 
             // A remote or VM console's clipboard bridge is itself a clipboard monitor, and one that
@@ -656,6 +695,10 @@ namespace CyrFlip
             }
 
             Thread.Sleep(30);
+            // Asked again with nothing left to wait for before the keystroke (CYRFLP-0475): a switch
+            // during the clipboard write or the pause above sent Ctrl+V into the other window.
+            if (!IsStillTarget(foreground))
+                return FlipResult.Cancelled;
             offer?.Arm();
             SideModifiers released = SendCtrlChord(VK_V);
             long sentAt = PasteWait.NowMs();
@@ -673,6 +716,11 @@ namespace CyrFlip
                     ClipboardFlipLog.Log("paste rendered before Ctrl+V by " + offer!.RenderedBy + "; fixed wait used");
                 else if (outcome == PasteOutcome.TakenOver)
                     ClipboardFlipLog.Log("clipboard written by another program during the paste");
+
+                // Nobody read the text and the target is gone: nothing was pasted, so no success,
+                // no layout switch and no CapsLock change (CYRFLP-0475).
+                if (outcome == PasteOutcome.TimedOut && !IsStillTarget(foreground))
+                    return FlipResult.Cancelled;
             }
 
             // Optionally flip the keyboard layout too, so continued typing matches the result.
@@ -686,6 +734,9 @@ namespace CyrFlip
 
             return FlipResult.Flipped;
         }
+
+        /// <summary>Whether <paramref name="target"/> is still in front and not on its way to the taskbar.</summary>
+        private bool IsStillTarget(IntPtr target) => _foreground() == target && !IsIconic(target);
 
         // ---- synthesized input ----------------------------------------------------------
 
@@ -703,12 +754,12 @@ namespace CyrFlip
             return released;
         }
 
-        /// <summary>Send a clean Ctrl+Shift+<paramref name="vk"/>; returns any Alt/Win modifier keys it released.</summary>
-        private SideModifiers SendCtrlShiftChord(int vk)
+        /// <summary>Send a clean Shift+<paramref name="vk"/> <paramref name="count"/> times, then press held modifiers again.</summary>
+        private void SendShiftTaps(int vk, int count)
         {
-            List<KeyStroke> plan = KeyInjection.CtrlShiftChord(PhysicalModifiers.Shared.Snapshot(), vk, out SideModifiers released);
-            _send(plan);
-            return released;
+            SideModifiers released = SideModifiers.None;
+            try { _send(KeyInjection.ShiftChord(PhysicalModifiers.Shared.Snapshot(), vk, count, out released)); }
+            finally { RestorePhysicalModifiers(released); }
         }
 
         /// <summary>Collapse an unwanted fallback word selection back to the caret if focus has not moved.</summary>
@@ -739,17 +790,14 @@ namespace CyrFlip
             public bool IsTerminalTarget(IntPtr foreground) => LastWordFallback.IsTerminalWindow(foreground);
             public bool IsReadOnlyTarget(IntPtr foreground) => LastWordFallback.IsReadOnlyTarget(foreground);
 
-            public void SelectPreviousWord()
-            {
-                SideModifiers released = SideModifiers.None;
-                try { released = _owner.SendCtrlShiftChord(VK_LEFT); }
-                finally { _owner.RestorePhysicalModifiers(released); }
-            }
+            public void SelectToLineStart() => _owner.SendShiftTaps(VK_HOME, 1);
+
+            public void SelectBackward(int characters) => _owner.SendShiftTaps(VK_LEFT, characters);
 
             public void CollapseSelectionToCaret(IntPtr expectedForeground)
                 => _owner.CollapseFallbackSelection(expectedForeground);
 
-            public CaptureResult CaptureWordSelection(int maxChars, out Win32Clipboard.CaptureRead read, out IntPtr captureForeground)
+            public CaptureResult CaptureWordSelection(int maxChars, out ClipboardCaptureRead read, out IntPtr captureForeground)
             {
                 SideModifiers released = SideModifiers.None;
                 try { return _owner.CaptureSelection(maxChars, refuseLineCopy: true, out read, out captureForeground, out released); }

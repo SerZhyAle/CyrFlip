@@ -65,7 +65,7 @@ namespace CyrFlip
                         break;
                     case AnnotationTool.Redact:
                         if (redactionMode == RedactionMode.Blur)
-                            DrawBlur(g, pen, fill, ink, r);
+                            DrawBlur(g, pen, fill, r);
                         else
                             DrawPixelate(g, fill, ink, r);
                         break;
@@ -210,22 +210,21 @@ namespace CyrFlip
             }
         }
 
-        private static void DrawBlur(Graphics g, Pen pen, Brush fill, Color ink, RectangleF r)
+        /// <summary>
+        /// A water drop, the usual blur sign: a dot grid read as the mosaic's checkerboard at button size
+        /// (CYRFLP-0436).
+        /// </summary>
+        private static void DrawBlur(Graphics g, Pen pen, Brush fill, RectangleF r)
         {
-            g.DrawRectangle(pen, r.X, r.Y, r.Width, r.Height);
-            float cw = r.Width / 3f;
-            float ch = r.Height / 3f;
-            float d = Math.Max(2f, Math.Min(cw, ch) * 0.72f);
-            using var solid = new SolidBrush(ink);
-            for (int row = 0; row < 3; row++)
-            {
-                for (int col = 0; col < 3; col++)
-                {
-                    float cx = r.Left + (col + 0.5f) * cw - d / 2f;
-                    float cy = r.Top + (row + 0.5f) * ch - d / 2f;
-                    g.FillEllipse((row == 1 && col == 1) ? solid : fill, cx, cy, d, d);
-                }
-            }
+            PointF At(float x, float y) => new PointF(r.Left + r.Width * x, r.Top + r.Height * y);
+            using var drop = new GraphicsPath();
+            drop.AddBezier(At(0.50f, 0.00f), At(0.66f, 0.24f), At(0.88f, 0.42f), At(0.88f, 0.64f));
+            drop.AddBezier(At(0.88f, 0.64f), At(0.88f, 0.85f), At(0.71f, 1.00f), At(0.50f, 1.00f));
+            drop.AddBezier(At(0.50f, 1.00f), At(0.29f, 1.00f), At(0.12f, 0.85f), At(0.12f, 0.64f));
+            drop.AddBezier(At(0.12f, 0.64f), At(0.12f, 0.42f), At(0.34f, 0.24f), At(0.50f, 0.00f));
+            drop.CloseFigure();
+            g.FillPath(fill, drop);
+            g.DrawPath(pen, drop);
         }
 
         private static void DrawTextGlyph(Graphics g, Pen pen, RectangleF r)

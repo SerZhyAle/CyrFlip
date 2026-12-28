@@ -188,6 +188,10 @@ namespace CyrFlip.Modern.Tests
 
             var current = new RemoteCommandsView
             {
+                Entries =
+                {
+                    new RemoteCommandsEntryView { EntryId = "e1", Label = "work", ServerCommand = true, State = RemoteStreamState.Online },
+                },
                 Controller = new RemoteController.ControllerSnapshot
                 {
                     ChosenEntry = "e1",
@@ -201,6 +205,7 @@ namespace CyrFlip.Modern.Tests
                 },
             };
 
+            using IDisposable scope = ModernTestHelpers.IsolateRegistry(out _);
             var config = new AppConfig { UiLanguage = "English" };
             using var view = ExternalControlWindowView.CreateHeadlessForTest(config, "English", () => current);
 
@@ -217,6 +222,8 @@ namespace CyrFlip.Modern.Tests
             // T2 stands at index 0 above the view switcher; Control others ("control") is default.
             Assert.Equal("t2", page.Groups[0].Id);
             Assert.Equal("external-control/view", page.Groups[1].Id);
+            // No header counts its rows: an explanation line is not an item (CYRFLP-0445).
+            Assert.All(page.Groups, g => Assert.False(g.ShowRowCount));
             SettingGroup c1 = GroupById(page, "c1");
             SettingGroup t1 = GroupById(page, "t1");
             Assert.True(c1.VisibleWhen!());
@@ -309,14 +316,14 @@ namespace CyrFlip.Modern.Tests
                 .Single(n => n.Id == nameof(SettingsPageKey.Hotkeys));
             SettingGroup mouseGroup = ((SettingsPage)node.Content!()).Groups.Single(g => g.Id == "keys/mouse");
 
-            ChoiceSetting keptMouse = mouseGroup.DynamicRows!().OfType<ChoiceSetting>().Single(r => r.Id == "hotkey.mouse");
-            Assert.NotNull(keptMouse.Command);
-            Assert.False(keptMouse.Command!.CanRun!(null!));
+            CustomValueSetting<ValueRowState> keptMouse = mouseGroup.DynamicRows!().OfType<CustomValueSetting<ValueRowState>>().Single(r => r.Id == "hotkey.mouse");
+            KitCommand resetCommand = keptMouse.Read().Commands.Single(c => c.Id == "reset");
+            Assert.False(resetCommand.CanRun!(null!));
 
-            // Pick a non-default mouse chord; the kept ChoiceSetting's reset command must enable at once.
+            // Pick a non-default mouse chord; the kept row's reset command must enable at once.
             string nonDefault = MouseChord.Choices.First(c => !string.Equals(c, ChordDefaults.MouseChordToken, StringComparison.Ordinal));
             config.ContextMenuChord = nonDefault;
-            Assert.True(keptMouse.Command!.CanRun!(null!));
+            Assert.True(resetCommand.CanRun!(null!));
         }
 
         [Fact]
@@ -341,8 +348,8 @@ namespace CyrFlip.Modern.Tests
                 .Single(n => n.Id == nameof(SettingsPageKey.ExchangeServer));
             SettingGroup accountsGroup = ((SettingsPage)node.Content!()).Groups.Single(g => g.Id == "exchange/accounts");
 
-            ActionSetting firstRow = accountsGroup.DynamicRows!().OfType<ActionSetting>()
-                .Single(r => r.Id.StartsWith("exchange.account.acc-1", StringComparison.Ordinal));
+            ValueRowState firstRow = accountsGroup.DynamicRows!().OfType<CustomValueSetting<ValueRowState>>()
+                .Single(r => r.Id == "exchange.account.acc-1").Read();
             Assert.Contains(firstRow.Commands, c => c.Id == "reauth");
             KitCommand saveStd = firstRow.Commands.Single(c => c.Id == "save-standard");
             Assert.False(saveStd.CanRun!(null!));
@@ -359,12 +366,12 @@ namespace CyrFlip.Modern.Tests
                 Features = new List<string> { ExchangeWire.FeatureClipboard, ExchangeWire.FeatureSealed, ExchangeWire.FeatureSettings },
             };
 
-            // The kept command's CanRun reads the replacement entry from live config, and the row id changes so
-            // ActionRowModel recreates its command strip without the "Sign in again.." button.
+            // The kept command's CanRun reads the replacement entry from live config, and the kept row reads a state
+            // without the "Sign in again.." button.
             Assert.True(saveStd.CanRun!(null!));
-            ActionSetting secondRow = accountsGroup.DynamicRows!().OfType<ActionSetting>()
-                .Single(r => r.Id.StartsWith("exchange.account.acc-1", StringComparison.Ordinal));
-            Assert.NotEqual(firstRow.Id, secondRow.Id);
+            ValueRowState secondRow = accountsGroup.DynamicRows!().OfType<CustomValueSetting<ValueRowState>>()
+                .Single(r => r.Id == "exchange.account.acc-1").Read();
+            Assert.Equal("u1 @ " + config.ExchangeClipboardAccounts[0].Address, secondRow.Caption);
             Assert.DoesNotContain(secondRow.Commands, c => c.Id == "reauth");
         }
     }

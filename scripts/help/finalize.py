@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 HELP = ROOT / 'site/help'
 
-# PAGE-STYLE 3.16 / Sza.UiKit.Web 0.1.0 (CYRFLP-0163, CYRFLP-0190): additive CSS layer loaded after sza-kit.css and
+# PAGE-STYLE 3.19 / Sza.UiKit.Web 0.1.0 (CYRFLP-0163, CYRFLP-0190, CYRFLP-0420): additive CSS layer loaded after sza-kit.css and
 # before help.css on all offline help pages (scriptless file:// invariant preserved: no <script> tag).
 UIKIT_HELP_LINKS = (
     '<link rel="stylesheet" href="../uikit/tokens.css">'
@@ -34,9 +34,88 @@ def ensure_uikit_links(text):
     return text
 
 
+def _find_filedo_exe():
+    if os.environ.get('FILEDO_CLI_DISABLE') == '1':
+        return None
+    for candidate in (
+        os.environ.get('FILEDO_CLI_EXE'),
+        shutil.which('filedo'),
+        r'C:\GD\tc\SZA\_APP\filedo.exe',
+        r'C:\GD\i\filedo.exe',
+    ):
+        if candidate and os.path.isfile(candidate):
+            return candidate
+    return None
+
+
+def _filedo_list_paths(directory, name='*', recurse=True, file_type='file'):
+    base = Path(directory)
+    if os.environ.get('FILEDO_CLI_NO_SERVICE') != '1':
+        exe = _find_filedo_exe()
+        if exe:
+            try:
+                cmd = [exe, 'list', str(base), '--name', name, '--type', file_type]
+                if not recurse:
+                    cmd += ['--depth', '1']
+                cmd += ['nohist', '--json']
+                proc = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', check=False)
+                if proc.returncode == 0:
+                    lines = [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()]
+                    if lines and lines[-1].startswith('{'):
+                        payload = json.loads(lines[-1])
+                        data = payload.get('data') or {}
+                        nums = payload.get('numbers') or {}
+                        if (
+                            data.get('answeredBy') == 'index'
+                            and not data.get('truncated')
+                            and not data.get('incomplete')
+                            and (nums.get('unreadableEntries') or 0) == 0
+                        ):
+                            rows = data.get('entries') if file_type != 'file' else data.get('files')
+                            if rows is not None:
+                                return sorted(base / entry['path'] for entry in rows if entry and entry.get('path'))
+            except Exception:
+                pass
+    matches = base.rglob(name) if recurse else base.glob(name)
+    if file_type == 'file':
+        return sorted(p for p in matches if p.is_file())
+    if file_type == 'dir':
+        return sorted(p for p in matches if p.is_dir())
+    return sorted(matches)
+
+
+def _filedo_dir_total_bytes(directory):
+    base = Path(directory)
+    if os.environ.get('FILEDO_CLI_NO_SERVICE') != '1':
+        exe = _find_filedo_exe()
+        if exe:
+            try:
+                proc = subprocess.run(
+                    [exe, 'sizes', str(base), '--depth', '1', 'nohist', '--json'],
+                    capture_output=True, text=True, encoding='utf-8', check=False,
+                )
+                if proc.returncode == 0:
+                    lines = [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()]
+                    if lines and lines[-1].startswith('{'):
+                        payload = json.loads(lines[-1])
+                        data = payload.get('data') or {}
+                        nums = payload.get('numbers') or {}
+                        if (
+                            data.get('answeredBy') == 'index'
+                            and not data.get('truncated')
+                            and not data.get('incomplete')
+                            and (nums.get('unreadableEntries') or 0) == 0
+                            and nums.get('totalBytes') is not None
+                        ):
+                            return int(nums['totalBytes'])
+            except Exception:
+                pass
+    return sum(p.stat().st_size for p in base.rglob('*') if p.is_file())
+
+
 if '--uikit-only' in sys.argv:
     changed = 0
-    pages = sorted(HELP.glob('*/*.html'))
+    pages = [p for p in _filedo_list_paths(HELP, '*.html', recurse=True) if len(p.relative_to(HELP).parts) == 2]
     for path in pages:
         old = path.read_text(encoding='utf-8')
         new = ensure_uikit_links(old)
@@ -68,7 +147,8 @@ relationships = {
     'clipboard-history-window': ['clipboard-history-search-window', 'settings.Hotkeys'],
     'settings.QuickNotes': ['quick-notes-window', 'exchange-export-dialog'],
     'settings.Translate': ['translation-dialog', 'translation-result-window', 'hotkey-dialog'],
-    'settings.Launcher': ['launcher-scenario-dialog', 'yt-dlp-link-dialog', 'hotkey-dialog'],
+    'settings.Launcher': ['launcher-scenario-dialog', 'yt-dlp-link-dialog', 'hotkey-dialog', 'scheduled-operations-window', 'scheduled-journal-window', 'scheduled-remote-window'],
+    'scheduled-operations-window': ['scheduled-journal-window', 'scheduled-remote-window'],
     'settings.TrafficLight': ['traffic-light-window', 'traffic-light-quick-add-dialog', 'traffic-light-target-dialog'],
     'traffic-light-window': ['traffic-light-quick-add-dialog', 'traffic-light-target-dialog'],
     'settings.ExchangeServer': ['exchange-account-dialog'],
@@ -131,7 +211,7 @@ for surface in inventory['surfaces']:
             if surface['id'] in ('settings.Launcher', 'launcher-scenario-dialog', 'yt-dlp-link-dialog'):
                 links.append('<a href="https://serzhyale.github.io/OneClickRunner/">OneClickRunner</a>')
             if surface['id'] in ('settings.ExchangeServer', 'exchange-account-dialog'):
-                links += ['<a href="https://serzhyale.github.io/FastMediaSorter_mob_v2/">FastMediaSorter Android</a>',
+                links += ['<a href="https://fastmediasorter.sza.od.ua/">FastMediaSorter Android</a>',
                           '<a href="https://serzhyale.github.io/FastMediaSorter_Lite/">FastMediaSorter Windows</a>']
             related = '<nav id="related"><h2>' + html.escape(deck['Related'][locale]) + '</h2>' + ' · '.join(links) + '</nav>'
             page = re.sub(r'<nav id="related">.*?</nav>', lambda _: related, page, flags=re.S)
@@ -193,7 +273,7 @@ def refresh_source_digest(source, translations):
             path.write_text(page, encoding='utf-8')
 
 refresh_source_digest(ROOT / 'site/index.html', [ROOT / 'site' / locale / 'index.html' for locale in locales if locale != 'en'])
-refresh_source_digest(ROOT / 'docs/guide.html', [ROOT / 'site' / locale / 'guide.html' for locale in ('ru', 'uk')])
+refresh_source_digest(ROOT / 'site/guide.html', [ROOT / 'site' / locale / 'guide.html' for locale in ('ru', 'uk')])
 
 for locale, filename in [('en', 'README.md'), ('ru', 'README_RU.md'), ('uk', 'README_UK.md')]:
     path = ROOT / filename
@@ -212,7 +292,7 @@ _spec.loader.exec_module(_identity)
 _identity.main()
 
 # Published addresses and search entries are generated from the same page list.
-all_pages = sorted(p.relative_to(ROOT / 'site').as_posix() for p in HELP.rglob('*.html'))
+all_pages = sorted(p.relative_to(ROOT / 'site').as_posix() for p in _filedo_list_paths(HELP, '*.html', recurse=True))
 # CONTEXT-HELP 0.2 item G (DOC-EXTERNAL-QUALITY 0.13 item O): a help page is out of the sitemap and carries
 # noindex, and robots.txt does not block it. The generator writes the tag; this keeps every page holding it.
 NOINDEX = '<meta name="robots" content="noindex">'
@@ -253,20 +333,6 @@ for filename in ['site/' + page for page in all_pages] + ['DOCS_SURFACES.md']:
     if filename not in known:
         registry.append({'file': filename, 'topic': 'context help', 'area': 'in-app help', 'triggers': ['window, control, help copy or locale changes'], 'role': 'render' if filename.endswith('.html') else 'source'})
 registry_path.write_text('\n'.join(json.dumps(row, ensure_ascii=False) for row in sorted(registry, key=lambda row: row['file'])) + '\n', encoding='utf-8')
-
-def _find_filedo_exe():
-    if os.environ.get('FILEDO_CLI_DISABLE') == '1':
-        return None
-    for candidate in (
-        os.environ.get('FILEDO_CLI_EXE'),
-        shutil.which('filedo'),
-        r'C:\GD\tc\SZA\_APP\filedo.exe',
-        r'C:\GD\i\filedo.exe',
-    ):
-        if candidate and os.path.isfile(candidate):
-            return candidate
-    return None
-
 
 def _filedo_hash_dir_map(directory):
     exe = _find_filedo_exe()
@@ -324,11 +390,11 @@ def _filedo_hash_file(path, cache):
 
 # Rung 2: capture inputs and images are held by byte digests. The gate detects stale UI inputs.
 modern_inputs = [
-    p for p in (ROOT / 'src/CyrFlip.Modern').rglob('*.cs')
+    p for p in _filedo_list_paths(ROOT / 'src/CyrFlip.Modern', '*.cs', recurse=True)
     if 'bin' not in p.relative_to(ROOT / 'src/CyrFlip.Modern').parts
     and 'obj' not in p.relative_to(ROOT / 'src/CyrFlip.Modern').parts
 ]
-inputs = list((ROOT / 'src/CyrFlip').glob('*.cs')) + modern_inputs + [
+inputs = _filedo_list_paths(ROOT / 'src/CyrFlip', '*.cs', recurse=False) + modern_inputs + [
     ROOT / 'tests/CyrFlip.Tests/HelpArtifacts.cs',
     ROOT / 'tests/CyrFlip.Tests/ThemeCoverageTests.cs',
     ROOT / 'tests/CyrFlip.Modern.Tests/ModernHelpArtifacts.cs',
@@ -338,13 +404,13 @@ _hash_cache.update(_filedo_hash_dir_map(HELP))
 _hash_cache.update(_filedo_hash_dir_map(ROOT / 'src/CyrFlip'))
 _modern_dir = ROOT / 'src/CyrFlip.Modern'
 if _modern_dir.is_dir():
-    for _sub in _modern_dir.iterdir():
-        if _sub.is_dir() and _sub.name not in ('bin', 'obj'):
+    for _sub in _filedo_list_paths(_modern_dir, '*', recurse=False, file_type='dir'):
+        if _sub.name not in ('bin', 'obj'):
             _hash_cache.update(_filedo_hash_dir_map(_sub))
 freshness = {'inputs': {p.relative_to(ROOT).as_posix(): _filedo_hash_file(p, _hash_cache) for p in sorted(inputs)},
-             'images': {p.relative_to(ROOT).as_posix(): _filedo_hash_file(p, _hash_cache) for p in sorted(HELP.rglob('*.png'))}}
+             'images': {p.relative_to(ROOT).as_posix(): _filedo_hash_file(p, _hash_cache) for p in _filedo_list_paths(HELP, '*.png', recurse=True)}}
 (HELP / 'freshness.json').write_text(json.dumps(freshness, indent=2) + '\n', encoding='utf-8')
-size = sum(p.stat().st_size for p in HELP.rglob('*') if p.is_file())
+size = _filedo_dir_total_bytes(HELP)
 if size > 128 * 1024 * 1024:
     raise SystemExit('Help exceeds the 128 MiB uncompressed budget')
 print(f'Help finalized: {len(all_pages)} pages, {len(captures)} captures, {size / 1024 / 1024:.1f} MiB')

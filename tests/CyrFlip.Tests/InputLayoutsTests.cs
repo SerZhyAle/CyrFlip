@@ -94,8 +94,8 @@ namespace CyrFlip.Tests
         public void ToggleCodesOfferTheFourWindowsChoices()
         {
             Assert.Equal(new[] { "1", "2", "4", "3" }, LanguageHotkeys.ToggleCodes);
-            Assert.Contains("Ctrl+Shift", LanguageHotkeys.ToggleLabel("2"));
-            Assert.Contains("(3)", LanguageHotkeys.ToggleLabel("3")); // the "off" code keeps its number visible
+            Assert.Equal(new[] { "Left Alt+Shift", "Ctrl+Shift", "`", "—" },
+                System.Array.ConvertAll(LanguageHotkeys.ToggleCodes, LanguageHotkeys.ToggleLabel)); // names only, no raw codes
         }
     }
 }

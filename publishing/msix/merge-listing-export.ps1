@@ -32,10 +32,12 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'scripts\FileDoCli.ps1')
-foreach ($path in $Export, $Import) { if (-not (Test-Path $path)) { Write-Host "Not found: $path" -ForegroundColor Red; exit 2 } }
+$inputState = Test-FileDoPaths -Path $Export, $Import
+foreach ($path in $Export, $Import) { if ($inputState[$path] -eq 'none') { Write-Host "Not found: $path" -ForegroundColor Red; exit 2 } }
 
+$texts = Read-FileDoFiles -Path $Export, $Import
 function Read-Table([string] $path) {
-    [IO.File]::ReadAllText($path, [Text.Encoding]::UTF8).TrimStart([char] 0xFEFF) | ConvertFrom-Csv
+    $texts[$path].TrimStart([char] 0xFEFF) | ConvertFrom-Csv
 }
 $base    = @(Read-Table $Export)
 $overlay = @(Read-Table $Import)
@@ -64,10 +66,10 @@ for ($i = 0; $i -lt $base.Count; $i++) {
 
 $temporary = "$Out.tmp"
 $base | Export-Csv -Path $temporary -NoTypeInformation -UseQuotes AsNeeded -Encoding utf8BOM
-$bytes = [IO.File]::ReadAllBytes($temporary)
+$bytes = (Read-FileDoFiles -Path $temporary -As Bytes)[$temporary]
 $length = $bytes.Length
 if ($length -ge 2 -and $bytes[$length - 2] -eq 13 -and $bytes[$length - 1] -eq 10) { $length -= 2 }   # no trailing newline, like the export
-[IO.File]::WriteAllBytes($Out, $bytes[0..($length - 1)])
+Write-FileDoText -Path $Out -Bytes $bytes[0..($length - 1)]
 Remove-FileDoItem -Path $temporary -Permanent
 "{0}: {1} copy cells replaced (languages: {2}; fields: {3}); {4} bytes" -f $Out, $replaced,
     $(if ($Languages) { $Languages -join ',' } else { 'all' }), $(if ($Fields) { $Fields -join ',' } else { 'all' }), $length

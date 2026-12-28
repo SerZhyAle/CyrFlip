@@ -21,14 +21,13 @@ namespace CyrFlip.Modern.Ui
 
     internal static class LayoutPickerDialogSpec
     {
-        public static string? Show(
-            IntPtr ownerHandle,
+        internal static PickerDialog Build(
             string uiLanguage,
             IReadOnlyList<InputLayouts.Available> all,
             ISet<string> alreadyInstalled)
         {
             string T(string en) => Localization.Translate(uiLanguage, en);
-            var candidates = all.Where(a => !alreadyInstalled.Contains(a.Klid)).ToArray();
+            InputLayouts.Available[] candidates = all.Where(a => !alreadyInstalled.Contains(a.Klid)).ToArray();
 
             var list = new ListSpec<InputLayouts.Available>(
                 "layout-picker-list",
@@ -60,7 +59,7 @@ namespace CyrFlip.Modern.Ui
                 },
             };
 
-            var dialog = new PickerDialog("layout-picker-dialog", T("Add layout"), PickerKind.Candidates)
+            return new PickerDialog("layout-picker-dialog", T("Add layout"), PickerKind.Candidates)
             {
                 HelpSurface = "layout-picker-dialog",
                 Width = DialogWidth.Medium,
@@ -68,7 +67,15 @@ namespace CyrFlip.Modern.Ui
                 AcceptCaption = T("Add"),
                 Candidates = list,
             };
+        }
 
+        public static string? Show(
+            IntPtr ownerHandle,
+            string uiLanguage,
+            IReadOnlyList<InputLayouts.Available> all,
+            ISet<string> alreadyInstalled)
+        {
+            PickerDialog dialog = Build(uiLanguage, all, alreadyInstalled);
             KitBootstrap.Ensure(language: uiLanguage);
             DialogOutcome outcome = KitDialogs.Show(ownerHandle, dialog);
             return outcome.IsAffirmative && !string.IsNullOrEmpty(outcome.Picked) ? outcome.Picked : null;
@@ -77,8 +84,7 @@ namespace CyrFlip.Modern.Ui
 
     internal static class SettingsSearchDialogSpec
     {
-        public static string? Show(
-            IntPtr ownerHandle,
+        internal static PickerDialog Build(
             string uiLanguage,
             IReadOnlyList<SettingsSearchEntry> entries)
         {
@@ -103,14 +109,21 @@ namespace CyrFlip.Modern.Ui
                 },
             };
 
-            var dialog = new PickerDialog("settings-search-dialog", T("Search settings"), PickerKind.Candidates)
+            return new PickerDialog("settings-search-dialog", T("Search settings"), PickerKind.Candidates)
             {
                 HelpSurface = "settings-form--settings-search-dialog",
                 Width = DialogWidth.Medium,
                 Subject = T("Type the words to look for: a match is found by a setting's caption and by its description. Enter opens the found setting, Esc closes the search."),
                 Candidates = list,
             };
+        }
 
+        public static string? Show(
+            IntPtr ownerHandle,
+            string uiLanguage,
+            IReadOnlyList<SettingsSearchEntry> entries)
+        {
+            PickerDialog dialog = Build(uiLanguage, entries);
             KitBootstrap.Ensure(language: uiLanguage);
             DialogOutcome outcome = KitDialogs.Show(ownerHandle, dialog);
             return outcome.IsAffirmative && !string.IsNullOrEmpty(outcome.Picked) ? outcome.Picked : null;
@@ -241,14 +254,14 @@ namespace CyrFlip.Modern.Ui
 
     internal static class SettingsTransferDialogSpec
     {
-        public static bool Show(
-            IntPtr ownerHandle,
+        internal const string DialogId = "settings-transfer-dialog";
+
+        internal static EditorDialog Build(
             string language,
             SettingsFileDocument document,
             Func<ISet<string>, SettingsImportPlan> build,
-            string? source,
-            out SettingsImportPlan plan,
-            out ISet<string> selectedKeys)
+            string? source = null,
+            Action<SettingsImportPlan, ISet<string>>? onUpdated = null)
         {
             string T(string text) => Localization.Translate(language, text);
             var available = new HashSet<string>(document.Values.Keys);
@@ -278,6 +291,7 @@ namespace CyrFlip.Modern.Ui
             foreach (var c in choiceEntries.Where(c => c.Initial))
                 currentSelected.UnionWith(c.Keys);
             currentPlan = build(currentSelected);
+            onUpdated?.Invoke(currentPlan, currentSelected);
 
             var draft = new DraftValues();
             void Recompute()
@@ -290,6 +304,7 @@ namespace CyrFlip.Modern.Ui
                 }
                 currentSelected = next;
                 currentPlan = build(currentSelected);
+                onUpdated?.Invoke(currentPlan, currentSelected);
             }
             draft.Changed += (_, _) => Recompute();
 
@@ -297,7 +312,8 @@ namespace CyrFlip.Modern.Ui
             {
                 new InfoSetting("transfer.source", T("Source"))
                 {
-                    Value = () => source ?? Localization.Format(T, "File version: {0}; date: {1}", document.App, document.ExportedAtUtc),
+                    Value = () => source ?? Localization.Format(T, "File version: {0}; date: {1}",
+                        document.App, SettingsTransferDialog.FormatExportedDate(document.ExportedAtUtc)),
                 },
             };
             if (source == null && Version.TryParse(document.App, out Version? version)
@@ -310,8 +326,11 @@ namespace CyrFlip.Modern.Ui
                 });
             }
 
-            var infoGroup = new SettingGroup("transfer.info", T("Settings transfer"))
+            var infoGroup = new SettingGroup("transfer.info", "")
             {
+                Collapsible = false,
+                ShowRowCount = false,
+                Flow = GroupFlow.OneColumn,
                 Rows = infoRows.ToArray(),
             };
 
@@ -331,6 +350,9 @@ namespace CyrFlip.Modern.Ui
             {
                 groups.Add(new SettingGroup("transfer.choices", T("Groups"))
                 {
+                    InitiallyOpen = true,
+                    ShowRowCount = false,
+                    Flow = GroupFlow.OneColumn,
                     Rows = choiceRows.ToArray(),
                 });
             }
@@ -364,6 +386,9 @@ namespace CyrFlip.Modern.Ui
 
             var previewGroup = new SettingGroup("transfer.preview", T("Changes"))
             {
+                InitiallyOpen = true,
+                ShowRowCount = false,
+                Flow = GroupFlow.OneColumn,
                 DynamicRows = () =>
                 {
                     var rows = new List<SettingBase>();
@@ -391,10 +416,8 @@ namespace CyrFlip.Modern.Ui
                         });
                         issueIdx++;
                     }
-                    string statusText = Localization.Format(T, "Unchanged: {0}; unknown keys: {1}",
-                        currentPlan.Unchanged, document.UnknownKeys);
-                    if (currentPlan.Changes.Count == 0)
-                        statusText += "\n" + T("Settings already match.");
+                    string statusText = SettingsTransferDialog.FormatStatusText(
+                        currentPlan.Unchanged, document.UnknownKeys, currentPlan.Changes.Count, T);
                     rows.Add(new InfoSetting("transfer.status", T("Status"))
                     {
                         Value = () => statusText,
@@ -404,7 +427,7 @@ namespace CyrFlip.Modern.Ui
             };
             groups.Add(previewGroup);
 
-            var dialog = new EditorDialog("settings-transfer-dialog", T("Settings transfer"), groups.ToArray(), (_, _) =>
+            return new EditorDialog(DialogId, T("Settings transfer"), groups.ToArray(), (_, _) =>
             {
                 Recompute();
                 if (currentPlan.Changes.Count == 0)
@@ -412,8 +435,9 @@ namespace CyrFlip.Modern.Ui
                 return Task.FromResult(DraftResult.Applied);
             })
             {
-                HelpSurface = "settings-transfer-dialog",
+                HelpSurface = DialogId,
                 Width = DialogWidth.Wide,
+                Flow = GroupFlow.OneColumn,
                 Resizable = true,
                 SaveCaption = T("Apply"),
                 Draft = draft,
@@ -425,6 +449,24 @@ namespace CyrFlip.Modern.Ui
                         : DraftResult.Applied;
                 },
             };
+        }
+
+        public static bool Show(
+            IntPtr ownerHandle,
+            string language,
+            SettingsFileDocument document,
+            Func<ISet<string>, SettingsImportPlan> build,
+            string? source,
+            out SettingsImportPlan plan,
+            out ISet<string> selectedKeys)
+        {
+            SettingsImportPlan currentPlan = null!;
+            ISet<string> currentSelected = new HashSet<string>();
+            EditorDialog dialog = Build(language, document, build, source, (p, s) =>
+            {
+                currentPlan = p;
+                currentSelected = s;
+            });
 
             KitBootstrap.Ensure(language: language);
             DialogOutcome outcome = KitDialogs.Show(ownerHandle, dialog);
@@ -446,7 +488,6 @@ namespace CyrFlip.Modern.Ui
             out SettingsPageKey? requestedPage)
         {
             string T(string source) => Localization.Translate(facts.Config.UiLanguage, source);
-            string F(string source, params object[] args) => Localization.Format(facts.Config.UiLanguage, source, args);
 
             SettingsPageKey? chosenPage = null;
             var draft = new DraftValues();
@@ -455,6 +496,25 @@ namespace CyrFlip.Modern.Ui
             string lastLang = facts.Config.UiLanguage;
             bool lastAutostart = !facts.Packaged && autostartEnabled();
             bool syncing = false;
+            bool rebuild = false;
+
+            // The kit takes every caption as a plain string, so a new language needs a new window.
+            // WizardSession.CloseWindow is a no-op (ret), hence the window is closed directly.
+            bool CloseTourWindow()
+            {
+                System.Windows.Window? tour = System.Windows.Application.Current?.Windows.OfType<System.Windows.Window>()
+                    .FirstOrDefault(w => System.Windows.Automation.AutomationProperties.GetAutomationId(w) == "welcome-dialog");
+                if (tour == null) return false;
+                tour.Close();
+                return true;
+            }
+
+            void CloseForRebuild()
+            {
+                rebuild = true;
+                if (!CloseTourWindow())
+                    rebuild = false;
+            }
 
             void SyncSwitchesToDraft()
             {
@@ -492,6 +552,8 @@ namespace CyrFlip.Modern.Ui
                         setLanguage(chosen);
                         facts.Config.UiLanguage = chosen;
                         KitBootstrap.NotifyLanguageChanged(chosen);
+                        // Posted: the drop-down has to finish its selection before the window goes away.
+                        System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(CloseForRebuild));
                     }
                 }
                 if (!facts.Packaged && draft.IsChanged("welcome.autostart"))
@@ -515,6 +577,47 @@ namespace CyrFlip.Modern.Ui
                 }
             };
 
+            WizardDialog wizard = BuildWizard(
+                facts,
+                autostartEnabled,
+                draft,
+                switchRows,
+                lastSwitchValues,
+                page => chosenPage ??= page,
+                () => CloseTourWindow());
+
+            KitBootstrap.Ensure(facts.Config, facts.Config.UiLanguage);
+            // Runs inside the modal loop below, once the window exists.
+            System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
+            {
+                System.Windows.Window? tour = System.Windows.Application.Current?.Windows.OfType<System.Windows.Window>()
+                    .FirstOrDefault(w => System.Windows.Automation.AutomationProperties.GetAutomationId(w) == "welcome-dialog");
+                if (tour == null || !WizardRailFit.RelabelCancel(tour, T("Skip")))
+                    TrayLog.Log("Welcome tour: cancel button not found, caption stays default");
+                if (tour == null || !WizardRailFit.ResetScroll(tour))
+                    TrayLog.Log("Welcome tour: body scroll viewer not found, initial scroll left default");
+            }));
+            DialogOutcome outcome = KitDialogs.Show(ownerHandle, wizard);
+            if (rebuild)
+                return Show(ownerHandle, facts, setLanguage, setAutostart, autostartEnabled, applySwitch, out requestedPage);
+            if (outcome.IsAffirmative && chosenPage == null)
+                chosenPage = SettingsPageKey.General;
+            requestedPage = chosenPage;
+            return requestedPage.HasValue;
+        }
+
+        internal static WizardDialog BuildWizard(
+            WelcomeFacts facts,
+            Func<bool> autostartEnabled,
+            DraftValues draft,
+            List<(string RowId, WelcomeSwitch Kind, string? Id)> switchRows,
+            Dictionary<string, bool> lastSwitchValues,
+            Action<SettingsPageKey> onOpenPage,
+            Action? closeWindow = null)
+        {
+            string T(string source) => Localization.Translate(facts.Config.UiLanguage, source);
+            string F(string source, params object[] args) => Localization.Format(facts.Config.UiLanguage, source, args);
+
             BoolSetting SwitchRow(string rowId, string caption, string? description, string glyph, WelcomeSwitch kind, string? id = null)
             {
                 bool initial = facts.IsOn(kind, id);
@@ -536,27 +639,37 @@ namespace CyrFlip.Modern.Ui
                     {
                         new KitCommand("open." + id, T("Open settings"), ctx =>
                         {
-                            chosenPage = key;
-                            ctx.Session.CloseWindow(null);
+                            onOpenPage(key);
+                            if (closeWindow != null)
+                                closeWindow();
+                            else
+                                ctx.Session.CloseWindow(null);
                             return Task.CompletedTask;
                         }) { Glyph = AppGlyphs.Settings },
                     },
                 };
 
             // ---- Step 0: Welcome ----
+            // Feature lines use Value with an empty Caption so SettingRow does not cap them at CaptionLimit
+            // (~280 px) and leave the right half of the window empty (CYRFLP-0329).
+            InfoSetting FeatureLine(string id, string text, string glyph) => new InfoSetting(id, "")
+            {
+                Glyph = glyph,
+                Value = () => text,
+            };
             var step0Rows = new SettingBase[]
             {
-                new InfoSetting("w0.f1", T("Shows the active language at the caret and in the tray")) { Glyph = AppGlyphs.LayoutIndicator },
-                new InfoSetting("w0.f2", T("Shows the layout on the mouse pointer as well")) { Glyph = AppGlyphs.LayoutIndicator },
-                new InfoSetting("w0.f3", T("Fixes text typed in the wrong layout")) { Glyph = AppGlyphs.ConvertLayout },
-                new InfoSetting("w0.f4", T("Fixes the case when CapsLock was left on")) { Glyph = AppGlyphs.ConvertLayout },
-                new InfoSetting("w0.f5", T("Shows its own menu over selected text")) { Glyph = AppGlyphs.Apps },
-                new InfoSetting("w0.f6", T("Translates the selected text")) { Glyph = AppGlyphs.Translate },
-                new InfoSetting("w0.f7", T("Keeps a history of the clipboard")) { Glyph = AppGlyphs.ClipboardHistory },
-                new InfoSetting("w0.f8", T("Keeps quick notes")) { Glyph = AppGlyphs.Note },
-                new InfoSetting("w0.f9", T("Captures a region of the screen")) { Glyph = AppGlyphs.Screenshot },
-                new InfoSetting("w0.f10", T("Launches programs and scenarios in one click")) { Glyph = AppGlyphs.QuickLaunch },
-                new InfoSetting("w0.f11", T("Lives in the tray and stays out of your way")) { Glyph = AppGlyphs.Apps },
+                FeatureLine("w0.f1", T("Shows the active language at the caret and near the clock"), AppGlyphs.LayoutIndicator),
+                FeatureLine("w0.f2", T("Shows the layout on the mouse pointer as well"), AppGlyphs.LayoutIndicator),
+                FeatureLine("w0.f3", T("Fixes text typed in the wrong layout"), AppGlyphs.ConvertLayout),
+                FeatureLine("w0.f4", T("Fixes the case when CapsLock was left on"), AppGlyphs.ConvertLayout),
+                FeatureLine("w0.f5", T("Shows its own menu over selected text"), AppGlyphs.Apps),
+                FeatureLine("w0.f6", T("Translates the selected text"), AppGlyphs.Translate),
+                FeatureLine("w0.f7", T("Keeps a history of the clipboard"), AppGlyphs.ClipboardHistory),
+                FeatureLine("w0.f8", T("Keeps quick notes"), AppGlyphs.Note),
+                FeatureLine("w0.f9", T("Captures a region of the screen"), AppGlyphs.Screenshot),
+                FeatureLine("w0.f10", T("Launches programs and scenarios in one click"), AppGlyphs.QuickLaunch),
+                FeatureLine("w0.f11", T("Stays as an icon near the clock and out of your way"), AppGlyphs.Apps),
                 new ChoiceSetting("welcome.lang", T("Interface language:"))
                 {
                     Glyph = AppGlyphs.InputLanguage,
@@ -569,15 +682,16 @@ namespace CyrFlip.Modern.Ui
             };
             var step0 = new WizardStep("welcome.0", T("Welcome to CyrFlip"), new[]
             {
-                new SettingGroup("w0.group", T("Welcome to CyrFlip")) { Rows = step0Rows },
+                new SettingGroup("w0.group", "") { Collapsible = false, Flow = GroupFlow.OneColumn, Rows = step0Rows },
             });
 
             // ---- Step 1: Indicators ----
             string installedSummary = string.Join(", ", facts.Layouts.Select(l => WelcomeFacts.LayoutCode(l.Klid) + " (" + l.LanguageName + ")"));
             var step1 = new WizardStep("welcome.1", T("Indicators"), new[]
             {
-                new SettingGroup("w1.group", T("Indicators"))
+                new SettingGroup("w1.group", "")
                 {
+                    Collapsible = false,
                     Rows = new SettingBase[]
                     {
                         new InfoSetting("w1.layouts", T("Installed layouts"))
@@ -588,7 +702,7 @@ namespace CyrFlip.Modern.Ui
                         },
                         SwitchRow("w1.caret", T("Caret marker"), T("Next to the blinking text cursor"), AppGlyphs.LayoutIndicator, WelcomeSwitch.CaretMarker),
                         SwitchRow("w1.cursor", T("Mouse cursor"), T("A system-wide change"), AppGlyphs.LayoutIndicator, WelcomeSwitch.MouseCursor),
-                        new InfoSetting("w1.tray", T("Tray icon"))
+                        new InfoSetting("w1.tray", T("Icon near the clock"))
                         {
                             Glyph = AppGlyphs.InputLanguage,
                             Value = () => T("Always shows the current layout"),
@@ -638,7 +752,7 @@ namespace CyrFlip.Modern.Ui
             convRows.Add(OpenPageLink("w2.open", T("Text correction"), SettingsPageKey.Conversions));
             var step2 = new WizardStep("welcome.2", T("Layout conversions"), new[]
             {
-                new SettingGroup("w2.group", T("Layout conversions")) { Rows = convRows.ToArray() },
+                new SettingGroup("w2.group", "") { Collapsible = false, Rows = convRows.ToArray() },
             });
 
             // ---- Step 3: Optional features ----
@@ -658,10 +772,11 @@ namespace CyrFlip.Modern.Ui
                 SwitchRow("w3.tr", T("Translation"),
                     T("Translates a selection on your own local Ollama model; nothing goes to a cloud."), AppGlyphs.Translate, WelcomeSwitch.Translate),
                 SwitchRow("w3.launch", T("Quick launch"),
-                    T("Runs your programs and scripts from the tray menu."), AppGlyphs.QuickLaunch, WelcomeSwitch.QuickLaunch),
+                    T("Runs your programs and scripts from the menu of the icon near the clock."), AppGlyphs.QuickLaunch, WelcomeSwitch.QuickLaunch),
                 SwitchRow("w3.ctx", T("CyrFlip's own context menu over the selected text"),
                     T("Opens CyrFlip's menu over a selection; the mouse is watched only while it is on."), AppGlyphs.Apps, WelcomeSwitch.ContextMenu),
-                new ActionSetting("w3.links", T("Click a name to open that module’s settings."))
+                new InfoSetting("w3.hint", T("Click a name to open that feature’s settings.")) { Glyph = AppGlyphs.Info },
+                new ActionSetting("w3.links", "")
                 {
                     Commands = new[]
                     {
@@ -682,7 +797,7 @@ namespace CyrFlip.Modern.Ui
             };
             var step3 = new WizardStep("welcome.3", T("Optional features"), new[]
             {
-                new SettingGroup("w3.group", T("Optional features")) { Rows = step3Rows },
+                new SettingGroup("w3.group", "") { Collapsible = false, Rows = step3Rows },
             });
 
             // ---- Step 4: Where CyrFlip lives ----
@@ -708,16 +823,16 @@ namespace CyrFlip.Modern.Ui
             }
             var step4 = new WizardStep("welcome.4", T("Where CyrFlip lives"), new[]
             {
-                new SettingGroup("w4.group", T("Where CyrFlip lives")) { Rows = step4Rows.ToArray() },
+                new SettingGroup("w4.group", "") { Collapsible = false, Rows = step4Rows.ToArray() },
             });
 
-            var wizard = new WizardDialog(
+            return new WizardDialog(
                 "welcome-dialog",
                 "CyrFlip",
                 new[] { step0, step1, step2, step3, step4 },
                 (_, _) =>
                 {
-                    chosenPage ??= SettingsPageKey.General;
+                    onOpenPage(SettingsPageKey.General);
                     return Task.FromResult(DraftResult.Applied);
                 })
             {
@@ -726,13 +841,6 @@ namespace CyrFlip.Modern.Ui
                 FinishCaption = T("Open settings"),
                 Draft = draft,
             };
-
-            KitBootstrap.Ensure(facts.Config, facts.Config.UiLanguage);
-            DialogOutcome outcome = KitDialogs.Show(ownerHandle, wizard);
-            if (outcome.IsAffirmative && chosenPage == null)
-                chosenPage = SettingsPageKey.General;
-            requestedPage = chosenPage;
-            return requestedPage.HasValue;
         }
     }
 }

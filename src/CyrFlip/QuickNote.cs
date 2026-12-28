@@ -300,6 +300,10 @@ namespace CyrFlip
         /// <summary>UTF-8 size of the whole body, against <see cref="MaxBytes"/>.</summary>
         public static bool ExceedsLimit(string text) => Encoding.UTF8.GetByteCount(text) > MaxBytes;
 
+        /// <summary>UTF-8 size of the note body (raw text or checklist items joined with LF), against <see cref="MaxBytes"/>.</summary>
+        public static bool ExceedsLimit(QuickNote note)
+            => ExceedsLimit(note.Kind == QuickNoteKind.Checklist ? JoinItems(note.Items) : note.RawText);
+
         public QuickNote Clone()
         {
             var copy = new QuickNote

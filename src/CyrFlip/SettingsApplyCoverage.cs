@@ -43,8 +43,8 @@ namespace CyrFlip
             Add("ApplyTrafficLightTargets", "TrafficLightTargets");
             Add("live config at the next traffic light launch", "TrafficLightShowAtStart");
             // S0072: the v2 inventory's new consumers.
-            Add("OnSymbolsChanged", "EnableSymbols EnableSymbolsHotkey SymbolsHotkey");
-            Add("live config in SymbolsWindow", "SymbolsHideTypable SymbolsCloseOnPick");
+            Add("OnSymbolsChanged", "EnableSymbols EnableSymbolsHotkey SymbolsHotkey SymbolsHideTypable");
+            Add("live config in SymbolsWindow", "SymbolsCloseOnPick");
             Add("OnTrafficLightChanged", "EnableTrafficLight EnableTrafficLightHotkey TrafficLightHotkey TrafficLightPinned TrafficLightTileSize TrafficLightColumns TrafficLightWindowTransparency");
             Add("SetLauncherEnabled", "EnableScenarioLauncher");
             Add("live config in ScreenshotSaver and ScreenshotFolderOpener", "ScreenshotFolder");

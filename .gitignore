@@ -33,6 +33,10 @@ tools/uitest/longrun-*.csv
 *.nupkg
 !packages/uikit/
 !packages/uikit/*.nupkg
+!packages/uikit/*.sha256
+!packages/scheduledkit/
+!packages/scheduledkit/*.nupkg
+!packages/scheduledkit/*.sha256
 tools/nuget.exe
 
 # OS noise
@@ -125,3 +129,18 @@ scripts/nuget.exe
 /scripts/site/bootstrap-document-registry.py
 /scripts/store/make-screenshot-ru.ps1
 /scripts/symbols/UnicodeData.txt
+!packages/clipboardguard/
+!packages/clipboardguard/*.nupkg
+!packages/clipboardguard/*.sha256
+!packages/atomicfile/
+!packages/atomicfile/*.nupkg
+!packages/atomicfile/*.sha256
+!packages/activationkit/
+!packages/activationkit/*.nupkg
+!packages/activationkit/*.sha256
+!packages/fileenginekit/
+!packages/fileenginekit/*.nupkg
+!packages/fileenginekit/*.sha256
+!packages/diagnosticskit/
+!packages/diagnosticskit/*.nupkg
+!packages/diagnosticskit/*.sha256

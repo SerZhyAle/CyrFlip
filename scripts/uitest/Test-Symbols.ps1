@@ -55,7 +55,7 @@ public static class SymbolsProbeNative {
 }
 
 $exe = Get-CyrFlipExe -Configuration $Configuration
-if (-not (Test-Path $exe)) {
+if ((Test-FileDoPaths -Path $exe)[$exe] -eq 'none') {
     Add-CheckFinding -Severity notverified -Name 'exe-missing' -Reason "No $Configuration build of CyrFlip.exe - build it first."
     Complete-Check
 }
@@ -104,7 +104,7 @@ else {
 
 # ---- 2. the clipboard write ---------------------------------------------------------------------------
 if (-not $SkipClipboard -and (Test-FileDoProcessRunning 'CyrFlip') -and
-    ((Get-ItemProperty "HKCU:SoftwareCyrFlip" -Name EnableClipboardHistory -ErrorAction SilentlyContinue).EnableClipboardHistory -eq 1)) {
+    ((Get-FileDoRegistryValue "HKCU:\Software\CyrFlip" EnableClipboardHistory) -eq 1)) {
     # The history of a running CyrFlip records every copy, so ten test characters would land in the user's real history.
     Add-CheckFinding -Severity notverified -Name 'history-would-record' -Reason 'The clipboard history is on in a running CyrFlip: stop it or switch the history off, or run with -SkipClipboard.'
     $SkipClipboard = $true

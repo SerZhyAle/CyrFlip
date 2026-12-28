@@ -1,7 +1,7 @@
 @@ShortDescription
 Una caja de herramientas en la bandeja para el teclado y el escritorio: una marca de distribución en vivo junto al cursor de texto, corrección con una tecla del texto escrito con la distribución equivocada o con CapsLock y captura de una región de la pantalla - además de un menú sobre la selección, un traductor local, notas rápidas, historial del portapapeles e inicio rápido opcionales.
 @@Description
-CyrFlip es una caja de herramientas en la bandeja para el teclado y el escritorio. Nada más instalarlo te mantiene en la distribución correcta y corrige el texto escrito con la equivocada; todo lo demás es un módulo opcional que activas cuando lo necesitas.
+Ve tu distribución activa junto al cursor y corrige el texto escrito en la incorrecta con una tecla. Esta caja de herramientas también corrige CapsLock y captura regiones de pantalla; los demás módulos siguen desactivados hasta que los actives.
 
 Escribe en la distribución correcta. Una marca de distribución en vivo se sitúa junto al cursor de texto parpadeante, para que siempre sepas en qué distribución vas a escribir - incluso en los navegadores y en el cuadro de chat de VS Code, adonde la mayoría de los indicadores no llega. La misma marca puede sustituir el puntero de texto del ratón y aparece en el icono de la bandeja. Cada uno de los 13 idiomas seleccionados tiene su propio color, cualquier otra distribución de Windows recibe igualmente su código de dos letras, y CapsLock añade un fino marco alrededor de la marca.
 

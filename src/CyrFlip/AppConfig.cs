@@ -19,9 +19,10 @@ namespace CyrFlip
         public const string DefaultFlipHotkey = "Ctrl+Shift+F12";
         /// <summary>
         /// The chord the starter translation row carries. F12/F11/F10 are taken by the flip, the case
-        /// flip and the clipboard history, so the translator starts one key further down.
+        /// flip and the clipboard history, and F9 by the symbols window (which owns it even while off),
+        /// so the translator sits on F8 (CYRFLP-0422). A stored row keeps the chord it has.
         /// </summary>
-        public const string DefaultTranslateHotkey = "Ctrl+Shift+F9";
+        public const string DefaultTranslateHotkey = "Ctrl+Shift+F8";
         /// <summary>
         /// The default model. <b>Chosen by measurement, not by size</b> (2026-07-28, live Ollama): the
         /// previous default <c>qwen2.5:3b</c> put <i>Chinese characters into a Russian translation</i> -
@@ -143,6 +144,8 @@ namespace CyrFlip
         public int ClipboardHistoryY { get; set; } = int.MinValue;
         public int ClipboardHistoryWidth { get; set; } = 260;
         public int ClipboardHistoryHeight { get; set; } = 360;
+        /// <summary>The DPI the strip's saved size was measured at; 0 = unknown (saved by an older build), the size is taken as is.</summary>
+        public int ClipboardHistoryDpi { get; set; }
         /// <summary>Opacity percentage for the clipboard-history strip (30..100).</summary>
         public int ClipboardHistoryOpacity { get; set; } = 100;
         public int CursorSize { get; set; } = 24;
@@ -151,8 +154,8 @@ namespace CyrFlip
         public bool CursorNoticeShown { get; set; } = false;
         public bool EnableCaretOverlay { get; set; } = true;
         public bool CaretDotMode { get; set; } = false;
-        public bool EnableLanguageSwitch { get; set; } = false;
-        public bool FlipCapsLockAfter { get; set; } = false;
+        public bool EnableLanguageSwitch { get; set; } = true;
+        public bool FlipCapsLockAfter { get; set; } = true;
         /// <summary>
         /// Convert a key that is punctuation in <b>both</b> layouts ("/" against ".", "@" against "«").
         /// Such a key carries no evidence of which layout the user meant, so it is the one part of the
@@ -368,10 +371,27 @@ namespace CyrFlip
         /// </summary>
         public bool RemoteCommandsListen { get; set; } = false;
         /// <summary>
+        /// Local-only target access mode (<c>REMOTE-CONTROL</c> 0.29/0.32 rule 32, CYRFLP-0602): <c>"strict"</c>
+        /// default for fresh and upgraded unlinked profiles so updates widen nothing; <c>"personal"</c> set upon
+        /// linking into a <c>DEVICE-EXCHANGE</c> 1.43 circle. Never imported, never remote, never server-driven.
+        /// </summary>
+        public const string RemoteAccessModeStrict = "strict";
+        public const string RemoteAccessModePersonal = "personal";
+        public string RemoteAccessMode { get; set; } = RemoteAccessModeStrict;
+        internal bool IsPersonalMode => string.Equals(NormalizeRemoteAccessMode(RemoteAccessMode), RemoteAccessModePersonal, StringComparison.Ordinal);
+
+        internal static string NormalizeRemoteAccessMode(string? value)
+            => string.Equals(value?.Trim(), RemoteAccessModePersonal, StringComparison.OrdinalIgnoreCase)
+                ? RemoteAccessModePersonal
+                : RemoteAccessModeStrict;
+        /// <summary>
         /// The controllers this PC accepts and what each may ask (REMOTE-CONTROL rules 9 and 10), as the JSON array of
         /// <see cref="RemoteControlGrants"/>. Kept on this PC only; a server never holds it, so a server cannot widen it.
         /// </summary>
         public string RemoteCommandGrants { get; set; } = "";
+        /// <summary>The <c>new-devices</c> default templates of rule 9, one per account entry, in the format of
+        /// <see cref="RemoteControlGrants"/>. This PC only.</summary>
+        public string RemoteNewDeviceDefaults { get; set; } = "";
         /// <summary>
         /// One-time remote-control onboarding state on this PC (REMOTE-CONTROL 0.15 rule 8, ticket CYRFLP-0179):
         /// whether the first-sign-in question was asked, whether a refusal re-offer was made, and which devices were seen or offered.
@@ -469,6 +489,43 @@ namespace CyrFlip
         public int SymbolsHeight { get; set; } = 0;
         public int SymbolsCount { get; set; } = 0;
 
+        // ---- Scheduled operations worker (CYRFLP-0253, SCHEDULED-OPERATIONS 0.2). Off by default ----
+        /// <summary>
+        /// The x64 tray process hosts the shared scheduled-operations engine while CyrFlip runs. Off = no store read,
+        /// no election handle, no scheduler thread or timer (C15). The x86 edition has no worker and ignores it.
+        /// </summary>
+        public bool ScheduledWorkerEnabled { get; set; } = false;
+
+        /// <summary>Whether this edition declares <c>schedule-v1</c> on exchange enrollment (x64 only, when <see cref="ScheduledWorkerEnabled"/> is on; CYRFLP-0397).</summary>
+        internal bool DeclareScheduleCapability =>
+#if NETFRAMEWORK
+            false;
+#else
+            ScheduledWorkerEnabled;
+#endif
+
+        /// <summary>The chord that opens the scheduled-operations manager window (CYRFLP-0254). Unassigned by default, as
+        /// the exchange chords: the person picks one. Live only while <see cref="ScheduledWorkerEnabled"/> is on, x64 only.</summary>
+        public const string DefaultScheduledManagerHotkey = "";
+        public string ScheduledManagerHotkey { get; set; } = DefaultScheduledManagerHotkey;
+        public bool EnableScheduledManagerHotkey { get; set; } = true;
+
+        /// <summary>Consent mode for incoming <c>schedule-v1</c> requests on this PC: <c>ask</c> (default), <c>always</c>, or <c>never</c> (DEVICE-EXCHANGE 1.15 item FT / 1.39 item IG, CYRFLP-0268).</summary>
+        public const string ScheduledRemoteConsentAsk = "ask";
+        public const string ScheduledRemoteConsentAlways = "always";
+        public const string ScheduledRemoteConsentNever = "never";
+        public string ScheduledRemoteConsent { get; set; } = ScheduledRemoteConsentAsk;
+
+        internal static string NormalizeScheduledRemoteConsent(string? value)
+        {
+            switch ((value ?? "").Trim().ToLowerInvariant())
+            {
+                case ScheduledRemoteConsentAlways: return ScheduledRemoteConsentAlways;
+                case ScheduledRemoteConsentNever: return ScheduledRemoteConsentNever;
+                default: return ScheduledRemoteConsentAsk;
+            }
+        }
+
         // ---- The traffic light: a board of last known reachability (ticket S0069). Off by default ----
         /// <summary>
         /// The module switch. Off = no timer, no chord, no tray item, no window object and no network or power
@@ -555,11 +612,10 @@ namespace CyrFlip
 
             // Outside the try/using: the seeded row has to reach the registry (so the next launch reads
             // it instead of seeding again), and the superseded values are dropped in the same pass.
-            if (mustSave)
-            {
-                cfg.Save();
+            // A save that did not land keeps them: they are the only stored copy of what was migrated,
+            // and the next start migrates again. Save itself logs the failure.
+            if (mustSave && cfg.Save())
                 DropLegacyFlipValues();
-            }
             cfg.FromRegistry = true;
             return cfg;
         }
@@ -619,6 +675,12 @@ namespace CyrFlip
                     cfg.TrafficLightTargets.Add(TrafficLightTargetList.StarterTarget());
                     cfg.IsFirstRun = !legacyFound;
                     cfg.WelcomeShown = legacyFound;
+                    if (legacyFound)
+                    {
+                        // Pre-registry config.json profiles predate both switches and keep the prior off behaviour (CYRFLP-0316).
+                        cfg.EnableLanguageSwitch = false;
+                        cfg.FlipCapsLockAfter = false;
+                    }
                     seeded = true;
                 }
                 else
@@ -647,6 +709,7 @@ namespace CyrFlip
                     cfg.ClipboardHistoryY = cfg.ReadInt(key, "ClipboardHistoryY", cfg.ClipboardHistoryY);
                     cfg.ClipboardHistoryWidth = cfg.ReadInt(key, "ClipboardHistoryWidth", cfg.ClipboardHistoryWidth);
                     cfg.ClipboardHistoryHeight = cfg.ReadInt(key, "ClipboardHistoryHeight", cfg.ClipboardHistoryHeight);
+                    cfg.ClipboardHistoryDpi = cfg.ReadInt(key, "ClipboardHistoryDpi", cfg.ClipboardHistoryDpi);
                     cfg.ClipboardHistoryOpacity = ReadWindowOpacity(key, "ClipboardHistoryOpacity", cfg.ClipboardHistoryOpacity);
                     // Every number is clamped to what its UI (or its consumer) can take (CF-1): a cursor
                     // of 0 px cannot be drawn, and a timeout past ~24.8 days overflows Timer.Interval.
@@ -655,10 +718,12 @@ namespace CyrFlip
                     cfg.CursorNoticeShown = cfg.ReadBool(key, "CursorNoticeShown", cfg.CursorNoticeShown);
                     cfg.EnableCaretOverlay = cfg.ReadBool(key, "EnableCaretOverlay", cfg.EnableCaretOverlay);
                     cfg.CaretDotMode = cfg.ReadBool(key, "CaretDotMode", cfg.CaretDotMode);
-                    cfg.EnableLanguageSwitch = cfg.ReadBool(key, "EnableLanguageSwitch", cfg.EnableLanguageSwitch);
+                    // Fresh profiles start with both post-fix switches on; existing profiles without an explicit
+                    // registry value keep the prior off behaviour instead of silently changing on upgrade (CYRFLP-0316).
+                    cfg.EnableLanguageSwitch = cfg.ReadBool(key, "EnableLanguageSwitch", false);
                     cfg.ConvertSymbols = cfg.ReadBool(key, "ConvertSymbols", cfg.ConvertSymbols);
                     cfg.FixLastWordWhenNoSelection = cfg.ReadBool(key, "FixLastWordWhenNoSelection", cfg.FixLastWordWhenNoSelection);
-                    cfg.FlipCapsLockAfter = cfg.ReadBool(key, "FlipCapsLockAfter", cfg.FlipCapsLockAfter);
+                    cfg.FlipCapsLockAfter = cfg.ReadBool(key, "FlipCapsLockAfter", false);
                     cfg.KeepSystemAwake = cfg.ReadBool(key, "KeepSystemAwake", cfg.KeepSystemAwake);
                     cfg.KeepScreenOn = cfg.ReadBool(key, "KeepScreenOn", cfg.KeepScreenOn);
                     cfg.EnableHotkeys = cfg.ReadBool(key, "EnableHotkeys", cfg.EnableHotkeys);
@@ -727,7 +792,9 @@ namespace CyrFlip
                     cfg.EnableExternalCommands = cfg.ReadBool(key, "EnableExternalCommands", cfg.EnableExternalCommands);
                     cfg.QuickNotesSyncEntry = cfg.ReadString(key, "QuickNotesSyncEntry", cfg.QuickNotesSyncEntry);
                     cfg.RemoteCommandsListen = cfg.ReadBool(key, "RemoteCommandsListen", cfg.RemoteCommandsListen);
+                    cfg.RemoteAccessMode = NormalizeRemoteAccessMode(cfg.ReadString(key, "RemoteAccessMode", cfg.RemoteAccessMode));
                     cfg.RemoteCommandGrants = cfg.ReadString(key, "RemoteCommandGrants", cfg.RemoteCommandGrants);
+                    cfg.RemoteNewDeviceDefaults = cfg.ReadString(key, "RemoteNewDeviceDefaults", cfg.RemoteNewDeviceDefaults);
                     cfg.RemoteControlOnboarding = cfg.ReadString(key, "RemoteControlOnboarding", cfg.RemoteControlOnboarding);
                     cfg.ExternalControlX = cfg.ReadInt(key, "ExternalControlX", cfg.ExternalControlX);
                     cfg.ExternalControlY = cfg.ReadInt(key, "ExternalControlY", cfg.ExternalControlY);
@@ -795,6 +862,11 @@ namespace CyrFlip
                     cfg.TrafficLightX = cfg.ReadInt(key, "TrafficLightX", cfg.TrafficLightX);
                     cfg.TrafficLightY = cfg.ReadInt(key, "TrafficLightY", cfg.TrafficLightY);
 
+                    cfg.ScheduledWorkerEnabled = cfg.ReadBool(key, "ScheduledWorkerEnabled", cfg.ScheduledWorkerEnabled);
+                    cfg.ScheduledManagerHotkey = cfg.ReadHotkey(key, "ScheduledManagerHotkey", cfg.ScheduledManagerHotkey);
+                    cfg.EnableScheduledManagerHotkey = cfg.ReadBool(key, "EnableScheduledManagerHotkey", cfg.EnableScheduledManagerHotkey);
+                    cfg.ScheduledRemoteConsent = NormalizeScheduledRemoteConsent(cfg.ReadString(key, "ScheduledRemoteConsent", cfg.ScheduledRemoteConsent));
+
                     cfg.EnableExchangeClipboard = cfg.ReadBool(key, "EnableExchangeClipboard", cfg.EnableExchangeClipboard);
                     cfg.ExchangeClipboardSendHotkey = cfg.ReadHotkey(key, "ExchangeClipboardSendHotkey", cfg.ExchangeClipboardSendHotkey);
                     cfg.EnableExchangeClipboardSendHotkey = cfg.ReadBool(key, "EnableExchangeClipboardSendHotkey", cfg.EnableExchangeClipboardSendHotkey);
@@ -814,6 +886,14 @@ namespace CyrFlip
         /// its copy fresh from this one hook. A subscriber must never fail the save.
         /// </summary>
         internal static Action? Saved;
+
+        /// <summary>
+        /// Raised with the outcome of every <see cref="Save"/> (CYRFLP-0463). Most callers have no window
+        /// to report a refused write in, so the tray shell hears it from here and says it once per run of
+        /// failures, instead of each caller having to. A subscriber must never fail the save.
+        /// </summary>
+        internal static Action<bool>? SaveReported;
+
         /// <summary>
         /// Persists the config. Answers whether it landed (S0065 E-9): Save used to be void, so no
         /// setting change could ever fail visibly - the machine whose registry is denied kept the
@@ -821,16 +901,35 @@ namespace CyrFlip
         /// </summary>
         public bool Save()
         {
+            bool saved = SaveQuietly();
+            try { SaveReported?.Invoke(saved); }
+            catch (Exception ex) { DiagnosticLog.Append(DiagnosticLog.Path("settings-file.log"), "save notification failed " + ex.GetType().Name); }
+            return saved;
+        }
+
+        /// <summary>
+        /// <see cref="Save"/> without <see cref="SaveReported"/>, for a caller that answers a failure itself:
+        /// the settings window's own message, and the remote grants, which are rolled back rather than
+        /// kept for the session.
+        /// </summary>
+        internal bool SaveQuietly()
+        {
             if (_unreadable.Contains("*")) return false;
             try
             {
                 using RegistryKey? key = Registry.CurrentUser.CreateSubKey(RegPath);
-                if (key == null) return false;
+                if (key == null) return SaveFailed("no key");
                 SaveTo(new RegistryConfigKey(key));
                 try { Saved?.Invoke(); } catch (Exception ex) { DiagnosticLog.Append(DiagnosticLog.Path("settings-file.log"), "backup notification failed " + ex.GetType().Name); }
                 return true;
             }
-            catch { return false; }
+            catch (Exception ex) { return SaveFailed(ex.GetType().Name); }
+        }
+
+        private static bool SaveFailed(string reason)
+        {
+            DiagnosticLog.Append(DiagnosticLog.Path("settings-file.log"), "settings save failed " + reason);
+            return false;
         }
 
         internal void SaveTo(IConfigKey key)
@@ -857,6 +956,7 @@ namespace CyrFlip
                 key.SetValue("ClipboardHistoryY", ClipboardHistoryY, RegistryValueKind.DWord);
                 key.SetValue("ClipboardHistoryWidth", ClipboardHistoryWidth, RegistryValueKind.DWord);
                 key.SetValue("ClipboardHistoryHeight", ClipboardHistoryHeight, RegistryValueKind.DWord);
+                key.SetValue("ClipboardHistoryDpi", ClipboardHistoryDpi, RegistryValueKind.DWord);
                 key.SetValue("ClipboardHistoryOpacity", ClipboardHistoryOpacity, RegistryValueKind.DWord);
                 key.SetValue("CursorSize", CursorSize, RegistryValueKind.DWord);
                 key.SetValue("EnableCursorChange", EnableCursorChange ? 1 : 0, RegistryValueKind.DWord);
@@ -916,7 +1016,9 @@ namespace CyrFlip
                 key.SetValue("EnableExternalCommands", EnableExternalCommands ? 1 : 0, RegistryValueKind.DWord);
                 key.SetValue("QuickNotesSyncEntry", QuickNotesSyncEntry, RegistryValueKind.String);
                 key.SetValue("RemoteCommandsListen", RemoteCommandsListen ? 1 : 0, RegistryValueKind.DWord);
+                key.SetValue("RemoteAccessMode", NormalizeRemoteAccessMode(RemoteAccessMode), RegistryValueKind.String);
                 key.SetValue("RemoteCommandGrants", RemoteCommandGrants, RegistryValueKind.String);
+                key.SetValue("RemoteNewDeviceDefaults", RemoteNewDeviceDefaults, RegistryValueKind.String);
                 key.SetValue("RemoteControlOnboarding", RemoteControlOnboarding, RegistryValueKind.String);
                 key.SetValue("ExchangeNotesWarningOff", ExchangeNotesWarningOff ? 1 : 0, RegistryValueKind.DWord);
                 key.SetValue("SettingsBackupEnabled", SettingsBackupEnabled ? 1 : 0, RegistryValueKind.DWord);
@@ -983,6 +1085,17 @@ namespace CyrFlip
                     key.SetValue("TrafficLightY", TrafficLightY, RegistryValueKind.DWord);
                 }
 
+                key.SetValue("ScheduledWorkerEnabled", ScheduledWorkerEnabled ? 1 : 0, RegistryValueKind.DWord);
+                if (ScheduledWorkerEnabled || Has(key, "ScheduledManagerHotkey"))
+                {
+                    key.SetValue("ScheduledManagerHotkey", ScheduledManagerHotkey, RegistryValueKind.String);
+                    key.SetValue("EnableScheduledManagerHotkey", EnableScheduledManagerHotkey ? 1 : 0, RegistryValueKind.DWord);
+                }
+                if (ScheduledWorkerEnabled || Has(key, "ScheduledRemoteConsent")
+                    || NormalizeScheduledRemoteConsent(ScheduledRemoteConsent) != ScheduledRemoteConsentAsk)
+                {
+                    key.SetValue("ScheduledRemoteConsent", NormalizeScheduledRemoteConsent(ScheduledRemoteConsent), RegistryValueKind.String);
+                }
                 WritePreserved(key, "ExchangeClipboardAccounts", ExchangeAccountEntry.SerializeList(ExchangeClipboardAccounts));
                 if (EnableExchangeClipboard || Has(key, "EnableExchangeClipboard"))
                 {
@@ -1242,6 +1355,18 @@ namespace CyrFlip
             {
                 using RegistryKey? key = Registry.CurrentUser.CreateSubKey(RegPath);
                 key?.SetValue("SymbolsCloseOnPick", SymbolsCloseOnPick ? 1 : 0, RegistryValueKind.DWord);
+                try { Saved?.Invoke(); } catch (Exception ex) { DiagnosticLog.Append(DiagnosticLog.Path("settings-file.log"), "backup notification failed " + ex.GetType().Name); }
+            }
+            catch { }
+        }
+
+        public void SaveSymbolsHideTypable()
+        {
+            if (_unreadable.Contains("*")) return;
+            try
+            {
+                using RegistryKey? key = Registry.CurrentUser.CreateSubKey(RegPath);
+                key?.SetValue("SymbolsHideTypable", SymbolsHideTypable ? 1 : 0, RegistryValueKind.DWord);
                 try { Saved?.Invoke(); } catch (Exception ex) { DiagnosticLog.Append(DiagnosticLog.Path("settings-file.log"), "backup notification failed " + ex.GetType().Name); }
             }
             catch { }

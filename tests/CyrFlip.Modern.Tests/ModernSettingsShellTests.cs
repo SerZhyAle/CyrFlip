@@ -13,6 +13,15 @@ namespace CyrFlip.Modern.Tests
     public class ModernSettingsShellTests
     {
         [Fact]
+        public void TheScheduledManagerChordHasItsOverviewRow()
+        {
+            // x64 only, so the overview gate of CyrFlip.Tests (the x86 build) cannot hold it.
+            var config = new AppConfig();
+            Assert.Single(ChordOverviewModel.Build(config, null, null, null, config.UiLanguage, k => k),
+                r => r.Kind == ChordKind.Scheduled);
+        }
+
+        [Fact]
         public void All15SettingsPagesRegisteredInDisplayOrderWithGuideAndHelpIds()
         {
             using IDisposable scope = ModernTestHelpers.IsolateRegistry(out _);
@@ -43,6 +52,22 @@ namespace CyrFlip.Modern.Tests
 
             Assert.NotNull(spec.Aliases);
             Assert.Equal(SettingsPageKey.Hotkeys.ToString(), spec.Aliases![SettingsPageKey.HotkeysOverview.ToString()]);
+        }
+
+        [Fact]
+        public void EverySettingsPageHelpRequestResolvesToItsOwnTopic()
+        {
+            using IDisposable scope = ModernTestHelpers.IsolateRegistry(out _);
+            WindowSpec spec = SettingsShell.Spec(new SettingsShellSession(new AppConfig(), _ => { }));
+            var host = new CyrFlipKitHost("English");
+            // The kit's own choice of surface id for F1 and the header "?" button.
+            var route = typeof(KitWindow).Assembly.GetType("Sza.UiKit.Rows.HelpRoute", true)!
+                .GetMethod("PageHelpId", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+
+            foreach (PageNode node in spec.Tree().Sections.SelectMany(s => s.Entries).OfType<PageNode>())
+                Assert.Equal("settings." + node.Id, route.Invoke(null, new object?[] { host, spec, node }));
+
+            Assert.False(host.HelpExists("no-such-surface", ""));
         }
 
         [Fact]
@@ -115,6 +140,51 @@ namespace CyrFlip.Modern.Tests
                     window.Close();
                 }
             });
+        }
+
+        [Fact]
+        public void CursorNoticeDecisionHandlesCancelAcceptAndRepeatToggle()
+        {
+            int calls = 0;
+            Assert.False(CyrFlipContext.DecideCursorEnable(false, false, () => { calls++; return true; }, out bool shownOff));
+            Assert.False(shownOff);
+            Assert.Equal(0, calls);
+
+            Assert.True(CyrFlipContext.DecideCursorEnable(true, true, () => { calls++; return false; }, out bool shownAlready));
+            Assert.True(shownAlready);
+            Assert.Equal(0, calls);
+
+            Assert.False(CyrFlipContext.DecideCursorEnable(true, false, () => { calls++; return false; }, out bool shownCancelled));
+            Assert.False(shownCancelled);
+            Assert.Equal(1, calls);
+
+            Assert.True(CyrFlipContext.DecideCursorEnable(true, false, () => { calls++; return true; }, out bool shownAccepted));
+            Assert.True(shownAccepted);
+            Assert.Equal(2, calls);
+        }
+
+        [Fact]
+        public void CursorMarkerTextsUsePlainTextInAll13Languages()
+        {
+            string[] keys =
+            {
+                "Replaces the standard text cursor with a cursor carrying a small language marker. The normal mouse arrow is unchanged.",
+                "The text cursor will be replaced in every program by a cursor with a layout badge; untick to restore.",
+            };
+            string[] banned = { "i-beam", "i 形", "forma de i", "curseur en i" };
+            var registered = Localization.All.Select(e => e.Key).ToHashSet(StringComparer.Ordinal);
+            foreach (string key in keys)
+            {
+                Assert.Contains(key, registered);
+                foreach (string lang in Localization.Names)
+                {
+                    string text = Localization.Translate(lang, key);
+                    Assert.False(string.IsNullOrWhiteSpace(text), $"{lang}: {key}");
+                    string lower = text.ToLowerInvariant();
+                    foreach (string term in banned)
+                        Assert.DoesNotContain(term, lower);
+                }
+            }
         }
     }
 }

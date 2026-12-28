@@ -46,7 +46,8 @@ namespace CyrFlip
         public bool NotesWarningOff => _noNotesWarning.Checked;
 
         /// <param name="notesAvailable">False while the quick notes are switched off: their journal is not read for an export.</param>
-        public ExchangeExportDialog(string language, bool notesAvailable, bool notesWarningOff)
+        /// <param name="historyEnabled">False while clipboard history is switched off: pinned items start unchecked.</param>
+        public ExchangeExportDialog(string language, bool notesAvailable, bool notesWarningOff, bool historyEnabled = true)
         {
             HelpLanguage = language;
             string T(string en) => Localization.Translate(language, en);
@@ -71,6 +72,7 @@ namespace CyrFlip
             };
             _notes.Text = T("Quick notes");
             _pinned.Text = T("Pinned history items");
+            _pinned.Checked = historyEnabled;
             _rest.Text = T("The rest of the clipboard history");
             _scope.Items.AddRange(new object[]
             {
@@ -166,6 +168,7 @@ namespace CyrFlip
         private readonly string _language;
         private readonly bool _notesAvailable;
         private readonly bool _notesWarningOff;
+        private readonly bool _historyEnabled;
 
         public bool IncludeNotes { get; private set; }
         public bool IncludePinned { get; private set; }
@@ -173,13 +176,14 @@ namespace CyrFlip
         public ExchangeHistoryScope Scope { get; private set; }
         public bool NotesWarningOff { get; private set; }
 
-        public ExchangeExportDialog(string language, bool notesAvailable, bool notesWarningOff)
+        public ExchangeExportDialog(string language, bool notesAvailable, bool notesWarningOff, bool historyEnabled = true)
         {
             _language = language;
             _notesAvailable = notesAvailable;
             _notesWarningOff = notesWarningOff;
+            _historyEnabled = historyEnabled;
             IncludeNotes = notesAvailable;
-            IncludePinned = true;
+            IncludePinned = historyEnabled;
             NotesWarningOff = notesWarningOff;
         }
 
@@ -196,7 +200,8 @@ namespace CyrFlip
                 out bool includePinned,
                 out bool includeRest,
                 out ExchangeHistoryScope scope,
-                out bool outNotesWarningOff);
+                out bool outNotesWarningOff,
+                _historyEnabled);
             IncludeNotes = includeNotes;
             IncludePinned = includePinned;
             IncludeRest = includeRest;

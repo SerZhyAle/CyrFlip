@@ -7,6 +7,7 @@ using System.Runtime;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
+using Sza.ClipboardGuard;
 
 namespace CyrFlip
 {
@@ -43,6 +44,7 @@ namespace CyrFlip
         private int _hookReinstallFailures;
         // When the "another clipboard operation is still running" balloon was last shown - see BusyNotice.
         private long _busyNoticeShownAtMs = long.MinValue;
+        private bool _cursorNoticeOpen;
         private readonly ToolStripMenuItem _autostartItem;
         private readonly ToolStripMenuItem _cursorItem;
         private readonly ToolStripMenuItem _caretItem;
@@ -74,6 +76,7 @@ namespace CyrFlip
         private bool _symbolsChordWasLive;
         private bool SymbolsChordLive => ChordBinding.SymbolsLive(_config);
         // ---- Tray hotkeys hover popup (S0059) ----
+        private readonly ToolStripMenuItem _hotkeysEnabledItem;
         private readonly ToolStripMenuItem _hotkeysOverviewItem;
         private TrayHotkeysPopup? _trayPopup;
         private readonly TrayHoverStateMachine _trayHover = new TrayHoverStateMachine();
@@ -134,7 +137,8 @@ namespace CyrFlip
 
         // ---- Text context menu (own menu over the selection) ----
         private readonly MouseHook _mouseHook = new MouseHook();
-        private readonly ContextMenuStrip _textMenu = new ContextMenuStrip();
+        private readonly ContextMenuStrip _textMenu = new TopMostContextMenuStrip();
+        private Font? _textMenuFont;
         // The open menu came from the keyboard chord and holds the foreground (S0045 K2).
         private bool _textMenuFromKeyboard;
         private SelectionProbe.Run? _selectionProbe;
@@ -169,7 +173,9 @@ namespace CyrFlip
         // Last seen state of the two switches that bring chords to life from a settings-tab event, so
         // the chord-ownership check runs on the transition to on and not on every change of the tab.
         private bool _translateWasOn;
+        private bool _historyChordWasLive;
         private bool _quickNotesChordWasLive;
+        private bool HistoryChordLive => ChordBinding.HistoryLive(_config);
         private string _currentLayout = "";
         private string _currentKlid = "";
         private bool _capsOn;
@@ -213,6 +219,7 @@ namespace CyrFlip
             _screenshotFullAnnotateHotkey = Hotkey.TryParse(_config.ScreenshotFullAnnotateHotkey, out Hotkey shotFullAnnChord) ? shotFullAnnChord : Hotkey.Parse(AppConfig.DefaultScreenshotFullAnnotateHotkey);
             _screenshotFolderHotkey = Hotkey.TryParse(_config.ScreenshotFolderHotkey, out Hotkey folderChord) ? folderChord : Hotkey.Parse(AppConfig.DefaultScreenshotFolderHotkey);
             _translateWasOn = _config.EnableTranslate;
+            _historyChordWasLive = HistoryChordLive;
             _quickNotesChordWasLive = QuickNotesChordLive;
             _symbolsChordWasLive = SymbolsChordLive;
             _screenshotChordWasLive = ScreenshotChordLive;
@@ -245,9 +252,9 @@ namespace CyrFlip
             // the layout files away, so their absence tells the VS Code extension nothing is running
             // (LAYOUT-SIGNAL rule 6). Only here, in the primary instance: the forwarding and one-shot
             // paths in Program never construct this context, and must not delete a live instance's files.
-            AppDomain.CurrentDomain.ProcessExit += (_, _) => { LayoutCursor.ForceRestore(); KeepAwake.Reset(); DesktopLookManager.RestoreDefaultIfPendingQuietly(); LayoutPublisher.Retract(); };
-            AppDomain.CurrentDomain.UnhandledException += (_, _) => { LayoutCursor.ForceRestore(); KeepAwake.Reset(); DesktopLookManager.RestoreDefaultIfPendingQuietly(); LayoutPublisher.Retract(); };
-            Application.ApplicationExit += (_, _) => { LayoutCursor.ForceRestore(); KeepAwake.Reset(); DesktopLookManager.RestoreDefaultIfPendingQuietly(); LayoutPublisher.Retract(); };
+            AppDomain.CurrentDomain.ProcessExit += (_, _) => { LayoutCursor.ForceRestore(); KeepAwake.Reset(); DesktopLookManager.RestoreDefaultIfPendingQuietly(); LayoutPublisher.Retract(); TrafficLightSummaryFile.Shared.Stop(); };
+            AppDomain.CurrentDomain.UnhandledException += (_, _) => { LayoutCursor.ForceRestore(); KeepAwake.Reset(); DesktopLookManager.RestoreDefaultIfPendingQuietly(); LayoutPublisher.Retract(); TrafficLightSummaryFile.Shared.Stop(); };
+            Application.ApplicationExit += (_, _) => { LayoutCursor.ForceRestore(); KeepAwake.Reset(); DesktopLookManager.RestoreDefaultIfPendingQuietly(); LayoutPublisher.Retract(); TrafficLightSummaryFile.Shared.Stop(); };
 
             // ---- Autostart ----
             if (Autostart.ManagedByWindows)
@@ -310,7 +317,10 @@ namespace CyrFlip
             _historyEnabledItem.CheckedChanged += OnHistoryEnabledToggle;
             _historyPauseItem = new ToolStripMenuItem { CheckOnClick = true, Checked = _config.PauseClipboardHistory, Enabled = _config.EnableClipboardHistory };
             _historyPauseItem.CheckedChanged += OnHistoryPauseToggle;
-            _showHistoryItem = new ToolStripMenuItem(null, null, (_, _) => _clipboardHistoryWindow.ToggleVisible());
+            _showHistoryItem = new ToolStripMenuItem(null, null, (_, _) => _clipboardHistoryWindow.ToggleVisible())
+            {
+                Visible = _config.EnableClipboardHistory,
+            };
             // Same discipline as the launcher submenu: present but invisible while the feature is
             // off, so a user who never enables the translator sees the menu they always had.
             _translation = new TranslationService(_config);
@@ -342,6 +352,8 @@ namespace CyrFlip
                     default: StartRegionCapture(); break;
                 }
             };
+            _hotkeysEnabledItem = new ToolStripMenuItem { CheckOnClick = true, Checked = _config.EnableHotkeys };
+            _hotkeysEnabledItem.CheckedChanged += OnHotkeysEnabledToggle;
             _hotkeysOverviewItem = new ToolStripMenuItem(null, null, (_, _) => ShowTrayHotkeysFromKeyboard());
             ContextHelp.ApplicationLanguage = () => _config.UiLanguage;
             _helpItem = new ToolStripMenuItem(null, null, (_, _) => ContextHelp.Open("index", _config.UiLanguage));
@@ -378,6 +390,7 @@ namespace CyrFlip
             menu.Items.Add(_exchangeCancelItem);
             menu.Items.Add(_screenshotItem);
             menu.Items.Add(_screenshotFullItem);
+            menu.Items.Add(_hotkeysEnabledItem);
             menu.Items.Add(_hotkeysOverviewItem);
             menu.Items.Add(_helpItem);
             menu.Items.Add(_settingsItem);
@@ -394,11 +407,13 @@ namespace CyrFlip
                 _autostartItem.Checked = Autostart.IsEnabled;
                 // Dot style only makes sense when the caret overlay is on.
                 _dotModeItem.Enabled = _caretItem.Checked;
+                _showHistoryItem.Visible = _config.EnableClipboardHistory;
                 _historyPauseItem.Enabled = _historyEnabledItem.Checked;
+                SetMenuCheckedQuietly(_hotkeysEnabledItem, _config.EnableHotkeys, OnHotkeysEnabledToggle);
                 // The chord is shown only while it would actually fire.
                 _screenshotItem.ShortcutKeyDisplayString = _config.EnableHotkeys && ScreenshotChordLive ? _screenshotHotkey.Display : null;
                 _screenshotFullItem.ShortcutKeyDisplayString = _config.EnableHotkeys && ScreenshotFullChordLive ? _screenshotFullHotkey.Display : null;
-                _showHistoryItem.ShortcutKeyDisplayString = _config.EnableHotkeys && _config.EnableHistoryHotkey ? _clipboardHistoryHotkey.Display : null;
+                _showHistoryItem.ShortcutKeyDisplayString = _config.EnableHotkeys && HistoryChordLive ? _clipboardHistoryHotkey.Display : null;
                 _quickNotesItem.ShortcutKeyDisplayString = _config.EnableHotkeys && QuickNotesChordLive ? _quickNotesHotkey.Display : null;
                 _symbolsItem.ShortcutKeyDisplayString = _config.EnableHotkeys && SymbolsChordLive ? _symbolsHotkey.Display : null;
                 bool exchangeLive = _config.EnableExchangeClipboard && _config.ExchangeClipboardAccounts.Count > 0;
@@ -540,7 +555,7 @@ namespace CyrFlip
             // gesture (layout switch, menu bar) - it never saw the trigger (ticket S0004, KC-4).
             _hook.ChordFired += held => _ui?.Post(_ => KeyInjection.SendMask(held), null);
             _hook.CaseHotkeyPressed += (_, _) => _ui?.Post(_ => OnCaseHotkeyPressed(null, EventArgs.Empty), null);
-            _hook.ClipboardHistoryHotkeyPressed += (_, _) => _ui?.Post(_ => _clipboardHistoryWindow.ToggleVisible(), null);
+            _hook.ClipboardHistoryHotkeyPressed += (_, _) => _ui?.Post(_ => { if (HistoryChordLive) _clipboardHistoryWindow.ToggleVisible(); }, null);
             _hook.QuickNotesHotkeyPressed += (_, _) => _ui?.Post(_ => ShowQuickNotes(startNew: true), null);
             _hook.SymbolsHotkeyPressed += (_, _) => _ui?.Post(_ => OnSymbolsHotkeyPressed(), null);
             _hook.TrafficLightHotkeyPressed += (_, _) => _ui?.Post(_ => OnTrafficLightHotkeyPressed(), null);
@@ -630,18 +645,23 @@ namespace CyrFlip
             // initializers already build one); nothing that needs it may run before it is read here.
             // The clipboard history does not use it at all: it posts to its own window (S0031 CH2-2).
             _ui = SynchronizationContext.Current;
+            // From here every save that Windows refuses is said to the person (CYRFLP-0463).
+            AppConfig.SaveReported += OnSaveReported;
 
             // Only now, for the same reason the mouse hook and the IPC listener wait: every hook
             // event is posted to _ui, so a chord pressed while it was still null would be swallowed
             // and then dropped - the key eaten, nothing done.
             _hook.Install(_caseHotkey, _clipboardHistoryHotkey, _quickNotesHotkey,
                 _config.DeferToRemoteDesktop, _config.EnableHotkeys,
-                _config.EnableCaseHotkey, _config.EnableHistoryHotkey, QuickNotesChordLive);
+                _config.EnableCaseHotkey, HistoryChordLive, QuickNotesChordLive);
             _hook.UpdateSymbolsHotkey(_symbolsHotkey);
             // The traffic light's chord and - only when switched on - its module (S0069 D6).
             StartTrafficLightAtLaunch();
+            // The scheduled-operations worker, x64 only and only while ScheduledWorkerEnabled (CYRFLP-0253).
+            StartScheduledWorkerAtLaunch();
             OnNotesSyncConditionsChanged();
             RefreshRemoteCommands();
+            TryStartSamePcAutoJoinOnLaunch();
             _hook.UpdateScreenshotHotkey(_screenshotHotkey);
             _hook.UpdateScreenshotFullHotkey(_screenshotFullHotkey);
             _hook.UpdateScreenshotAnnotateAreaHotkey(_screenshotAnnotateAreaHotkey);
@@ -747,13 +767,11 @@ namespace CyrFlip
             {
                 _welcomePending = true;
                 if (openSettingsOnStart) { _settingsQueued = true; _queuedSettingsPage = SettingsPageKey.General; }
-                _ui?.Post(_ => ShowWelcome(), null);
             }
-            else if (openSettingsOnStart)
-                _ui?.Post(_ => ShowSettings(), null);
-            // OfferBackupRestore defers until the welcome dialog has closed, including callbacks
-            // pumped by its modal message loop (S0072 section 4).
-            _ui?.Post(_ => OfferBackupRestore(), null);
+            // Ask about restoring a settings backup before the welcome tour so restoring never
+            // silently overwrites choices just made in the tour (CYRFLP-0310).
+            _backupOfferPending = true;
+            _ui?.Post(_ => RunStartupPrompts(openSettingsOnStart), null);
 
             if (initialCommand == LauncherIpc.ClipboardSendCommand)
                 _ui?.Post(_ => SendExchangeClipboard(), null);
@@ -1087,6 +1105,7 @@ namespace CyrFlip
                 () => { TextMenuLog.Log("click: symbols"); Defer(ToggleSymbols); });
 
             if (_textMenu.Items.Count == 0) return;
+            TextContextMenu.ApplyProfile(_textMenu, UiProfileManager.Current, ref _textMenuFont);
             // The selected text itself is deliberately absent from the log - only its shape: counts,
             // the per-source verdicts and the clipboard flag, never content (S0133; S0087 section 4
             // named this line as the instrument a greyed-menu report needs).
@@ -1111,6 +1130,9 @@ namespace CyrFlip
                 ForegroundActivator.Activate(_sessionEnd.Handle);
             }
             _textMenu.Show(new Point(x, y));
+            if (_textMenu.IsHandleCreated && !ForegroundActivator.EnsureTopMostNoActivate(_textMenu.Handle))
+                TextMenuLog.Log("menu topmost failed: ex=0x"
+                    + WindowInterop.GetWindowLong(_textMenu.Handle, WindowInterop.GWL_EXSTYLE).ToString("X8"));
             if (fromKeyboard) SelectFirstTextMenuItem();
         }
 
@@ -1453,7 +1475,7 @@ namespace CyrFlip
             if (frame == null) return CaptureStart.GrabFailed;
 
             RegionSelectionOverlay overlay;
-            try { overlay = new RegionSelectionOverlay(frame, screen, ScreenCapture.MonitorBounds()); }
+            try { overlay = new RegionSelectionOverlay(frame, screen, ScreenCapture.MonitorBounds(), _config.UiLanguage); }
             catch
             {
                 frame.Dispose();
@@ -1736,6 +1758,23 @@ namespace CyrFlip
             catch { /* the tray icon is being torn down */ }
         }
 
+        private bool _saveFailureTold;
+
+        /// <summary>
+        /// A save the registry refused, told once per run of failures (the settings window's own latch).
+        /// Posted, so a save made while the tray is still being set up is told once the loop runs.
+        /// </summary>
+        private void OnSaveReported(bool saved)
+        {
+            if (!SettingsForm.SaveNotice.ShouldTell(saved, ref _saveFailureTold)) return;
+            _ui?.Post(_ =>
+            {
+                if (_disposed) return;
+                try { ShowTrayBalloon(8000, "CyrFlip", T("The setting could not be saved - it will work until CyrFlip is restarted."), ToolTipIcon.Warning); }
+                catch { /* the tray icon is being torn down */ }
+            }, null);
+        }
+
         /// <summary>Anything on the Graphics tab changed: save and rebind the chord.</summary>
         private void OnGraphicsChanged()
         {
@@ -1811,11 +1850,9 @@ namespace CyrFlip
             => Hotkey.TryParse(_config.TextMenuHotkey, out Hotkey chord) ? chord : Hotkey.Parse(AppConfig.DefaultTextMenuHotkey);
 
         /// <summary>The text menu's keyboard chord, set from the settings tab and checked against every other owner.</summary>
-        private void OnSetTextMenuHotkey()
+        private void OnSetTextMenuHotkey(string? chord = null)
         {
-            using var dlg = new HotkeyDialog(ParsedTextMenuHotkey().Display, T("Set the context-menu shortcut"), _config.UiLanguage);
-            if (dlg.ShowDialog(DialogOwner()) != DialogResult.OK || dlg.CapturedHotkey == null) return;
-            if (!Hotkey.TryParse(dlg.CapturedHotkey, out Hotkey next) || !ChordIsFree(next, ChordKind.TextMenu)) return;
+            if (!TryResolveChord(chord, () => ParsedTextMenuHotkey().Display, T("Set the context-menu shortcut"), ChordKind.TextMenu, out Hotkey next)) return;
 
             _config.TextMenuHotkey = next.Display;
             _config.Save();
@@ -1824,11 +1861,9 @@ namespace CyrFlip
         }
 
         /// <summary>The capture chord, set from the settings tab and checked against every other owner.</summary>
-        private void OnSetScreenshotHotkey()
+        private void OnSetScreenshotHotkey(string? chord = null)
         {
-            using var dlg = new HotkeyDialog(_screenshotHotkey.Display, T("Set the screen region capture shortcut"), _config.UiLanguage);
-            if (dlg.ShowDialog(DialogOwner()) != DialogResult.OK || dlg.CapturedHotkey == null) return;
-            if (!Hotkey.TryParse(dlg.CapturedHotkey, out Hotkey next) || !ChordIsFree(next, ChordKind.Screenshot)) return;
+            if (!TryResolveChord(chord, () => _screenshotHotkey.Display, T("Set the screen region capture shortcut"), ChordKind.Screenshot, out Hotkey next)) return;
 
             _screenshotHotkey = next;
             _config.ScreenshotHotkey = next.Display;
@@ -1839,11 +1874,9 @@ namespace CyrFlip
         }
 
         /// <summary>The full-capture chord, set from the settings tab and checked against every other owner (S0071).</summary>
-        private void OnSetScreenshotFullHotkey()
+        private void OnSetScreenshotFullHotkey(string? chord = null)
         {
-            using var dlg = new HotkeyDialog(ParsedScreenshotFullHotkey().Display, T("Set the full screen capture shortcut"), _config.UiLanguage);
-            if (dlg.ShowDialog(DialogOwner()) != DialogResult.OK || dlg.CapturedHotkey == null) return;
-            if (!Hotkey.TryParse(dlg.CapturedHotkey, out Hotkey next) || !ChordIsFree(next, ChordKind.ScreenshotFull)) return;
+            if (!TryResolveChord(chord, () => ParsedScreenshotFullHotkey().Display, T("Set the full screen capture shortcut"), ChordKind.ScreenshotFull, out Hotkey next)) return;
 
             _screenshotFullHotkey = next;
             _config.ScreenshotFullHotkey = next.Display;
@@ -1854,11 +1887,9 @@ namespace CyrFlip
         }
 
         /// <summary>The area-capture-with-drawing chord (S0071), same discipline.</summary>
-        private void OnSetScreenshotAnnotateAreaHotkey()
+        private void OnSetScreenshotAnnotateAreaHotkey(string? chord = null)
         {
-            using var dlg = new HotkeyDialog(ParsedScreenshotAnnotateAreaHotkey().Display, T("Set the area capture with drawing shortcut"), _config.UiLanguage);
-            if (dlg.ShowDialog(DialogOwner()) != DialogResult.OK || dlg.CapturedHotkey == null) return;
-            if (!Hotkey.TryParse(dlg.CapturedHotkey, out Hotkey next) || !ChordIsFree(next, ChordKind.ScreenshotAnnotateArea)) return;
+            if (!TryResolveChord(chord, () => ParsedScreenshotAnnotateAreaHotkey().Display, T("Set the area capture with drawing shortcut"), ChordKind.ScreenshotAnnotateArea, out Hotkey next)) return;
 
             _screenshotAnnotateAreaHotkey = next;
             _config.ScreenshotAnnotateAreaHotkey = next.Display;
@@ -1868,11 +1899,9 @@ namespace CyrFlip
         }
 
         /// <summary>The full-capture-with-drawing chord (S0071), same discipline.</summary>
-        private void OnSetScreenshotFullAnnotateHotkey()
+        private void OnSetScreenshotFullAnnotateHotkey(string? chord = null)
         {
-            using var dlg = new HotkeyDialog(ParsedScreenshotFullAnnotateHotkey().Display, T("Set the full screen capture with drawing shortcut"), _config.UiLanguage);
-            if (dlg.ShowDialog(DialogOwner()) != DialogResult.OK || dlg.CapturedHotkey == null) return;
-            if (!Hotkey.TryParse(dlg.CapturedHotkey, out Hotkey next) || !ChordIsFree(next, ChordKind.ScreenshotFullAnnotate)) return;
+            if (!TryResolveChord(chord, () => ParsedScreenshotFullAnnotateHotkey().Display, T("Set the full screen capture with drawing shortcut"), ChordKind.ScreenshotFullAnnotate, out Hotkey next)) return;
 
             _screenshotFullAnnotateHotkey = next;
             _config.ScreenshotFullAnnotateHotkey = next.Display;
@@ -1882,11 +1911,9 @@ namespace CyrFlip
         }
 
         /// <summary>The folder-opening chord, set from the settings tab and checked against every other owner (S0057).</summary>
-        private void OnSetScreenshotFolderHotkey()
+        private void OnSetScreenshotFolderHotkey(string? chord = null)
         {
-            using var dlg = new HotkeyDialog(ParsedScreenshotFolderHotkey().Display, T("Set the screenshots folder shortcut"), _config.UiLanguage);
-            if (dlg.ShowDialog(DialogOwner()) != DialogResult.OK || dlg.CapturedHotkey == null) return;
-            if (!Hotkey.TryParse(dlg.CapturedHotkey, out Hotkey next) || !ChordIsFree(next, ChordKind.ScreenshotFolder)) return;
+            if (!TryResolveChord(chord, () => ParsedScreenshotFolderHotkey().Display, T("Set the screenshots folder shortcut"), ChordKind.ScreenshotFolder, out Hotkey next)) return;
 
             _screenshotFolderHotkey = next;
             _config.ScreenshotFolderHotkey = next.Display;
@@ -2019,7 +2046,7 @@ namespace CyrFlip
             {
                 _config.QuickNotesNoticeShown = true;
                 ConfirmDialog.Show(DialogOwner(), _config.UiLanguage,
-                    T("Notes live only on this computer, in a file encrypted with the DPAPI of your Windows account. CyrFlip never sends them anywhere and indexes them with nothing.")
+                    T("Windows encrypts notes on this computer for your account. CyrFlip sends them to your other devices only if you turn on sync. Windows Search does not index your notes.")
                     + "\n\n"
                     + T("This is not a secret store: do not keep passwords, production tokens or private keys here."),
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -2069,6 +2096,8 @@ namespace CyrFlip
                 _quickNotes = null;
             }
             OnNotesSyncConditionsChanged();
+            RefreshRemoteCommands();
+            TryStartSamePcAutoJoinOnLaunch();
             UpdateTrayTooltip();
         }
 
@@ -2296,7 +2325,7 @@ namespace CyrFlip
             }
 
             TranslateLog.Log("result: " + result.Status
-                + (result.Partial ? " (partial - the model stopped answering)" : "")
+                + (result.Partial ? (result.ConnectionDropped ? " (partial - connection dropped)" : " (partial - the model stopped answering)") : "")
                 + (result.Model.Length > 0 ? ", model " + result.Model : "")
                 + (result.Error.Length > 0 ? ", error " + result.Error : "")
                 + ", " + result.Text.Length + " chars back");
@@ -2479,7 +2508,7 @@ namespace CyrFlip
             window.CopyRequested += (_, _) => DeliverTranslation(window.ResultText, window, copy: true, paste: false, manual: true);
             window.PasteRequested += (_, _) => DeliverTranslation(window.ResultText, window, copy: false, paste: true, manual: true);
             window.RetryRequested += (_, _) => BeginTranslate(_translateSource, _translateTarget, _translateCode, _translatePromptInstruction, _translateActionLabel);
-            window.SettingsRequested += (_, _) => ShowSettings();
+            window.SettingsRequested += (_, _) => ShowSettings(SettingsPageKey.Translate);
             window.StartServerRequested += (_, _) => StartOllamaAndRetry();
             window.CancelRequested += (_, _) => _translateCts?.Cancel();
             // F6 is watched only while the finished popup is up: a bare F6 is the user's everywhere else.
@@ -2509,7 +2538,9 @@ namespace CyrFlip
                 ? (_translateActionLabel.Length > 0 ? _translateActionLabel : T("Custom prompt"))
                 : TranslationLanguages.Label(_translateCode, _config.UiLanguage);
             if (result.Partial)
-                note += " - " + T("the model stopped answering - the translation may be incomplete");
+                note += " - " + (result.ConnectionDropped
+                    ? T("the connection to the translation server dropped - the translation may be incomplete")
+                    : T("the model stopped answering - the translation may be incomplete"));
             if (result.Truncated)
                 note += " - " + Localization.Format(T, "the first {0} of {1} characters were translated",
                     TranslationService.MaxChars, result.SourceLength);
@@ -2527,7 +2558,10 @@ namespace CyrFlip
             switch (status)
             {
                 case TranslationStatus.NoText: return T("There is no text to translate.");
-                case TranslationStatus.NotInstalled: return T("Ollama, the local translator, was not found. It has to be installed once.");
+                case TranslationStatus.NotInstalled:
+                    // The next step is named with the two captions the user will actually see.
+                    return T("Ollama, the local translator, was not found. It has to be installed once.") + " "
+                        + Localization.Format(T, "Press \"{0}\", then \"{1}\".", T("Settings"), T("Install Ollama"));
                 case TranslationStatus.NotRunning: return T("Ollama is not running.");
                 case TranslationStatus.StartFailed: return T("Could not start Ollama.");
                 // A server on another machine: CyrFlip does not start it and says whose it is (S0010 TD-6).
@@ -2644,11 +2678,56 @@ namespace CyrFlip
         // The three fixed chords. TryParse, never Parse: a captured name the parser did not know
         // used to come back as the Ctrl+Shift+F12 default and be bound as that (ticket S0004, KC-2).
 
-        private void OnSetCaseHotkey(object? sender, EventArgs e)
+        internal static bool TryApplyDirectChord(
+            string chordText,
+            Func<Hotkey, bool> chordIsFree,
+            Action<Hotkey> apply,
+            Action refresh)
         {
-            using var dlg = new HotkeyDialog(_caseHotkey.Display, HotkeyTitle("case flip"), _config.UiLanguage);
-            if (dlg.ShowDialog(DialogOwner()) != DialogResult.OK || dlg.CapturedHotkey == null) return;
-            if (!Hotkey.TryParse(dlg.CapturedHotkey, out Hotkey next) || !ChordIsFree(next, ChordKind.Case)) return;
+            if (string.IsNullOrWhiteSpace(chordText) || !Hotkey.TryParse(chordText, out Hotkey next) || !chordIsFree(next))
+            {
+                refresh();
+                return false;
+            }
+            apply(next);
+            return true;
+        }
+
+        private bool TryResolveChord(
+            string? chord,
+            Func<string> currentDisplay,
+            string title,
+            ChordKind kind,
+            out Hotkey next)
+        {
+            if (chord != null)
+            {
+                Hotkey parsed = default;
+                bool ok = TryApplyDirectChord(
+                    chord,
+                    candidate => ChordIsFree(candidate, kind),
+                    candidate => parsed = candidate,
+                    RefreshSettingsState);
+                next = ok ? parsed : default;
+                return ok;
+            }
+
+            using var dlg = new HotkeyDialog(currentDisplay(), title, _config.UiLanguage);
+            if (dlg.ShowDialog(DialogOwner()) != DialogResult.OK || dlg.CapturedHotkey == null)
+            {
+                next = default;
+                return false;
+            }
+            if (!Hotkey.TryParse(dlg.CapturedHotkey, out next) || !ChordIsFree(next, kind))
+                return false;
+            return true;
+        }
+
+        private void OnSetCaseHotkey(object? sender, EventArgs e) => OnSetCaseHotkey(null);
+
+        private void OnSetCaseHotkey(string? chord)
+        {
+            if (!TryResolveChord(chord, () => _caseHotkey.Display, HotkeyTitle("case flip"), ChordKind.Case, out Hotkey next)) return;
 
             _caseHotkey = next;
             _config.CaseHotkey = next.Display;
@@ -2658,11 +2737,11 @@ namespace CyrFlip
             RefreshSettingsState();
         }
 
-        private void OnSetHistoryHotkey(object? sender, EventArgs e)
+        private void OnSetHistoryHotkey(object? sender, EventArgs e) => OnSetHistoryHotkey(null);
+
+        private void OnSetHistoryHotkey(string? chord)
         {
-            using var dlg = new HotkeyDialog(_clipboardHistoryHotkey.Display, HotkeyTitle("history"), _config.UiLanguage);
-            if (dlg.ShowDialog(DialogOwner()) != DialogResult.OK || dlg.CapturedHotkey == null) return;
-            if (!Hotkey.TryParse(dlg.CapturedHotkey, out Hotkey next) || !ChordIsFree(next, ChordKind.History)) return;
+            if (!TryResolveChord(chord, () => _clipboardHistoryHotkey.Display, HotkeyTitle("history"), ChordKind.History, out Hotkey next)) return;
 
             _clipboardHistoryHotkey = next;
             _config.ClipboardHistoryHotkey = next.Display;
@@ -2678,11 +2757,9 @@ namespace CyrFlip
         /// registry knows - one chord doing two things is not a compromise anybody wants, it is a
         /// hotkey that appears to be broken half the time.
         /// </summary>
-        private void OnSetQuickNotesHotkey()
+        private void OnSetQuickNotesHotkey(string? chord = null)
         {
-            using var dlg = new HotkeyDialog(_quickNotesHotkey.Display, T("Set the quick-notes shortcut"), _config.UiLanguage);
-            if (dlg.ShowDialog(DialogOwner()) != DialogResult.OK || dlg.CapturedHotkey == null) return;
-            if (!Hotkey.TryParse(dlg.CapturedHotkey, out Hotkey next) || !ChordIsFree(next, ChordKind.QuickNotes)) return;
+            if (!TryResolveChord(chord, () => _quickNotesHotkey.Display, T("Set the quick-notes shortcut"), ChordKind.QuickNotes, out Hotkey next)) return;
 
             _quickNotesHotkey = next;
             _config.QuickNotesHotkey = next.Display;
@@ -2692,11 +2769,9 @@ namespace CyrFlip
             RefreshSettingsState();
         }
 
-        private void OnSetSymbolsHotkey()
+        private void OnSetSymbolsHotkey(string? chord = null)
         {
-            using var dlg = new HotkeyDialog(_symbolsHotkey.Display, T("Set symbols window shortcut"), _config.UiLanguage);
-            if (dlg.ShowDialog(DialogOwner()) != DialogResult.OK || dlg.CapturedHotkey == null) return;
-            if (!Hotkey.TryParse(dlg.CapturedHotkey, out Hotkey next) || !ChordIsFree(next, ChordKind.Symbols)) return;
+            if (!TryResolveChord(chord, () => _symbolsHotkey.Display, T("Set symbols window shortcut"), ChordKind.Symbols, out Hotkey next)) return;
 
             _symbolsHotkey = next;
             _config.SymbolsHotkey = next.Display;
@@ -2712,6 +2787,7 @@ namespace CyrFlip
             if (_symbolsWindow == null || _symbolsWindow.IsDisposed)
             {
                 _symbolsWindow = new SymbolsWindow(_config, _config.UiLanguage, CopySymbolToClipboard, ReadClipboardForSymbols);
+                _symbolsWindow.HideTypableChanged += (_, _) => RefreshSettingsState();
             }
             return _symbolsWindow;
         }
@@ -2821,6 +2897,10 @@ namespace CyrFlip
                 _symbolsWindow.Dispose();
                 _symbolsWindow = null;
             }
+            else if (_config.EnableSymbols && _symbolsWindow != null && !_symbolsWindow.IsDisposed)
+            {
+                _symbolsWindow.RefreshSymbols();
+            }
             UpdateTrayTooltip();
         }
 
@@ -2838,6 +2918,16 @@ namespace CyrFlip
                     + T("Nothing is ever trimmed: a copied password stays until you delete its entry or clear the history."),
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
+            if (HistoryChordLive && !_historyChordWasLive
+                && Hotkey.TryParse(_config.ClipboardHistoryHotkey, out Hotkey historyChord)
+                && !ChordIsFree(historyChord, ChordKind.History, askAboutWindows: false))
+            {
+                _config.EnableHistoryHotkey = false;
+                _ui?.Post(_ => RefreshSettingsState(), null);
+            }
+            _historyChordWasLive = HistoryChordLive;
+            _hook.UpdateHistoryEnabled(HistoryChordLive);
+            _showHistoryItem.Visible = _historyEnabledItem.Checked;
             _historyPauseItem.Enabled = _historyEnabledItem.Checked;
             _clipboardHistory.SetEnabled(_historyEnabledItem.Checked);
             if (_historyEnabledItem.Checked && !_clipboardHistoryWindow.Visible)
@@ -2845,6 +2935,8 @@ namespace CyrFlip
             else if (!_historyEnabledItem.Checked)
                 _clipboardHistoryWindow.Hide();
             _config.Save();
+            UpdateTrayTexts();
+            RefreshSettingsState();
         }
 
         private void OnHistoryPauseToggle(object? sender, EventArgs e)
@@ -2914,7 +3006,9 @@ namespace CyrFlip
 
         private void UpdateTrayTexts()
         {
+            _showHistoryItem.Visible = _config.EnableClipboardHistory;
             _showHistoryItem.Text = T(_clipboardHistoryWindow.Visible ? "Hide history" : "Show history");
+            _showHistoryItem.ShortcutKeyDisplayString = _config.EnableHotkeys && HistoryChordLive ? _clipboardHistoryHotkey.Display : null;
             _historyEnabledItem.Text = T("Clipboard history");
             _historyPauseItem.Text = T("Pause history capture");
             _cursorItem.Text = T("Cursor: layout indicator");
@@ -2947,6 +3041,7 @@ namespace CyrFlip
                 _trafficWindow.ApplyLanguage(_config.UiLanguage);
             _trafficTrayText = "";
             UpdateTrafficLightTray();
+            _hotkeysEnabledItem.Text = T("Hotkeys enabled");
             _hotkeysOverviewItem.Text = T("Hotkeys (tray menu)");
             _helpItem.Text = T("Help");
             _settingsItem.Text = T("Settings...");
@@ -3095,6 +3190,9 @@ namespace CyrFlip
 
         private void SetTrayText(string text)
         {
+            // Every writer goes through here: a layout change or a keep-awake tick must not bring the
+            // shell tooltip back over the open menu or the hover popup (CYRFLP-0308).
+            if (_trayHover.NativeTipSuppressed) text = "";
             if (text.Length > 127) text = text.Substring(0, 127);
 #if NETFRAMEWORK
             if (text.Length <= 63) { _tray.Text = text; return; }
@@ -3164,7 +3262,7 @@ namespace CyrFlip
             var snap = new Modern.Ui.TrayMenuSnapshot
             {
                 ShowHistoryText = T(_clipboardHistoryWindow.Visible ? "Hide history" : "Show history"),
-                HistoryShortcut = _config.EnableHotkeys && _config.EnableHistoryHotkey ? _clipboardHistoryHotkey.Display : null,
+                HistoryShortcut = _config.EnableHotkeys && HistoryChordLive ? _clipboardHistoryHotkey.Display : null,
                 HistoryEnabledText = T("Clipboard history"),
                 HistoryEnabled = _historyEnabledItem.Checked,
                 HistoryPauseText = T("Pause history capture"),
@@ -3221,15 +3319,27 @@ namespace CyrFlip
                 ExchangeCancelVisible = _exchangeCancelItem.Visible,
                 ExchangeCancelText = T("Cancel the clipboard transfer"),
 
+                ScheduledVisible = ScheduledWindowsOffered,
+                ScheduledManagerText = T("Scheduled operations"),
+                ScheduledManagerShortcut = _config.EnableHotkeys && ScheduledChordLive ? _scheduledHotkey.Display : null,
+                ScheduledJournalText = T("Scheduled operations history"),
+
                 ScreenshotRegionText = T("Screen region capture"),
                 ScreenshotRegionShortcut = _config.EnableHotkeys && ScreenshotChordLive ? _screenshotHotkey.Display : null,
                 ScreenshotFullText = T("Full screen capture"),
                 ScreenshotFullShortcut = _config.EnableHotkeys && ScreenshotFullChordLive ? _screenshotFullHotkey.Display : null,
 
+                HotkeysEnabledText = T("Hotkeys enabled"),
+                HotkeysEnabled = _config.EnableHotkeys,
                 HotkeysOverviewText = T("Hotkeys (tray menu)"),
                 HelpText = T("Help"),
                 SettingsText = T("Settings..."),
                 ExitText = T("Exit"),
+
+                MaxMenuHeight = TrayMenuMaxHeight(),
+                IndicatorsGroupText = T("Indicators"),
+                KeepAwakeGroupText = T("Keep awake"),
+                ScreenshotsGroupText = T("Screenshots"),
             };
 
             var actions = new Modern.Ui.TrayMenuActions
@@ -3255,14 +3365,25 @@ namespace CyrFlip
                 ExchangeSend = () => SendExchangeClipboard(),
                 ExchangeGet = () => GetExchangeClipboard(),
                 ExchangeCancel = CancelExchangeOperation,
+                ShowScheduledManager = ShowScheduledManager,
+                ShowScheduledJournal = ShowScheduledJournal,
                 ScreenshotRegion = () => StartRegionCaptureDeferred(),
                 ScreenshotFull = () => StartFullCaptureDeferred(),
+                ToggleHotkeysEnabled = () => { SetHotkeysEnabled(!_config.EnableHotkeys); RefreshSettingsState(); },
                 ShowHotkeysPopup = ShowTrayHotkeysFromKeyboard,
                 OpenHelp = () => ContextHelp.Open("index", _config.UiLanguage),
                 Exit = () => { OfferToStopStartedOllama(); ExitThread(); },
             };
 
             return Modern.Ui.TrayMenuBuilder.BuildCommands(snap, actions);
+        }
+
+        /// <summary>Work-area height, in DIP, of the monitor the tray menu opens on.</summary>
+        private static double TrayMenuMaxHeight()
+        {
+            Point at = Cursor.Position;
+            int dpi = MarkerSize.MonitorDpi(MarkerSize.MonitorAt(at.X, at.Y));
+            return Screen.FromPoint(at).WorkingArea.Height * 96.0 / Math.Max(96, dpi);
         }
 #endif
 
@@ -3309,7 +3430,11 @@ namespace CyrFlip
         private void ReloadSettings() => _settings?.Reload();
         private void RefreshSettingsBackupState() => _settings?.RefreshBackupState();
         private void RefreshSettingsQuickNotesSyncStatus() => _settings?.RefreshQuickNotesSyncStatus();
-        private void RefreshSettingsRemoteCommandsState() => _settings?.RefreshRemoteCommandsState();
+        private void RefreshSettingsRemoteCommandsState()
+        {
+            _settings?.RefreshRemoteCommandsState();
+            _settings?.RefreshAccessModeState();
+        }
         private void RefreshSettingsTrafficLightStates() => _settings?.RefreshTrafficLightStates();
         private void ApplyImportedSettingsNavigation() => _settings?.ApplyImportedNavigation();
         private void ApplyImportedSettingsPlacement(AppConfig saved, Action<Form?, int, int, int, int, bool> place)
@@ -3334,7 +3459,7 @@ namespace CyrFlip
                 SetHotkeysEnabled, SetCaseHotkeyEnabled, SetHistoryHotkeyEnabled, SetDeferToRemoteDesktop,
                 value => _keepAwakeItem.Checked = value, value => _keepScreenItem.Checked = value,
                 _launcherStore, value => SetLauncherEnabled(value),
-                OnSetQuickNotesHotkey, () => ShowQuickNotes(startNew: false), ClearQuickNotes, ExportQuickNotes, RunExchange,
+                () => OnSetQuickNotesHotkey(), () => ShowQuickNotes(startNew: false), ClearQuickNotes, ExportQuickNotes, RunExchange,
                 () => _clipboardHistory.Entries.Count, () => _quickNotes?.Notes.Count ?? 0);
             settings.SettingsTransferRequested += TransferSettings;
             settings.ConversionProfilesChanged += (_, _) => OnConversionProfilesChanged();
@@ -3346,6 +3471,7 @@ namespace CyrFlip
             WireTrafficLightSettings(settings);
             settings.ExchangeClipboardChanged += (_, _) => OnExchangeClipboardChanged();
             settings.RemoteCommandsListenChanged += on => SetRemoteListening(on, fromSettings: true);
+            settings.RemoteAccessModeChanged += SetRemoteAccessMode;
             settings.ExchangeAccountSignedIn += OnExchangeAccountSignedIn;
             settings.ExternalControlRequested += (_, _) => ShowExternalControl();
             settings.SettingsStandardRequested += RunSettingsStandard;
@@ -3387,6 +3513,25 @@ namespace CyrFlip
         private WelcomeDialog? _welcome;
         private SettingsPageKey? _queuedSettingsPage;
 
+        private void RunStartupPrompts(bool openSettingsOnStart)
+        {
+            if (_disposed) return;
+            bool restored = OfferBackupRestore();
+            if (_welcomePending && !FirstRun.ShouldShowAfterRestoreOffer(true, restored))
+            {
+                _welcomePending = false;
+                _config.SaveWelcomeShown();
+            }
+            if (_welcomePending)
+                ShowWelcome();
+            else if (_settingsQueued || openSettingsOnStart)
+            {
+                var page = _queuedSettingsPage;
+                _settingsQueued = false; _queuedSettingsPage = null;
+                ShowSettings(page);
+            }
+        }
+
         private void ShowWelcome()
         {
 #if NETFRAMEWORK
@@ -3413,11 +3558,6 @@ namespace CyrFlip
                 var page = _queuedSettingsPage;
                 _settingsQueued = false; _queuedSettingsPage = null;
                 Defer(() => ShowSettings(page));
-            }
-            if (_backupOfferDeferred)
-            {
-                _backupOfferDeferred = false;
-                _ui?.Post(_ => OfferBackupRestore(), null);
             }
         }
 
@@ -3461,7 +3601,7 @@ namespace CyrFlip
         private void ShowSettings(SettingsPageKey? page)
         {
 #if NETFRAMEWORK
-            if (_welcomePending || _welcome != null)
+            if (_backupOfferPending || _welcomePending || _welcome != null)
             {
                 _settingsQueued = true;
                 if (page.HasValue) _queuedSettingsPage = page;
@@ -3660,19 +3800,46 @@ namespace CyrFlip
         private string HotkeyTitle(string which)
             => T(which == "history" ? "Set clipboard history shortcut" : "Set case shortcut");
 
+        internal static bool DecideCursorEnable(bool requestedOn, bool noticeShown, Func<bool> confirm, out bool markNoticeShown)
+        {
+            markNoticeShown = noticeShown;
+            if (!requestedOn || noticeShown) return requestedOn;
+            if (!confirm()) return false;
+            markNoticeShown = true;
+            return true;
+        }
+
         private void OnCursorToggle(object? sender, EventArgs e)
         {
-            _config.EnableCursorChange = _cursorItem.Checked;
-            // S0067 CU-2-08: the badge swaps the I-beam of every program, so the first enable names
-            // the change and the way back - once, before the marker is applied.
-            if (_cursorItem.Checked && !_config.CursorNoticeShown)
+            if (_cursorNoticeOpen) return;
+            bool requestedOn = _cursorItem.Checked;
+            // S0067 CU-2-08 / CYRFLP-0312: the badge swaps the text cursor of every program, so the first enable
+            // explains the change and lets the person say no before the marker is applied or saved.
+            bool enabled = DecideCursorEnable(requestedOn, _config.CursorNoticeShown, () =>
             {
-                _config.CursorNoticeShown = true;
-                ConfirmDialog.Show(DialogOwner(), _config.UiLanguage,
-                    T("The I-beam is replaced in every program by a cursor with a layout badge; untick to restore."),
-                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                _cursorNoticeOpen = true;
+                try
+                {
+                    return ConfirmDialog.Show(DialogOwner(), _config.UiLanguage,
+                        T("The text cursor will be replaced in every program by a cursor with a layout badge; untick to restore."),
+                        MessageBoxButtons.OKCancel, MessageBoxIcon.Information) == DialogResult.OK;
+                }
+                finally { _cursorNoticeOpen = false; }
+            }, out bool markNoticeShown);
+
+            if (requestedOn && !enabled)
+            {
+                _config.EnableCursorChange = false;
+                SetMenuCheckedQuietly(_cursorItem, false, OnCursorToggle);
+                RefreshSettingsState();
+                return;
             }
-            if (_cursorItem.Checked)
+
+            _config.CursorNoticeShown = markNoticeShown;
+            _config.EnableCursorChange = enabled;
+            if (_cursorItem.Checked != enabled)
+                SetMenuCheckedQuietly(_cursorItem, enabled, OnCursorToggle);
+            if (enabled)
             {
                 if (_currentLayout.Length > 0) _layoutCursor.Apply(_currentLayout, _currentKlid, _capsOn);
             }
@@ -3681,6 +3848,14 @@ namespace CyrFlip
                 _layoutCursor.Restore();
             }
             _config.Save();
+            RefreshSettingsState();
+        }
+
+        private static void SetMenuCheckedQuietly(ToolStripMenuItem item, bool value, EventHandler handler)
+        {
+            item.CheckedChanged -= handler;
+            try { item.Checked = value; }
+            finally { item.CheckedChanged += handler; }
         }
 
         private void OnCaretToggle(object? sender, EventArgs e)
@@ -3741,6 +3916,12 @@ namespace CyrFlip
             RefreshSettingsState();
         }
 
+        private void OnHotkeysEnabledToggle(object? sender, EventArgs e)
+        {
+            SetHotkeysEnabled(_hotkeysEnabledItem.Checked);
+            RefreshSettingsState();
+        }
+
         private void SetHotkeysEnabled(bool value)
         {
             if (value && !_config.EnableHotkeys) WarnDuplicateChords();
@@ -3753,6 +3934,7 @@ namespace CyrFlip
             _config.EnableHotkeys = value;
             _hook.UpdateEnabled(value);
             _config.Save();
+            SetMenuCheckedQuietly(_hotkeysEnabledItem, value, OnHotkeysEnabledToggle);
             UpdateTrayTooltip();
         }
 
@@ -3778,7 +3960,8 @@ namespace CyrFlip
         {
             if (value && !ChordIsFree(_clipboardHistoryHotkey, ChordKind.History, askAboutWindows: false)) return;
             _config.EnableHistoryHotkey = value;
-            _hook.UpdateHistoryEnabled(value);
+            _historyChordWasLive = HistoryChordLive;
+            _hook.UpdateHistoryEnabled(HistoryChordLive);
             _config.Save();
             UpdateTrayTooltip();
         }
@@ -3789,13 +3972,13 @@ namespace CyrFlip
                 return;
 
             ShowTrayBalloon(3000, "CyrFlip",
-                T("Capturing for ~7s. Click into that uncooperative input box and type or wiggle the caret - show me where it's hiding."),
+                T("Recording for about 7 seconds. Click the text field where the marker is wrong and type a few characters."),
                 ToolTipIcon.Info);
 
             bool started = CaretDiagnostics.Run(
                 onDone: path => _ui?.Post(_ =>
                 {
-                    ShowTrayBalloon(5000, "CyrFlip", T("Caret diagnostics saved - the caret's hiding spot is exposed. Opening:") + "\n" + path, ToolTipIcon.Info);
+                    ShowTrayBalloon(5000, "CyrFlip", T("The caret diagnostics report is saved. Opening it:") + "\n" + path, ToolTipIcon.Info);
                     try
                     {
                         System.Diagnostics.Process.Start(
@@ -3804,10 +3987,10 @@ namespace CyrFlip
                     catch { /* best effort - the balloon still shows the path */ }
                 }, null),
                 onError: ex => _ui?.Post(_ =>
-                    ShowTrayBalloon(5000, "CyrFlip", T("Caret diagnostics failed (the caret won this round):") + " " + FailureCause.Describe(ex, _config.UiLanguage), ToolTipIcon.Warning), null));
+                    ShowTrayBalloon(5000, "CyrFlip", T("Caret diagnostics failed:") + " " + FailureCause.Describe(ex, _config.UiLanguage), ToolTipIcon.Warning), null));
 
             if (!started)
-                ShowTrayBalloon(2000, "CyrFlip", T("Easy - one diagnostics capture is already snooping around."), ToolTipIcon.Info);
+                ShowTrayBalloon(2000, "CyrFlip", T("Caret diagnostics is already running."), ToolTipIcon.Info);
         }
 
         /// <summary>
@@ -4130,13 +4313,12 @@ namespace CyrFlip
         private void OnSessionEnding()
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            try { _backup?.Flush(); } catch { /* the backup never takes the shutdown path down */ }
-            // Data first, the optional compaction last and only when none is running (S0035 QN2-6).
-            new SessionEndSequence
+            var sequence = new SessionEndSequence
             {
                 // Absence of layout.txt = CyrFlip not running (LAYOUT-SIGNAL rule 6). Without this, the
                 // next sign-in without autostart left the VS Code extension drawing a stale marker.
-                Retract = LayoutPublisher.Retract,
+                Retract = () => { LayoutPublisher.Retract(); TrafficLightSummaryFile.Shared.Stop(); },
+                PrepareBackup = () => _backup?.PrepareSessionEndBackup(),
                 FlushNotes = FlushQuickNotes,
                 DrainHistory = wait => _clipboardHistory.WaitForPendingWrites(wait),
                 // A no-op unless CyrFlip actually replaced the cursor (LayoutCursor.ForceRestore).
@@ -4151,8 +4333,18 @@ namespace CyrFlip
 #endif
                     DiagnosticLog.Flush(wait);
                 },
-            }.Run(() => clock.Elapsed);
+            };
+            ConfigureScheduledStop(sequence);
+            sequence.Run(() => clock.Elapsed);
         }
+
+        // CYRFLP-0253: the scheduled-operations worker's lifetime; implemented by the x64 edition only
+        // (CyrFlip.Modern/Host/CyrFlipContext.ScheduledWorker.cs), so the x86 build calls nothing.
+        partial void StartScheduledWorkerAtLaunch();
+        partial void StopScheduledWorker();
+        partial void ConfigureScheduledStop(SessionEndSequence sequence);
+        // CYRFLP-0254: the scheduled-operations manager chord (CyrFlip.Modern/Host/CyrFlipContext.ScheduledWindows.cs).
+        partial void RefreshScheduledChord();
 
         private void CleanupTray()
         {
@@ -4181,6 +4373,7 @@ namespace CyrFlip
             _disposed = true;
             if (disposing)
             {
+                AppConfig.SaveReported -= OnSaveReported;
                 if (_processExitTrayCleanup != null)
                     AppDomain.CurrentDomain.ProcessExit -= _processExitTrayCleanup;
                 if (_unhandledTrayCleanup != null)
@@ -4220,6 +4413,8 @@ namespace CyrFlip
                 _mouseHook.Dispose();
                 _probeWorker?.Dispose();
                 _textMenu.Dispose();
+                _textMenuFont?.Dispose();
+                _textMenuFont = null;
                 Microsoft.Win32.SystemEvents.SessionSwitch -= OnSessionSwitch;
                 _hook.Dispose();
                 // The clipboard owner goes after the hook, so no new flip can start: a paste it still
@@ -4247,6 +4442,8 @@ namespace CyrFlip
                 // The traffic light: the scheduler's tick and its network and power subscriptions first, then
                 // the journal (drained), then the board (S0069 D6).
                 StopTrafficLight();
+                // The scheduled-operations worker: runs cancelled and drained, journal flushed, election released (CYRFLP-0253).
+                StopScheduledWorker();
                 // A retirement still compacting on the pool finishes before the process goes (S0030 HT-6).
                 try { _quickNotesRetired?.Wait(2000); } catch { }
                 // The clean-exit flush of the rolling backup, then the subscription goes (S0072).

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using Sza.ClipboardGuard;
 
 namespace CyrFlip
 {
@@ -68,7 +69,7 @@ namespace CyrFlip
 
             // 1. a file (item O.1): the HDROP itself is a few hundred bytes
             if (reader.IsAvailable(WindowInterop.CF_HDROP)
-                && reader.Read(WindowInterop.CF_HDROP, 4 * 1024 * 1024, out byte[]? drop) == ClipboardRead.Ok && drop != null)
+                && reader.Read(WindowInterop.CF_HDROP, 4 * 1024 * 1024, out byte[]? drop) == ClipboardReadStatus.Ok && drop != null)
             {
                 List<string> parsed = ParseDropFiles(drop);
                 if (parsed.Count > 0)
@@ -86,21 +87,28 @@ namespace CyrFlip
             string? pictureFailure = null;
             if (ClipboardFormats.Png != 0 && reader.IsAvailable(ClipboardFormats.Png))
             {
-                ClipboardRead status = reader.Read(ClipboardFormats.Png, (int)cappedBytes, out byte[]? png);
-                if (status == ClipboardRead.TooLarge) return ExchangeCodes.LimitReached;
-                if (status == ClipboardRead.Ok && png != null)
+                ClipboardReadStatus status = reader.Read(ClipboardFormats.Png, (int)cappedBytes, out byte[]? png);
+                if (status == ClipboardReadStatus.TooLarge) return ExchangeCodes.LimitReached;
+                if (status == ClipboardReadStatus.Ok && png != null)
                 {
-                    payload = Picture(png);
-                    return null;
+                    if (ClipboardImage.IsValidPng(png))
+                    {
+                        payload = Picture(png);
+                        return null;
+                    }
+                    pictureFailure = ExchangeCodes.NothingToSend;
                 }
-                pictureFailure = PictureFailure(status);
+                else
+                {
+                    pictureFailure = PictureFailure(status);
+                }
             }
             foreach (uint format in new[] { WindowInterop.CF_DIBV5, WindowInterop.CF_DIB })
             {
                 if (!reader.IsAvailable(format)) continue;
-                ClipboardRead status = reader.Read(format, (int)cappedBytes, out byte[]? dib);
-                if (status == ClipboardRead.TooLarge) return ExchangeCodes.LimitReached;
-                if (status != ClipboardRead.Ok || dib == null)
+                ClipboardReadStatus status = reader.Read(format, (int)cappedBytes, out byte[]? dib);
+                if (status == ClipboardReadStatus.TooLarge) return ExchangeCodes.LimitReached;
+                if (status != ClipboardReadStatus.Ok || dib == null)
                 {
                     pictureFailure ??= PictureFailure(status);
                     continue;
@@ -122,9 +130,9 @@ namespace CyrFlip
             if (reader.IsAvailable(WindowInterop.CF_UNICODETEXT))
             {
                 long utf16Limit = Math.Min(int.MaxValue - 2L, cap * 2 + 2);
-                ClipboardRead status = reader.Read(WindowInterop.CF_UNICODETEXT, (int)utf16Limit, out byte[]? raw);
-                if (status == ClipboardRead.TooLarge) return ExchangeCodes.LimitReached;
-                if (status == ClipboardRead.Ok && raw != null)
+                ClipboardReadStatus status = reader.Read(WindowInterop.CF_UNICODETEXT, (int)utf16Limit, out byte[]? raw);
+                if (status == ClipboardReadStatus.TooLarge) return ExchangeCodes.LimitReached;
+                if (status == ClipboardReadStatus.Ok && raw != null)
                 {
                     string text = Encoding.Unicode.GetString(raw);
                     int nul = text.IndexOf('\0');
@@ -146,8 +154,8 @@ namespace CyrFlip
         /// Why a picture that is on the clipboard could not be taken (item S): the owner that announced it did not render it
         /// (<c>owner-timeout</c>, item N), or the block holds nothing a picture can be made of (<c>nothing-to-send</c>).
         /// </summary>
-        private static string PictureFailure(ClipboardRead status)
-            => status == ClipboardRead.Failed ? ExchangeCodes.OwnerTimeout : ExchangeCodes.NothingToSend;
+        private static string PictureFailure(ClipboardReadStatus status)
+            => status == ClipboardReadStatus.Failed ? ExchangeCodes.OwnerTimeout : ExchangeCodes.NothingToSend;
 
         private static ExchangeClipboardPayload Picture(byte[] png)
             => new ExchangeClipboardPayload { Kind = ExchangeClipboardPayload.Image, Bytes = png, ClearSize = png.LongLength, MimeType = "image/png" };

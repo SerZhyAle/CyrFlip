@@ -561,7 +561,8 @@ namespace CyrFlip
                 string message = truncated
                     ? Localization.Format(T, "Listed {0} of {1} visible windows (the answer limit was reached).", returned.Count, matched.Count)
                     : Localization.Format(T, "Listed {0} visible windows.", returned.Count);
-                return AppCommandResponse.Done(message, data);
+                return AppCommandResponse.Done(AppCommandsInspection.ListMessage(message, data,
+                    ("windows", new[] { "title", "program", "pid", "minimized" })), data);
             }
             catch (Exception ex) when (!(ex is OutOfMemoryException))
             {
@@ -637,7 +638,9 @@ namespace CyrFlip
             string message = truncated
                 ? Localization.Format(T, "Listed {0} of {1} visible windows (the answer limit was reached).", returned.Count, matched.Count)
                 : Localization.Format(T, "Listed {0} visible windows.", returned.Count);
-            return AppCommandResponse.Done(message, data);
+            return AppCommandResponse.Done(AppCommandsInspection.ListMessage(message, data,
+                ("windows", new[] { "title", "kind", "program", "pid", "minimized" }),
+                ("trayIcons", new[] { "tooltip", "program", "pid", "hidden" })), data);
         }
 
         public static async Task<AppCommandResponse> WindowWait(AppCommandInvocation invocation,

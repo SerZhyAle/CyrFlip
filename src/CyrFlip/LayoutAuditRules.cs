@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Globalization;
 using System.Linq;
 
 namespace CyrFlip
@@ -76,7 +77,9 @@ namespace CyrFlip
         public bool Offscreen { get; set; }
         public bool Focusable { get; set; }
         /// <summary>It scrolls its contents: a child reaching past it is scrolled, not cut off.</summary>
-        public bool Scrolls { get; set; }
+        public bool Scrolls { get => ScrollsAcross || ScrollsDown; set => ScrollsAcross = ScrollsDown = value; }
+        public bool ScrollsAcross { get; set; }
+        public bool ScrollsDown { get; set; }
         /// <summary>A native child window: what reaches past it is not drawn.</summary>
         public bool ClipsChildren { get; set; }
         /// <summary>The text the control itself draws, when known: a Win32 or WinForms window text, a combobox's value.
@@ -234,6 +237,20 @@ namespace CyrFlip
             return false;
         }
 
+        /// <summary>Past the window's edge on an axis that no ancestor can scroll back into view.</summary>
+        private static bool PastWindow(AuditElement e, Rectangle window, int tolerance)
+        {
+            bool across = false, down = false;
+            for (AuditElement? p = e.Parent; p != null; p = p.Parent)
+            {
+                across |= p.ScrollsAcross;
+                down |= p.ScrollsDown;
+            }
+            Rectangle r = e.Bounds;
+            return !across && (r.Left < window.Left - tolerance || r.Right > window.Right + tolerance)
+                || !down && (r.Top < window.Top - tolerance || r.Bottom > window.Bottom + tolerance);
+        }
+
         /// <summary>The part of the control its scrolling and clipping ancestors let a person see.</summary>
         private static Rectangle Effective(AuditElement e)
         {
@@ -293,20 +310,21 @@ namespace CyrFlip
                 });
             }
 
-            double calibration = Calibrate(s, measure, picture, origin);
+            double drawn = DrawScale(s, measure);
+            double calibration = drawn * Calibrate(s, measure, picture, origin, drawn);
 
             foreach (AuditElement e in s.Elements)
             {
                 if (reported.Contains(e) || !Shown(e) || e.Font == null) continue;
-                if (e.Caption != null) MeasuredCaption(s, e, measure, calibration, picture, origin, result);
+                if (e.Caption != null) MeasuredCaption(s, e, measure, drawn, calibration, picture, origin, result);
                 else if (e.Kind == "text" && e.Name.Length > 0 && (e.Parent == null || !reported.Contains(e.Parent)))
-                    DrawnText(s, e, measure, calibration, picture, origin, result);
+                    DrawnText(s, e, measure, drawn, calibration, picture, origin, result);
             }
         }
 
         /// <summary>A control that draws its own caption: does the caption, in the control's font, fit the control?</summary>
         private static void MeasuredCaption(LayoutSnapshot s, AuditElement e, Func<string, AuditFont, int, Size> measure,
-            double calibration, PixelImage? picture, Point origin, LayoutAuditResult result)
+            double drawn, double calibration, PixelImage? picture, Point origin, LayoutAuditResult result)
         {
             string caption = e.Caption!.Trim();
             if (caption.Length == 0) return;
@@ -314,20 +332,25 @@ namespace CyrFlip
             if (chromeWidth < 0) return;
             AuditFont font = e.Font!;
             double k = font.Exact ? 1 : calibration;
-            int availableWidth = e.Bounds.Width - (int)Math.Round(chromeWidth * s.Scale);
-            int availableHeight = e.Bounds.Height - (int)Math.Round(chromeHeight * s.Scale);
+            double shrink = font.Exact ? 1 : drawn; // A guessed font's window draws frames and lines this much smaller.
+            int availableWidth = e.Bounds.Width - (int)Math.Round(chromeWidth * s.Scale * shrink);
+            int availableHeight = e.Bounds.Height - (int)Math.Round(chromeHeight * s.Scale * shrink);
             if (availableWidth <= 0 || availableHeight <= 0) return;
 
             Size line = measure(caption, font, 0);
             if (line.Height <= 0) return;
             double margin = font.Exact ? Math.Max(2, 0.02 * availableWidth) : Math.Max(2, 0.06 * availableWidth);
-            bool severalLines = e.Wraps && availableHeight >= line.Height * 1.6;
+            bool severalLines = e.Wraps && availableHeight >= line.Height * shrink * 1.6;
             int need, have;
             if (severalLines)
             {
                 Size wrapped = measure(caption, font, Math.Max(1, (int)(availableWidth / k)));
                 if (wrapped.Width * k > availableWidth + margin) { need = (int)Math.Ceiling(wrapped.Width * k); have = availableWidth; }
-                else if (wrapped.Height > availableHeight + line.Height * 0.3) { need = wrapped.Height; have = availableHeight; }
+                else if (wrapped.Height * shrink > availableHeight + line.Height * shrink * 0.3)
+                {
+                    need = (int)Math.Ceiling(wrapped.Height * shrink);
+                    have = availableHeight;
+                }
                 else return;
             }
             else
@@ -358,10 +381,10 @@ namespace CyrFlip
         /// narrowed or stretched it. Too narrow for the caption, or sized to it with part of it not drawn, is a cut.
         /// </summary>
         private static void DrawnText(LayoutSnapshot s, AuditElement e, Func<string, AuditFont, int, Size> measure,
-            double calibration, PixelImage? picture, Point origin, LayoutAuditResult result)
+            double drawn, double calibration, PixelImage? picture, Point origin, LayoutAuditResult result)
         {
             Size line = measure(e.Name, e.Font!, 0);
-            if (line.Height <= 0 || e.Bounds.Height >= line.Height * 1.6 || e.Name.IndexOf('\n') >= 0) return;
+            if (line.Height <= 0 || e.Bounds.Height >= line.Height * drawn * 1.6 || e.Name.IndexOf('\n') >= 0) return;
             // A container's edge already cuts it; the overlap check reports that.
             double needed = line.Width * calibration;
             Rectangle visible = Effective(e);
@@ -369,7 +392,9 @@ namespace CyrFlip
 
             bool tooNarrow = needed > e.Bounds.Width * (1 + GuessedFontMargin) + 2;
             // Sized to its caption, not a slot the caption is aligned in.
-            bool textSized = needed >= e.Bounds.Width * 0.95 && needed <= e.Bounds.Width * 1.1;
+            // One character (a sort mark) has side bearings: ink narrower than its box proves no cut.
+            bool textSized = new StringInfo(e.Name).LengthInTextElements > 1
+                && needed >= e.Bounds.Width * 0.95 && needed <= e.Bounds.Width * 1.1;
             if (!tooNarrow && !textSized) return;
 
             string rule;
@@ -395,11 +420,34 @@ namespace CyrFlip
         }
 
         /// <summary>
+        /// How much smaller than the guessed font the window draws its text (an own interface size below 100%): a text
+        /// element is as tall as its line, whatever its width was cut to. 1 unless the median is clearly smaller.
+        /// </summary>
+        private static double DrawScale(LayoutSnapshot s, Func<string, AuditFont, int, Size> measure)
+        {
+            var ratios = new List<double>();
+            foreach (AuditElement e in s.Elements)
+            {
+                if (ratios.Count >= 40) break;
+                if (e.Kind != "text" || e.Caption != null || e.Font == null || e.Font.Exact) continue;
+                if (e.Name.Length == 0 || e.Name.IndexOf('\n') >= 0 || !Shown(e) || Effective(e) != e.Bounds) continue;
+                Size line = measure(e.Name, e.Font, 0);
+                if (line.Height <= 0) continue;
+                double ratio = (double)e.Bounds.Height / line.Height;
+                if (ratio >= 0.5 && ratio < 1.6) ratios.Add(ratio);
+            }
+            if (ratios.Count < 2) return 1;
+            ratios.Sort();
+            double median = ratios[ratios.Count / 2];
+            return median < 0.9 ? median : 1;
+        }
+
+        /// <summary>
         /// How much wider the window really draws than the guessed font measures: the median over captions that plainly
         /// fit - a WPF text element's own width, or the drawn width inside a control with room to spare.
         /// </summary>
         private static double Calibrate(LayoutSnapshot s, Func<string, AuditFont, int, Size> measure, PixelImage? picture,
-            Point origin)
+            Point origin, double drawn)
         {
             var ratios = new List<double>();
             foreach (AuditElement e in s.Elements)
@@ -421,7 +469,7 @@ namespace CyrFlip
                         width = ink.Width;
                 }
                 else if (e.Caption == null) width = e.Bounds.Width;
-                double ratio = width / line.Width;
+                double ratio = width / (line.Width * drawn);
                 if (ratio >= 0.8 && ratio <= 1.25) ratios.Add(ratio);
             }
             if (ratios.Count < 2) return 1;
@@ -473,15 +521,18 @@ namespace CyrFlip
             foreach (AuditElement e in s.Elements)
             {
                 if (!(Widgets.Contains(e.Kind) || e.Kind == "group") || !Shown(e)) continue;
-                if (HasAncestor(e, Widgets) || InScroller(e)) continue;
+                // Inside a list or a table only what a person operates is still asked to stay within the window.
+                bool nested = HasAncestor(e, Widgets);
+                if (nested && (!Interactive.Contains(e.Kind) || HasAncestor(e, Composites))) continue;
                 // A caption's element is the clipped check's matter.
                 if (e.Kind == "text" && e.Parent != null && CaptionOwners.Contains(e.Parent.Kind)) continue;
 
-                if (Past(e.Bounds, s.Window, tolerance))
+                if (PastWindow(e, s.Window, tolerance))
                 {
                     result.Findings.Add(new LayoutFinding(LayoutAuditNames.Overlap, LayoutAuditNames.OutsideWindow, e, e.Bounds));
                     continue;
                 }
+                if (nested || InScroller(e)) continue;
                 AuditElement? parent = e.Parent;
                 if (parent == null || !Containers.Contains(parent.Kind) || parent.Bounds.Width <= 0 || parent.Bounds.Height <= 0) continue;
                 if (Past(e.Bounds, parent.Bounds, tolerance))

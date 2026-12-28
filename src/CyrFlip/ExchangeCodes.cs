@@ -85,6 +85,12 @@ namespace CyrFlip
         /// <summary>This device's own directory record lacks the role <c>notes</c>: it was signed in before the notes sync (S0105 A1).</summary>
         public const string NotesRoleMissing = "notes-role-missing";
 
+        // ---- remote schedule (DEVICE-EXCHANGE 1.15, item FU) ----
+        public const string Declined = "declined";
+        public const string Unsupported = "unsupported";
+        public const string PinRequired = "pin-required";
+        public const string Timeout = "timeout";
+
         /// <summary>The wire reasons of 7.10 this program tells apart; anything else is a generic refusal.</summary>
         private static readonly HashSet<string> WireReasons = new HashSet<string>
         {

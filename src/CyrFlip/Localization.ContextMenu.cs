@@ -23,26 +23,12 @@ namespace CyrFlip
                 it: "Il menu di CyrFlip sul testo selezionato: copia, taglia, incolla, conversione, maiuscole e minuscole, traduzione e avvio rapido.",
                 es: "El menú de CyrFlip sobre el texto seleccionado: copiar, cortar, pegar, conversión, mayúsculas y minúsculas, traducción e inicio rápido.",
                 fr: "Le menu de CyrFlip au-dessus du texte sélectionné : copier, couper, coller, conversion, casse, traduction et lancement rapide.",
-                pt: "O menu do CyrFlip sobre o texto selecionado: copiar, cortar, colar, conversão, maiúsculas e minúsculas, tradução e arranque rápido.",
+                pt: "O menu do CyrFlip sobre o texto selecionado: copiar, recortar, colar, conversão, maiúsculas e minúsculas, tradução e início rápido.",
                 ar: "قائمة CyrFlip فوق النص المحدَّد: نسخ وقص ولصق وتحويل وحالة الأحرف وترجمة وتشغيل سريع.",
                 hi: "चुने हुए पाठ के ऊपर CyrFlip का अपना मेनू: कॉपी, कट, पेस्ट, रूपांतरण, अक्षर केस, अनुवाद और त्वरित लॉन्च।",
                 bn: "নির্বাচিত টেক্সটের উপর CyrFlip-এর নিজস্ব মেনু: কপি, কাট, পেস্ট, রূপান্তর, অক্ষরের কেস, অনুবাদ ও দ্রুত চালু।",
                 ur: "منتخب متن پر CyrFlip کا اپنا مینو: کاپی، کٹ، پیسٹ، تبدیلی، حروف کی حالت، ترجمہ اور فوری لانچ۔",
                 zh: "CyrFlip 在选中文本上方的专属菜单：复制、剪切、粘贴、转换、大小写、翻译和快速启动。");
-
-            Add("Off by default: while it is off, CyrFlip does not watch the mouse.",
-                ru: "Выключено по умолчанию: пока оно снято, CyrFlip не следит за мышью.",
-                uk: "Типово вимкнено: поки його знято, CyrFlip не стежить за мишею.",
-                de: "Standardmäßig aus: Solange es aus ist, beobachtet CyrFlip die Maus nicht.",
-                it: "Disattivato per impostazione predefinita: finché è spento, CyrFlip non controlla il mouse.",
-                es: "Desactivado de forma predeterminada: mientras esté apagado, CyrFlip no vigila el ratón.",
-                fr: "Désactivé par défaut : tant qu'il est coupé, CyrFlip ne surveille pas la souris.",
-                pt: "Desligado por predefinição: enquanto estiver desligado, o CyrFlip não vigia o rato.",
-                ar: "معطّلة افتراضيًا: وما دامت معطّلة فإن CyrFlip لا يراقب الفأرة.",
-                hi: "डिफ़ॉल्ट रूप से बंद: जब तक यह बंद है, CyrFlip माउस पर नज़र नहीं रखता।",
-                bn: "ডিফল্টে বন্ধ: বন্ধ থাকলে CyrFlip মাউসের উপর নজর রাখে না।",
-                ur: "بطورِ طے شدہ بند: جب تک یہ بند ہے، CyrFlip ماؤس پر نظر نہیں رکھتا۔",
-                zh: "默认关闭：关闭期间，CyrFlip 不监视鼠标。");
 
             Add("CyrFlip's own menu over the selected text: copy, cut, paste, conversion, case, translation and quick launch. Off by default: while it is off, CyrFlip does not watch the mouse.",
                 ru: "Меню CyrFlip над выделенным текстом: копирование, вырезание, вставка, конвертация, регистр, перевод и быстрый запуск. Выключено по умолчанию: пока оно снято, CyrFlip не следит за мышью.",
@@ -51,7 +37,7 @@ namespace CyrFlip
                 it: "Il menu di CyrFlip sul testo selezionato: copia, taglia, incolla, conversione, maiuscole e minuscole, traduzione e avvio rapido. Disattivato per impostazione predefinita: finché è spento, CyrFlip non controlla il mouse.",
                 es: "El menú de CyrFlip sobre el texto seleccionado: copiar, cortar, pegar, conversión, mayúsculas y minúsculas, traducción e inicio rápido. Desactivado de forma predeterminada: mientras esté apagado, CyrFlip no vigila el ratón.",
                 fr: "Le menu de CyrFlip au-dessus du texte sélectionné : copier, couper, coller, conversion, casse, traduction et lancement rapide. Désactivé par défaut : tant qu'il est coupé, CyrFlip ne surveille pas la souris.",
-                pt: "O menu do CyrFlip sobre o texto selecionado: copiar, cortar, colar, conversão, maiúsculas e minúsculas, tradução e arranque rápido. Desligado por predefinição: enquanto estiver desligado, o CyrFlip não vigia o rato.",
+                pt: "O menu do CyrFlip sobre o texto selecionado: copiar, recortar, colar, conversão, maiúsculas e minúsculas, tradução e início rápido. Desativado por padrão: enquanto estiver desativado, o CyrFlip não monitora o mouse.",
                 ar: "قائمة CyrFlip فوق النص المحدَّد: نسخ وقص ولصق وتحويل وحالة الأحرف وترجمة وتشغيل سريع. معطّلة افتراضيًا: وما دامت معطّلة فإن CyrFlip لا يراقب الفأرة.",
                 hi: "चुने हुए पाठ के ऊपर CyrFlip का अपना मेनू: कॉपी, कट, पेस्ट, रूपांतरण, अक्षर केस, अनुवाद और त्वरित लॉन्च। डिफ़ॉल्ट रूप से बंद: जब तक यह बंद है, CyrFlip माउस पर नज़र नहीं रखता।",
                 bn: "নির্বাচিত টেক্সটের উপর CyrFlip-এর নিজস্ব মেনু: কপি, কাট, পেস্ট, রূপান্তর, অক্ষরের কেস, অনুবাদ ও দ্রুত চালু। ডিফল্টে বন্ধ: বন্ধ থাকলে CyrFlip মাউসের উপর নজর রাখে না।",
@@ -80,16 +66,16 @@ namespace CyrFlip
                 ar: "الأسطر المحددة: {0}", hi: "चयनित पंक्तियाँ: {0}", bn: "নির্বাচিত লাইন: {0}",
                 ur: "منتخب سطریں: {0}", zh: "已选行数：{0}");
 
-            Add("characters: {0}",
-                ru: "символов: {0}", uk: "символів: {0}", de: "Zeichen: {0}",
-                it: "caratteri: {0}", es: "caracteres: {0}", fr: "caractères : {0}",
-                pt: "caracteres: {0}", ar: "الأحرف: {0}", hi: "अक्षर: {0}", bn: "অক্ষর: {0}",
+            Add("Characters: {0}",
+                ru: "Символов: {0}", uk: "Символів: {0}", de: "Zeichen: {0}",
+                it: "Caratteri: {0}", es: "Caracteres: {0}", fr: "Caractères : {0}",
+                pt: "Caracteres: {0}", ar: "الأحرف: {0}", hi: "अक्षर: {0}", bn: "অক্ষর: {0}",
                 ur: "حروف: {0}", zh: "字符数：{0}");
 
             Add("Open “{0}”",
                 ru: "Открыть «{0}»", uk: "Відкрити «{0}»", de: "„{0}“ öffnen", it: "Apri «{0}»",
                 es: "Abrir «{0}»", fr: "Ouvrir « {0} »", pt: "Abrir «{0}»",
-                ar: "فتح «{0}»", hi: "«{0}» खोलें", bn: "«{0}» খুলুন", ur: "«{0}» کھولیں", zh: "打开「{0}」");
+                ar: "فتح «{0}»", hi: "“{0}” खोलें", bn: "“{0}” খুলুন", ur: "«{0}» کھولیں", zh: "打开“{0}”");
 
             Add("Run a program from the selected text?\n\n{0}\n\nCyrFlip does not check what this file is.",
                 ru: "Запустить программу из выделенного текста?\n\n{0}\n\nCyrFlip не проверяет, что это за файл.",
@@ -132,7 +118,7 @@ namespace CyrFlip
                 it: "La combinazione del mouse apre il menu di CyrFlip accanto al puntatore: copia, taglia, incolla, conversione dei layout, maiuscole e minuscole, traduzione, avvio rapido. Il menu dell'applicazione non compare. Finché la casella è deselezionata, CyrFlip non osserva affatto il mouse.",
                 es: "La combinación del ratón abre el menú de CyrFlip junto al puntero: copiar, cortar, pegar, conversión de distribuciones, mayúsculas y minúsculas, traducción, inicio rápido. El menú propio de la aplicación no aparece. Mientras la casilla esté desmarcada, CyrFlip no vigila el ratón en absoluto.",
                 fr: "La combinaison souris ouvre le menu de CyrFlip près du pointeur : copier, couper, coller, conversion de dispositions, casse, traduction, lancement rapide. Le menu propre à l'application n'apparaît pas. Tant que la case est décochée, CyrFlip ne surveille pas du tout la souris.",
-                pt: "A combinação do mouse abre o menu do CyrFlip ao lado do ponteiro: copiar, recortar, colar, conversão de layouts, maiúsculas e minúsculas, tradução, início rápido. O menu da própria aplicação não aparece. Enquanto a caixa estiver desmarcada, o CyrFlip não observa o mouse.",
+                pt: "A combinação do mouse abre o menu do CyrFlip ao lado do ponteiro: copiar, recortar, colar, conversão de layouts, maiúsculas e minúsculas, tradução, início rápido. O menu do próprio aplicativo não aparece. Enquanto a caixa estiver desmarcada, o CyrFlip não monitora o mouse.",
                 ar: "تفتح تركيبة الفأرة قائمة CyrFlip بجوار المؤشر: نسخ، قص، لصق، تحويل تخطيطات لوحة المفاتيح، حالة الأحرف، الترجمة، التشغيل السريع. ولا تظهر قائمة التطبيق نفسه. وما دام المربع غير محدد، لا يراقب CyrFlip الفأرة إطلاقًا.",
                 hi: "माउस संयोजन सूचक के पास CyrFlip का मेनू खोलता है: कॉपी, काटें, चिपकाएँ, लेआउट रूपांतरण, अक्षर आकार, अनुवाद, त्वरित प्रारंभ। एप्लिकेशन का अपना मेनू नहीं दिखता। जब तक यह बॉक्स खाली है, CyrFlip माउस पर बिल्कुल नज़र नहीं रखता।",
                 bn: "মাউস কম্বিনেশন পয়েন্টারের পাশে CyrFlip-এর মেনু খোলে: কপি, কাটুন, পেস্ট, লেআউট রূপান্তর, অক্ষরের ছাঁদ, অনুবাদ, দ্রুত চালু। অ্যাপ্লিকেশনের নিজস্ব মেনু দেখা যায় না। বাক্সটি খালি থাকা পর্যন্ত CyrFlip মাউস একেবারেই পর্যবেক্ষণ করে না।",
@@ -211,7 +197,7 @@ namespace CyrFlip
                 zh: "用键盘打开同一个菜单：它出现在文本光标处，找不到光标时出现在鼠标指针处。方向键选择项目，Enter 执行，Esc 关闭菜单。");
 
             Add("Set the context-menu shortcut",
-                ru: "Задать хоткей контекстного меню", uk: "Задати хоткей контекстного меню",
+                ru: "Задать хоткей контекстного меню", uk: "Задати гарячу клавішу контекстного меню",
                 de: "Tastenkombination für das Kontextmenü festlegen", it: "Imposta la combinazione per il menu contestuale",
                 es: "Definir la combinación del menú contextual", fr: "Définir le raccourci du menu contextuel",
                 pt: "Definir o atalho do menu de contexto", ar: "تعيين اختصار قائمة السياق",

@@ -377,18 +377,66 @@ namespace CyrFlip
             if (environment != null) result.Entries.Add(new Entry { Name = EnvironmentName, Bytes = environment.Length });
             foreach (var payload in payloads) result.Entries.Add(payload.Key);
 
-            using (var file = new FileStream(result.ArchivePath, FileMode.Create, FileAccess.Write, FileShare.None))
-            using (var zip = new ZipArchive(file, ZipArchiveMode.Create))
+            if (!TryWriteArchiveWithFileDo(result.ArchivePath, report, environment, payloads, standIns))
             {
-                Write(zip, ReportName, report);
-                if (environment != null) Write(zip, EnvironmentName, environment);
-                foreach (var payload in payloads) Write(zip, payload.Key.Name, payload.Value);
-                foreach (var standIn in standIns) Write(zip, standIn.Key, standIn.Value);
+                using (var file = new FileStream(result.ArchivePath, FileMode.Create, FileAccess.Write, FileShare.None))
+                using (var zip = new ZipArchive(file, ZipArchiveMode.Create))
+                {
+                    Write(zip, ReportName, report);
+                    if (environment != null) Write(zip, EnvironmentName, environment);
+                    foreach (var payload in payloads) Write(zip, payload.Key.Name, payload.Value);
+                    foreach (var standIn in standIns) Write(zip, standIn.Key, standIn.Value);
+                }
             }
 
             result.ArchiveBytes = new FileInfo(result.ArchivePath).Length;
-            Prune(reportsDir, keepArchives);
+            Prune(reportsDir, keepArchives, result.ArchivePath);
             return result;
+        }
+
+        /// <summary>
+        /// Stages the already-redacted and truncated payloads into a private temp folder and packs them through
+        /// <c>filedo.exe</c> (<c>archive</c>, CYRFLP-0262). Returns <c>false</c> on x86, without a usable FileDO or
+        /// when staging fails, so the caller falls back to in-process <see cref="ZipArchive"/>. A failure FileDO
+        /// reports for the archive itself (disk full, access denied) is thrown, not tried again.
+        /// </summary>
+        private static bool TryWriteArchiveWithFileDo(string archivePath, byte[] report, byte[]? environment,
+            List<KeyValuePair<Entry, byte[]>> payloads, List<KeyValuePair<string, byte[]>> standIns)
+        {
+            if (!CarriedFileOps.IsAvailable) return false;
+            string? parent = Path.GetDirectoryName(archivePath);
+            if (string.IsNullOrEmpty(parent)) return false;
+
+            string stageDir = Path.Combine(parent, ".cyrflip-bundle-stage-" + Guid.NewGuid().ToString("N"));
+            bool staged = false;
+            try
+            {
+                Directory.CreateDirectory(stageDir);
+                File.WriteAllBytes(Path.Combine(stageDir, ReportName), report);
+                if (environment != null) File.WriteAllBytes(Path.Combine(stageDir, EnvironmentName), environment);
+                foreach (var payload in payloads) File.WriteAllBytes(Path.Combine(stageDir, payload.Key.Name), payload.Value);
+                foreach (var standIn in standIns) File.WriteAllBytes(Path.Combine(stageDir, standIn.Key), standIn.Value);
+                staged = true;
+                return CarriedFileOps.TryCreateZipFromDirectory(stageDir, archivePath);
+            }
+            catch (Exception ex) when (!staged)
+            {
+                DiagnosticLog.Append(DiagnosticLog.Path("filedo-ops.log"),
+                    DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss ", CultureInfo.InvariantCulture) + "support-bundle stage failed " + ex.GetType().Name);
+                return false;
+            }
+            finally
+            {
+                if (Directory.Exists(stageDir))
+                {
+                    try { Directory.Delete(stageDir, true); }
+                    catch (Exception ex)
+                    {
+                        DiagnosticLog.Append(DiagnosticLog.Path("filedo-ops.log"),
+                            DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss ", CultureInfo.InvariantCulture) + "support-bundle stage cleanup failed " + ex.GetType().Name);
+                    }
+                }
+            }
         }
 
         /// <summary>
@@ -432,21 +480,31 @@ namespace CyrFlip
         private static KeyValuePair<string, string> Pair(string key, string value) => new KeyValuePair<string, string>(key, value);
 
         /// <summary>
-        /// One <c>key=value</c> line per pair, LF-terminated. A value can never open a second line: a line
+        /// One <c>key=value</c> line per pair, LF-terminated, built through
+        /// <see cref="Sza.DiagnosticsKit.EnvironmentSummary"/>. A value can never open a second line: a line
         /// break or a control character in it becomes a space, so a parser that reads line by line reads
         /// exactly these keys.
         /// </summary>
         internal static string FormatEnvironment(IEnumerable<KeyValuePair<string, string>> pairs)
         {
-            var sb = new StringBuilder();
+            bool includesSchemaVersion = false;
+            var summary = new Sza.DiagnosticsKit.EnvironmentSummary(DiagnosticRedactor.Generic.Inner);
             foreach (KeyValuePair<string, string> pair in pairs)
             {
+                if (string.Equals(pair.Key, "schema_version", StringComparison.Ordinal))
+                {
+                    includesSchemaVersion = true;
+                    continue;
+                }
                 var value = new StringBuilder(pair.Value ?? "");
                 for (int i = 0; i < value.Length; i++)
                     if (char.IsControl(value[i])) value[i] = ' ';
-                sb.Append(pair.Key).Append('=').Append(value.ToString().Trim()).Append('\n');
+                summary.Add(pair.Key, value.ToString().Trim());
             }
-            return sb.ToString();
+            string text = summary.ToText();
+            if (includesSchemaVersion) return text;
+            int firstNewline = text.IndexOf('\n');
+            return firstNewline >= 0 ? text.Substring(firstNewline + 1) : text;
         }
 
         /// <summary>
@@ -597,25 +655,28 @@ namespace CyrFlip
         }
 
         /// <summary>
-        /// <paramref name="text"/> itself when it fits, else a <see cref="DiagnosticLog.TruncatedMarker"/> line and
-        /// its last <paramref name="maxBytes"/>, starting on a line boundary. <paramref name="omitted"/> counts the
-        /// bytes of the (redacted) text that were left out.
+        /// <paramref name="text"/> itself when it fits, else <see cref="Sza.DiagnosticsKit.LogCompaction.Compact"/>'s
+        /// tail-only form prefixed with the truncation marker on a line boundary. <paramref name="omitted"/> counts
+        /// the bytes of the (redacted) text that were left out.
         /// </summary>
         internal static byte[] KeepTail(byte[] text, int maxBytes, out long omitted)
         {
             omitted = 0;
             if (text.Length <= maxBytes) return text;
 
-            int from = text.Length - maxBytes;
-            int newline = Array.IndexOf(text, (byte)'\n', from);
-            int start = newline < 0 ? from : newline + 1;
-            int kept = text.Length - start;
-            omitted = start;
-
-            byte[] marker = Encoding.UTF8.GetBytes(DiagnosticLog.TruncatedMarker(omitted, kept) + Environment.NewLine);
-            var result = new byte[marker.Length + kept];
-            Buffer.BlockCopy(marker, 0, result, 0, marker.Length);
-            Buffer.BlockCopy(text, start, result, marker.Length, kept);
+            byte[] result = Sza.DiagnosticsKit.LogCompaction.Compact(
+                text, text.Length, 0, maxBytes, Sza.DiagnosticsKit.DiagnosticMarkers.Truncated);
+            const string droppedKey = "dropped_middle_bytes=";
+            int firstNewline = Array.IndexOf(result, (byte)'\n');
+            string header = Encoding.UTF8.GetString(result, 0, firstNewline >= 0 ? firstNewline : result.Length);
+            int keyAt = header.IndexOf(droppedKey, StringComparison.Ordinal);
+            if (keyAt >= 0)
+            {
+                int valStart = keyAt + droppedKey.Length;
+                int valEnd = header.IndexOf(' ', valStart);
+                string raw = valEnd >= 0 ? header.Substring(valStart, valEnd - valStart) : header.Substring(valStart);
+                long.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out omitted);
+            }
             return result;
         }
 
@@ -630,20 +691,25 @@ namespace CyrFlip
             }
         }
 
-        /// <summary>Keep the newest <paramref name="keep"/> archives; the rest are derived artefacts.</summary>
-        private static void Prune(string reportsDir, int keep)
+        /// <summary>
+        /// Keep the newest <paramref name="keep"/> archives; the rest are derived artefacts. The one just
+        /// written always counts as the newest: two archives can carry the same write time.
+        /// </summary>
+        private static void Prune(string reportsDir, int keep, string justWritten)
         {
             if (keep <= 0) return;
             try
             {
                 var stale = new DirectoryInfo(reportsDir)
                     .GetFiles("CyrFlip-logs-*.zip")
-                    .OrderByDescending(f => f.LastWriteTimeUtc)
+                    .OrderByDescending(f => string.Equals(f.Name, Path.GetFileName(justWritten), StringComparison.OrdinalIgnoreCase))
+                    .ThenByDescending(f => f.LastWriteTimeUtc)
+                    .ThenByDescending(f => f.Name, StringComparer.OrdinalIgnoreCase)
                     .Skip(keep)
                     .ToList();
                 foreach (FileInfo file in stale)
                 {
-                    try { file.Delete(); } catch { /* locked by a mail client: leave it */ }
+                    try { CarriedFileOps.DeleteFile(file.FullName); } catch { /* locked by a mail client: leave it */ }
                 }
             }
             catch { /* pruning must never fail the bundle */ }

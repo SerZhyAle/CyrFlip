@@ -62,9 +62,15 @@ namespace CyrFlip.Modern.Ui
         internal const string TrafficLightHistory = "traffic-light-history";  // string ("open"|"folder"|"clear") -> OnTrafficLightHistoryRequested
         internal const string ExchangeSendHotkeyEdit = "exchange-send-hotkey-edit"; // null -> OnSetExchangeSendHotkey
         internal const string ExchangeGetHotkeyEdit = "exchange-get-hotkey-edit"; // null -> OnSetExchangeGetHotkey
+        internal const string ScheduledHotkeyEdit = "scheduled-hotkey-edit"; // null -> OnSetScheduledHotkey
+        internal const string ScheduledManagerOpen = "scheduled-manager-open"; // null -> ShowScheduledManager
+        internal const string ScheduledJournalOpen = "scheduled-journal-open"; // null -> ShowScheduledJournal
+        internal const string ScheduledRemoteOpen = "scheduled-remote-open";   // null -> ShowScheduledRemote
+        internal const string ScheduledServiceState = "scheduled-service-state"; // null -> RefreshSettingsState (any thread)
         internal const string ExchangeFolderOpen = "exchange-folder-open";    // null -> ExchangeClipboardFolderOpenRequested
         internal const string SettingsStandard = "settings-standard";         // (ExchangeAccountEntry Entry, bool Save, IReadOnlyList<string> Groups) -> RunSettingsStandard
         internal const string RemoteCommandsListen = "remote-commands-listen"; // bool -> SetRemoteListening(on, fromSettings: true)
+        internal const string RemoteAccessMode = "remote-access-mode"; // string -> SetRemoteAccessMode(mode)
         internal const string ExchangeAccountSignedIn = "exchange-account-signed-in"; // ExchangeAccountEntry -> OnExchangeAccountSignedIn
         internal const string ExternalControlOpen = "external-control-open";  // null -> ShowExternalControl
         internal const string HotkeysEnabled = "hotkeys-enabled";             // bool -> SetHotkeysEnabled
@@ -103,6 +109,7 @@ namespace CyrFlip.Modern.Ui
         internal const string Translate = "translate";                 // EnableTranslate, TranslateEndpoint, TranslateModel, TranslateAutoStartServer, TranslateKeepAliveMinutes, TranslateTimeoutSeconds, TranslateProfiles, TranslateCopyResult, TranslatePasteResult, TranslateShowSource, TranslateWindowTimeout
         internal const string QuickNotes = "quick-notes";              // EnableQuickNotes, EnableQuickNotesHotkey, QuickNotesWordWrap, QuickNotesLineNumbers, QuickNotesSync, QuickNotesSyncEntry
         internal const string Graphics = "graphics";                   // EnableScreenshotHotkey, ScreenshotSaveEnabled, ScreenshotFolder, EnableScreenshotFolderHotkey, EnableScreenshotFullHotkey, EnableScreenshotAnnotate, EnableScreenshotAnnotateAreaHotkey, EnableScreenshotFullAnnotateHotkey
+        internal const string Scheduled = "scheduled";                 // ScheduledWorkerEnabled, EnableScheduledManagerHotkey (CYRFLP-0254)
         internal const string TrafficLight = "traffic-light";          // EnableTrafficLight, EnableTrafficLightHotkey, TrafficLightShowAtStart, TrafficLightPinned, TrafficLightTileSize, TrafficLightColumns, TrafficLightWindowTransparency, TrafficLightTargets
         internal const string ExchangeClipboard = "exchange-clipboard"; // EnableExchangeClipboard, ExchangeClipboardAccounts, EnableExchangeClipboardSendHotkey, EnableExchangeClipboardGetHotkey, ExchangeClipboardReceivedFolder
     }
@@ -153,6 +160,40 @@ namespace CyrFlip.Modern.Ui
         {
             try { using (System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", "\"" + System.IO.Path.GetDirectoryName(DiagnosticLog.Path("settings-file.log")) + "\"") { UseShellExecute = true })) { } }
             catch { /* the shell refused: nothing this button can do */ }
+        }
+
+        private static async Task AddToDefenderExclusionsAsync(SettingsShellSession s, IntPtr owner)
+        {
+            IReadOnlyList<string> paths = DefenderExclusion.CollectPaths();
+            if (paths.Count == 0)
+            {
+                Warn(s, owner, s.T("Could not find CyrFlip's executable file to add to Windows Defender exclusions."));
+                return;
+            }
+
+            string prompt = Localization.Format(s.T,
+                "Add these files to Windows Defender exclusions?\n\n{0}\n\nWindows will ask for administrator permission.",
+                string.Join("\n", paths));
+            if (!Ask(s, owner, prompt, danger: false, icon: 32)) return;
+
+            DefenderExclusionResult result = await DefenderExclusion.AddAsync(paths);
+            switch (result.Status)
+            {
+                case DefenderExclusionStatus.Added:
+                    ConfirmDialogSpec.Show(owner, s.Config.UiLanguage, s.T("CyrFlip was added to Windows Defender exclusions."), 0, 64, false);
+                    break;
+                case DefenderExclusionStatus.Cancelled:
+                    break;
+                case DefenderExclusionStatus.NoPaths:
+                    Warn(s, owner, s.T("Could not find CyrFlip's executable file to add to Windows Defender exclusions."));
+                    break;
+                default:
+                    string msg = string.IsNullOrWhiteSpace(result.ErrorDetail)
+                        ? s.T("Could not add CyrFlip to Windows Defender exclusions. Check that Windows Defender is active and not restricted by system policy.")
+                        : Localization.Format(s.T, "Could not add CyrFlip to Windows Defender exclusions:\n{0}", result.ErrorDetail!);
+                    Warn(s, owner, msg);
+                    break;
+            }
         }
 
         // ---- General ----
@@ -221,6 +262,17 @@ namespace CyrFlip.Modern.Ui
                 startup.Add(ShortcutOption(s, ShortcutPlace.Desktop, "setting.shortcut-desktop", "CyrFlip shortcut on the desktop",
                     "A shortcut you delete is never recreated by CyrFlip on its own - only this checkbox brings it back."));
             }
+            bool defenderBusy = false;
+            startup.Add(Button(s, "setting.defender-exclusion", "Add to Windows Defender exclusions...", AppGlyphs.Add,
+                "Adds CyrFlip's executable files to Windows Defender exclusions so real-time scanning does not slow down or block the app. Windows will ask for administrator permission.",
+                async ctx =>
+                {
+                    if (defenderBusy) return;
+                    defenderBusy = true;
+                    try { await AddToDefenderExclusionsAsync(s, ctx.Session.OwnerHandle); }
+                    finally { defenderBusy = false; }
+                },
+                () => !defenderBusy));
 
             SettingGroup commands = s.Group("general/commands", "Commands from other programs",
                 s.Option("setting.external-commands", "Let other programs ask CyrFlip to work with my files, screen, clipboard or the network",
@@ -233,7 +285,7 @@ namespace CyrFlip.Modern.Ui
                     _ => { s.Request(SettingsAreas.Transfer, "restore"); return Task.CompletedTask; },
                     () => SettingsSnapshot.Newest(SettingsSnapshot.Folder) != null),
                 () => SettingsSnapshot.Newest(SettingsSnapshot.Folder) != null,
-                () => SettingsDependencies.NothingToRestore(s, SettingsSnapshot.Newest(SettingsSnapshot.Folder) != null));
+                () => SettingsDependencies.NothingToRestoreBeforeImport(s, SettingsSnapshot.Newest(SettingsSnapshot.Folder) != null));
 
             SettingGroup transfer = s.Group("general/transfer", "Settings transfer",
                 Button(s, "setting.export", "Export settings...", AppGlyphs.Export, "",
@@ -258,6 +310,140 @@ namespace CyrFlip.Modern.Ui
             bool timedKeepScreen = true;
             string customMinutes = "60";
             string? customMinutesError = null;
+            bool tempBusy = false;
+
+            async Task ChooseTempFolderAsync(CommandContext ctx)
+            {
+                if (tempBusy) return;
+                IntPtr owner = ctx.Session.OwnerHandle;
+                TempFolderState current = TempFolderManager.ReadCurrent();
+                var dialog = new Microsoft.Win32.OpenFolderDialog
+                {
+                    Title = s.T("Temporary files folder (TEMP)"),
+                };
+                if (!string.IsNullOrWhiteSpace(current.EffectivePath) && System.IO.Directory.Exists(current.EffectivePath))
+                    dialog.InitialDirectory = current.EffectivePath;
+                if (dialog.ShowDialog() != true || string.IsNullOrWhiteSpace(dialog.FolderName)) return;
+
+                TempFolderResult validation = TempFolderManager.ValidatePath(dialog.FolderName);
+                if (!validation.Succeeded)
+                {
+                    Warn(s, owner, s.T(TempFolderManager.ErrorKey(validation.Status)));
+                    return;
+                }
+                if (!current.HasMismatch
+                    && TempFolderManager.PathsEqual(current.EffectivePath, validation.Path)
+                    && System.IO.Directory.Exists(validation.Path))
+                {
+                    return;
+                }
+
+                string prompt = Localization.Format(s.T,
+                    "Set Windows user TEMP and TMP to this folder?\n\n{0}\n\nNew programs will use it right away. Running programs keep the previous folder until restarted, and existing files are left untouched.",
+                    validation.Path);
+                if (!Ask(s, owner, prompt, danger: false, icon: 32)) return;
+
+                tempBusy = true;
+                try
+                {
+                    TempFolderResult result = await TempFolderManager.SetFolderAsync(validation.Path);
+                    if (result.Status == TempFolderStatus.Changed)
+                    {
+                        ConfirmDialogSpec.Show(owner, s.Config.UiLanguage,
+                            Localization.Format(s.T,
+                                "Windows user TEMP and TMP now point to:\n{0}\n\nNew programs will use it right away; already running programs keep the previous folder until restarted.",
+                                result.Path), 0, 64, false);
+                    }
+                    else if (result.Status == TempFolderStatus.Reset)
+                    {
+                        ConfirmDialogSpec.Show(owner, s.Config.UiLanguage,
+                            Localization.Format(s.T,
+                                "Windows user TEMP and TMP were reset to the default folder:\n{0}",
+                                result.Path), 0, 64, false);
+                    }
+                    else if (result.Status != TempFolderStatus.Unchanged)
+                    {
+                        Warn(s, owner, s.T(TempFolderManager.ErrorKey(result.Status)));
+                    }
+                }
+                finally
+                {
+                    tempBusy = false;
+                    await SettingsToolPages.Refresh(ctx.Session);
+                }
+            }
+
+            async Task ResetTempFolderAsync(CommandContext ctx)
+            {
+                if (tempBusy) return;
+                IntPtr owner = ctx.Session.OwnerHandle;
+                TempFolderState current = TempFolderManager.ReadCurrent();
+                if (current.IsDefault) return;
+
+                string prompt = Localization.Format(s.T,
+                    "Reset Windows user TEMP and TMP to the default folder?\n\n{0}\n\nNew programs will use it right away. Running programs keep the previous folder until restarted, and existing files are left untouched.",
+                    current.DefaultExpandedPath);
+                if (!Ask(s, owner, prompt, danger: false, icon: 32)) return;
+
+                tempBusy = true;
+                try
+                {
+                    TempFolderResult result = await TempFolderManager.ResetToDefaultAsync();
+                    if (result.Status == TempFolderStatus.Reset)
+                    {
+                        ConfirmDialogSpec.Show(owner, s.Config.UiLanguage,
+                            Localization.Format(s.T,
+                                "Windows user TEMP and TMP were reset to the default folder:\n{0}",
+                                result.Path), 0, 64, false);
+                    }
+                    else
+                    {
+                        Warn(s, owner, s.T(TempFolderManager.ErrorKey(result.Status)));
+                    }
+                }
+                finally
+                {
+                    tempBusy = false;
+                    await SettingsToolPages.Refresh(ctx.Session);
+                }
+            }
+
+            var tempRows = new List<SettingBase>
+            {
+                new InfoSetting("setting.temp-folder", s.T("Temporary files folder (TEMP)"))
+                {
+                    Description = s.T("Windows user TEMP and TMP folder used by programs for temporary files. Moving it to a fast drive can speed up apps and reduce wear on the system drive. New programs use the new folder right away; already running programs keep the previous folder until restarted, and existing files are left untouched."),
+                    Value = () => TempFolderManager.ReadCurrent().EffectivePath,
+                    LtrValue = true,
+                    IsData = true,
+                },
+            };
+            if (PackageInfo.IsPackaged)
+            {
+                tempRows.Add(Note(s, "setting.temp-folder-store-warning",
+                    "The Microsoft Store build runs in a container, so Windows may redirect the registry write into the package. If new programs still use the old TEMP folder, set it in Windows environment variables.",
+                    Tone.Warning));
+            }
+            tempRows.Add(new ActionSetting("setting.temp-folder-actions", "")
+            {
+                Commands = new[]
+                {
+                    new KitCommand("choose", s.T("Choose folder..."), ChooseTempFolderAsync)
+                    {
+                        Glyph = AppGlyphs.ChooseFolder,
+                        CanRun = _ => !tempBusy,
+                    },
+                    new KitCommand("open", s.T("Open folder"), _ => { TempFolderManager.OpenFolder(); return Task.CompletedTask; })
+                    {
+                        Glyph = AppGlyphs.Folder,
+                    },
+                    new KitCommand("reset", s.T("Reset to default"), ResetTempFolderAsync)
+                    {
+                        Glyph = AppGlyphs.Reset,
+                        CanRun = _ => !tempBusy && !TempFolderManager.ReadCurrent().IsDefault,
+                    },
+                },
+            });
 
             return new SettingsPage
             {
@@ -366,6 +552,7 @@ namespace CyrFlip.Modern.Ui
                                 }
                                 return Task.CompletedTask;
                             })),
+                    s.Group("general/temp", "Temporary files (TEMP)", tempRows.ToArray()),
                     commands,
                     transfer,
                 },
@@ -448,7 +635,7 @@ namespace CyrFlip.Modern.Ui
                 {
                     s.Group("indicators/preferences", "Options",
                         s.Option("setting.cursor-marker", "Show layout on the text mouse cursor",
-                            "Replaces the standard I-beam with a cursor carrying a small language marker. The normal mouse arrow is unchanged.",
+                            "Replaces the standard text cursor with a cursor carrying a small language marker. The normal mouse arrow is unchanged.",
                             SettingsAreas.Cursor, c => c.EnableCursorChange, (c, v) => c.EnableCursorChange = v),
                         s.Option("setting.caret-marker", "Show layout label near the caret",
                             "Draws a small marker beside the blinking caret. It works in apps that expose the caret position to Windows.",
@@ -525,39 +712,49 @@ namespace CyrFlip.Modern.Ui
                 string name = layout.IsDefault ? Localization.Format(T, "{0} (default)", plain) : plain;
                 // Include default state in the id so the "(default)" caption refreshes when another layout becomes default.
                 string rowId = "layout." + klid + (layout.IsDefault ? ".default" : "");
-                rows.Add(new ActionSetting(rowId, name)
+                SettingBase row = _rows.Row(rowId, new ValueRowState(name, "", Tone.Neutral)
                 {
-                    Description = klid,
+                    ToolTip = klid,
                     Commands = new[]
                     {
-                        new KitCommand("up", T("Move up"), ctx => Run(ctx, () => MoveLayout(ctx.Session.OwnerHandle, klid, -1)))
+                        new KitCommand("up", T("Move up"), ctx => Run(ctx, () => MoveLayout(ctx.Session.OwnerHandle, klid, -1, ctx.Session)))
                         { Glyph = AppGlyphs.MoveUp, HideCaption = true, CanRun = _ => CanMoveLayout(klid, -1) },
-                        new KitCommand("down", T("Move down"), ctx => Run(ctx, () => MoveLayout(ctx.Session.OwnerHandle, klid, +1)))
+                        new KitCommand("down", T("Move down"), ctx => Run(ctx, () => MoveLayout(ctx.Session.OwnerHandle, klid, +1, ctx.Session)))
                         { Glyph = AppGlyphs.MoveDown, HideCaption = true, CanRun = _ => CanMoveLayout(klid, +1) },
-                        new KitCommand("default", T("Set default"), ctx => Run(ctx, () => MakeDefault(ctx.Session.OwnerHandle, klid)))
+                        new KitCommand("default", T("Set default"), ctx => Run(ctx, () => MakeDefault(ctx.Session.OwnerHandle, klid, ctx.Session)))
                         { Glyph = AppGlyphs.Pin, CanRun = _ => FindLayout(klid) is { IsDefault: false } },
                         new KitCommand("delete", T("Delete"), ctx => Run(ctx, () =>
                         {
                             InputLayouts.Installed? live = FindLayout(klid);
-                            if (live != null) RemoveLayout(ctx.Session.OwnerHandle, live);
+                            if (live != null) RemoveLayout(ctx.Session.OwnerHandle, live, ctx.Session);
                         }))
                         { Glyph = AppGlyphs.Delete, CanRun = _ => _installedLayouts.Count > 1 },
                     },
                 });
+                row.Keywords = new[] { name, klid };
+                rows.Add(row);
             }
             rows.Add(SettingsCorePages.Note(_s, "languages.order-note", "The arrows reorder the layouts within one language. The order of the languages themselves belongs to Windows, which restores it at sign-in - change it in the Windows settings."));
             rows.Add(SettingsCorePages.Note(_s, "languages.shipped-note", "The layouts already ship with Windows - nothing is downloaded."));
+            // One command per row: the kit measures a multi-command row as one line, so long captions that
+            // wrap (uk, it) were drawn under the "Restore layouts" row (CYRFLP-0507).
             rows.Add(new ActionSetting("languages.layout-commands", "")
             {
                 Commands = new[]
                 {
-                    new KitCommand("add", T("Add layout..."), ctx => Run(ctx, () => AddLayout(ctx.Session.OwnerHandle))) { Glyph = AppGlyphs.Add },
-                    new KitCommand("popular", T("Add popular languages"), ctx => Run(ctx, () => AddPopular(ctx.Session.OwnerHandle))) { Glyph = AppGlyphs.Add },
+                    new KitCommand("add", T("Add layout..."), ctx => Run(ctx, () => AddLayout(ctx.Session.OwnerHandle, ctx.Session))) { Glyph = AppGlyphs.Add },
+                },
+            });
+            rows.Add(new ActionSetting("languages.popular-commands", "")
+            {
+                Commands = new[]
+                {
+                    new KitCommand("popular", T("Add popular languages"), ctx => Run(ctx, () => AddPopular(ctx.Session.OwnerHandle, ctx.Session))) { Glyph = AppGlyphs.Add },
                 },
             });
             rows.Add(SettingsDependencies.Gate(
                 SettingsCorePages.Button(_s, "languages.restore-layouts", "Restore layouts", AppGlyphs.Undo, "",
-                    ctx => Run(ctx, () => RestoreLayouts(ctx.Session.OwnerHandle)),
+                    ctx => Run(ctx, () => RestoreLayouts(ctx.Session.OwnerHandle, ctx.Session)),
                     () => _s.Config.InputLayoutsBackup.Length > 0),
                 () => _s.Config.InputLayoutsBackup.Length > 0,
                 () => SettingsDependencies.NothingToRestore(_s, _s.Config.InputLayoutsBackup.Length > 0)));
@@ -580,6 +777,12 @@ namespace CyrFlip.Modern.Ui
             return false;
         }
 
+        private static string LanguageLabel(IntPtr hkl)
+        {
+            string layout = LanguageHotkeys.LayoutName(hkl);
+            return LanguageHotkeys.LanguageName(hkl) + (layout.Length > 0 ? " - " + layout : "");
+        }
+
         private SettingBase[] HotkeyRows()
         {
             var rows = new List<SettingBase>
@@ -592,17 +795,16 @@ namespace CyrFlip.Modern.Ui
             {
                 IntPtr target = hkl;
                 LanguageHotkeys.Entry? entry = entries.Find(e => LanguageHotkeys.HklEquals(e.TargetHkl, target));
-                string layout = LanguageHotkeys.LayoutName(hkl);
                 rows.Add(_rows.Row("language-hotkey." + LanguageHotkeys.HklText(hkl), new ValueRowState(
-                    LanguageHotkeys.LanguageName(hkl) + (layout.Length > 0 ? " - " + layout : ""),
+                    LanguageLabel(hkl),
                     entry != null ? entry.Display : T("Not assigned"), entry != null ? Tone.Info : Tone.Neutral)
                 {
                     LtrValue = entry != null,
-                    Detail = LanguageHotkeys.HklText(hkl),
+                    ToolTip = LanguageHotkeys.HklText(hkl),
                     Commands = new[]
                     {
-                        new KitCommand("assign", T("Assign..."), ctx => Run(ctx, () => AssignHotkey(ctx.Session.OwnerHandle, target))) { Glyph = AppGlyphs.Edit },
-                        new KitCommand("clear", T("Clear"), ctx => Run(ctx, () => ClearHotkey(ctx.Session.OwnerHandle, target)))
+                        new KitCommand("assign", T("Assign..."), ctx => Run(ctx, () => AssignHotkey(ctx.Session.OwnerHandle, target, ctx.Session))) { Glyph = AppGlyphs.Edit },
+                        new KitCommand("clear", T("Clear"), ctx => Run(ctx, () => ClearHotkey(ctx.Session.OwnerHandle, target, ctx.Session)))
                         { Glyph = AppGlyphs.ClearInput, CanRun = _ => entry != null },
                     },
                 }));
@@ -613,13 +815,14 @@ namespace CyrFlip.Modern.Ui
                 if (installed.Exists(hkl => LanguageHotkeys.HklEquals(hkl, entry.TargetHkl))) continue;
                 int id = entry.Id;
                 rows.Add(_rows.Row("language-hotkey.orphan." + id.ToString(CultureInfo.InvariantCulture), new ValueRowState(
-                    LanguageHotkeys.LanguageName(entry.TargetHkl) + " " + T("(not installed)"), entry.Display, Tone.Warning)
+                    Localization.IsolateName(_s.Config.UiLanguage, LanguageHotkeys.LanguageName(entry.TargetHkl)) + " " + T("(not installed)"), entry.Display, Tone.Warning)
                 {
                     LtrValue = true,
-                    Detail = LanguageHotkeys.HklText(entry.TargetHkl),
+                    Detail = T("This is a leftover Windows shortcut for a layout that is not installed, so deleting it is safe."),
+                    ToolTip = LanguageHotkeys.HklText(entry.TargetHkl),
                     Commands = new[]
                     {
-                        new KitCommand("delete", T("Delete"), ctx => Run(ctx, () => RemoveOrphan(ctx.Session.OwnerHandle, id))) { Glyph = AppGlyphs.Delete },
+                        new KitCommand("delete", T("Delete"), ctx => Run(ctx, () => RemoveOrphan(ctx.Session.OwnerHandle, id, ctx.Session))) { Glyph = AppGlyphs.Delete },
                     },
                 }));
             }
@@ -638,8 +841,13 @@ namespace CyrFlip.Modern.Ui
             if (ctx.Session != null) await ctx.Session.RefreshAsync();
         }
 
+        private static void RefreshNow(IPageSession? session)
+        {
+            if (session != null) _ = session.RefreshAsync();
+        }
+
         /// <summary>Capture the pre-CyrFlip state of both Windows stores once, before the first write (S0007 WL-3).</summary>
-        private bool EnsureSystemBackups(IntPtr owner)
+        private bool EnsureSystemBackups(IntPtr owner, IPageSession? session = null)
         {
             AppConfig config = _s.Config;
             if (config.IsUnreadable("*"))
@@ -654,11 +862,14 @@ namespace CyrFlip.Modern.Ui
                 (needLayouts ? InputLayouts.BackupAll() : "", needHotkeys ? LanguageHotkeys.BackupAll() : ""));
             bool ok = (!needLayouts || taken.Layouts.Length > 0) && (!needHotkeys || taken.Hotkeys.Length > 0);
             if ((needLayouts && taken.Layouts.Length > 0) || (needHotkeys && taken.Hotkeys.Length > 0))
+            {
                 _s.Commit(SettingsAreas.SystemState, c =>
                 {
                     if (needLayouts) c.InputLayoutsBackup = taken.Layouts;
                     if (needHotkeys) c.LanguageHotkeysBackup = taken.Hotkeys;
                 });
+                RefreshNow(session);
+            }
             if (!ok) SettingsCorePages.Fail(_s, owner, T("The original state of the Windows settings could not be saved - CyrFlip changed nothing."), false);
             return ok;
         }
@@ -695,16 +906,16 @@ namespace CyrFlip.Modern.Ui
             }
         }
 
-        private void MoveLayout(IntPtr owner, string klid, int delta)
+        private void MoveLayout(IntPtr owner, string klid, int delta, IPageSession? session)
         {
-            if (!EnsureSystemBackups(owner)) return;
+            if (!EnsureSystemBackups(owner, session)) return;
             Write(owner, () => InputLayouts.Move(klid, delta));
             LanguageHotkeys.ApplyToWindows();
         }
 
-        private void MakeDefault(IntPtr owner, string klid)
+        private void MakeDefault(IntPtr owner, string klid, IPageSession? session)
         {
-            if (!EnsureSystemBackups(owner)) return;
+            if (!EnsureSystemBackups(owner, session)) return;
             string? writtenOverride = null;
             if (Write(owner, () => InputLayouts.MakeDefault(klid, out writtenOverride)) && writtenOverride != null)
             {
@@ -714,18 +925,18 @@ namespace CyrFlip.Modern.Ui
             LanguageHotkeys.ApplyToWindows();
         }
 
-        private void AddLayout(IntPtr owner)
+        private void AddLayout(IntPtr owner, IPageSession? session)
         {
             var installed = new HashSet<string>(InputLayouts.ListInstalled().Select(i => i.Klid), StringComparer.OrdinalIgnoreCase);
             string? klid = LayoutPickerDialogSpec.Show(owner, _s.Config.UiLanguage, InputLayouts.ListAvailable(), installed);
-            if (klid == null || !EnsureSystemBackups(owner)) return;
+            if (klid == null || !EnsureSystemBackups(owner, session)) return;
             if (!Write(owner, () => InputLayouts.Add(klid))) return;
             LanguageHotkeys.ApplyToWindows();
-            NotifyLayoutChangeOnce(owner);
+            NotifyLayoutChangeOnce(owner, session);
         }
 
         /// <summary>"Add popular languages": plan first, name the layouts, write in one job, count after (S0060 P7-h).</summary>
-        private void AddPopular(IntPtr owner)
+        private void AddPopular(IntPtr owner, IPageSession? session)
         {
             while (true)
             {
@@ -740,7 +951,7 @@ namespace CyrFlip.Modern.Ui
                 string names = string.Join("\n", plan.ToAdd.Select(l => l.LanguageName + (l.DisplayName.Length > 0 ? " - " + l.DisplayName : "")));
                 if (!SettingsCorePages.Ask(_s, owner, Localization.Format(T, "Add {0} keyboard layouts to Windows?", plan.ToAdd.Count) + "\n\n" + names, false, 32))
                     return;
-                if (!EnsureSystemBackups(owner)) return;
+                if (!EnsureSystemBackups(owner, session)) return;
                 (int Added, InputLayouts.EditResult Stopped) outcome = BusyDialog.Run(null, language, () =>
                 {
                     int done = 0;
@@ -758,6 +969,7 @@ namespace CyrFlip.Modern.Ui
                     if (Report(owner, outcome.Stopped) == null) continue;   // the retry plans again and goes on with the rest
                     return;
                 }
+                RefreshNow(session);
                 string summary = Localization.Format(T, "Added: {0}. Skipped: {1}.", outcome.Added, plan.Skipped);
                 if (outcome.Added > 0 && !_layoutNoticeShown)
                 {
@@ -769,18 +981,18 @@ namespace CyrFlip.Modern.Ui
             }
         }
 
-        private void RemoveLayout(IntPtr owner, InputLayouts.Installed layout)
+        private void RemoveLayout(IntPtr owner, InputLayouts.Installed layout, IPageSession? session)
         {
             if (layout.ManagedByWindows) { Report(owner, InputLayouts.EditResult.ManagedByWindows); return; }
             if (!SettingsCorePages.Ask(_s, owner, Localization.Format(T, "Remove the «{0}» layout from Windows?", layout.LanguageName + " - " + layout.DisplayName), true))
                 return;
-            if (!EnsureSystemBackups(owner)) return;
+            if (!EnsureSystemBackups(owner, session)) return;
             if (!Write(owner, () => InputLayouts.Remove(layout.Klid))) return;
             LanguageHotkeys.ApplyToWindows();
-            NotifyLayoutChangeOnce(owner);
+            NotifyLayoutChangeOnce(owner, session);
         }
 
-        private void RestoreLayouts(IntPtr owner)
+        private void RestoreLayouts(IntPtr owner, IPageSession? session)
         {
             if (_s.Config.InputLayoutsBackup.Length == 0) return;
             if (!SettingsCorePages.Ask(_s, owner, T("Restore the Windows layouts to their original state?"), true)) return;
@@ -792,11 +1004,12 @@ namespace CyrFlip.Modern.Ui
             }
             _s.Commit(SettingsAreas.SystemState, c => c.InputMethodOverrideWritten = "");
             LanguageHotkeys.ApplyToWindows();
-            NotifyLayoutChangeOnce(owner);
+            NotifyLayoutChangeOnce(owner, session);
         }
 
-        private void NotifyLayoutChangeOnce(IntPtr owner)
+        private void NotifyLayoutChangeOnce(IntPtr owner, IPageSession? session)
         {
+            RefreshNow(session);
             if (_layoutNoticeShown) return;
             _layoutNoticeShown = true;
             ConfirmDialogSpec.Show(owner, _s.Config.UiLanguage, T("The change has been applied to the Windows layouts. It usually takes effect immediately; if something looks off, sign out of Windows and back in."), 0, 64, false);
@@ -814,28 +1027,29 @@ namespace CyrFlip.Modern.Ui
             }
         }
 
-        private void ClearHotkey(IntPtr owner, IntPtr hkl)
+        private void ClearHotkey(IntPtr owner, IntPtr hkl, IPageSession? session)
         {
-            if (!EnsureSystemBackups(owner)) return;
+            if (!EnsureSystemBackups(owner, session)) return;
             LanguageHotkeys.Clear(hkl);
             LanguageHotkeys.ApplyToWindows();
         }
 
-        private void RemoveOrphan(IntPtr owner, int id)
+        private void RemoveOrphan(IntPtr owner, int id, IPageSession? session)
         {
             // Ask first, back up after the answer (S0060 U-L1).
             if (!SettingsCorePages.Ask(_s, owner, T("Delete saved shortcut for the uninstalled layout?"), true)) return;
-            if (!EnsureSystemBackups(owner)) return;
+            if (!EnsureSystemBackups(owner, session)) return;
             LanguageHotkeys.Remove(id);
             LanguageHotkeys.ApplyToWindows();
         }
 
-        private void AssignHotkey(IntPtr owner, IntPtr hkl)
+        private void AssignHotkey(IntPtr owner, IntPtr hkl, IPageSession? session)
         {
             while (true)
             {
                 LanguageHotkeys.Entry? current = LanguageHotkeys.FindFor(hkl);
-                string? captured = HotkeyDialogSpec.Show(owner, current?.Display ?? "", T("Shortcut for switching to this language"), _s.Config.UiLanguage);
+                string title = Localization.Format(T, "Shortcut for switching to {0}", LanguageLabel(hkl));
+                string? captured = HotkeyDialogSpec.Show(owner, current?.Display ?? "", title, _s.Config.UiLanguage);
                 // TryParse, never Parse: an unreadable chord must not reach Windows' hotkey store (S0004 KC-2).
                 if (captured == null || !Hotkey.TryParse(captured, out Hotkey chord)) return;
 
@@ -847,7 +1061,7 @@ namespace CyrFlip.Modern.Ui
                         chord.Display, ChordRegistry.Label(taken, _s.Config.UiLanguage, _s.LayoutName)));
                     return;
                 }
-                if (!EnsureSystemBackups(owner)) return;
+                if (!EnsureSystemBackups(owner, session)) return;
 
                 switch (LanguageHotkeys.Assign(hkl, chord, out string conflict))
                 {
@@ -862,6 +1076,7 @@ namespace CyrFlip.Modern.Ui
                         return;
                 }
                 LanguageHotkeys.ApplyToWindows();
+                RefreshNow(session);
                 if (!_hotkeyNoticeShown)
                 {
                     _hotkeyNoticeShown = true;
@@ -922,14 +1137,17 @@ namespace CyrFlip.Modern.Ui
                 () => _s.Config.EnableHotkeys,
                 HotkeysOffReason);
             var caseHotkey = SettingsDependencies.Gate(
-                new ShortcutSetting("setting.case-fix-chord", T("Case flip"))
+                new ShortcutSetting("setting.case-fix-chord", T("Shortcut"))
                 {
-                    Description = T("Swaps upper and lower case in the selection; useful after accidentally enabling CapsLock."),
+                    Description = "",
+                    Keywords = new[] { T("Case flip"), "CapsLock" },
                     Apply = ApplyMode.AtOnce,
                     Read = () => _s.Config.CaseHotkey,
-                    // The chord is changed through the context's own capture and guard (OnSetCaseHotkey), as in WinForms.
-                    Write = _ => _s.Request(SettingsAreas.CaseHotkeyEdit, null),
+                    // Pass the captured chord straight to OnSetCaseHotkey; null (from Hotkeys overview) opens the capture dialog.
+                    Write = chord => _s.Request(SettingsAreas.CaseHotkeyEdit, chord),
                     Format = HotkeySpecHelper.FormatKeyChord,
+                    Check = v => HotkeySpecHelper.ValidateChord(v, _s.Config.UiLanguage, allowEmpty: false),
+                    CaptureChanged = HotkeySpecHelper.SetInlineCaptureSuspended,
                     Display = v => string.IsNullOrEmpty(v) ? T("Not assigned") : v,
                 },
                 () => _s.Config.EnableHotkeys,
@@ -956,7 +1174,7 @@ namespace CyrFlip.Modern.Ui
                             SettingsAreas.CapsAfter, c => c.FlipCapsLockAfter, (c, v) => c.FlipCapsLockAfter = v)),
                     _s.Group("conversions/last-word", "Last typed word",
                         _s.Option("setting.last-word-fallback", "When nothing is selected, fix the last typed word before the cursor",
-                            "Off by default. When you press a layout-conversion or case-fix shortcut with no selection, CyrFlip selects the single word immediately before the cursor, converts it in place, and restores your clipboard. Manual selections still take priority; terminals, read-only fields, empty fields, and positions right after spaces or punctuation are skipped.",
+                            "When you press a layout-conversion or case-fix shortcut with no selection, CyrFlip selects the single word immediately before the cursor, converts it in place, and restores your clipboard. Manual selections still take priority; terminals, read-only fields, empty fields, and positions right after spaces or punctuation are skipped.",
                             SettingsAreas.LastWordFallback, c => c.FixLastWordWhenNoSelection, (c, v) => c.FixLastWordWhenNoSelection = v)),
                 },
             };

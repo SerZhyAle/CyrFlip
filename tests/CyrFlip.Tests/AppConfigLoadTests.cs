@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using CyrFlip;
 using Microsoft.Win32;
 using Xunit;
@@ -231,6 +232,70 @@ namespace CyrFlip.Tests
             AppConfig bad = Load(key);
             Assert.Equal(AppConfig.DefaultScreenshotFolderHotkey, bad.ScreenshotFolderHotkey);
             Assert.Contains("ScreenshotFolderHotkey", bad.UnreadableValues);
+        }
+
+        // ---- Post-fix continuation defaults (CYRFLP-0316) ----
+
+        [Fact]
+        public void FreshProfileStartsWithLanguageSwitchAndCapsSyncOn()
+        {
+            var fresh = new AppConfig();
+            Assert.True(fresh.EnableLanguageSwitch);
+            Assert.True(fresh.FlipCapsLockAfter);
+
+            string missingJson = Path.Combine(Path.GetTempPath(), "cyrflip-missing-" + Guid.NewGuid().ToString("N") + ".json");
+            AppConfig loaded = AppConfig.LoadFrom(null, out bool mustSave, missingJson);
+            Assert.True(mustSave);
+            Assert.True(loaded.IsFirstRun);
+            Assert.True(loaded.EnableLanguageSwitch);
+            Assert.True(loaded.FlipCapsLockAfter);
+
+            var persisted = new FakeKey();
+            loaded.SaveTo(persisted);
+            Assert.Equal(1, persisted.Values["EnableLanguageSwitch"]);
+            Assert.Equal(1, persisted.Values["FlipCapsLockAfter"]);
+        }
+
+        [Fact]
+        public void ExistingAndLegacyProfilesKeepTheirPostFixChoice()
+        {
+            // Explicit off stays off.
+            var offKey = new FakeKey();
+            offKey.Values["EnableLanguageSwitch"] = 0;
+            offKey.Values["FlipCapsLockAfter"] = 0;
+            AppConfig offCfg = Load(offKey);
+            Assert.False(offCfg.EnableLanguageSwitch);
+            Assert.False(offCfg.FlipCapsLockAfter);
+
+            // Explicit on stays on.
+            var onKey = new FakeKey();
+            onKey.Values["EnableLanguageSwitch"] = 1;
+            onKey.Values["FlipCapsLockAfter"] = 1;
+            AppConfig onCfg = Load(onKey);
+            Assert.True(onCfg.EnableLanguageSwitch);
+            Assert.True(onCfg.FlipCapsLockAfter);
+
+            // Existing registry key without either value keeps the prior off behaviour on upgrade.
+            var olderKey = new FakeKey();
+            olderKey.Values["CaseHotkey"] = "Ctrl+Shift+F11";
+            AppConfig olderCfg = Load(olderKey);
+            Assert.False(olderCfg.EnableLanguageSwitch);
+            Assert.False(olderCfg.FlipCapsLockAfter);
+
+            // Legacy pre-registry config.json keeps the prior off behaviour.
+            string legacyPath = Path.Combine(Path.GetTempPath(), "cyrflip-legacy-" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                File.WriteAllText(legacyPath, "{ \"hotkey\": \"Ctrl+Shift+F12\" }");
+                AppConfig legacyCfg = AppConfig.LoadFrom(null, out _, legacyPath);
+                Assert.False(legacyCfg.IsFirstRun);
+                Assert.False(legacyCfg.EnableLanguageSwitch);
+                Assert.False(legacyCfg.FlipCapsLockAfter);
+            }
+            finally
+            {
+                if (File.Exists(legacyPath)) File.Delete(legacyPath);
+            }
         }
     }
 }

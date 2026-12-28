@@ -91,6 +91,13 @@ compares the packed archive with the file, so a Store build with another value f
 `-TestIdentity` may differ). The script also refuses an exe whose `ProductVersion` is not
 `<version>+<tag commit>`, i.e. one not built from the tag (RP-3).
 
+A local build of the files on disk, committed or not, is its own explicit switch - no tag, no commit
+comparison, the version is the current time, and the ledger records it as a test build:
+
+```powershell
+.\build-msix.ps1 -FromDisk
+```
+
 Output: `publishing/msix/dist/CyrFlip-<version>-x64.msix`, **unsigned** - that's correct, upload it as-is. A
 `-SelfSign` build writes `CyrFlip-<version>-x64-selfsigned.msix` instead: the two never share one
 name, so a locally signed package cannot be mistaken for (or overwrite) the Store upload
@@ -154,9 +161,12 @@ For an existing app you only create a new submission - the identity above is unc
    > **A listing is complete only with a description AND at least one screenshot.** Text alone leaves
    > the language sitting at *Incomplete*, which is what happened to the ten languages of the first
    > import. Images cannot travel in a bare `.csv` - Partner Center only accepts new files through
-   > *Import folder*, where an image cell holds `<root folder name>/<file>`. Screenshots come from
-   > `.\tools\uitest\Save-StoreScreenshots.ps1` (the settings window per language, on the 1366x768
-   > canvas). A language that already has a screenshot keeps it and ours lands in the next free slot.
+   > *Import folder*, where an image cell holds `<root folder name>/<file>`. Slot 1 hero shots come
+   > from `.\scripts\store\Capture-ListingShots.ps1 -Shot hero -OutDir publishing\msix\screenshots`
+   > (`hero-<lang>.png`, 1366x768, legible at ~360 px card scale; `build-store-listing-csv.ps1 -ImportFolder`
+   > prefers `hero-<lang>.png` and falls back to `settings-<lang>.png` from
+   > `.\scripts\uitest\Save-StoreScreenshots.ps1`). A language that already has a screenshot keeps it
+   > and ours lands in the next free slot.
 
    > **A language that is not on the submission is dropped silently.** That is how the Urdu copy went
    > missing on the first attempt: `ur` had not been added yet, so Partner Center took the other

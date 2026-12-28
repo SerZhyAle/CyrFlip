@@ -230,8 +230,11 @@ namespace CyrFlip.Tests
             foreach (Color swatch in AnnotationPalette.Swatches)
             {
                 Color fg = AnnotationPalette.ContrastInk(swatch);
-                Assert.True(ThemePalette.Contrast(fg, swatch) >= 4.5,
-                    $"ContrastInk {fg} on {swatch} fell below 4.5:1");
+                // Red takes white by the owner's choice (CYRFLP-0436): bold text, so the 3:1 floor.
+                bool red = swatch.ToArgb() == Color.Red.ToArgb();
+                if (red) Assert.Equal(Color.White.ToArgb(), fg.ToArgb());
+                Assert.True(ThemePalette.Contrast(fg, swatch) >= (red ? 3.0 : 4.5),
+                    $"ContrastInk {fg} on {swatch} fell below the floor");
             }
 
             AnnotationShape text = AnnotationShape.CreateText(new Point(10, 15), "Step A", Color.Yellow, 3, index: 0);

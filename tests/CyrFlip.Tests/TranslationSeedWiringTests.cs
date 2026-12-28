@@ -40,6 +40,21 @@ namespace CyrFlip.Tests
             Assert.False(row.IsUsable);
         }
 
+        /// <summary>
+        /// CYRFLP-0422: the real chord registry, not a stub - on a fresh profile the starter chord has
+        /// no other owner, so the row arrives bound (the symbols window owns its chord even while off).
+        /// </summary>
+        [Fact]
+        public void OnAFreshProfileTheStarterRowArrivesWithAWorkingChord()
+        {
+            var config = new AppConfig { EnableTranslate = true };
+            ChordRegistry chords = ChordRegistry.Build(config, new LauncherScenario[0], new LanguageHotkeys.Entry[0]);
+
+            AppConfig.SeedTranslateRow(config, chord => chords.CyrFlipOwnerOf(chord, ChordKind.Translation) == null);
+
+            Assert.True(Assert.Single(config.TranslateProfiles).IsUsable);
+        }
+
         [Fact]
         public void TheSecondEnableAddsNothing()
         {

@@ -534,6 +534,22 @@ namespace CyrFlip.Tests
         }
 
         [Fact]
+        public async Task SelectionNoteRefusesMultiByteSelectionOverUtf8LimitAsTooLarge()
+        {
+            FakeSelectionHost host = Desktop();
+            // Fewer characters than MaxBytes (so TakeSelection allows it), but more than MaxBytes UTF-8 bytes.
+            host.CaptureText = new string('я', QuickNote.MaxBytes / 2 + 1);
+            QuickNotesService service = Service();
+            AppCommandResponse answer = await AppCommandsSelection.SelectionNote(
+                Inv("selection note", "--window-pid", "100"), host, service, T, CancellationToken.None);
+            Assert.Equal(AppCommandExit.Usage, answer.ExitCode);
+            Assert.Equal(AppCommandReasons.TooLarge, answer.Reason);
+            Assert.Contains("512", answer.Message);
+            Assert.Empty(service.Notes);
+            Assert.False(File.Exists(_path));
+        }
+
+        [Fact]
         public async Task SelectionNoteAnswersTheCaptureTableLikeTheEditVerbs()
         {
             FakeSelectionHost host = Desktop();

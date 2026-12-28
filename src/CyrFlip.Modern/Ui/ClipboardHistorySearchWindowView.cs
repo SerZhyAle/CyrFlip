@@ -77,7 +77,6 @@ namespace CyrFlip.Modern.Ui
             _exchange = exchange;
             _directPasteEnabled = directPasteEnabled ?? (() => false);
             _pasteCopiedToPreviousWindow = pasteCopiedToPreviousWindow;
-            _hintText = T("History is empty.");
 
             if (headless)
             {
@@ -116,7 +115,10 @@ namespace CyrFlip.Modern.Ui
             };
 
             ToolWindowHostBridge.AttachQueryTextChanged(_tool.Window, OnQueryChanged);
-            ToolWindowHostBridge.AttachSearchDownUpNavigation(_tool.Window, () => _matches.Length > 0);
+            ToolWindowHostBridge.AttachSearchDownUpNavigation(
+                _tool.Window,
+                () => _matches.Length > 0,
+                () => _matches.Length > 0 ? _matches[0].Uuid : null);
             ToolWindowHostBridge.AttachSearchEnterShortcuts(
                 _tool.Window,
                 _directPasteEnabled,
@@ -302,6 +304,7 @@ namespace CyrFlip.Modern.Ui
                         Weight = 3.0,
                         MinWidth = 200,
                         Required = true,
+                        Glyph = e => e.IsPinned ? AppGlyphs.Pin : null,
                     },
                     new ListColumn<ClipboardHistoryEntry>("date", T("Date"), e => e.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm"))
                     {
@@ -337,7 +340,7 @@ namespace CyrFlip.Modern.Ui
         private EmptyState BuildEmptyState()
         {
             if (!CurrentFilter().IsFiltered)
-                return new EmptyState(_hintText);
+                return new EmptyState(T("History is empty."));
             return new EmptyState(T("No entries match the active filters."))
             {
                 Command = new KitCommand("clear-filters", T("Clear filters"), _ =>
@@ -463,7 +466,7 @@ namespace CyrFlip.Modern.Ui
             ClipboardHistoryFilter filter = CurrentFilter();
             _programs = ClipboardHistorySearch.DistinctSourceApps(snapshot);
             ClipboardHistoryEntry[] matches = ClipboardHistorySearch.FilterEntries(snapshot, filter);
-            ShowMatches(matches, HintFor(matches.Length, filter));
+            ShowMatches(matches, HintFor(matches.Length));
         }
 
         private void RefreshResults()
@@ -500,7 +503,7 @@ namespace CyrFlip.Modern.Ui
                     {
                         if (IsDisposed || !ReferenceEquals(_search, search)) return;
                         _programs = programs;
-                        ShowMatches(matches, HintFor(matches.Length, filter));
+                        ShowMatches(matches, HintFor(matches.Length));
                     }));
                 }
                 catch
@@ -510,10 +513,10 @@ namespace CyrFlip.Modern.Ui
             }, TaskScheduler.Default);
         }
 
-        private string HintFor(int count, ClipboardHistoryFilter filter)
+        private string HintFor(int count)
         {
             if (count > 0) return Localization.Format(T, "Found: {0}", count);
-            return filter.IsFiltered ? T("No entries match the active filters.") : T("History is empty.");
+            return ""; // the list's empty state says it, once
         }
 
         private void ShowMatches(ClipboardHistoryEntry[] matches, string hint)

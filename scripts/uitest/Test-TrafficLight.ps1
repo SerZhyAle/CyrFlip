@@ -55,18 +55,16 @@ $names = @(
 
 function Read-Settings {
     $snapshot = [ordered]@{}
-    if (-not (Test-Path $key)) { return $snapshot }
-    $item = Get-Item $key
+    $values = Get-FileDoRegistryValues -Key $key
+    if ($null -eq $values) { return $snapshot }
     foreach ($name in $names) {
-        if ($item.GetValueNames() -contains $name) {
-            $snapshot[$name] = @{ Kind = [string]$item.GetValueKind($name); Value = $item.GetValue($name) }
-        }
+        if ($values.ContainsKey($name)) { $snapshot[$name] = @{ Kind = [string]$values[$name].Kind; Value = $values[$name].Value } }
     }
     $snapshot
 }
 
 function Write-Settings($snapshot) {
-    if (-not (Test-Path $key)) { New-Item -Path $key -Force | Out-Null }
+    if (-not (Test-FileDoRegistryKey $key)) { New-Item -Path $key -Force | Out-Null }
     foreach ($name in $names) {
         if ($snapshot.Contains($name)) {
             New-ItemProperty -Path $key -Name $name -Value $snapshot[$name].Value -PropertyType $snapshot[$name].Kind -Force | Out-Null
@@ -84,13 +82,14 @@ function Check([string]$name, [bool]$condition, [string]$detail = '') {
     }
 }
 
-if (-not (Test-Path (Get-CyrFlipExe -Configuration $Configuration))) {
+$exePath = Get-CyrFlipExe -Configuration $Configuration
+if ((Test-FileDoPaths -Path $exePath)[$exePath] -eq 'none') {
     Add-CheckFinding -Severity notverified -Name 'exe-missing' -Reason "No $Configuration build of CyrFlip.exe - build it first."
     Complete-Check
 }
 
 # 1 + 2: the backup, written and read back before anything is touched.
-New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+New-FileDoDirectory -Path $OutDir -Permanent
 $stamp = Get-Date -Format 'yyMMdd_HHmmss'
 $backupPath = Join-Path $OutDir "backup-$stamp.json"
 $dataFolder = (Get-CyrFlipDataFolder).Path
@@ -98,14 +97,15 @@ $journalPath = Join-Path $dataFolder 'traffic-light-history.txt'
 $faultLogPath = Join-Path $dataFolder 'traffic-light.log'
 $journalBackup = Join-Path $OutDir "journal-$stamp.txt"
 $before = Read-Settings
-$journalExisted = Test-Path $journalPath
+$journalExisted = (Test-FileDoPaths -Path $journalPath)[$journalPath] -ne 'none'
 try {
-    ($before | ConvertTo-Json -Depth 4) | Set-Content -Path $backupPath -Encoding UTF8
-    $readBack = Get-Content -Path $backupPath -Raw | ConvertFrom-Json
+    Write-FileDoText -Path $backupPath -Content (($before | ConvertTo-Json -Depth 4) + [Environment]::NewLine) -Bom:($PSVersionTable.PSEdition -eq 'Desktop')
+    $readBack = (Read-FileDoFiles -Path $backupPath -As Raw -Encoding ([Text.Encoding]::Default))[$backupPath] | ConvertFrom-Json
     if (@($readBack.PSObject.Properties).Count -ne $before.Count) { throw 'the backup does not hold every value' }
     if ($journalExisted) {
-        Copy-FileDoItem -Source $journalPath -Destination $journalBackup -Replace
-        if ((Get-Item $journalBackup).Length -ne (Get-Item $journalPath).Length) { throw 'the journal copy differs in length' }
+        Copy-FileDoItem -Source $journalPath -Destination $journalBackup -Replace -Permanent
+        $sizes = Get-FileDoPathInfo -Path @($journalBackup, $journalPath)
+        if ($sizes[$journalBackup].sizeBytes -ne $sizes[$journalPath].sizeBytes) { throw 'the journal copy differs in length' }
     }
 }
 catch {
@@ -122,7 +122,7 @@ $restore = {
     Start-Sleep -Milliseconds 700
     Write-Settings $before
     if ($journalExisted) { Copy-FileDoItem -Source $journalBackup -Destination $journalPath -Replace }
-    elseif (Test-Path $journalPath) { Remove-FileDoItem -Path $journalPath -Permanent }
+    elseif ((Test-FileDoPaths -Path $journalPath)[$journalPath] -ne 'none') { Remove-FileDoItem -Path $journalPath -Permanent }
     if ($wasRunning) { Start-CyrFlipApp -Configuration $Configuration | Out-Null }
 }
 
@@ -191,7 +191,7 @@ try {
     $missing = Join-Path $OutDir 'folder-that-does-not-exist'
     Remove-FileDoItem -Path $missing -Permanent
     $existing = Join-Path $OutDir 'folder-that-exists'
-    New-Item -ItemType Directory -Force -Path $existing | Out-Null
+    New-FileDoDirectory -Path $existing -Permanent
 
     # Scene 1: the board, hidden. Every meaningful row asks for the journal so its first settled state can be
     # read from outside; the "quiet" row does not and must leave no line.
@@ -215,7 +215,7 @@ try {
     }
     for ($i = 0; $i -lt $rows.Count; $i++) { $rows[$i].Ordinal = $i }
 
-    New-Item -Path $key -Force | Out-Null
+    if (-not (Test-FileDoRegistryKey $key)) { New-Item -Path $key -Force | Out-Null }   # -Force on an existing key deletes every value and subkey in it
     Set-ItemProperty -Path $key -Name 'EnableHotkeys' -Value 1 -Type DWord
     Set-ItemProperty -Path $key -Name 'UiLanguage' -Value 'English' -Type String
     Set-ItemProperty -Path $key -Name 'WelcomeShown' -Value 1 -Type DWord
@@ -225,16 +225,18 @@ try {
     # Off: scene 1 is about a board that stays hidden, so the "open at startup" option must not open it (scene 2a turns it on).
     Set-ItemProperty -Path $key -Name 'TrafficLightShowAtStart' -Value 0 -Type DWord
     Set-ItemProperty -Path $key -Name 'TrafficLightTargets' -Value (ConvertTo-Json -InputObject @($rows) -Compress) -Type String
-    if (Test-Path $journalPath) { Remove-FileDoItem -Path $journalPath -Permanent }
-    $faultLinesBefore = if (Test-Path $faultLogPath) { @(Get-Content -LiteralPath $faultLogPath).Count } else { 0 }
+    $preStartState = Test-FileDoPaths -Path @($journalPath, $faultLogPath)
+    if ($preStartState[$journalPath] -ne 'none') { Remove-FileDoItem -Path $journalPath -Permanent }
+    $faultLinesBefore = if ($preStartState[$faultLogPath] -ne 'none') { @((Read-FileDoFiles -Path $faultLogPath -As ContentLines -Encoding ([Text.Encoding]::Default))[$faultLogPath]).Count } else { 0 }
 
     $process = Start-CyrFlipApp -Configuration $Configuration -Fresh
     Write-Host "Scene 1: app started (pid $($process.Id)); settling for $SettleSeconds s with the board hidden..." -ForegroundColor Cyan
     Start-Sleep -Seconds $SettleSeconds
 
     Check 'board-hidden' (-not (Get-AppWindows | Where-Object { $_.Title -match 'traffic' })) 'the board did not open by itself while TrafficLightVisible=0 and TrafficLightShowAtStart=0.'
-    Check 'journal-exists' (Test-Path $journalPath) "polling ran with the board hidden; the journal is $journalPath."
-    $journal = if (Test-Path $journalPath) { [IO.File]::ReadAllText($journalPath) } else { '' }
+    $postSettleState = Test-FileDoPaths -Path @($journalPath, $faultLogPath)
+    Check 'journal-exists' ($postSettleState[$journalPath] -ne 'none') "polling ran with the board hidden; the journal is $journalPath."
+    $journal = if ($postSettleState[$journalPath] -ne 'none') { (Read-FileDoFiles -Path $journalPath -As Text)[$journalPath] } else { '' }
     Check 'journal-start-marker' ($journal -match '-- CyrFlip started, monitoring resumed --') 'the journal opens with its start marker.'
 
     function Start-State([string]$label) {
@@ -259,7 +261,7 @@ try {
     }
     Check 'quiet-target-leaves-no-line' ($journal -notmatch 'TL quiet down') 'a target that did not ask for the journal is absent from it.'
     Check 'filler-targets-leave-no-line' ($journal -notmatch 'TL filler') 'filler targets did not ask for the journal.'
-    $faultLinesAfter = if (Test-Path $faultLogPath) { @(Get-Content -LiteralPath $faultLogPath).Count } else { 0 }
+    $faultLinesAfter = if ($postSettleState[$faultLogPath] -ne 'none') { @((Read-FileDoFiles -Path $faultLogPath -As ContentLines -Encoding ([Text.Encoding]::Default))[$faultLogPath]).Count } else { 0 }
     Check 'no-fault-lines' ($faultLinesAfter -eq $faultLinesBefore) "traffic-light.log: $faultLinesBefore -> $faultLinesAfter line(s)."
 
     # The budget and the handles: a 2 s target and nineteen others polled while hidden. A series, not two

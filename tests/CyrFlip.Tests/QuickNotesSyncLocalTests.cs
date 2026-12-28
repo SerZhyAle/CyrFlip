@@ -212,6 +212,7 @@ namespace CyrFlip.Tests
 
                     Assert.True(ledger.IsMarkPending(mine.Id));
                     Assert.False(local.ApplyRemote(Remote(mine.Id, "server", mine.CreatedAtUtc)));
+                    Assert.False(local.ApplyRemote(Remote(mine.Id, "server", mine.CreatedAtUtc), restoreDeleted: true));
                     Assert.False(local.DeleteRemote(mine.Id, evenIfEdited: false));
                     Assert.Equal("local, edited during the pass", local.Find(mine.Id)!.RawText);
                     ledger.EndPass();
@@ -221,6 +222,90 @@ namespace CyrFlip.Tests
                     Assert.Equal("local, edited during the pass", service.Find(mine.Id)!.RawText); // copies, never the live object
                 }
             }
+        }
+
+        [Fact]
+        public void ApplyRemoteRefusesSessionDeletedNoteUnlessRestoredAndClearsFailedDelete()
+        {
+            Guid id;
+            DateTime created;
+            int recovered = 0;
+            using (QuickNotesService service = Service())
+            {
+                service.SaveRecovered += (_, _) => recovered++;
+                QuickNote mine = service.CreateDraft(QuickNoteKind.Text);
+                mine.RawText = "original";
+                Assert.True(service.Commit(mine));
+                id = mine.Id;
+                created = mine.CreatedAtUtc;
+
+                using (new FileStream(_journal, FileMode.Open, FileAccess.Read, FileShare.None))
+                {
+                    service.Delete(mine);
+                    Assert.True(service.IsDeleted(id));
+                    Assert.True(service.SaveFailing);
+                }
+
+                // Default (PullAsync / edit-edit Resolve): still refuses a session-deleted note.
+                Assert.False(service.ApplyRemote(Remote(id, "pull", created)));
+                Assert.Null(service.Find(id));
+                Assert.True(service.IsDeleted(id));
+                Assert.True(service.SaveFailing);
+                Assert.Equal(0, recovered);
+
+                // While the journal is still locked, SaveRecovered must not fire until the write succeeds.
+                using (new FileStream(_journal, FileMode.Open, FileAccess.Read, FileShare.None))
+                {
+                    Assert.True(service.ApplyRemote(Remote(id, "remote edit wins", created), restoreDeleted: true));
+                    Assert.True(service.SaveFailing);
+                    Assert.Equal(0, recovered);
+                }
+
+                service.Flush();
+                Assert.False(service.SaveFailing);
+                Assert.Equal(1, recovered);
+                QuickNote restored = service.Find(id)!;
+                Assert.Equal("remote edit wins", restored.RawText);
+                Assert.False(service.IsDeleted(id));
+
+                // Subsequent edit in the same session still commits normally.
+                restored.RawText = "remote edit wins, edited";
+                service.Touch(restored);
+                Assert.True(service.Commit(restored));
+            }
+            using (QuickNotesService reopened = Service())
+                Assert.Equal("remote edit wins, edited", Assert.Single(reopened.Notes).RawText);
+        }
+
+        [Fact]
+        public void ApplyRemoteWithRestoreDeletedRecoversImmediatelyWhenJournalWriteSucceeds()
+        {
+            Guid id;
+            DateTime created;
+            int recovered = 0;
+            using (QuickNotesService service = Service())
+            {
+                service.SaveRecovered += (_, _) => recovered++;
+                QuickNote mine = service.CreateDraft(QuickNoteKind.Text);
+                mine.RawText = "original";
+                Assert.True(service.Commit(mine));
+                id = mine.Id;
+                created = mine.CreatedAtUtc;
+
+                using (new FileStream(_journal, FileMode.Open, FileAccess.Read, FileShare.None))
+                {
+                    service.Delete(mine);
+                    Assert.True(service.SaveFailing);
+                }
+
+                Assert.True(service.ApplyRemote(Remote(id, "remote edit wins", created), restoreDeleted: true));
+                Assert.False(service.SaveFailing);
+                Assert.Equal(1, recovered);
+                Assert.False(service.IsDeleted(id));
+                service.Flush();
+            }
+            using (QuickNotesService reopened = Service())
+                Assert.Equal("remote edit wins", Assert.Single(reopened.Notes).RawText);
         }
     }
 }

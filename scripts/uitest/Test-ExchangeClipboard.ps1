@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
 The clipboard on the exchange server, live (ticket S0074): enroll two throw-away devices on YOUR account,
 send a text, a long text, a picture and a file from one and get them on the other, then revoke both.
@@ -100,7 +100,7 @@ $ConnString = T 'ExchangeConnectionString'; $AppConfigType = T 'AppConfig'; $Ent
 
 # This check must leave CyrFlip's real logs alone.
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ("CyrFlip-S0074-" + [Guid]::NewGuid().ToString('N'))
-[void](New-Item -ItemType Directory -Path $scratch)
+New-FileDoDirectory -Path $scratch -Permanent
 (T 'DiagnosticLog').GetProperty('OverrideFolder', $bf).SetValue($null, $scratch)
 
 $cts = New-Object Threading.CancellationTokenSource
@@ -263,18 +263,18 @@ try {
         if (-not $SkipFile) {
             $src = Join-Path $scratch 'live-check-S0074.bin'
             $blob = New-Object byte[] (3 * 1024 * 1024); (New-Object Random 75).NextBytes($blob)
-            [IO.File]::WriteAllBytes($src, $blob)
+            Write-FileDoText -Path $src -Bytes $blob
             $fp2 = New-Instance $Payload
             Set-Member2 $fp2 'Kind' 'file'; Set-Member2 $fp2 'ClearSize' ([long]$blob.Length); Set-Member2 $fp2 'FilePath' $src
             Set-Member2 $fp2 'Name' 'live-check-S0074.bin'; Set-Member2 $fp2 'MimeType' 'application/octet-stream'
-            Set-Member2 $fp2 'FileLastWriteUtcTicks' ([IO.File]::GetLastWriteTimeUtc($src).Ticks)
+            Set-Member2 $fp2 'FileLastWriteUtcTicks' ((Get-FileDoPathInfo -Path $src)[$src].modifiedUtc.Ticks)
             if (Send-From $A $fp2 '3 MB file') {
                 $v = Get-On $B '3 MB file'
                 if ($v) {
                     $path = Get-Member2 $v 'FilePath'
-                    Check 'the file lands in the received folder' (($path.Length -gt 0) -and (Test-Path $path)) $path
-                    if ($path -and (Test-Path $path)) {
-                        Check 'the file arrives byte for byte' ((Sha ([IO.File]::ReadAllBytes($path))) -eq (Sha $blob)) ''
+                    Check 'the file lands in the received folder' (($path.Length -gt 0) -and ((Test-FileDoPaths -Path $path)[$path] -ne 'none')) $path
+                    if ($path -and (Test-FileDoPaths -Path $path)[$path] -ne 'none') {
+                        Check 'the file arrives byte for byte' ((Sha ((Read-FileDoFiles -Path $path -As Bytes)[$path])) -eq (Sha $blob)) ''
                         Check 'the file keeps its name' ([IO.Path]::GetFileName($path) -like 'live-check-S0074*') ([IO.Path]::GetFileName($path))
                     }
                 }

@@ -74,7 +74,7 @@ namespace CyrFlip
                 bn: "স্ক্রিনশট ফোল্ডার খুলুন", ur: "اسکرین شاٹس فولڈر کھولیں", zh: "打开截图文件夹");
 
             Add("Hotkeys (tray menu)",
-                ru: "Комбинации клавиш", en: "Hotkeys", uk: "Комбінації клавіш", de: "Tastenkombinationen",
+                ru: "Комбинации клавиш", en: "Hotkeys", uk: "Гарячі клавіші", de: "Tastenkombinationen",
                 it: "Scorciatoie da tastiera", es: "Combinaciones de teclas", fr: "Raccourcis clavier",
                 pt: "Teclas de atalho", ar: "اختصارات لوحة المفاتيح", hi: "शॉर्टकट कुंजियाँ",
                 bn: "হটকীসমূহ", ur: "شارٹ کٹ کیز", zh: "快捷键");
@@ -130,7 +130,7 @@ namespace CyrFlip
             Add("screen capture",
                 ru: "снимок экрана", uk: "знімок екрана", de: "Vollbild",
                 it: "cattura schermo", es: "captura pantalla", fr: "capture écran",
-                pt: "captura do ecrã", ar: "لقطة شاشة", hi: "पूर्ण स्क्रीनशॉट",
+                pt: "captura de tela", ar: "لقطة شاشة", hi: "पूर्ण स्क्रीनशॉट",
                 bn: "পূর্ণ স্ক্রিনশট", ur: "مکمل شاٹ", zh: "全屏截图");
 
             Add("area + draw",
@@ -142,7 +142,7 @@ namespace CyrFlip
             Add("screen + draw",
                 ru: "экран + рисунок", uk: "екран + малюнок", de: "Vollbild + Malen",
                 it: "schermo + disegno", es: "pantalla + dibujo", fr: "écran + dessin",
-                pt: "ecrã + desenho", ar: "شاشة + رسم", hi: "स्क्रीन + चित्र",
+                pt: "tela + desenho", ar: "شاشة + رسم", hi: "स्क्रीन + चित्र",
                 bn: "স্ক্রিন + আঁকা", ur: "اسکرین + خاکہ", zh: "全屏 + 绘图");
 
             Add("text menu",

@@ -99,10 +99,10 @@ namespace CyrFlip.Tests
             "The selection is too large to convert (over a million characters). Select a part of it.",
             "Another clipboard operation has not finished yet. Try again in a second.",
             "Fragment is too large for history (>128 KB).", "Couldn't update Windows startup:",
-            "Capturing for ~7s. Click into that uncooperative input box and type or wiggle the caret - show me where it's hiding.",
-            "Caret diagnostics saved - the caret's hiding spot is exposed. Opening:",
-            "Caret diagnostics failed (the caret won this round):",
-            "Easy - one diagnostics capture is already snooping around.",
+            "Recording for about 7 seconds. Click the text field where the marker is wrong and type a few characters.",
+            "The caret diagnostics report is saved. Opening it:",
+            "Caret diagnostics failed:",
+            "Caret diagnostics is already running.", "Diagnostics saved to {0}. Open the folder?",
             // The scenario launcher (list rows, dialogs, tray submenu, Jump List tasks, balloons -
             // all built outside the walked static control tree).
             "Quick launch", "Name", "Path", "Arguments", "Working folder", "Admin",
@@ -156,6 +156,7 @@ namespace CyrFlip.Tests
             "Translating.. (Esc to cancel)", "the first {0} of {1} characters were translated",
             "The focus has moved - paste the translation by hand.", "There is no text to translate.",
             "Ollama, the local translator, was not found. It has to be installed once.",
+            "Press \"{0}\", then \"{1}\".",
             "Ollama is not running.",
             "No model is installed. We recommend aya-expanse:8b (~4.7 GB) - download it in the settings.",
             "Ollama answered with an error:", "Ollama refused the request. Check the server address and the model in the settings.",
@@ -201,7 +202,7 @@ namespace CyrFlip.Tests
             "Save the selection to quick notes", "Set the quick-notes shortcut",
             "the quick notes",
             "Unreadable quick-note records: {0}. Every other note is there.",
-            "Notes live only on this computer, in a file encrypted with the DPAPI of your Windows account. CyrFlip never sends them anywhere and indexes them with nothing.",
+            "Windows encrypts notes on this computer for your account. CyrFlip sends them to your other devices only if you turn on sync. CyrFlip does not index them with Windows Search and does not turn clipboard-history entries into notes - there is a separate command for that. This is not a secret store: do not keep passwords, production tokens or private keys here.",
             "This is not a secret store: do not keep passwords, production tokens or private keys here.",
             // The About tab's version line: filled in by ApplyLanguage rather than built as a
             // static caption, so the control-tree walk sees it already translated.

@@ -40,11 +40,17 @@ namespace CyrFlip
         /// <summary>The highlighter colour for <paramref name="ink"/>.</summary>
         public static Color HighlighterColor(Color ink) => Color.FromArgb(HighlighterAlpha, ink);
 
-        /// <summary>Black or white ink - whichever holds higher WCAG contrast against <paramref name="fill"/>.</summary>
+        /// <summary>
+        /// Black or white ink on <paramref name="fill"/>: whichever holds higher WCAG contrast, except on
+        /// saturated red, which takes white (CYRFLP-0436: black over bright red reads muddy although WCAG 2
+        /// scores it higher - 5.25:1 against 4.0:1; the callout and badge text is bold).
+        /// </summary>
         public static Color ContrastInk(Color fill)
-            => ThemePalette.Contrast(Color.Black, fill) > ThemePalette.Contrast(Color.White, fill)
-                ? Color.Black
-                : Color.White;
+            => IsSaturatedRed(fill) || ThemePalette.Contrast(Color.White, fill) >= ThemePalette.Contrast(Color.Black, fill)
+                ? Color.White
+                : Color.Black;
+
+        private static bool IsSaturatedRed(Color fill) => fill.R >= 200 && fill.G <= 60 && fill.B <= 60;
 
         /// <summary>Default fill for CLI numbered callout badges (<c>picture annotate</c>, ticket CYRFLP-0238): crimson red (#D32F2F).</summary>
         public static Color DefaultCalloutFill => Color.FromArgb(255, 211, 47, 47);

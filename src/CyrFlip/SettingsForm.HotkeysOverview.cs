@@ -161,7 +161,7 @@ namespace CyrFlip
                 ChordOverviewRow x = a[i], y = b[i];
                 if (x.Group != y.Group || x.Kind != y.Kind || x.Id != y.Id || x.Caption != y.Caption
                     || x.StoredChord != y.StoredChord || x.ChordText != y.ChordText || x.State != y.State
-                    || x.ClashWith != y.ClashWith || x.HasSwitch != y.HasSwitch || x.SwitchOn != y.SwitchOn
+                    || x.ClashWith != y.ClashWith || x.ClashOutcome != y.ClashOutcome || x.HasSwitch != y.HasSwitch || x.SwitchOn != y.SwitchOn
                     || x.ModulePage != y.ModulePage || x.DefaultChord != y.DefaultChord
                     || x.DefaultSwitchOn != y.DefaultSwitchOn || x.Differs != y.Differs
                     || x.ReadOnly != y.ReadOnly || x.IsMouse != y.IsMouse)
@@ -225,7 +225,7 @@ namespace CyrFlip
 
         private Control OverviewRowControl(ChordOverviewRow row, FlowLayoutPanel body)
         {
-            var panel = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Margin = new Padding(3, 1, 3, 1) };
+            var panel = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.LeftToRight, WrapContents = true, Margin = new Padding(3, 1, 3, 1) };
             bool muted = row.State != ChordBindingState.Active;
             Color ink = muted ? ThemePalette.Light.TextMuted : Color.Empty;
 
@@ -277,6 +277,10 @@ namespace CyrFlip
             NameRow(panel, row.Caption + " " + row.ChordText);
             foreach (Control control in panel.Controls)
                 if (control is ButtonBase) control.KeyDown += (_, e) => OverviewKey(row, body, panel, control, e);
+            // ApplyLanguageWork runs ClampPageTextWidths before ReloadHotkeysOverview, and a live refresh rebuilds rows
+            // without clamping again; fit editable rows to the group body immediately so they wrap before the next resize.
+            if (!row.ReadOnly && body.MaximumSize.Width > 0)
+                CommandPanel.Fit(panel, Math.Max(1, body.MaximumSize.Width - body.Padding.Horizontal - panel.Margin.Horizontal));
             return panel;
         }
 

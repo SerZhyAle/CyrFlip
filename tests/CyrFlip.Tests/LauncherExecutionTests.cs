@@ -293,6 +293,30 @@ namespace CyrFlip.Tests
             Assert.Equal("/s /c \"\"" + script + "\" -y \"a b\"\"", args);
         }
 
+        /// <summary>CYRFLP-0460: an argument is data - cmd must neither run nor expand any of it.</summary>
+        [Theory]
+        [InlineData("-y \"a & b\"  c", "-y \"a & b\"  c")]
+        [InlineData("hello & echo INJECTED > \"C:\\x.txt\"", "hello \"&\" echo INJECTED \">\" \"C:\\x.txt\"")]
+        [InlineData("a=1&b=2 x|y ^ <z", "\"a=1&b=2\" \"x|y\" \"^\" \"<z\"")]
+        [InlineData("--n=\"a b\"&calc", "--n=\"a b\"\"&\"calc")]
+        [InlineData("dir&\\", "dir\"&\"\\")]
+        [InlineData("%TEMP% 100%", "%%cd:~,%TEMP%%cd:~,% 100%%cd:~,%")]
+        [InlineData("one\r\ntwo", "one  two")]
+        [InlineData("say \"x & y", "say \"x & y\"")]
+        [InlineData("say \"x", "say \"x")]
+        public void CmdArgumentsCannotRunOrExpandAnything(string typed, string onTheLine)
+        {
+            Assert.True(LauncherScriptInterpreter.TryResolve(@"C:\t\a.cmd", typed, out _, out string args));
+            Assert.Equal("/s /c \"\"C:\\t\\a.cmd\" " + onTheLine + "\"", args);
+        }
+
+        [Fact]
+        public void APercentInTheScriptPathIsNotExpanded()
+        {
+            Assert.True(LauncherScriptInterpreter.TryResolve(@"C:\%TEMP%\a.cmd", null, out _, out string args));
+            Assert.Equal("/s /c \"\"C:\\%%cd:~,%TEMP%%cd:~,%\\a.cmd\"\"", args);
+        }
+
         [Theory]
         [InlineData(@"C:\Windows\System32\calc.exe")]
         [InlineData("https://example.com/run.ps1")] // an http .ps1 belongs to the browser
@@ -351,5 +375,76 @@ namespace CyrFlip.Tests
         [InlineData("https://example.com/x.ps1", "url")]
         public void TheKindNamesTheTargetWithoutNamingIt(string resolved, string kind)
             => Assert.Equal(kind, LauncherExecution.KindOf(resolved));
+
+        // ---- Extended-length and >259-char batch script paths (CYRFLP-0461) ----
+
+        [Theory]
+        [InlineData(@"\\?\C:\dir\run.cmd", @"C:\dir\run.cmd")]
+        [InlineData(@"\\?\UNC\server\share\run.cmd", @"\\server\share\run.cmd")]
+        [InlineData(@"\\?\Volume{00000000-0000-0000-0000-000000000000}\run.cmd", @"\\?\Volume{00000000-0000-0000-0000-000000000000}\run.cmd")]
+        [InlineData(@"C:\dir\run.cmd", @"C:\dir\run.cmd")]
+        public void ExtendedPathPrefixIsStrippedOnlyForDriveAndUncPaths(string input, string expected)
+            => Assert.Equal(expected, LauncherExecution.StripExtendedPrefix(input));
+
+        [Fact]
+        public void ShortExtendedPrefixCmdPathIsStrippedForCmd()
+        {
+            bool ok = LauncherExecution.TryPrepareCmdTarget(
+                @"\\?\C:\dir\run.cmd", () => false, _ => throw new InvalidOperationException("unexpected"),
+                out string? target, out string? errorKey);
+            Assert.True(ok);
+            Assert.Equal(@"C:\dir\run.cmd", target);
+            Assert.Null(errorKey);
+        }
+
+        [Fact]
+        public void LongCmdPathStripsPrefixWhenLongPathsAreEnabled()
+        {
+            string plain = @"C:\" + new string('a', 340) + @"\run.cmd";
+            bool ok = LauncherExecution.TryPrepareCmdTarget(
+                @"\\?\" + plain, () => true, _ => throw new InvalidOperationException("unexpected"),
+                out string? target, out string? errorKey);
+            Assert.True(ok);
+            Assert.Equal(plain, target);
+            Assert.Null(errorKey);
+        }
+
+        [Fact]
+        public void LongCmdPathUsesShortNameWhenLongPathsAreDisabled()
+        {
+            string longPath = @"\\?\C:\" + new string('a', 340) + @"\run.cmd";
+            bool ok = LauncherExecution.TryPrepareCmdTarget(
+                longPath, () => false, _ => @"\\?\C:\AAAAAA~1\run.cmd",
+                out string? target, out string? errorKey);
+            Assert.True(ok);
+            Assert.Equal(@"C:\AAAAAA~1\run.cmd", target);
+            Assert.Null(errorKey);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("overlong")]
+        public void LongCmdPathWithoutShortNameOrLongPathsFailsClearly(string? shortMode)
+        {
+            string longPath = @"\\?\C:\" + new string('a', 340) + @"\run.cmd";
+            string? shortened = shortMode == null ? null : longPath;
+            bool ok = LauncherExecution.TryPrepareCmdTarget(
+                longPath, () => false, _ => shortened,
+                out string? target, out string? errorKey);
+            Assert.False(ok);
+            Assert.Null(target);
+            Assert.Equal("The path to the file is too long.", errorKey);
+        }
+
+        [Fact]
+        public void DevicePrefixCmdPathIsRejected()
+        {
+            bool ok = LauncherExecution.TryPrepareCmdTarget(
+                @"\\?\Volume{00000000-0000-0000-0000-000000000000}\run.cmd", () => true, _ => null,
+                out string? target, out string? errorKey);
+            Assert.False(ok);
+            Assert.Null(target);
+            Assert.Equal("Could not start process.", errorKey);
+        }
     }
 }

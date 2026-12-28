@@ -263,6 +263,8 @@ namespace CyrFlip
         public const int MaxResponseBytes = 48 * 1024;
         public const int MaxTooltipChars = 256;
         private const int EnvelopeOverheadBytes = 512;
+        private const int MaxCandidates = 5;
+        private const int MaxCandidateTooltipChars = 60;
 
         internal static int OverflowOpenTimeoutMs = 1500;
         internal static int OverflowPollMs = 40;
@@ -319,7 +321,8 @@ namespace CyrFlip
                 string message = truncated
                     ? Localization.Format(T, "Listed {0} of {1} tray icons (the answer limit was reached).", returned.Count, matched.Count)
                     : Localization.Format(T, "Listed {0} tray icons.", returned.Count);
-                return AppCommandResponse.Done(message, data);
+                return AppCommandResponse.Done(AppCommandsInspection.ListMessage(message, data,
+                    ("icons", new[] { "tooltip", "program", "pid", "hidden" })), data);
             }
             catch (Exception ex) when (!(ex is OutOfMemoryException))
             {
@@ -382,7 +385,9 @@ namespace CyrFlip
                 if (matched.Count > 1)
                 {
                     return AppCommandResponse.Refused(AppCommandReasons.BadArgument, AppCommandExit.Usage,
-                        T("More than one notification-area icon matches. Combine --window-pid, --program, or a longer part of --tooltip so only one icon is meant."));
+                        Localization.Format(T,
+                            "More than one notification-area icon matches: {0}. Combine --window-pid, --program, or a longer part of --tooltip so only one icon is meant.",
+                            FormatCandidates(matched)));
                 }
 
                 TrayIconInfo target = matched[0];
@@ -557,6 +562,26 @@ namespace CyrFlip
                     matched.Add(icon);
             }
             return matched;
+        }
+
+        internal static string FormatCandidates(IReadOnlyList<TrayIconInfo> icons)
+        {
+            var parts = new List<string>(Math.Min(icons.Count, MaxCandidates) + 1);
+            for (int i = 0; i < icons.Count && i < MaxCandidates; i++)
+            {
+                TrayIconInfo icon = icons[i];
+                string tip = AppCommandsWindowInspect.ClipText(
+                    icon.Tooltip.Replace('\r', ' ').Replace('\n', ' ').Trim(), MaxCandidateTooltipChars);
+                var details = new List<string>(3);
+                if (!string.IsNullOrEmpty(icon.Program)) details.Add(icon.Program);
+                if (icon.Pid != 0) details.Add("pid " + icon.Pid.ToString(CultureInfo.InvariantCulture));
+                details.Add(icon.Hidden ? "hidden" : "visible");
+                string label = tip.Length > 0 ? "\"" + tip + "\"" : "(no tooltip)";
+                parts.Add(label + " (" + string.Join(", ", details) + ")");
+            }
+            if (icons.Count > MaxCandidates)
+                parts.Add("+" + (icons.Count - MaxCandidates).ToString(CultureInfo.InvariantCulture));
+            return string.Join("; ", parts);
         }
 
         private static bool TryParseTrayFilters(AppCommandInvocation invocation, bool requireAtLeastOne, bool allowHidden,

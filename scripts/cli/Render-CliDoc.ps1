@@ -22,10 +22,11 @@ param([switch] $Check)
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+. (Join-Path $repo 'scripts\FileDoCli.ps1')
 $manifestPath = Join-Path $repo 'docs\cli-commands.json'
 $docPath = Join-Path $repo 'docs\CLI.md'
 
-try { $m = Get-Content -LiteralPath $manifestPath -Raw -Encoding utf8 | ConvertFrom-Json }
+try { $m = (Read-FileDoFiles -Path $manifestPath -As Raw)[$manifestPath] | ConvertFrom-Json }
 catch { Write-Host "cli-doc: COULD NOT VERIFY (1) - cannot read docs/cli-commands.json: $($_.Exception.Message)"; exit 2 }
 
 function Cell([string] $text) { return ($text -replace '\|', '\|') }
@@ -100,7 +101,8 @@ foreach ($c in $m.commands) {
         $out.Add('| --- | --- | --- |')
         foreach ($a in $c.args) {
             $kind = if ($a.kind -eq 'enum') { 'one of ' + (($a.values | ForEach-Object { "``$_``" }) -join ', ') } else { $a.kind }
-            $out.Add("| ``--$($a.name)`` | $kind | $(Cell $a.description) |")
+            $label = if ($a.positional) { "``<$($a.name)>``" } else { "``--$($a.name)``" }
+            $out.Add("| $label | $kind | $(Cell $a.description) |")
         }
     }
     if (@($c.returns).Count -gt 0) {
@@ -126,7 +128,22 @@ $text = ($out -join "`n") + "`n"
 
 if ($Check) {
     $defects = [System.Collections.Generic.List[string]]::new()
-    $current = if (Test-Path -LiteralPath $docPath) { [IO.File]::ReadAllText($docPath).Replace("`r`n", "`n") } else { '' }
+    $claudePath = Join-Path $repo 'CLAUDE.md'
+    $checkPaths = Test-FileDoPaths -Path @($docPath, $claudePath)
+    # Every other file the check reads goes to FileDO in one batch (ReadAllText values); CLAUDE.md is read as lines.
+    $codePath = Join-Path $repo 'src\CyrFlip\AppCommandManifest.cs'
+    $projects = @('src\CyrFlip\CyrFlip.csproj', 'src\CyrFlip.Modern\CyrFlip.Modern.csproj')
+    $commandFiles = @(Get-FileDoList -Path (Join-Path $repo 'src\CyrFlip') -Name '*AppCommand*.cs' -Type file | ForEach-Object { $_.fullPath })
+    $docs = Join-Path $repo 'site'
+    $locales = @('ru', 'uk', 'de', 'it', 'es', 'fr', 'pt', 'ar', 'hi', 'bn', 'ur', 'zh')
+    $privacy = @('privacy.html') + @($locales | ForEach-Object { "$_/privacy.html" })
+    $landing = @('index.html') + @($locales | ForEach-Object { "$_/index.html" })
+    $guides = @('guide.html', 'ru/guide.html', 'uk/guide.html')
+    $batch = @($codePath) + @($projects | ForEach-Object { Join-Path $repo $_ }) + $commandFiles +
+        @(($privacy + $landing + $guides) | ForEach-Object { Join-Path $docs $_ })
+    if ($checkPaths[$docPath] -ne 'none') { $batch += $docPath }
+    $texts = Read-FileDoFiles -Path $batch -As Text
+    $current = if ($checkPaths[$docPath] -ne 'none') { $texts[$docPath].Replace("`r`n", "`n") } else { '' }
     if ($current -ne $text) { $defects.Add('docs/CLI.md is not what docs/cli-commands.json renders. Run scripts\cli\Render-CliDoc.ps1.') }
 
     # The manifest itself: the members APP-COMMANDS rule 18 asks of every command, and the closed vocabularies.
@@ -165,16 +182,16 @@ if ($Check) {
     # The static form of "the embedded resource equals the file" (the byte test, AppCommandsTests, is release tier):
     # the project embeds that very file under the name the code reads, nothing else is embedded under it, and every
     # verb of the manifest is a literal the command code knows.
-    $code = [IO.File]::ReadAllText((Join-Path $repo 'src\CyrFlip\AppCommandManifest.cs'))
+    $code = $texts[$codePath]
     $logical = [regex]::Match($code, 'ResourceName\s*=\s*"([^"]+)"').Groups[1].Value
-    foreach ($projRel in @('src\CyrFlip\CyrFlip.csproj', 'src\CyrFlip.Modern\CyrFlip.Modern.csproj')) {
-        $csproj = [IO.File]::ReadAllText((Join-Path $repo $projRel))
+    foreach ($projRel in $projects) {
+        $csproj = $texts[(Join-Path $repo $projRel)]
         $embeds = @([regex]::Matches($csproj, '<EmbeddedResource\s+Include="([^"]*cli-commands[^"]*)"\s+LogicalName="([^"]+)"'))
         if ($embeds.Count -ne 1) { $defects.Add("$projRel embeds $($embeds.Count) command manifests, not exactly one.") }
         elseif ($embeds[0].Groups[1].Value -ne '..\..\docs\cli-commands.json') { $defects.Add("$projRel embeds '$($embeds[0].Groups[1].Value)', not docs\cli-commands.json.") }
         elseif ($embeds[0].Groups[2].Value -ne $logical -or -not $logical) { $defects.Add("$projRel embeds the resource as '$($embeds[0].Groups[2].Value)' but AppCommandManifest.ResourceName is '$logical'.") }
     }
-    $commandCode = (Get-ChildItem -LiteralPath (Join-Path $repo 'src\CyrFlip') -Filter '*AppCommand*.cs' | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join "`n"
+    $commandCode = @($commandFiles | ForEach-Object { $texts[$_] }) -join "`n"
     foreach ($c in $m.commands) {
         if (-not $commandCode.Contains('"' + $c.name + '"')) { $defects.Add("the command code never names the verb '$($c.name)' that the manifest lists.") }
     }
@@ -183,13 +200,8 @@ if ($Check) {
     # permission list name every risk class the manifest has verbs of (canon invariant 14), the guides carry the
     # chapter and the classes, every landing points at the chapter, and the agent-rules file has its one line.
     $classes = @($m.commands | ForEach-Object { $_.risk } | Sort-Object -Unique)
-    $docs = Join-Path $repo 'site'
-    $locales = @('ru', 'uk', 'de', 'it', 'es', 'fr', 'pt', 'ar', 'hi', 'bn', 'ur', 'zh')
-    $privacy = @('privacy.html') + @($locales | ForEach-Object { "$_/privacy.html" })
-    $landing = @('index.html') + @($locales | ForEach-Object { "$_/index.html" })
-    $guides = @('guide.html', 'ru/guide.html', 'uk/guide.html')
     foreach ($page in $privacy + $guides) {
-        $html = [IO.File]::ReadAllText((Join-Path $docs $page))
+        $html = $texts[(Join-Path $docs $page)]
         # A class stands in a <code> element (the Arabic and Urdu pages mark it dir="ltr").
         $missing = @($classes | Where-Object { $html -notmatch ('<code(?:\s[^>]*)?>' + [regex]::Escape($_) + '</code>') })
         if ($missing.Count -gt 0) { $defects.Add("site/$page does not name the risk class(es) $($missing -join ', ').") }
@@ -197,11 +209,10 @@ if ($Check) {
         $unnamed = @($looking | Where-Object { $html -notmatch ('<code(?:\s[^>]*)?>' + [regex]::Escape($_) + '</code>') })
         if ($unnamed.Count -gt 0) { $defects.Add("site/$page does not name the looking command(s) $($unnamed -join ', ') that run without the setting.") }
     }
-    foreach ($page in $guides) { if (-not ([IO.File]::ReadAllText((Join-Path $docs $page))).Contains('<section id="commands">')) { $defects.Add("site/$page has no commands chapter.") } }
-    foreach ($page in $landing) { if (([IO.File]::ReadAllText((Join-Path $docs $page))) -notmatch 'href="(\.\./)?guide\.html#commands"') { $defects.Add("site/$page does not point at the commands chapter.") } }
-    $claudePath = Join-Path $repo 'CLAUDE.md'
-    if (Test-Path -LiteralPath $claudePath -PathType Leaf) {
-        $agentLine = @([IO.File]::ReadAllLines($claudePath) | Where-Object { $_.Contains('docs/CLI.md') -and $_.Contains('commands --json') })
+    foreach ($page in $guides) { if (-not $texts[(Join-Path $docs $page)].Contains('<section id="commands">')) { $defects.Add("site/$page has no commands chapter.") } }
+    foreach ($page in $landing) { if ($texts[(Join-Path $docs $page)] -notmatch 'href="(\.\./)?guide\.html#commands"') { $defects.Add("site/$page does not point at the commands chapter.") } }
+    if ($checkPaths[$claudePath] -eq 'file') {
+        $agentLine = @((Read-FileDoFiles -Path $claudePath -As Lines)[$claudePath] | Where-Object { $_.Contains('docs/CLI.md') -and $_.Contains('commands --json') })
         if ($agentLine.Count -eq 0) { $defects.Add('CLAUDE.md has no line that names docs/CLI.md and commands --json for a development agent.') }
     }
 
@@ -213,6 +224,6 @@ if ($Check) {
     Write-Host 'cli-doc: PASS'
     exit 0
 }
-[IO.File]::WriteAllText($docPath, $text, [Text.UTF8Encoding]::new($false))
+Write-FileDoText -Path $docPath -Content $text
 Write-Host 'cli-doc: PASS (written)'
 exit 0

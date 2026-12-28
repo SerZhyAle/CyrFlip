@@ -11,8 +11,9 @@ namespace CyrFlip
     /// </summary>
     internal interface IKeepAwakeCommandsHost
     {
-        /// <summary>The persisted form: each given switch written exactly as its tray item writes it - the one path.</summary>
-        void SetKeepAwakeSwitches(bool? system, bool? screen);
+        /// <summary>The persisted form: each given switch written exactly as its tray item writes it - the one path.
+        /// False when the switches are applied but the settings could not be saved.</summary>
+        bool SetKeepAwakeSwitches(bool? system, bool? screen);
 
         /// <summary>The session-only form: the given switches applied live, nothing written, the timer armed; answers the end time.</summary>
         DateTime BeginKeepAwakeSession(bool? system, bool? screen, int minutes);
@@ -21,7 +22,8 @@ namespace CyrFlip
     /// <summary>The theme verb's seam: the page's own choose path - token, save, live set-mode - nothing else.</summary>
     internal interface IThemeCommandsHost
     {
-        void SetTheme(ThemeMode mode, string token);
+        /// <summary>False when the theme is applied but could not be saved.</summary>
+        bool SetTheme(ThemeMode mode, string token);
     }
 
     /// <summary>
@@ -82,8 +84,9 @@ namespace CyrFlip
                 string? rawMinutes = invocation.Option("minutes");
                 if (rawMinutes == null)
                 {
-                    host.SetKeepAwakeSwitches(system, screen);
-                    return KeepAwakeAnswer(T, null, 0);
+                    return host.SetKeepAwakeSwitches(system, screen)
+                        ? KeepAwakeAnswer(T, null, 0)
+                        : NotSaved(T);
                 }
                 if (!int.TryParse(rawMinutes, NumberStyles.Integer, CultureInfo.InvariantCulture, out int minutes)
                     || minutes < MinSessionMinutes || minutes > MaxSessionMinutes)
@@ -145,7 +148,7 @@ namespace CyrFlip
             {
                 ThemeMode mode = ThemeModes.Parse(invocation.Option("theme"));
                 string token = ThemeModes.Token(mode);
-                host.SetTheme(mode, token);
+                if (!host.SetTheme(mode, token)) return NotSaved(T);
                 return AppCommandResponse.Done(T("The theme is applied at once, exactly as on the settings page."),
                     new Dictionary<string, object> { ["theme"] = token });
             }
@@ -208,6 +211,14 @@ namespace CyrFlip
         }
 
         // ------------------------------------------------------------------ shared
+
+        /// <summary>
+        /// The answer of a switch that was applied but not saved (CYRFLP-0463): the live change stays for the
+        /// session, as on the settings page, and the caller is never told <c>done</c>.
+        /// </summary>
+        internal static AppCommandResponse NotSaved(Func<string, string> T)
+            => AppCommandResponse.Failed(AppCommandReasons.StoreFailed, AppCommandExit.Failed,
+                T("The setting could not be saved - it will work until CyrFlip is restarted."));
 
         /// <summary>One of the pair's switches as given; null when the option is absent.</summary>
         internal static bool? OptionalBool(AppCommandInvocation invocation, string name)

@@ -48,7 +48,13 @@ namespace CyrFlip
                 if (block.Id == null)
                 {
                     if (!includeNew) continue;
-                    var fresh = new NoteAction { Note = block.ToNote(Guid.NewGuid(), nowUtc) };
+                    QuickNote freshNote = block.ToNote(Guid.NewGuid(), nowUtc);
+                    if (QuickNote.ExceedsLimit(freshNote))
+                    {
+                        report.NotesSkipped++;
+                        continue;
+                    }
+                    var fresh = new NoteAction { Note = freshNote };
                     actions.Add(fresh);
                     report.NotesNew++;
                     continue;
@@ -56,6 +62,7 @@ namespace CyrFlip
                 withId++;
                 Guid id = block.Id.Value;
                 QuickNote candidate = block.ToNote(id, nowUtc);
+                if (QuickNote.ExceedsLimit(candidate)) continue;
                 if (planned.TryGetValue(id, out NoteAction? earlier))
                 {
                     // The same id twice in one file: the later block wins only when it is newer.

@@ -54,12 +54,27 @@ function Find-SharedSubmission {
     if ($homeDir) {
         $cache = Join-Path $homeDir '.claude\plugins\cache\sza-unified-rules\sza'
         if (Test-Path -LiteralPath $cache) {
-            $newest = @(Get-ChildItem -LiteralPath $cache -Directory -ErrorAction SilentlyContinue | Sort-Object -Descending -Property @{
-                Expression = { $v = $null; if ([version]::TryParse($_.Name, [ref]$v)) { $v } else { [version]'0.0' } }
-            }, Name)
-            foreach ($dir in $newest) {
-                $candidate = Join-Path (Join-Path $dir.FullName 'tools') 'Store-Submission.ps1'
-                if (Test-Path -LiteralPath $candidate) { return $candidate }
+            if (-not (Get-Command Get-FileDoList -ErrorAction SilentlyContinue) -and $PSScriptRoot) {
+                $fileDoCli = Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'scripts\FileDoCli.ps1'
+                if (Test-Path -LiteralPath $fileDoCli -PathType Leaf) { . $fileDoCli }
+            }
+            $listed = if (Get-Command Get-FileDoList -ErrorAction SilentlyContinue) {
+                @(Get-FileDoList -Path $cache -Type dir)
+            } else {
+                @(Get-ChildItem -LiteralPath $cache -Directory -ErrorAction SilentlyContinue |
+                    ForEach-Object { [pscustomobject]@{ fullPath = $_.FullName; name = $_.Name } })
+            }
+            $newest = @($listed | Sort-Object -Descending -Property @{
+                Expression = { $v = $null; if ([version]::TryParse($_.name, [ref]$v)) { $v } else { [version]'0.0' } }
+            }, name)
+            $candidates = @($newest | ForEach-Object { Join-Path (Join-Path $_.fullPath 'tools') 'Store-Submission.ps1' })
+            if ($candidates.Count -gt 0) {
+                if (Get-Command Test-FileDoPaths -ErrorAction SilentlyContinue) {
+                    $found = Test-FileDoPaths -Path $candidates
+                    foreach ($candidate in $candidates) { if ($found[$candidate] -ne 'none') { return $candidate } }
+                } else {
+                    foreach ($candidate in $candidates) { if (Test-Path -LiteralPath $candidate) { return $candidate } }
+                }
             }
         }
         $agy = Join-Path $homeDir '.gemini\config\plugins\sza\tools\Store-Submission.ps1'
@@ -94,6 +109,11 @@ function Invoke-CyrFlipStoreSubmission {
         return 1
     }
 
+    # The shared FileDO helpers answer natively when FileDO is absent, disabled or older.
+    if (-not (Get-Command Test-FileDoPaths -ErrorAction SilentlyContinue)) {
+        . (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'scripts\FileDoCli.ps1')
+    }
+
     if (-not $Identity) { $Identity = Join-Path $PSScriptRoot 'identity.json' }
     $msixVersion = Get-MsixVersion $TagVersion
     if (-not $PackagePath) { $PackagePath = Join-Path $PSScriptRoot "dist\CyrFlip-$msixVersion-x64.msix" }
@@ -106,10 +126,10 @@ function Invoke-CyrFlipStoreSubmission {
     $code = 2
     $lines = @()
     if (-not $Shared) { $Shared = Find-SharedSubmission }
-    if (-not $Shared -or -not (Test-Path -LiteralPath $Shared -PathType Leaf)) {
+    if (-not $Shared -or (Test-FileDoPaths -Path @($Shared))[$Shared] -ne 'file') {
         $manualLine = "${Product}: Store step is manual (the shared Store submission tool is not installed)."
     }
-    elseif (-not (Test-Path -LiteralPath $PackagePath -PathType Leaf)) {
+    elseif ((Test-FileDoPaths -Path @($PackagePath))[$PackagePath] -ne 'file') {
         Write-Host "${Product}: MSIX package not found: $PackagePath"
         return 1
     }
@@ -175,8 +195,10 @@ function Invoke-CyrFlipStoreSubmission {
         }
         try {
             $folder = Split-Path -Parent $Evidence
-            if ($folder -and -not (Test-Path -LiteralPath $folder)) { New-Item -ItemType Directory -Path $folder -Force | Out-Null }
-            [IO.File]::AppendAllText($Evidence, ((ConvertTo-Json $record -Compress) + "`n"), [Text.UTF8Encoding]::new($false))
+            if ($folder -and (Test-FileDoPaths -Path @($folder))[$folder] -eq 'none') {
+                New-FileDoDirectory -Path $folder -Permanent
+            }
+            Write-FileDoText -Path $Evidence -Content ((ConvertTo-Json $record -Compress) + "`n") -Mode Append
         }
         catch { Write-Host "Store submission: the evidence line could not be written ($($_.Exception.GetType().Name))." }
     }

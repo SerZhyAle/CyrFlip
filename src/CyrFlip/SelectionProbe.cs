@@ -217,9 +217,41 @@ namespace CyrFlip
         /// </summary>
         public static SelectionSnapshot Probe(int x, int y)
         {
+            IntPtr pointerWindow = WindowFromPoint(new POINT { X = x, Y = y });
+            IntPtr focusWindow = FocusedWindow();
+            bool untrustedAbsent = IsUntrustedAbsentWindow(pointerWindow) || IsUntrustedAbsentWindow(focusWindow);
             var trace = new List<SelectionSourceAnswer>();
-            SelectionSnapshot answered = Decide(Sources(x, y, trace));
-            return new SelectionSnapshot(answered.State, answered.Text, null, trace);
+            SelectionSnapshot answered = Decide(Sources(x, y, pointerWindow, focusWindow, trace));
+            return FinalizeVerdict(new SelectionSnapshot(answered.State, answered.Text, null, trace), untrustedAbsent);
+        }
+
+        /// <summary>
+        /// True when <paramref name="className"/> belongs to a non-Win32-edit surface inside a VS Code-family
+        /// editor (<see cref="EditorCaretSignal.EditorProcesses"/>). Unless Screen Reader Optimized mode is on,
+        /// Monaco renders selections visually without syncing them into its hidden textarea, so IA2 and UIA
+        /// both report a confident <see cref="SelectionState.Absent"/> beside a live selection (CYRFLP-0087).
+        /// Native Win32 Edit/RichEdit controls (such as file dialogs) keep trusting <c>EM_GETSEL</c>.
+        /// </summary>
+        internal static bool IsUntrustedAbsentHost(string? className, string? imagePath)
+            => !IsEditClass(className) && EditorCaretSignal.IsEditorImage(imagePath);
+
+        /// <summary>
+        /// Degrade an aggregate <see cref="SelectionState.Absent"/> verdict to <see cref="SelectionState.Unknown"/>
+        /// when the target host cannot reliably report "nothing selected" through accessibility. Preserves
+        /// <see cref="SelectionState.Present"/> (including text/stats when Screen Reader mode is on) and keeps
+        /// the raw per-source trace intact for <c>context-menu.log</c>.
+        /// </summary>
+        internal static SelectionSnapshot FinalizeVerdict(SelectionSnapshot snapshot, bool untrustedAbsent)
+        {
+            if (!untrustedAbsent || snapshot.State != SelectionState.Absent)
+                return snapshot;
+            return new SelectionSnapshot(SelectionState.Unknown, snapshot.Text, snapshot.Launch, snapshot.SourceAnswers);
+        }
+
+        private static bool IsUntrustedAbsentWindow(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero) return false;
+            return IsUntrustedAbsentHost(ClassNameOf(hwnd), EditorCaretSignal.ProcessImagePath(hwnd));
         }
 
         /// <summary>
@@ -228,11 +260,9 @@ namespace CyrFlip
         /// answer describes it. The names are what the diagnostics line prints: one label per
         /// source, stable across releases so two recordings of the same window stay comparable.
         /// </summary>
-        private static IEnumerable<Func<SelectionAnswer>> Sources(int x, int y, List<SelectionSourceAnswer> trace)
+        private static IEnumerable<Func<SelectionAnswer>> Sources(
+            int x, int y, IntPtr pointerWindow, IntPtr focusWindow, List<SelectionSourceAnswer> trace)
         {
-            IntPtr pointerWindow = WindowFromPoint(new POINT { X = x, Y = y });
-            IntPtr focusWindow = FocusedWindow();
-
             yield return Traced(trace, "edit@pointer", () => FromEditControl(pointerWindow));
             if (focusWindow != pointerWindow)
                 yield return Traced(trace, "edit@focus", () => FromEditControl(focusWindow));

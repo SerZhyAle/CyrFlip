@@ -140,5 +140,62 @@ namespace CyrFlip.Tests
             // Exactly two rules: the current user allowed, the network denied. No third one.
             Assert.Equal(2, Regex.Matches(ipc, @"new PipeAccessRule\(").Count);
         }
+
+        // ---- Sza.ActivationKit adoption (CYRFLP-0589) ----
+
+        [Fact]
+        public void TheFrozenSingleInstanceMutexNameIsPreservedAndMutuallyExcludesRawMutex()
+        {
+            Assert.Equal(@"Local\CyrFlipSingleInstance", Program.SingleInstanceMutexName);
+
+            // Direction 1: raw Mutex (previous release shape) holds the lock on this thread;
+            // SingleInstanceLock on another thread (avoiding same-thread mutex re-entrancy) sees HeldByAnotherCopy.
+            string name1 = @"Local\CyrFlipTests_" + Guid.NewGuid().ToString("N");
+            using (var previous = new Mutex(initiallyOwned: true, name1, out bool created1))
+            {
+                Assert.True(created1);
+                Sza.ActivationKit.SingleInstanceLockResult result = Sza.ActivationKit.SingleInstanceLockResult.Acquired;
+                bool heldWasNull = false;
+                var worker = new Thread(() =>
+                {
+                    result = Sza.ActivationKit.SingleInstanceLock.TryAcquire(name1, TimeSpan.Zero, out var second);
+                    heldWasNull = second == null;
+                    second?.Dispose();
+                });
+                worker.Start();
+                Assert.True(worker.Join(TimeSpan.FromSeconds(5)));
+                Assert.Equal(Sza.ActivationKit.SingleInstanceLockResult.HeldByAnotherCopy, result);
+                Assert.True(heldWasNull);
+                previous.ReleaseMutex();
+            }
+
+            // Direction 2: SingleInstanceLock holds the lock on this thread;
+            // raw Mutex (previous release shape) on another thread sees created=false and WaitOne(0)=false.
+            string name2 = @"Local\CyrFlipTests_" + Guid.NewGuid().ToString("N");
+            var firstResult = Sza.ActivationKit.SingleInstanceLock.TryAcquire(name2, TimeSpan.Zero, out var first);
+            using (first)
+            {
+                Assert.Equal(Sza.ActivationKit.SingleInstanceLockResult.Acquired, firstResult);
+                Assert.NotNull(first);
+                bool created2 = true;
+                bool waitOk2 = true;
+                var worker = new Thread(() =>
+                {
+                    using var legacy = new Mutex(initiallyOwned: true, name2, out created2);
+                    waitOk2 = legacy.WaitOne(0);
+                });
+                worker.Start();
+                Assert.True(worker.Join(TimeSpan.FromSeconds(5)));
+                Assert.False(created2);
+                Assert.False(waitOk2);
+            }
+        }
+
+        [Fact]
+        public void PackageInfoDelegatesToActivationKit()
+        {
+            Assert.Equal(Sza.ActivationKit.PackageInfo.IsPackaged, PackageInfo.IsPackaged);
+            Assert.Equal(Sza.ActivationKit.PackageInfo.FamilyName, PackageInfo.FamilyName);
+        }
     }
 }

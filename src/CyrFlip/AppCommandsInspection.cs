@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 
 namespace CyrFlip
 {
@@ -66,26 +67,42 @@ namespace CyrFlip
         /// <summary>The scenario folder, read and never written: a file without an id keeps the id it has on disk.</summary>
         private static List<LauncherScenario> ReadScenarios() => new LauncherScenarioStore(readOnly: true).All;
 
-        /// <summary>The answer of <c>scenario list</c>: one entry per scenario, in the launcher's own order.</summary>
+        /// <summary>
+        /// The answer of <c>scenario list</c>: one entry per scenario, in the launcher's own order. The one-shot reader
+        /// never writes, so two files can still carry one id (CYRFLP-0466): each such entry says <c>duplicateId</c>. A file with
+        /// no id of its own gets a random one on every read (CYRFLP-0490): its entry says <c>unstableId</c>.
+        /// </summary>
         public static AppCommandResponse ScenarioList(IEnumerable<LauncherScenario> scenarios, Func<string, string> T)
         {
-            object[] items = scenarios.Select(ScenarioEntry).Cast<object>().ToArray();
+            Dictionary<string, object>[] items = scenarios.Select(ScenarioEntry).ToArray();
+            var shared = items.GroupBy(item => (string)item["id"]).Where(g => g.Count() > 1).ToArray();
+            foreach (Dictionary<string, object> entry in shared.SelectMany(g => g)) entry["duplicateId"] = true;
+            var members = new List<string> { "id", "name", "kind", "runAsAdmin", "hasHotkey" };
+            if (shared.Length > 0) members.Add("duplicateId");
+            if (items.Any(entry => entry.ContainsKey("unstableId"))) members.Add("unstableId");
             var data = new Dictionary<string, object> { ["count"] = items.Length, ["scenarios"] = items };
-            return AppCommandResponse.Done(Localization.Format(T, "Scenarios listed: {0}.", items.Length), data);
+            return AppCommandResponse.Done(ListMessage(Localization.Format(T, "Scenarios listed: {0}.", items.Length), data,
+                ("scenarios", members.ToArray())), data);
         }
 
         /// <summary>
         /// One scenario as the answer shows it. The program path and the arguments are never in it: the arguments are where
         /// a token sits (APP-COMMANDS 0.2).
         /// </summary>
-        internal static Dictionary<string, object> ScenarioEntry(LauncherScenario scenario) => new Dictionary<string, object>
+        internal static Dictionary<string, object> ScenarioEntry(LauncherScenario scenario)
         {
-            ["id"] = scenario.Id.ToString("D"),
-            ["name"] = scenario.Name ?? "",
-            ["kind"] = ScenarioKind(scenario),
-            ["runAsAdmin"] = scenario.RunAsAdmin,
-            ["hasHotkey"] = !string.IsNullOrEmpty(scenario.Hotkey),
-        };
+            var entry = new Dictionary<string, object>
+            {
+                ["id"] = scenario.Id.ToString("D"),
+                ["name"] = scenario.Name ?? "",
+                ["kind"] = ScenarioKind(scenario),
+                ["runAsAdmin"] = scenario.RunAsAdmin,
+                ["hasHotkey"] = !string.IsNullOrEmpty(scenario.Hotkey),
+            };
+            // The same test as the writing store's: such a file is re-identified on its next load for writing.
+            if (!scenario.IdWasAssigned || scenario.Id == Guid.Empty) entry["unstableId"] = true;
+            return entry;
+        }
 
         /// <summary>The kind word of the manifest: <c>yt-dlp</c>, <c>script</c> (a .ps1, .bat or .cmd file) or <c>program</c>.</summary>
         internal static string ScenarioKind(LauncherScenario scenario)
@@ -94,7 +111,60 @@ namespace CyrFlip
             return LauncherScriptInterpreter.IsScript(scenario.Path ?? "") ? "script" : "program";
         }
 
+        // ------------------------------------------------------------------ plain-text lists
+
+        /// <summary>The longest one value of a plain-text list line is printed.</summary>
+        private const int MaxListValueChars = 200;
+
+        /// <summary>
+        /// The plain-text answer of a list verb (CYRFLP-0406): <paramref name="header"/> followed by one line per object of
+        /// <c>data[itemsKey]</c> for every section, the named members joined by <c> | </c>. A number or a flag is printed
+        /// as <c>name=value</c>, an absent or empty text as <c>-</c>. Lines stop at 16 KiB, or earlier when the message and
+        /// <paramref name="data"/> together would no longer fit the pipe response line.
+        /// </summary>
+        internal static string ListMessage(string header, IDictionary<string, object>? data,
+            params (string ItemsKey, string[] Members)[] sections)
+        {
+            var sb = new StringBuilder(header);
+            if (data == null) return header;
+            var json = new System.Web.Script.Serialization.JavaScriptSerializer();
+            int rawBytes = Encoding.UTF8.GetByteCount(header);
+            // The response line holds the data and the escaped message; 1 KiB is left for the envelope.
+            int lineBytesLeft = AppCommandLine.MaxRequestBytes - 1024
+                - Encoding.UTF8.GetByteCount(json.Serialize(data)) - Encoding.UTF8.GetByteCount(json.Serialize(header));
+            foreach ((string itemsKey, string[] members) in sections)
+            {
+                if (!data.TryGetValue(itemsKey, out object? value) || !(value is System.Collections.IEnumerable items)) continue;
+                foreach (object item in items)
+                {
+                    if (!(item is IDictionary<string, object> entry)) continue;
+                    string line = "\n" + string.Join(" | ", members.Select(m => ListValue(entry, m)));
+                    int raw = Encoding.UTF8.GetByteCount(line);
+                    int escaped = Encoding.UTF8.GetByteCount(json.Serialize(line)) - 2;
+                    if (rawBytes + raw > MaxChordsMessageBytes || escaped > lineBytesLeft) return sb.ToString();
+                    sb.Append(line);
+                    rawBytes += raw;
+                    lineBytesLeft -= escaped;
+                }
+            }
+            return sb.ToString();
+        }
+
+        private static string ListValue(IDictionary<string, object> entry, string member)
+        {
+            entry.TryGetValue(member, out object? value);
+            if (value is bool flag) return member + "=" + (flag ? "yes" : "no");
+            string text = (Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) ?? "")
+                .Replace("\r", " ").Replace("\n", " ").Trim();
+            if (text.Length == 0) return "-";
+            if (text.Length > MaxListValueChars) text = text.Substring(0, MaxListValueChars) + "..";
+            return value is string ? text : member + "=" + text;
+        }
+
         // ------------------------------------------------------------------ chords list
+
+        /// <summary>Upper bound on the plain-text <c>chords list</c> body so it fits comfortably beside <c>data.chords</c> inside the 64 KiB pipe response line.</summary>
+        private const int MaxChordsMessageBytes = 16 * 1024;
 
         /// <summary>
         /// The answer of <c>chords list</c>: every row of the hotkeys overview, built by the overview's own model, so the reason
@@ -107,7 +177,37 @@ namespace CyrFlip
                 config.UiLanguage, LayoutNameOf);
             object[] items = rows.Select(ChordEntry).Cast<object>().ToArray();
             var data = new Dictionary<string, object> { ["count"] = items.Length, ["chords"] = items };
-            return AppCommandResponse.Done(Localization.Format(T, "Chords listed: {0}.", items.Length), data);
+            return AppCommandResponse.Done(FormatChordsMessage(rows, T), data);
+        }
+
+        /// <summary>
+        /// Builds the plain-text answer of <c>chords list</c>: the localized count header followed by one line per chord
+        /// (command, chord, on/off, live/not-live, reason when present), matching <c>data.chords</c>.
+        /// </summary>
+        internal static string FormatChordsMessage(IReadOnlyList<ChordOverviewRow> rows, Func<string, string> T)
+        {
+            var sb = new StringBuilder();
+            string header = Localization.Format(T, "Chords listed: {0}.", rows.Count);
+            sb.Append(header);
+            int usedBytes = Encoding.UTF8.GetByteCount(header);
+            foreach (ChordOverviewRow row in rows)
+            {
+                bool enabled = !row.HasSwitch || row.SwitchOn;
+                bool live = row.State == ChordBindingState.Active || row.State == ChordBindingState.Clash;
+                string? reason = ChordReason(row.State, row.ClashWith != null, live);
+                string caption = (row.Caption ?? "").Replace("\r", " ").Replace("\n", " ").Trim();
+                string command = caption.Length > 0 ? caption + " (" + row.Key + ")" : row.Key;
+                string chord = string.IsNullOrEmpty(row.StoredChord) ? "-" : row.StoredChord;
+                string line = "\n" + command + " | " + chord + " | " + (enabled ? "on" : "off")
+                    + " | " + (live ? "live" : "not-live")
+                    + (reason != null ? " | " + reason : "");
+                int lineBytes = Encoding.UTF8.GetByteCount(line);
+                if (usedBytes + lineBytes > MaxChordsMessageBytes)
+                    break;
+                sb.Append(line);
+                usedBytes += lineBytes;
+            }
+            return sb.ToString();
         }
 
         /// <summary>

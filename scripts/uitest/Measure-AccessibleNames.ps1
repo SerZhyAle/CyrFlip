@@ -64,7 +64,7 @@ Set-CheckSubject -Subject 'S0061 CU-3 accessible names'
 
 $stamp = (Get-Date).ToString('yyyyMMdd-HHmmss')
 if (-not $OutDir) { $OutDir = Join-Path $repo "temp\S0061\cu3-$stamp" }
-New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
+New-FileDoDirectory -Path $OutDir -Permanent
 
 try {
     Add-Type -AssemblyName UIAutomationClient
@@ -76,17 +76,20 @@ catch {
 }
 Enable-UiTestDpi
 
-$exeSource = if ($ExePath) { (Resolve-Path $ExePath).Path } else { Join-Path $repo "src\CyrFlip\bin\$Configuration\net48\CyrFlip.exe" }
-if (-not (Test-Path $exeSource)) {
+$exeSource = if ($ExePath) { (Resolve-Path $ExePath).Path } else { Join-Path $repo "src\CyrFlip\bin\$Configuration\net48\CyrFlip_x86.exe" }
+if ((Test-FileDoPaths -Path $exeSource)[$exeSource] -eq 'none') {
     Add-CheckFinding -Severity notverified -Name 'not-built' -Reason "no build at $exeSource"
     Complete-Check
 }
 
 if ($AllLanguages) {
     # Read the shipped list rather than restating it: Localization.Names is the source.
-    $asm = [Reflection.Assembly]::LoadFrom($exeSource)
-    $field = $asm.GetType('CyrFlip.Localization', $true).GetField('Names', [Reflection.BindingFlags]'Static,Public,NonPublic')
-    $Language = @($field.GetValue($null))
+    # CyrFlip_x86.exe is a 32-bit assembly, so a 32-bit child loads it. The names travel as base64 (ASCII).
+    $read = "`$f = [Reflection.Assembly]::LoadFrom('$($exeSource.Replace("'", "''"))').GetType('CyrFlip.Localization', `$true).GetField('Names', [Reflection.BindingFlags]'Static,Public,NonPublic'); " +
+        "[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(@(`$f.GetValue(`$null)) -join '|'))"
+    $encoded = & "$env:SystemRoot\SysWOW64\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -EncodedCommand ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes('$ProgressPreference = ''SilentlyContinue''; ' + $read)))
+    if ($LASTEXITCODE -ne 0) { throw "Could not read the language list from $exeSource (exit $LASTEXITCODE)" }
+    $Language = @([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String("$encoded")) -split '\|')
 }
 
 $ct = [System.Windows.Automation.ControlType]
@@ -170,7 +173,7 @@ function Invoke-Cli($Profile, [string[]]$CliArgs) {
     $psi.CreateNoWindow = $true
     $psi.EnvironmentVariables['LOCALAPPDATA'] = $Profile.LocalAppData
     $p = [System.Diagnostics.Process]::Start($psi)
-    if (-not (Wait-FileDoPid -ProcessId $p.Id -Timeout '15s')) { try { $p.Kill() } catch { }; return -1 }
+    if (-not (Wait-FileDoPid -ProcessId $p.Id -Timeout '15s')) { Stop-FileDoChild $p; return -1 }
     $p.ExitCode
 }
 
@@ -191,7 +194,7 @@ foreach ($lang in $Language) {
         $profile = Enter-AuditProfile -Values $values -Configuration $Configuration -ExePath $ExePath
         $inst = Start-AuditInstance -Profile $profile
         $layout = Join-Path $profile.DataFolder 'layout.txt'
-        if ((Wait-AuditCondition -TimeoutMs 20000 -PollMs 50 -Condition { Test-Path $layout }) -lt 0) {
+        if (-not (Wait-FileDoPath -Path $layout -Condition exists -Timeout '20s')) {
             Add-CheckFinding -Severity notverified -Name "$lang/start" -Reason 'the staged copy did not publish its layout within 20 s'
             continue
         }
@@ -241,10 +244,11 @@ foreach ($lang in $Language) {
 }
 
 $csv = Join-Path $OutDir 'cu3-controls.csv'
-$rows | Export-Csv -Path $csv -NoTypeInformation -Encoding UTF8
+$csvText = @($rows | ConvertTo-Csv -NoTypeInformation | ForEach-Object { $_ + [Environment]::NewLine }) -join ''
+Write-FileDoText -Path $csv -Content $csvText -Bom:($PSVersionTable.PSVersion.Major -lt 6)
 [ordered]@{
     ticket = 'S0061'; track = 'CU-3'; stamp = $stamp; machine = $machine; languages = @($Language)
     surfaces = @($surfaces); controls = $rows.Count; findings = @($rows | Where-Object { $_.finding }).Count
-} | ConvertTo-Json -Depth 6 | Set-Content -Path (Join-Path $OutDir 'cu3-summary.json') -Encoding UTF8
+} | ConvertTo-Json -Depth 6 | ForEach-Object { Write-FileDoText -Path (Join-Path $OutDir 'cu3-summary.json') -Content ($_ + [Environment]::NewLine) -Bom:($PSVersionTable.PSVersion.Major -lt 6) }
 Write-Host "  -> $csv" -ForegroundColor DarkGray
 Complete-Check

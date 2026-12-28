@@ -1,4 +1,4 @@
-﻿#if NETFRAMEWORK
+#if NETFRAMEWORK
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -192,7 +192,10 @@ namespace CyrFlip
             if (!e.Control && !e.Shift && !e.Alt)
                 return;
 
-            if (!TryGetKeyName(e.KeyCode, out string keyName))
+            string keyName;
+            if (Hotkey.TriggerVk((int)e.KeyCode, _lastKeyExtended) == Hotkey.VK_NUMPAD_ENTER)
+                keyName = "NumpadEnter";
+            else if (!TryGetKeyName(e.KeyCode, out keyName))
                 return;
 
             // TryParse is the round trip every setter makes; a name it did not know once turned a
@@ -219,6 +222,29 @@ namespace CyrFlip
             _keyName = keyName;
             _captured = true;
             _okButton.Enabled = true;
+        }
+
+        // KeyEventArgs drops the extended bit, the only thing that tells the keypad Enter from Enter
+        // (INPUT-CHORD 0.8 item U); it is read off the raw message before the key event is raised.
+        private bool _lastKeyExtended;
+        private const int WM_KEYDOWN = 0x0100, WM_KEYUP = 0x0101, WM_SYSKEYDOWN = 0x0104, WM_SYSKEYUP = 0x0105;
+
+        private void NoteKeyMessage(Message m)
+        {
+            if (m.Msg == WM_KEYDOWN || m.Msg == WM_KEYUP || m.Msg == WM_SYSKEYDOWN || m.Msg == WM_SYSKEYUP)
+                _lastKeyExtended = (m.LParam.ToInt64() & 0x01000000) != 0;
+        }
+
+        protected override bool ProcessKeyPreview(ref Message m)
+        {
+            NoteKeyMessage(m);
+            return base.ProcessKeyPreview(ref m);
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            NoteKeyMessage(m);
+            base.WndProc(ref m);
         }
 
         protected override void OnKeyUp(KeyEventArgs e)
@@ -323,6 +349,8 @@ namespace CyrFlip
                 case Keys.Oemplus: name = "Equal"; return true;
                 case Keys.OemMinus: name = "Minus"; return true;
                 case Keys.OemPipe: name = "Backslash"; return true;
+                case Keys.Oemtilde: name = "Backquote"; return true;
+                case Keys.OemBackslash: name = "IntlBackslash"; return true;
                 case Keys.MediaPlayPause: name = "MediaPlayPause"; return true;
                 case Keys.MediaNextTrack: name = "MediaTrackNext"; return true;
                 case Keys.MediaPreviousTrack: name = "MediaTrackPrevious"; return true;
@@ -392,6 +420,11 @@ namespace CyrFlip
         internal static bool TryGetKeyName(int vk, out string name)
         {
             Keys key = (Keys)vk;
+            if (vk == Hotkey.VK_NUMPAD_ENTER)
+            {
+                name = "NumpadEnter";
+                return true;
+            }
             if (key >= Keys.F1 && key <= Keys.F24)
             {
                 name = "F" + ((int)key - (int)Keys.F1 + 1);
@@ -430,6 +463,8 @@ namespace CyrFlip
                 case Keys.Oemplus: name = "Equal"; return true;
                 case Keys.OemMinus: name = "Minus"; return true;
                 case Keys.OemPipe: name = "Backslash"; return true;
+                case Keys.Oemtilde: name = "Backquote"; return true;
+                case Keys.OemBackslash: name = "IntlBackslash"; return true;
                 case Keys.MediaPlayPause: name = "MediaPlayPause"; return true;
                 case Keys.MediaNextTrack: name = "MediaTrackNext"; return true;
                 case Keys.MediaPreviousTrack: name = "MediaTrackPrevious"; return true;

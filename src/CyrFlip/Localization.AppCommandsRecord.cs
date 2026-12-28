@@ -255,10 +255,10 @@ namespace CyrFlip
                 fr: "Un autre enregistrement est déjà en cours. Arrêtez-le d'abord avec « record stop ».",
                 pt: "Outra gravação já está em andamento. Pare-a primeiro com \"record stop\".",
                 ar: "هناك تسجيل آخر قيد التقدم بالفعل. أوقفه أولًا باستخدام \"record stop\".",
-                hi: "एक अन्य रिकॉर्डिंग पहले से चल रही है। पहले \"record stop\" से उसे रोकें।",
-                bn: "আরেকটি রেকর্ডিং ইতিমধ্যে চলছে। প্রথমে \"record stop\" দিয়ে সেটি থামান।",
+                hi: "एक अन्य रिकॉर्डिंग पहले से चल रही है। पहले “record stop” से उसे रोकें।",
+                bn: "আরেকটি রেকর্ডিং ইতিমধ্যে চলছে। প্রথমে “record stop” দিয়ে সেটি থামান।",
                 ur: "ایک اور ریکارڈنگ پہلے ہی جاری ہے۔ پہلے اسے \"record stop\" سے روکیں۔",
-                zh: "另一项录制已在进行中。请先用 \"record stop\" 停止它。");
+                zh: "另一项录制已在进行中。请先用 “record stop” 停止它。");
 
             Add("Recording started.",
                 ru: "Запись начата.",

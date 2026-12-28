@@ -86,7 +86,27 @@ namespace CyrFlip
             var groups = new List<TrayChordGroup>();
             var allRows = new List<TrayChordRow>();
 
-            // 1. Text group
+            // 1. Conversions group (shown first so layout conversion stays visible in both popup and tooltip)
+            if (config.EnableHotkeys && config.LayoutConversionProfiles != null)
+            {
+                var convRows = new List<TrayChordRow>();
+                foreach (LayoutConversionProfile profile in config.LayoutConversionProfiles)
+                {
+                    if (ChordBinding.IsConversionActive(config, profile) && Hotkey.TryParse(profile.Hotkey, out Hotkey convChord))
+                    {
+                        string action = LName(profile.SourceKlid) + " ⇄ " + LName(profile.TargetKlid);
+                        convRows.Add(new TrayChordRow(TrayChordGroupKind.Conversions, convChord.Display, action,
+                            kind: ChordKind.Conversion, id: profile.Id, parsedChord: convChord));
+                    }
+                }
+                if (convRows.Count > 0)
+                {
+                    groups.Add(new TrayChordGroup(TrayChordGroupKind.Conversions, T("Conversion"), convRows));
+                    allRows.AddRange(convRows);
+                }
+            }
+
+            // 2. Text group
             var textRows = new List<TrayChordRow>();
             if (!config.EnableHotkeys)
             {
@@ -132,32 +152,15 @@ namespace CyrFlip
 
                 if (ChordBinding.IsExchangeGetActive(config) && Hotkey.TryParse(config.ExchangeClipboardGetHotkey, out Hotkey exGetChord))
                     textRows.Add(new TrayChordRow(TrayChordGroupKind.Text, exGetChord.Display, T("get clipboard"), kind: ChordKind.ExchangeGet, parsedChord: exGetChord));
+
+                if (ChordBinding.IsScheduledActive(config) && Hotkey.TryParse(config.ScheduledManagerHotkey, out Hotkey schedChord))
+                    textRows.Add(new TrayChordRow(TrayChordGroupKind.Text, schedChord.Display, T("scheduled operations"), kind: ChordKind.Scheduled, parsedChord: schedChord));
             }
 
             if (textRows.Count > 0)
             {
                 groups.Add(new TrayChordGroup(TrayChordGroupKind.Text, T("Text"), textRows));
                 allRows.AddRange(textRows);
-            }
-
-            // 2. Conversions group
-            if (config.EnableHotkeys && config.LayoutConversionProfiles != null)
-            {
-                var convRows = new List<TrayChordRow>();
-                foreach (LayoutConversionProfile profile in config.LayoutConversionProfiles)
-                {
-                    if (ChordBinding.IsConversionActive(config, profile) && Hotkey.TryParse(profile.Hotkey, out Hotkey convChord))
-                    {
-                        string action = LName(profile.SourceKlid) + " ⇄ " + LName(profile.TargetKlid);
-                        convRows.Add(new TrayChordRow(TrayChordGroupKind.Conversions, convChord.Display, action,
-                            kind: ChordKind.Conversion, id: profile.Id, parsedChord: convChord));
-                    }
-                }
-                if (convRows.Count > 0)
-                {
-                    groups.Add(new TrayChordGroup(TrayChordGroupKind.Conversions, T("Conversion"), convRows));
-                    allRows.AddRange(convRows);
-                }
             }
 
             // 3. Translation group
@@ -289,10 +292,19 @@ namespace CyrFlip
             }
             else
             {
+                if (config.LayoutConversionProfiles != null)
+                {
+                    foreach (LayoutConversionProfile profile in config.LayoutConversionProfiles)
+                    {
+                        if (ChordBinding.IsConversionActive(config, profile) && Hotkey.TryParse(profile.Hotkey, out Hotkey cvChord))
+                            lines.Add(cvChord.Display + " - " + LName(profile.SourceKlid) + " ⇄ " + LName(profile.TargetKlid));
+                    }
+                }
+
                 if (config.EnableCaseHotkey && Hotkey.TryParse(config.CaseHotkey, out Hotkey caseChord))
                     lines.Add(caseChord.Display + " - " + T("case flip"));
 
-                if (config.EnableHistoryHotkey && Hotkey.TryParse(config.ClipboardHistoryHotkey, out Hotkey histChord))
+                if (ChordBinding.IsHistoryActive(config) && Hotkey.TryParse(config.ClipboardHistoryHotkey, out Hotkey histChord))
                     lines.Add(histChord.Display + " - " + T("clipboard"));
 
                 if (ChordBinding.IsQuickNotesActive(config) && Hotkey.TryParse(config.QuickNotesHotkey, out Hotkey qnChord))
@@ -321,15 +333,6 @@ namespace CyrFlip
 
                 if (ChordBinding.IsTextMenuActive(config) && Hotkey.TryParse(config.TextMenuHotkey, out Hotkey tmChord))
                     lines.Add(tmChord.Display + " - " + T("text menu"));
-
-                if (config.LayoutConversionProfiles != null)
-                {
-                    foreach (LayoutConversionProfile profile in config.LayoutConversionProfiles)
-                    {
-                        if (ChordBinding.IsConversionActive(config, profile) && Hotkey.TryParse(profile.Hotkey, out Hotkey cvChord))
-                            lines.Add(cvChord.Display + " - " + LName(profile.SourceKlid) + " ⇄ " + LName(profile.TargetKlid));
-                    }
-                }
 
                 if (config.EnableScenarioLauncher && scenarios != null)
                 {

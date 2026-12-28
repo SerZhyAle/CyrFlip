@@ -202,14 +202,23 @@ namespace CyrFlip.Modern.Ui
     {
         public static string Show(IntPtr ownerHandle, string language, string backupDate)
         {
+            QuestionDialog dialog = Build(language, backupDate);
+            KitBootstrap.Ensure(language: language);
+            DialogOutcome outcome = KitDialogs.Show(ownerHandle, dialog);
+            return outcome.AnswerId ?? "cancel";
+        }
+
+        internal static QuestionDialog Build(string language, string backupDate)
+        {
             string T(string en) => Localization.Translate(language, en);
             string message = Localization.Format(T,
                 "A settings backup from {0} was found. Restore it? Everything in it will be applied: shortcuts, the traffic-light targets, the quick-launch scenarios and all the other settings.",
                 backupDate);
 
-            var dialog = new QuestionDialog("backup-restore-dialog", "CyrFlip", message)
+            return new QuestionDialog("backup-restore-dialog", "CyrFlip", message)
             {
                 HelpSurface = "backup-restore-dialog",
+                Width = DialogWidth.Medium,
                 Severity = Tone.Info,
                 Answers = new[]
                 {
@@ -220,7 +229,7 @@ namespace CyrFlip.Modern.Ui
                     },
                     new DialogAnswer("no", T("No - start fresh"), AnswerRole.Negative)
                     {
-                        Glyph = AppGlyphs.Cancel,
+                        Glyph = AppGlyphs.Reset,
                     },
                     new DialogAnswer("yes", T("Restore"), AnswerRole.Affirmative)
                     {
@@ -228,10 +237,6 @@ namespace CyrFlip.Modern.Ui
                     },
                 },
             };
-
-            KitBootstrap.Ensure(language: language);
-            DialogOutcome outcome = KitDialogs.Show(ownerHandle, dialog);
-            return outcome.AnswerId ?? "cancel";
         }
     }
 
@@ -467,6 +472,63 @@ namespace CyrFlip.Modern.Ui
         }
     }
 
+    internal sealed class CircleActionNoticeView : IDisposable
+    {
+        private readonly string _noticeId;
+        private readonly string _message;
+        private readonly string _actionId;
+        private readonly string _actionCaption;
+        private readonly Action _onAction;
+        private IDisposable? _handle;
+        private bool _invoked;
+
+        public CircleActionNoticeView(string language, string noticeId, string message, string actionId, string actionCaption, Action onAction)
+        {
+            _noticeId = string.IsNullOrWhiteSpace(noticeId) ? "circle-action-notice" : noticeId;
+            _message = message ?? "";
+            _actionId = string.IsNullOrWhiteSpace(actionId) ? "notice-action" : actionId;
+            _actionCaption = actionCaption ?? "";
+            _onAction = onAction ?? throw new ArgumentNullException(nameof(onAction));
+            KitBootstrap.Ensure(language: language);
+        }
+
+        public bool IsDisposed { get; private set; }
+
+        public void Show()
+        {
+            if (IsDisposed || _handle != null) return;
+            var spec = new NoticeSpec(_noticeId, NoticeKind.Consent, () => _message)
+            {
+                Tone = Tone.Info,
+                Timeout = TimeSpan.FromSeconds(15),
+                Commands = new[]
+                {
+                    new KitCommand(_actionId, _actionCaption, _ =>
+                    {
+                        if (!_invoked)
+                        {
+                            _invoked = true;
+                            Dispose();
+                            _onAction();
+                        }
+                        return Task.CompletedTask;
+                    }),
+                },
+            };
+            _handle = KitNotices.Show(spec);
+        }
+
+        public void Dismiss() => Dispose();
+
+        public void Dispose()
+        {
+            if (IsDisposed) return;
+            IsDisposed = true;
+            _handle?.Dispose();
+            _handle = null;
+        }
+    }
+
     internal sealed class RemoteNewDeviceNoticeView : IDisposable
     {
         private readonly string _language;
@@ -561,6 +623,7 @@ namespace CyrFlip.Modern.Ui
             var group = new SettingGroup("yt-dlp", "")
             {
                 Collapsible = false,
+                ShowRowCount = false,
                 Flow = GroupFlow.OneColumn,
                 Rows = new SettingBase[] { linkRow },
             };
@@ -638,6 +701,7 @@ namespace CyrFlip.Modern.Ui
             var group = new SettingGroup("keep-awake-timer", "")
             {
                 Collapsible = false,
+                ShowRowCount = false,
                 Flow = GroupFlow.OneColumn,
                 Rows = new SettingBase[] { minutesRow, scopeRow },
             };

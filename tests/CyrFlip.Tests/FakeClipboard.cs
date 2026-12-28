@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using CyrFlip;
+using Sza.ClipboardGuard;
 
 namespace CyrFlip.Tests
 {
@@ -8,7 +9,7 @@ namespace CyrFlip.Tests
     /// tested without ever opening the real clipboard - a test that did would wipe whatever the person
     /// running it had copied.
     /// </summary>
-    internal sealed class FakeClipboard : IClipboardReader
+    internal sealed class FakeClipboard : IClipboardReader, IClipboardSessionState
     {
         private readonly Dictionary<uint, byte[]?> _formats = new Dictionary<uint, byte[]?>();
         private readonly HashSet<uint> _failing = new HashSet<uint>();
@@ -24,6 +25,9 @@ namespace CyrFlip.Tests
         /// </summary>
         public bool BumpSequenceOnRead { get; set; }
         public bool IsOpen { get; private set; }
+
+        /// <summary>A later call of this process took the clipboard while its owner was not answering (CYRFLP-0626).</summary>
+        public bool SessionLost { get; set; }
 
         /// <summary>Put a format on the clipboard; null data is an announced format with nothing in it.</summary>
         public FakeClipboard With(uint format, byte[]? data)
@@ -56,16 +60,16 @@ namespace CyrFlip.Tests
 
         public bool IsAvailable(uint format) => format != 0 && _formats.ContainsKey(format);
 
-        public ClipboardRead Read(uint format, int maxBytes, out byte[]? data)
+        public ClipboardReadStatus Read(uint format, int maxBytes, out byte[]? data)
         {
             data = null;
             if (BumpSequenceOnRead && (format == WindowInterop.CF_UNICODETEXT || format == WindowInterop.CF_DIB || format == WindowInterop.CF_HDROP))
                 SequenceNumber++;
-            if (_failing.Contains(format) || !_formats.TryGetValue(format, out byte[]? stored)) return ClipboardRead.Failed;
-            if (stored == null || stored.Length == 0) return ClipboardRead.Empty;
-            if (stored.Length > maxBytes) return ClipboardRead.TooLarge;
+            if (_failing.Contains(format) || !_formats.TryGetValue(format, out byte[]? stored)) return ClipboardReadStatus.Failed;
+            if (stored == null || stored.Length == 0) return ClipboardReadStatus.Empty;
+            if (stored.Length > maxBytes) return ClipboardReadStatus.TooLarge;
             data = (byte[])stored.Clone();
-            return ClipboardRead.Ok;
+            return ClipboardReadStatus.Ok;
         }
     }
 }

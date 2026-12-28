@@ -31,6 +31,7 @@ namespace CyrFlip
     {
         public string EntryId { get; set; } = "";
         public string DeviceId { get; set; } = "";
+        public bool PersonalVerifiedMember { get; set; }
         public RemotePowerWait? Wait { get; set; }
     }
 

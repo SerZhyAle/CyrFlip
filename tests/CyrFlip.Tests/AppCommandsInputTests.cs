@@ -186,7 +186,7 @@ namespace CyrFlip.Tests
         public void ManifestDeclaresAllSixInputVerbsUnderAppCommands08()
         {
             AppCommandManifest m = AppCommandManifest.Shipped;
-            Assert.Equal("1.18", m.CliVersion);
+            Assert.Equal("1.27", m.CliVersion);
             string rawJson = File.ReadAllText(Path.Combine(Repo, "docs", "cli-commands.json"));
 
             foreach (string verb in Verbs)

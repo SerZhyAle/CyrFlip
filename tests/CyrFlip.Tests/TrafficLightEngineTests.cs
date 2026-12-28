@@ -493,6 +493,69 @@ namespace CyrFlip.Tests
         }
 
         [Fact]
+        public void CollectDueDoesNotStarveHighOrdinalTargetsUnderSaturation()
+        {
+            var clock = new Clock();
+            TrafficLightTarget[] targets = Enumerable.Range(1, 100)
+                .Select(i => Target("t" + i.ToString("D3"), interval: 2))
+                .ToArray();
+            TrafficLightEngine engine = Engine(clock, targets);
+
+            var checkedIds = new HashSet<string>(StringComparer.Ordinal);
+            // Simulate 1 s scheduler ticks with MaxAsyncInFlight = 16 where every probe finishes before the next tick.
+            for (int tick = 0; tick < 7; tick++)
+            {
+                List<TrafficLightTarget> batch = engine.CollectDue()
+                    .Take(TrafficLightScheduler.MaxAsyncInFlight)
+                    .ToList();
+                Assert.NotEmpty(batch);
+                foreach (TrafficLightTarget t in batch)
+                {
+                    Run(engine, t.Id, ProbeOutcome.Good(1));
+                    checkedIds.Add(t.Id);
+                }
+                clock.Advance(1);
+            }
+
+            Assert.Equal(100, checkedIds.Count);
+        }
+
+        [Fact]
+        public void CollectDueOrdersForcedThenNeverCheckedThenOldestCheckedThenOrdinal()
+        {
+            var clock = new Clock();
+            TrafficLightEngine engine = Engine(clock,
+                Target("a", interval: 2),
+                Target("b", interval: 2),
+                Target("c", interval: 2),
+                Target("d", interval: 2));
+
+            Run(engine, "a", ProbeOutcome.Good(1)); // checked at t=0, ForceDue cleared
+            clock.Advance(1);
+            Run(engine, "b", ProbeOutcome.Good(1)); // checked at t=1, ForceDue cleared
+            // c and d are never checked (and ForceDue from SetTargets).
+            clock.Advance(2); // t=3: a, b, c, d are all due.
+
+            Assert.Equal(new[] { "c", "d", "a", "b" }, engine.CollectDue().Select(t => t.Id).ToArray());
+
+            // Explicit RequestNow on checked b puts it ahead of non-forced a, after never-checked forced c and d.
+            Assert.True(engine.RequestNow("b"));
+            Assert.Equal(new[] { "c", "d", "b", "a" }, engine.CollectDue().Select(t => t.Id).ToArray());
+
+            // Once all four have been checked (no ForceDue left), order is oldest CheckedAtUtc, then ordinal.
+            Run(engine, "b", ProbeOutcome.Good(1)); // t=3
+            clock.Advance(1); // t=4
+            Run(engine, "c", ProbeOutcome.Good(1)); // t=4
+            Run(engine, "d", ProbeOutcome.Good(1)); // t=4
+            clock.Advance(2); // t=6: a(0), b(3), c(4), d(4)
+            Assert.Equal(new[] { "a", "b", "c", "d" }, engine.CollectDue().Select(t => t.Id).ToArray());
+
+            // Explicit RequestNow on newest d jumps ahead of non-forced older targets once.
+            Assert.True(engine.RequestNow("d"));
+            Assert.Equal(new[] { "d", "a", "b", "c" }, engine.CollectDue().Select(t => t.Id).ToArray());
+        }
+
+        [Fact]
         public void TheSummaryCountsEnabledTargetsOnly()
         {
             var clock = new Clock();

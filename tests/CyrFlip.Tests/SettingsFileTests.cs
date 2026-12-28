@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Web.Script.Serialization;
 using CyrFlip;
 using Microsoft.Win32;
 using Xunit;
@@ -13,7 +14,7 @@ namespace CyrFlip.Tests
     {
         // S0072 classifies the current tree: the original spec counted 89/17 before the
         // backup markers and the S0071/S0074 preferences arrived. Credentials remain excluded.
-        private const int ExportedV2 = 109, ExcludedV2 = 30;   // 21 + the three per-PC display values of S0076 + the two notes-sync values of S0105 + the commands consent of S0107 + the two remote-command values of CYRFLP-0140 + 1 RemoteControlOnboarding; +1 exported ClipboardHistoryDirectPaste (CYRFLP-0200); +1 exported TranslateServerMode (CYRFLP-0201); +1 exported FixLastWordWhenNoSelection (CYRFLP-0202)
+        private const int ExportedV2 = 109, ExcludedV2 = 37;   // 21 + the four per-PC scheduled-operations values of CYRFLP-0253/0254/0268 + the three per-PC display values of S0076 + the two notes-sync values of S0105 + the commands consent of S0107 + the two remote-command values of CYRFLP-0140 + 1 RemoteControlOnboarding; +1 exported ClipboardHistoryDirectPaste (CYRFLP-0200); +1 exported TranslateServerMode (CYRFLP-0201); +1 exported FixLastWordWhenNoSelection (CYRFLP-0202); +1 per-PC ClipboardHistoryDpi (CYRFLP-0527); +1 local-only RemoteAccessMode (CYRFLP-0602)
         [Fact]
         public void EveryAppOwnedOverviewChordIsInTheTransferFile()
         {
@@ -50,7 +51,8 @@ namespace CyrFlip.Tests
             var written = MemoryConfigKey.Capture(new AppConfig()).Values.Keys
                 .Concat(MemoryConfigKey.Capture(new AppConfig { EnableSymbols = true }).Values.Keys)
                 .Concat(MemoryConfigKey.Capture(new AppConfig { EnableTrafficLight = true }).Values.Keys)
-                .Concat(MemoryConfigKey.Capture(new AppConfig { EnableExchangeClipboard = true }).Values.Keys).Distinct();
+                .Concat(MemoryConfigKey.Capture(new AppConfig { EnableExchangeClipboard = true }).Values.Keys)
+                .Concat(MemoryConfigKey.Capture(new AppConfig { ScheduledWorkerEnabled = true }).Values.Keys).Distinct();
             var classified = SettingsFileInventory.Exported.Select(e => e.Key).Concat(SettingsFileInventory.Excluded.Keys).ToArray();
             Assert.Equal(classified.Length, classified.Distinct().Count());
             Assert.Equal(written.OrderBy(k => k), classified.OrderBy(k => k));
@@ -105,7 +107,7 @@ namespace CyrFlip.Tests
             Assert.Equal(3, SettingsFileInventory.Excluded.Values.Count(reason => reason == "Windows state"));
             Assert.Equal(6, SettingsFileInventory.Excluded.Values.Count(reason => reason == "usage"));
             Assert.Equal(1, SettingsFileInventory.Excluded.Values.Count(reason => reason == "credentials"));
-            Assert.Equal(3, SettingsFileInventory.Excluded.Values.Count(reason => reason == "this PC's display"));
+            Assert.Equal(4, SettingsFileInventory.Excluded.Values.Count(reason => reason == "this PC's display"));
         }
         [Fact]
         public void TheSyntheticScenariosEntryIsNotARegistryValue()
@@ -394,6 +396,26 @@ namespace CyrFlip.Tests
             live.CursorSize = 48;
             Assert.Equal("stale", Assert.Throws<SettingsFileException>(() => SettingsSnapshot.Commit(live, plan, key, () => { }, _ => { })).Code);
             Assert.Equal(0, key.Writes); Assert.Equal(48, live.CursorSize);
+        }
+        [Fact]
+        public void ATableWithAnotherKeyOrderIsNotAStalePreview()
+        {
+            var live = new AppConfig(); var key = new ThrowOnceKey();
+            live.LayoutConversionProfiles.Add(new LayoutConversionProfile { Id = "a", SourceKlid = "00000409", TargetKlid = "00000419" });
+            var plan = SettingsImportPlan.Build(live, SettingsFileReaderTests.Read("{\"Theme\":\"dark\"}"));
+            string stored = (string)plan.Baseline.Values["LayoutConversionProfiles"];
+            var serializer = new JavaScriptSerializer();
+            string reordered = serializer.Serialize(((object[])serializer.DeserializeObject(stored))
+                .Cast<Dictionary<string, object>>()
+                .Select(row => row.Reverse().ToDictionary(p => p.Key, p => p.Value)).ToArray());
+            Assert.NotEqual(stored, reordered);
+            plan.Baseline.Values["LayoutConversionProfiles"] = reordered;
+            SettingsSnapshot.Commit(live, plan, key, () => { }, _ => { });
+            Assert.Equal("dark", live.Theme);
+            SettingsFileEntry table = SettingsFileInventory.Exported.Single(e => e.Key == "LayoutConversionProfiles");
+            Assert.True(table.SameValue(stored, reordered));
+            Assert.False(table.SameValue(stored, reordered.Replace("00000419", "00000422")));
+            Assert.False(table.SameValue(stored, "[]"));
         }
         [Theory]
         [InlineData(false)] [InlineData(true)]

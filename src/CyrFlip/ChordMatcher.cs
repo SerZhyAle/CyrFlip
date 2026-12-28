@@ -369,6 +369,9 @@ namespace CyrFlip
             // the state of a physical trigger either, except explicit `input keys` command injections.
             if (injected && extraInfo != KeyInjection.CommandInputTag) return Verdict.Pass;
 
+            // The keypad Enter is its own trigger (INPUT-CHORD 0.8 item U): one code for its fired state.
+            vk = (uint)Hotkey.TriggerVk((int)vk, (flags & LLKHF_EXTENDED) != 0);
+
             if (_firedVk != 0 && vk == _firedVk)
             {
                 if (!down)

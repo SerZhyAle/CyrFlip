@@ -44,7 +44,7 @@ namespace CyrFlip
 
             Add("Master switch for all hotkeys. When off, CyrFlip intercepts none of the chords - keys reach the app as usual.",
                 ru: "Общий выключатель всех горячих клавиш. Когда снят, CyrFlip не перехватывает ни одной комбинации - клавиши проходят в приложение как обычно.",
-                uk: "Загальний вимикач усіх гарячих клавіш. Коли знято, CyrFlip не перехоплює жодної комбінації - клавіші потрапляють у застосунок як звичайно.",
+                uk: "Загальний вимикач усіх гарячих клавіш. Коли знято, CyrFlip не перехоплює жодної гарячої клавіші - клавіші потрапляють у застосунок як звичайно.",
                 de: "Hauptschalter für alle Tastenkürzel. Ist er aus, fängt CyrFlip keine Kombination ab - die Tasten erreichen die Anwendung wie gewohnt.",
                 it: "Interruttore generale di tutte le scorciatoie. Se disattivato, CyrFlip non intercetta nessuna combinazione: i tasti arrivano all'applicazione come sempre.",
                 es: "Interruptor general de todos los atajos. Si está desactivado, CyrFlip no intercepta ninguna combinación: las teclas llegan a la aplicación como siempre.",
@@ -79,7 +79,7 @@ namespace CyrFlip
 
             Add("Shows or hides the text-history window. Two CyrFlip actions cannot share one shortcut.",
                 ru: "Показывает или скрывает окно текстовой истории. Двум действиям CyrFlip нельзя назначить одну комбинацию.",
-                uk: "Показує або ховає вікно текстової історії. Двом діям CyrFlip не можна призначити одну комбінацію.",
+                uk: "Показує або ховає вікно текстової історії. Двом діям CyrFlip не можна призначити одну гарячу клавішу.",
                 de: "Blendet das Fenster mit dem Textverlauf ein oder aus. Zwei CyrFlip-Aktionen können sich kein Kürzel teilen.",
                 it: "Mostra o nasconde la finestra della cronologia testi. Due azioni di CyrFlip non possono condividere una scorciatoia.",
                 es: "Muestra u oculta la ventana del historial de texto. Dos acciones de CyrFlip no pueden compartir un atajo.",
@@ -91,23 +91,23 @@ namespace CyrFlip
                 ur: "متن کی تاریخ کی ونڈو دکھاتا یا چھپاتا ہے۔ CyrFlip کے دو کاموں کو ایک ہی شارٹ کٹ نہیں دیا جا سکتا۔",
                 zh: "显示或隐藏文本历史窗口。CyrFlip 的两个操作不能共用同一个快捷键。");
 
-            Add("Yield hotkeys to the remote desktop (mstsc/msrdc)",
-                ru: "Уступать хоткеи удалённому рабочему столу (mstsc/msrdc)",
-                uk: "Поступатися хоткеями віддаленому робочому столу (mstsc/msrdc)",
-                de: "Tastenkürzel an den Remotedesktop abgeben (mstsc/msrdc)",
-                it: "Cedi le scorciatoie al desktop remoto (mstsc/msrdc)",
-                es: "Ceder los atajos al escritorio remoto (mstsc/msrdc)",
-                fr: "Céder les raccourcis au Bureau à distance (mstsc/msrdc)",
-                pt: "Ceder os atalhos à área de trabalho remota (mstsc/msrdc)",
-                ar: "التنازل عن الاختصارات لسطح المكتب البعيد (mstsc/msrdc)",
-                hi: "रिमोट डेस्कटॉप (mstsc/msrdc) को शॉर्टकट सौंपें",
-                bn: "রিমোট ডেস্কটপকে (mstsc/msrdc) শর্টকাট ছেড়ে দিন",
-                ur: "ریموٹ ڈیسک ٹاپ (mstsc/msrdc) کو شارٹ کٹس دے دیں",
-                zh: "把快捷键让给远程桌面（mstsc/msrdc）");
+            Add("Yield hotkeys to Remote Desktop",
+                ru: "Уступать горячие клавиши Удалённому рабочему столу",
+                uk: "Поступатися гарячими клавішами Віддаленому робочому столу",
+                de: "Tastenkürzel an den Remotedesktop abgeben",
+                it: "Cedi le scorciatoie a Desktop remoto",
+                es: "Ceder los atajos a Escritorio remoto",
+                fr: "Céder les raccourcis au Bureau à distance",
+                pt: "Ceder os atalhos à Área de trabalho remota",
+                ar: "التنازل عن الاختصارات لسطح المكتب البعيد",
+                hi: "रिमोट डेस्कटॉप को शॉर्टकट सौंपें",
+                bn: "রিমোট ডেস্কটপকে শর্টকাট ছেড়ে দিন",
+                ur: "ریموٹ ڈیسک ٹاپ کو شارٹ کٹس دے دیں",
+                zh: "把快捷键让给远程桌面");
 
             Add("When a remote-desktop client window (mstsc/msrdc) is focused, CyrFlip does not intercept the hotkeys - the key travels to the remote session where that machine's CyrFlip handles it. Enable this if the app runs on both ends of the RDP connection.",
-                ru: "Когда в фокусе окно клиента удалённого рабочего стола (mstsc/msrdc), CyrFlip не перехватывает хоткеи - клавиша уходит в удалённый сеанс, где её обработает CyrFlip на той машине. Включите, если утилита запущена на обеих сторонах RDP.",
-                uk: "Коли у фокусі вікно клієнта віддаленого робочого столу (mstsc/msrdc), CyrFlip не перехоплює хоткеї - клавіша йде у віддалений сеанс, де її обробить CyrFlip на тій машині. Увімкніть, якщо застосунок запущено на обох боках RDP.",
+                ru: "Когда в фокусе окно клиента удалённого рабочего стола (mstsc/msrdc), CyrFlip не перехватывает горячие клавиши - клавиша уходит в удалённый сеанс, где её обработает CyrFlip на той машине. Включите, если утилита запущена на обеих сторонах RDP.",
+                uk: "Коли у фокусі вікно клієнта віддаленого робочого столу (mstsc/msrdc), CyrFlip не перехоплює гарячі клавіші - клавіша йде у віддалений сеанс, де її обробить CyrFlip на тій машині. Увімкніть, якщо застосунок запущено на обох боках RDP.",
                 de: "Wenn ein Remotedesktop-Fenster (mstsc/msrdc) den Fokus hat, fängt CyrFlip die Kürzel nicht ab - die Taste gelangt in die Remotesitzung, wo das dortige CyrFlip sie verarbeitet. Aktivieren Sie das, wenn die App auf beiden Seiten der RDP-Verbindung läuft.",
                 it: "Quando è attiva una finestra del client desktop remoto (mstsc/msrdc), CyrFlip non intercetta le scorciatoie: il tasto raggiunge la sessione remota, dove lo gestisce il CyrFlip di quella macchina. Attiva l'opzione se l'app è in esecuzione su entrambi i lati della connessione RDP.",
                 es: "Cuando la ventana de un cliente de escritorio remoto (mstsc/msrdc) tiene el foco, CyrFlip no intercepta los atajos: la tecla llega a la sesión remota, donde la gestiona el CyrFlip de esa máquina. Actívalo si la aplicación se ejecuta en ambos extremos de la conexión RDP.",
@@ -127,7 +127,7 @@ namespace CyrFlip
 
             // ---- HotkeyDialog ----
             Add("New shortcut (a modifier is required):",
-                ru: "Новая комбинация (модификатор обязателен):", uk: "Нова комбінація (модифікатор обов'язковий):",
+                ru: "Новая комбинация (модификатор обязателен):", uk: "Нова гаряча клавіша (модифікатор обов'язковий):",
                 de: "Neue Kombination (Modifikatortaste erforderlich):",
                 it: "Nuova combinazione (un modificatore è obbligatorio):",
                 es: "Nueva combinación (se requiere un modificador):",
@@ -138,14 +138,14 @@ namespace CyrFlip
                 zh: "新组合键（必须包含修饰键）：");
 
             Add("Set case shortcut",
-                ru: "Задать хоткей регистра", uk: "Задати хоткей регістру", de: "Kürzel für Groß-/Kleinschreibung festlegen",
+                ru: "Задать хоткей регистра", uk: "Задати гарячу клавішу регістру", de: "Kürzel für Groß-/Kleinschreibung festlegen",
                 it: "Imposta la scorciatoia delle maiuscole", es: "Definir el atajo de mayúsculas",
                 fr: "Définir le raccourci de casse", pt: "Definir o atalho de maiúsculas",
                 ar: "تعيين اختصار حالة الأحرف", hi: "केस शॉर्टकट सेट करें",
                 bn: "কেস শর্টকাট নির্ধারণ", ur: "کیس کا شارٹ کٹ مقرر کریں", zh: "设置大小写快捷键");
 
             Add("Set clipboard history shortcut",
-                ru: "Задать хоткей истории буфера", uk: "Задати хоткей історії буфера",
+                ru: "Задать хоткей истории буфера", uk: "Задати гарячу клавішу історії буфера",
                 de: "Kürzel für den Zwischenablage-Verlauf festlegen",
                 it: "Imposta la scorciatoia della cronologia appunti",
                 es: "Definir el atajo del historial del portapapeles",
@@ -158,7 +158,7 @@ namespace CyrFlip
             // ---- Chord clash ----
             Add("That combination is already taken by {0}. They can't share - pick another one.",
                 ru: "Эта комбинация уже занята {0}. Их нельзя объединять - выберите другую.",
-                uk: "Цю комбінацію вже зайнято {0}. Їх не можна поєднувати - оберіть іншу.",
+                uk: "Цю гарячу клавішу вже зайнято {0}. Їх не можна поєднувати - оберіть іншу.",
                 de: "Diese Kombination ist bereits durch {0} belegt. Sie lässt sich nicht teilen - wählen Sie eine andere.",
                 it: "Questa combinazione è già usata da {0}. Non può essere condivisa: scegline un'altra.",
                 es: "Esa combinación ya la usa {0}. No se puede compartir: elige otra.",
@@ -171,7 +171,7 @@ namespace CyrFlip
                 zh: "该组合键已被{0}占用。两者不能共用 - 请另选一个。");
 
             Add("the case-flip shortcut",
-                ru: "хоткеем регистра", uk: "хоткеєм регістру", de: "das Kürzel für Groß-/Kleinschreibung",
+                ru: "хоткеем регистра", uk: "гарячою клавішею регістру", de: "das Kürzel für Groß-/Kleinschreibung",
                 it: "la scorciatoia delle maiuscole", es: "el atajo de mayúsculas",
                 fr: "le raccourci de casse", pt: "o atalho de maiúsculas",
                 ar: "اختصار حالة الأحرف", hi: "केस शॉर्टकट", bn: "কেস শর্টকাট",
@@ -185,7 +185,7 @@ namespace CyrFlip
                 ur: "ایک لے آؤٹ تبدیلی", zh: "某个布局转换");
 
             Add("another CyrFlip shortcut",
-                ru: "другим хоткеем CyrFlip", uk: "іншим хоткеєм CyrFlip", de: "ein anderes CyrFlip-Kürzel",
+                ru: "другим хоткеем CyrFlip", uk: "іншою гарячою клавішею CyrFlip", de: "ein anderes CyrFlip-Kürzel",
                 it: "un'altra scorciatoia di CyrFlip", es: "otro atajo de CyrFlip",
                 fr: "un autre raccourci de CyrFlip", pt: "outro atalho do CyrFlip",
                 ar: "اختصار آخر في CyrFlip", hi: "CyrFlip का कोई अन्य शॉर्टकट",
@@ -194,7 +194,7 @@ namespace CyrFlip
             // ---- Chords the capture dialog refuses (HotkeyRules, ticket S0004 KC-5) ----
             Add("Shift without Ctrl or Alt only works with F1-F24: with any other key the combination would get in the way of typing and selecting text.",
                 ru: "Shift без Ctrl и Alt годится только для F1-F24: с другой клавишей такая комбинация мешала бы печатать и выделять текст.",
-                uk: "Shift без Ctrl і Alt годиться лише для F1-F24: з іншою клавішею така комбінація заважала б друкувати й виділяти текст.",
+                uk: "Shift без Ctrl і Alt годиться лише для F1-F24: з іншою клавішею така гаряча клавіша заважала б друкувати й виділяти текст.",
                 de: "Shift ohne Strg oder Alt geht nur mit F1-F24: Mit jeder anderen Taste würde die Kombination beim Tippen und Markieren stören.",
                 it: "Shift senza Ctrl o Alt funziona solo con F1-F24: con qualsiasi altro tasto la combinazione intralcerebbe la digitazione e la selezione del testo.",
                 es: "Shift sin Ctrl ni Alt solo sirve con F1-F24: con cualquier otra tecla la combinación estorbaría al escribir y al seleccionar texto.",
@@ -223,49 +223,49 @@ namespace CyrFlip
             Add("On the «{1}» layout this combination types «{0}» - CyrFlip would swallow that character.",
                 ru: "На раскладке «{1}» эта комбинация печатает «{0}» - CyrFlip перехватывал бы этот символ.",
                 uk: "На розкладці «{1}» ця комбінація друкує «{0}» - CyrFlip перехоплював би цей символ.",
-                de: "Auf dem Layout «{1}» tippt diese Kombination «{0}» - CyrFlip würde dieses Zeichen abfangen.",
+                de: "Auf dem Layout „{1}“ tippt diese Kombination „{0}“ - CyrFlip würde dieses Zeichen abfangen.",
                 it: "Nel layout «{1}» questa combinazione digita «{0}» - CyrFlip intercetterebbe quel carattere.",
                 es: "En la distribución «{1}» esta combinación escribe «{0}» - CyrFlip interceptaría ese carácter.",
                 fr: "Sur la disposition «{1}», cette combinaison tape «{0}» - CyrFlip intercepterait ce caractère.",
                 pt: "No layout «{1}» esta combinação digita «{0}» - o CyrFlip interceptaria esse caractere.",
                 ar: "في تخطيط «{1}» تكتب هذه التركيبة «{0}» - وسيعترض CyrFlip هذا الحرف.",
-                hi: "«{1}» लेआउट पर यह संयोजन «{0}» टाइप करता है - CyrFlip यह अक्षर रोक लेगा।",
-                bn: "«{1}» লেআউটে এই সংমিশ্রণ «{0}» টাইপ করে - CyrFlip অক্ষরটি আটকে দেবে।",
+                hi: "“{1}” लेआउट पर यह संयोजन “{0}” टाइप करता है - CyrFlip यह अक्षर रोक लेगा।",
+                bn: "“{1}” লেআউটে এই সংমিশ্রণ “{0}” টাইপ করে - CyrFlip অক্ষরটি আটকে দেবে।",
                 ur: "«{1}» لے آؤٹ پر یہ مجموعہ «{0}» ٹائپ کرتا ہے - CyrFlip یہ حرف روک لے گا۔",
-                zh: "在「{1}」布局中，这个组合键会输入「{0}」- CyrFlip 会拦截这个字符。");
+                zh: "在“{1}”布局中，这个组合键会输入“{0}”- CyrFlip 会拦截这个字符。");
 
             // ---- One owner per chord (ChordRegistry, ticket S0004 KC-6) ----
             Add("{0} is assigned in Windows to switch to «{1}». If CyrFlip takes it, Windows will no longer receive it. Assign it anyway?",
                 ru: "Комбинация {0} назначена в Windows для переключения на язык «{1}». Если её займёт CyrFlip, Windows её больше не получит. Всё равно назначить?",
-                uk: "Комбінацію {0} призначено у Windows для перемикання на мову «{1}». Якщо її займе CyrFlip, Windows її більше не отримає. Однаково призначити?",
-                de: "{0} ist in Windows dem Wechsel zu «{1}» zugewiesen. Übernimmt CyrFlip sie, erhält Windows sie nicht mehr. Trotzdem zuweisen?",
+                uk: "Гарячу клавішу {0} призначено у Windows для перемикання на мову «{1}». Якщо її займе CyrFlip, Windows її більше не отримає. Однаково призначити?",
+                de: "{0} ist in Windows dem Wechsel zu „{1}“ zugewiesen. Übernimmt CyrFlip sie, erhält Windows sie nicht mehr. Trotzdem zuweisen?",
                 it: "{0} è assegnata in Windows al passaggio a «{1}». Se la prende CyrFlip, Windows non la riceverà più. Assegnarla comunque?",
                 es: "{0} está asignada en Windows para cambiar a «{1}». Si la ocupa CyrFlip, Windows dejará de recibirla. ¿Asignarla de todos modos?",
                 fr: "{0} est attribuée dans Windows au passage à «{1}». Si CyrFlip la prend, Windows ne la recevra plus. L'attribuer quand même ?",
                 pt: "{0} está atribuída no Windows para mudar para «{1}». Se o CyrFlip a usar, o Windows deixará de recebê-la. Atribuir mesmo assim?",
                 ar: "التركيبة {0} مخصصة في Windows للتبديل إلى «{1}». إذا أخذها CyrFlip فلن يستقبلها Windows بعد الآن. هل تريد تعيينها على أي حال؟",
-                hi: "{0} Windows में «{1}» पर स्विच करने के लिए निर्धारित है। अगर CyrFlip इसे ले लेता है तो Windows को यह नहीं मिलेगा। फिर भी निर्धारित करें?",
-                bn: "{0} Windows-এ «{1}»-এ যাওয়ার জন্য নির্ধারিত। CyrFlip এটি নিলে Windows আর এটি পাবে না। তবুও নির্ধারণ করবেন?",
+                hi: "{0} Windows में “{1}” पर स्विच करने के लिए निर्धारित है। अगर CyrFlip इसे ले लेता है तो Windows को यह नहीं मिलेगा। फिर भी निर्धारित करें?",
+                bn: "{0} Windows-এ “{1}”-এ যাওয়ার জন্য নির্ধারিত। CyrFlip এটি নিলে Windows আর এটি পাবে না। তবুও নির্ধারণ করবেন?",
                 ur: "{0} Windows میں «{1}» پر جانے کے لیے مقرر ہے۔ اگر CyrFlip اسے لے لے تو Windows کو یہ مزید نہیں ملے گا۔ پھر بھی مقرر کریں؟",
-                zh: "{0} 在 Windows 中已分配为切换到「{1}」。如果被 CyrFlip 占用，Windows 将不再收到它。仍然分配吗？");
+                zh: "{0} 在 Windows 中已分配为切换到“{1}”。如果被 CyrFlip 占用，Windows 将不再收到它。仍然分配吗？");
 
             Add("{0} is assigned to two actions at once: «{1}» and «{2}». Only one of them will run - change one of the combinations.",
                 ru: "Комбинация {0} назначена сразу двум действиям: «{1}» и «{2}». Сработает только одно - смените одну из них.",
-                uk: "Комбінацію {0} призначено одразу двом діям: «{1}» і «{2}». Спрацює лише одна - змініть одну з комбінацій.",
-                de: "{0} ist zwei Aktionen zugleich zugewiesen: «{1}» und «{2}». Nur eine davon wird ausgeführt - ändern Sie eine der Kombinationen.",
+                uk: "Гарячу клавішу {0} призначено одразу двом діям: «{1}» і «{2}». Спрацює лише одна - змініть одну з гарячих клавіш.",
+                de: "{0} ist zwei Aktionen zugleich zugewiesen: „{1}“ und „{2}“. Nur eine davon wird ausgeführt - ändern Sie eine der Kombinationen.",
                 it: "{0} è assegnata a due azioni insieme: «{1}» e «{2}». Ne verrà eseguita solo una - cambia una delle combinazioni.",
                 es: "{0} está asignada a dos acciones a la vez: «{1}» y «{2}». Solo se ejecutará una - cambia una de las combinaciones.",
                 fr: "{0} est attribuée à deux actions à la fois : «{1}» et «{2}». Une seule sera exécutée - modifiez l'une des combinaisons.",
                 pt: "{0} está atribuída a duas ações ao mesmo tempo: «{1}» e «{2}». Só uma será executada - altere uma das combinações.",
                 ar: "التركيبة {0} مخصصة لإجراءين معًا: «{1}» و«{2}». سيُنفَّذ واحد فقط - غيّر إحدى التركيبتين.",
-                hi: "{0} एक साथ दो कार्यों को सौंपा गया है: «{1}» और «{2}»। केवल एक चलेगा - किसी एक संयोजन को बदलें।",
-                bn: "{0} একসঙ্গে দুটি কাজে নির্ধারিত: «{1}» ও «{2}»। শুধু একটি চলবে - একটি সংমিশ্রণ বদলান।",
+                hi: "{0} एक साथ दो कार्यों को सौंपा गया है: “{1}” और “{2}”। केवल एक चलेगा - किसी एक संयोजन को बदलें।",
+                bn: "{0} একসঙ্গে দুটি কাজে নির্ধারিত: “{1}” ও “{2}”। শুধু একটি চলবে - একটি সংমিশ্রণ বদলান।",
                 ur: "{0} ایک ساتھ دو کاموں کو دیا گیا ہے: «{1}» اور «{2}»۔ صرف ایک چلے گا - کسی ایک مجموعے کو بدلیں۔",
-                zh: "{0} 同时分配给了两个操作：「{1}」和「{2}」。只有一个会生效 - 请更改其中一个组合键。");
+                zh: "{0} 同时分配给了两个操作：“{1}”和“{2}”。只有一个会生效 - 请更改其中一个组合键。");
 
             Add("Delete saved shortcut for the uninstalled layout?",
                 ru: "Удалить сохранённое сочетание для неустановленной раскладки?",
-                uk: "Видалити збережену комбінацію для невстановленої розкладки?",
+                uk: "Видалити збережену гарячу клавішу для невстановленої розкладки?",
                 de: "Gespeicherte Tastenkombination für die nicht installierte Tastaturbelegung löschen?",
                 it: "Eliminare la scorciatoia salvata per il layout non installato?",
                 es: "¿Eliminar el acceso directo guardado para la distribución no instalada?",

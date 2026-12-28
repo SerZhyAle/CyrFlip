@@ -17,7 +17,7 @@ namespace CyrFlip
     internal sealed partial class SettingsForm
     {
         private readonly CheckBox _tlEnabled = Check("Enable the availability traffic light");
-        private readonly CheckBox _tlHotkeyEnabled = Check("Availability traffic light");
+        private readonly CheckBox _tlHotkeyEnabled = Check("Shortcut to show the board");
         private readonly Label _tlHotkeyValue = new Label { AutoSize = true };
         private readonly CheckBox _tlShowAtStart = Check("Open the board when CyrFlip starts");
         private readonly CheckBox _tlPinned = Check("Keep the board on top of other windows");
@@ -170,7 +170,7 @@ namespace CyrFlip
                 TrackTrafficLight(Setting(_tlPinned,
                     "The board stays on top in a corner; drag it anywhere. It is hidden from screenshots and screen sharing.")),
                 TrackTrafficLight(Setting(LabeledRow("Tile size:", _tlTileSize),
-                    "Microscopic: half-size squares without buttons. Drag any square to move; double-click to open these settings.")),
+                    "Microscopic: half-size squares without buttons; drag to move, double-click for settings. Small: bare squares without labels (hover for name). Medium and Large: label and detail.")),
                 TrackTrafficLight(Setting(LabeledRow("Columns:", _tlColumns),
                     "Columns: the board puts this many tiles in a row; the rows follow from the number of targets.")),
                 TrackTrafficLight(Setting(TrafficLightTransparencyRow(),

@@ -24,7 +24,8 @@
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
   xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
-  IgnorableNamespaces="uap rescap desktop">
+  xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+  IgnorableNamespaces="uap rescap desktop uap5">
 
   <Identity
     Name="__IDENTITY_NAME__"
@@ -78,6 +79,11 @@
 
       <Extensions>
         <!-- "Start with Windows": user-controlled in Settings ▸ Apps ▸ Startup. Off by default. -->
+        <uap5:Extension Category="windows.appExecutionAlias">
+          <uap5:AppExecutionAlias>
+            <uap5:ExecutionAlias Alias="cyrflip.exe" />
+          </uap5:AppExecutionAlias>
+        </uap5:Extension>
         <desktop:Extension Category="windows.startupTask" Executable="CyrFlip.exe" EntryPoint="Windows.FullTrustApplication">
           <desktop:StartupTask TaskId="CyrFlipStartup" Enabled="false" DisplayName="CyrFlip" />
         </desktop:Extension>

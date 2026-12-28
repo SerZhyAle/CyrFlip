@@ -47,7 +47,7 @@ if (-not $win -and $Open) {
 }
 if (-not $win) { throw 'The settings window is not open (open it, or pass -Open with the launcher enabled).' }
 
-New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+New-FileDoDirectory -Path $OutDir -Permanent
 $orig = New-Object DpiMove+RECT
 [void][DpiMove]::GetWindowRect($win.Handle, [ref]$orig)
 $w = $orig.Right - $orig.Left; $h = $orig.Bottom - $orig.Top

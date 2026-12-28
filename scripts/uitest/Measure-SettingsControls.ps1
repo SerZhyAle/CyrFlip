@@ -14,7 +14,7 @@ Exit 0 = counted, and under the budget when one is set; exit 1 = over the budget
 ./Measure-SettingsControls.ps1 -Language ru
 ./Measure-SettingsControls.ps1 -Language en -MaxControls 0 -DumpPages dist/s0135/pages
 .NOTES
-Needs a built src/CyrFlip/bin/<Configuration>/net48/CyrFlip.exe (the owner's build). It runs in Windows PowerShell 5.1 with -STA (WinForms on the .NET Framework the app targets) and
+Needs a built src/CyrFlip/bin/<Configuration>/net48/CyrFlip_x86.exe (the owner's build). It runs in Windows PowerShell 5.1 with -STA (WinForms on the .NET Framework the app targets) and
 re-launches itself there when started from PowerShell 7. The window is shown far off-screen and never takes the focus. The first S0135 count was 1030 controls on 15 pages
 (handles: 96 after opening, 981 after visiting every page). The budget applies once phase 3 (lazy pages) has run; before it the check is expected to report over budget.
 #>
@@ -25,21 +25,21 @@ param(
     [string]$DumpPages = '',
     [ValidateSet('Release', 'Debug')][string]$Configuration = 'Release'
 )
-if ($PSVersionTable.PSEdition -eq 'Core') {
+if ($PSVersionTable.PSEdition -eq 'Core' -or [Environment]::Is64BitProcess) {
     $argList = @('-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath, '-Language', $Language, '-MaxControls', $MaxControls, '-Configuration', $Configuration)
     if ($DumpPages) { $argList += @('-DumpPages', [IO.Path]::GetFullPath($DumpPages)) }
-    & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" @argList
+    & "$env:SystemRoot\SysWOW64\WindowsPowerShell\v1.0\powershell.exe" @argList
     exit $LASTEXITCODE
 }
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path (Split-Path $PSScriptRoot -Parent) 'FileDoCli.ps1')
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-$exe = Join-Path $repo "src\CyrFlip\bin\$Configuration\net48\CyrFlip.exe"
-if (-not (Test-Path -LiteralPath $exe)) { Write-Error "Build first: $exe not found (dotnet build CyrFlip.sln -c $Configuration)."; exit 1 }
+$exe = Join-Path $repo "src\CyrFlip\bin\$Configuration\net48\CyrFlip_x86.exe"
+if ((Test-FileDoPaths -Path $exe)[$exe] -eq 'none') { Write-Error "Build first: $exe not found (dotnet build CyrFlip.sln -c $Configuration)."; exit 1 }
 
 $iso = Join-Path ([IO.Path]::GetTempPath()) ('CyrFlipControls\' + [guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Force -Path $iso | Out-Null
+New-FileDoDirectory -Path $iso -Permanent
 $env:LOCALAPPDATA = $iso; $env:APPDATA = $iso
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -111,11 +111,11 @@ try {
     $all.Types.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 14 | ForEach-Object { "{0,-26} {1,5}" -f $_.Key, $_.Value }
 
     if ($DumpPages) {
-        New-Item -ItemType Directory -Force -Path $DumpPages | Out-Null
+        New-FileDoDirectory -Path $DumpPages -Permanent
         foreach ($p in $tabs.TabPages) {
             $key = if ($p.Tag) { [string]$p.Tag } else { $p.Text }
             $file = Join-Path $DumpPages ('{0}.{1}.txt' -f $Language, $key)
-            [IO.File]::WriteAllLines($file, [string[]](Get-PageLines $p), (New-Object System.Text.UTF8Encoding($false)))
+            Write-FileDoText -Path $file -Content (@(Get-PageLines $p | ForEach-Object { [string]$_ + [Environment]::NewLine }) -join '')
         }
         ""
         "page dumps written to $DumpPages"

@@ -159,6 +159,38 @@ namespace CyrFlip.Tests
         }
 
         [Fact]
+        public void SessionEndBackupDefersPruningAndUiUntilNormalFlush()
+        {
+            var timer = new FakeIdleTimer();
+            var (backup, folder, config) = Make(timer: timer);
+            int notifications = 0;
+            backup.Written += () => notifications++;
+            try
+            {
+                backup.Start();
+                backup.SavedForTest();
+                Directory.CreateDirectory(folder);
+                for (int i = 0; i < 3; i++)
+                    File.WriteAllText(Path.Combine(folder, $"CyrFlip-settings-old{i}.json"), "{}");
+
+                Action? write = backup.PrepareSessionEndBackup();
+                Assert.False(timer.Running);
+                Assert.NotNull(write);
+                Assert.Equal(3, Directory.GetFiles(folder).Length);
+                write!();
+                Assert.Equal(4, Directory.GetFiles(folder).Length);
+                Assert.Equal(0, notifications);
+
+                backup.Flush();
+                Assert.Equal(3, Directory.GetFiles(folder).Length);
+                Assert.Equal(1, notifications);
+                config.SettingsBackupEnabled = false;
+                Assert.Null(backup.PrepareSessionEndBackup());
+            }
+            finally { backup.Stop(); Directory.Delete(folder, true); }
+        }
+
+        [Fact]
         public void KeepLastThreeExactlyLikeTheImportSnapshots()
         {
             var (backup, folder, _) = Make();
@@ -223,6 +255,10 @@ namespace CyrFlip.Tests
             Assert.Equal("Not now", dialog.Buttons[1].Text);
             Assert.Equal(DialogResult.Yes, dialog.Buttons[0].DialogResult);
             Assert.Equal(DialogResult.No, dialog.Buttons[2].DialogResult);
+            Assert.Equal(AppGlyphs.Confirm, ButtonGlyphs.GlyphOf(dialog.Buttons[0]));
+            Assert.Equal(AppGlyphs.Cancel, ButtonGlyphs.GlyphOf(dialog.Buttons[1]));
+            Assert.Equal(AppGlyphs.Reset, ButtonGlyphs.GlyphOf(dialog.Buttons[2]));
+            Assert.NotEqual(ButtonGlyphs.GlyphOf(dialog.Buttons[1]), ButtonGlyphs.GlyphOf(dialog.Buttons[2]));
         }
 
         [UiSweepFact]

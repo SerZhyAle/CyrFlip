@@ -36,9 +36,28 @@ namespace CyrFlip.Tests
             public void StartDeviceRinger(int seconds) => throw new InvalidOperationException();
             public void StopDeviceRinger() => throw new InvalidOperationException();
             public bool DeviceRinging => throw new InvalidOperationException();
-            public IKeepAwakeCommandsHost KeepAwake => throw new InvalidOperationException();
+            public IKeepAwakeCommandsHost? KeepHost;
+            public IKeepAwakeCommandsHost KeepAwake => KeepHost ?? throw new InvalidOperationException();
             public RemotePowerWait? BeginPowerWait() => throw new InvalidOperationException();
             public bool CancelStandingPowerWait() => throw new InvalidOperationException();
+        }
+
+        private sealed class UnsavedKeepAwake : IKeepAwakeCommandsHost
+        {
+            public bool SetKeepAwakeSwitches(bool? system, bool? screen) => false;
+            public DateTime BeginKeepAwakeSession(bool? system, bool? screen, int minutes) => throw new InvalidOperationException();
+        }
+
+        [Fact]
+        public void ADeviceKeepAwakeThatWasNotSavedIsNeverAnsweredDone()
+        {
+            var host = new FakeHost(new ScreenshotSaverCommandTests.CommandFs()) { KeepHost = new UnsavedKeepAwake() };
+            AppCommandLineResult parsed = AppCommandLine.Parse(new[] { "device", "keep-awake", "--enabled", "true" });
+
+            AppCommandResponse answer = AppCommandsDevice.SetDeviceKeepAwake(parsed.Invocation!, host, T);
+
+            Assert.Equal(AppCommandReasons.StoreFailed, answer.Reason);
+            Assert.Equal(AppCommandExit.Failed, answer.ExitCode);
         }
 
         private static AppCommandResponse Run(FakeHost host)

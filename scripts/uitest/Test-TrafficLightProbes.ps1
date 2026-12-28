@@ -18,11 +18,18 @@ param(
     [string]$Exe = ''
 )
 
+if ([Environment]::Is64BitProcess) {
+    # CyrFlip_x86.exe is a 32-bit assembly: only a 32-bit host can load it.
+    $forward = @(foreach ($p in $PSBoundParameters.GetEnumerator()) { "-$($p.Key)"; "$($p.Value)" })
+    & "$env:SystemRoot\SysWOW64\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -STA -ExecutionPolicy Bypass -File $PSCommandPath @forward
+    exit $LASTEXITCODE
+}
+
 $ErrorActionPreference = 'Stop'
 . (Join-Path (Split-Path $PSScriptRoot -Parent) 'FileDoCli.ps1')
 if (-not $Exe) {
     $here = Split-Path -Parent $MyInvocation.MyCommand.Path
-    $Exe = Join-Path $here '..\..\src\CyrFlip\bin\Release\net48\CyrFlip.exe'
+    $Exe = Join-Path $here '..\..\src\CyrFlip\bin\Release\net48\CyrFlip_x86.exe'
 }
 $assembly = [Reflection.Assembly]::LoadFrom((Resolve-Path $Exe).Path)
 $any = [Reflection.BindingFlags]'Public,NonPublic,Instance,Static'
@@ -186,21 +193,24 @@ function Invoke-Blocking([string]$probeName, $target) {
     }
 }
 $temp = Join-Path ([IO.Path]::GetTempPath()) ('CyrFlip-tl-' + [guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $temp | Out-Null
+New-FileDoDirectory -Path $temp -Permanent
 try {
-    Set-Content -Path (Join-Path $temp 'x.txt') -Value 'x'
+    Write-FileDoText -Path (Join-Path $temp 'x.txt') -Content ('x' + [Environment]::NewLine) -Encoding ([Text.Encoding]::Default)
     $o = Invoke-Blocking 'FolderProbe' (New-Target 'folder' $temp)
     Check 'folder: an existing folder is reached' $o.Reached ($o | Out-String)
     $o = Invoke-Blocking 'FolderProbe' (New-Target 'folder' (Join-Path $temp 'missing'))
     Check 'folder: a missing folder is path-not-found' ((-not $o.Reached) -and $o.Reason -eq 'path-not-found') ($o | Out-String)
-    Check 'folder: the probe wrote nothing' ((Get-ChildItem $temp).Count -eq 1)
+    Check 'folder: the probe wrote nothing' (@(Get-FileDoList -Path $temp).Count -eq 1)
 }
 finally { Remove-FileDoItem -Path $temp -Permanent -IgnoreErrors }
 
 $systemDrive = $env:SystemDrive
 $o = Invoke-Blocking 'DriveProbe' (New-Target 'drive' $systemDrive)
 Check ("drive: $systemDrive is ready") $o.Reached ($o | Out-String)
-$absent = [char[]]'ZYXWVUTSRQP' | Where-Object { -not (Test-Path ($_ + ':\')) } | Select-Object -First 1
+$driveLetters = [char[]]'ZYXWVUTSRQP'
+$driveRoots = @($driveLetters | ForEach-Object { "$($_):\" })
+$driveStates = Test-FileDoPaths -Path $driveRoots
+$absent = $driveLetters | Where-Object { $driveStates["$($_):\"] -eq 'none' } | Select-Object -First 1
 if ($absent) {
     $o = Invoke-Blocking 'DriveProbe' (New-Target 'drive' ($absent + ':'))
     Check ("drive: ${absent}: is not present") ((-not $o.Reached) -and $o.Reason -eq 'drive-not-present') ($o | Out-String)

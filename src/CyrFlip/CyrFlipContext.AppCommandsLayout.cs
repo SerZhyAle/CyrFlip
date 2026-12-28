@@ -11,7 +11,7 @@ namespace CyrFlip
     /// </summary>
     internal sealed partial class CyrFlipContext
     {
-        private Task<AppCommandResponse> RunLayoutTextCommand(AppCommandInvocation invocation)
+        private Task<AppCommandResponse> RunLayoutTextCommand(AppCommandInvocation invocation, string workingDir)
         {
             var host = new IndicatorLayoutHost(_indicator);
             switch (invocation.Spec.Name)
@@ -25,9 +25,10 @@ namespace CyrFlip
                 case "layout switch":
                     return Done(AppCommandsLayoutText.LayoutSwitch(invocation, host, T));
                 case "text convert":
-                    return Task.Run(() => AppCommandsLayoutText.TextConvert(invocation, host.Entries(), AppCommandsLayoutText.ProductConverter, T));
+                    return Task.Run(() => AppCommandsLayoutText.TextConvert(invocation, host.Entries(), workingDir,
+                        AppCommandsLayoutText.ProductConverterFactory, DiskTextBatchFileSystem.Instance, T));
                 default:
-                    return Task.Run(() => AppCommandsLayoutText.TextFlipCase(invocation, T));
+                    return Task.Run(() => AppCommandsLayoutText.TextFlipCase(invocation, workingDir, DiskTextBatchFileSystem.Instance, T));
             }
         }
     }

@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 
 namespace CyrFlip
 {
-    /// <summary>What the person has settled by the time a password is typed (items AD and BN).</summary>
+    /// <summary>What the person has settled by the time a password or pairing code is typed (items AD and BN).</summary>
     internal sealed class ExchangeJoinRequest
     {
         public string Host = "";
@@ -18,13 +18,18 @@ namespace CyrFlip
         public string DisplayName = "";
         public string Login = "";
         public string Password = "";
+        public string PairingCode = "";
         public string DeviceName = "";
+        /// <summary>True when <c>ScheduledWorkerEnabled</c> is on: declares <c>schedule-v1</c> beside <c>e2e-v1</c> (item IG).</summary>
+        public bool DeclareSchedule;
+        /// <summary>Optional <c>circle</c> record sent with <c>enroll</c> (DEVICE-EXCHANGE 1.43 section 67).</summary>
+        public ExchangeCircleRecord? Circle;
     }
 
     /// <summary>
     /// The quick join of <c>DEVICE-EXCHANGE</c> item AD, after the trust step: identity (a fresh <c>deviceId</c> and
-    /// device key, or the existing entry's), <c>enroll</c>, and the secrets into DPAPI. The password lives in the
-    /// request and the one <c>enroll</c> exchange and is never stored (5.2).
+    /// device key, or the existing entry's), <c>enroll</c>, and the secrets into DPAPI. The password or pairing code
+    /// lives in the request and the one <c>enroll</c> exchange and is never stored (5.2, 5.3).
     /// </summary>
     internal static class ExchangeEnrollment
     {
@@ -48,6 +53,7 @@ namespace CyrFlip
             ExchangeDeviceKey? key = existing != null ? KeyOf(existing) : null;
             string deviceId = existing != null && key != null ? existing.DeviceId : NewDeviceId();
             if (key == null) key = ExchangeDeviceKey.Generate();
+            string deviceName = ExchangeDeviceName.ResolveForEnroll(r.DeviceName, existing, Environment.MachineName);
 
             try
             {
@@ -60,9 +66,12 @@ namespace CyrFlip
                         Pin = r.Pin,
                         Login = r.Login,
                         Password = r.Password,
+                        PairingCode = r.PairingCode,
                         DeviceId = deviceId,
-                        DeviceName = r.DeviceName,
+                        DeviceName = deviceName,
                         DeviceKem = key.PublicKemBase64Url,
+                        DeclareSchedule = r.DeclareSchedule,
+                        Circle = r.Circle,
                     }, ct).ConfigureAwait(false);
 
                     if (!enrolled.Ok)
@@ -84,14 +93,17 @@ namespace CyrFlip
                     entry.SetPin(r.Pin);
                     entry.Login = r.Login;
                     entry.DeviceId = deviceId;
+                    entry.DeviceName = deviceName;
                     if (r.DisplayName.Length > 0) entry.DisplayName = r.DisplayName;
                     entry.AccountKind = w.AccountKind;
                     entry.SignIn = ExchangeSignInState.Ok;
                     entry.ServerVersion = w.ServerVersion;
                     entry.Features = w.Features.ToList();
                     entry.DeviceKem = key.PublicKemBase64Url;
-                    // this enroll declared command-v1 (ExchangeMembers.Enroll, REMOTE-CONTROL rule 1)
+                    // this enroll declared command-v1 and circle-v1 (ExchangeMembers.Enroll)
                     entry.CommandCapable = true;
+                    entry.ScheduleCapable = r.DeclareSchedule;
+                    entry.CircleCapable = true;
 
                     byte[] scalar = key.PrivateScalar;
                     try

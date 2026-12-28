@@ -4,7 +4,9 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Windows;
+using Sza.UiKit.Help;
 using Sza.UiKit.Host;
+using Sza.UiKit.Theme;
 using MediaColor = System.Windows.Media.Color;
 using MediaGeometry = System.Windows.Media.Geometry;
 
@@ -14,7 +16,7 @@ namespace CyrFlip.Modern.Host
     /// Thin <see cref="IKitHost"/> and <see cref="IKitGlyphProvider"/> adapter connecting <c>Sza.UiKit</c>
     /// to CyrFlip's localization, theme palette, UI size profile, help map, and Win32 title-bar helpers.
     /// </summary>
-    internal sealed class CyrFlipKitHost : IKitHost, IKitGlyphProvider
+    internal sealed class CyrFlipKitHost : IKitHost, IKitGlyphProvider, IKitPaletteBridge
     {
         private readonly CyrFlipKitGlyphs _glyphs = new CyrFlipKitGlyphs();
         private readonly Dictionary<string, NavState> _navStates = new Dictionary<string, NavState>(StringComparer.Ordinal);
@@ -64,13 +66,68 @@ namespace CyrFlip.Modern.Host
         internal void NotifyScaleChanged() => ScaleChanged?.Invoke(this, EventArgs.Empty);
         internal void NotifyPartsChanged() => PartsChanged?.Invoke(this, EventArgs.Empty);
 
-        public KitPalette Palette()
+        private static readonly Action<KitPalette, ResourceDictionary> HighContrastBorderDim = (palette, target) =>
         {
-            ThemePalette src = ThemeManager.Palette;
-            // Exactly the 18 base roles. Sza.UiKit 0.6.0 also names surface.alternate and the five status.*
-            // roles in KitPalette.AppStyleRoleMap, but they map to roles it derives itself, and its
-            // constructor throws on any of them - which ended every start of the app.
-            var map = new Dictionary<string, MediaColor>(StringComparer.Ordinal)
+            // The kit's disabled templates frame a control with BorderDim, which its high-contrast palette
+            // sets to the ordinary border: a disabled box then looks enabled (CYRFLP-0344). Windows names
+            // the disabled colour, GrayText, and it arrives here as TextDisabled.
+            if (palette == null || target == null || !palette.IsHighContrast) return;
+            MediaColor gray = palette.ColorOf("TextDisabled");
+            var brush = new System.Windows.Media.SolidColorBrush(gray);
+            brush.Freeze();
+            target["Theme.BorderDim"] = brush;
+            target["Theme.BorderDim.Color"] = gray;
+        };
+
+        private sealed class PaletteSnapshot
+        {
+            public PaletteSnapshot(ThemeKind kind, Dictionary<string, MediaColor> roles, KitPaletteBridge bridge)
+            {
+                Kind = kind;
+                Roles = roles;
+                Bridge = bridge;
+            }
+
+            public ThemeKind Kind { get; }
+            public Dictionary<string, MediaColor> Roles { get; }
+            public KitPaletteBridge Bridge { get; }
+        }
+
+        private readonly KitPaletteBridge _paletteBridge = new KitPaletteBridge(
+            keyMap: null,
+            roleOverrides: null,
+            themeRoleOverrides: null,
+            extraResources: HighContrastBorderDim,
+            includeAppStyleAliases: false);
+
+        private PaletteSnapshot? _paletteSnapshot;
+
+        internal static KitPaletteBridge BuildPaletteBridge(ThemePalette src, Dictionary<string, MediaColor>? roles = null)
+        {
+            Dictionary<string, MediaColor> map = roles ?? ReadAppStyleRoles(src);
+            string themeName = src.Kind == ThemeKind.HighContrast ? "contrast" : src.IsDark ? "dark" : "light";
+            KitThemeMode mode = src.Kind == ThemeKind.HighContrast
+                ? KitThemeMode.System
+                : src.IsDark ? KitThemeMode.Dark : KitThemeMode.Light;
+            var themeOverrides = new Dictionary<string, IReadOnlyDictionary<string, MediaColor>>(StringComparer.Ordinal)
+            {
+                [themeName] = map,
+            };
+            var bridge = new KitPaletteBridge(
+                keyMap: null,
+                roleOverrides: null,
+                themeRoleOverrides: themeOverrides,
+                extraResources: HighContrastBorderDim,
+                includeAppStyleAliases: false);
+            bridge.SetState(mode, systemAppsUseLight: !src.IsDark, highContrast: src.Kind == ThemeKind.HighContrast, force: true);
+            return bridge;
+        }
+
+        private static Dictionary<string, MediaColor> ReadAppStyleRoles(ThemePalette src)
+        {
+            // Exactly the 18 base roles. Sza.UiKit also names surface.alternate and the five status.*
+            // roles in KitPalette.AppStyleRoleMap, but they map to roles it derives itself.
+            return new Dictionary<string, MediaColor>(StringComparer.Ordinal)
             {
                 ["surface.window"] = ToMedia(src.SurfaceWindow),
                 ["surface.raised"] = ToMedia(src.SurfaceRaised),
@@ -91,8 +148,36 @@ namespace CyrFlip.Modern.Host
                 ["warning"] = ToMedia(src.Warning),
                 ["danger"] = ToMedia(src.Danger),
             };
-            return KitPalette.FromAppStyle(src.IsDark, src.Kind == ThemeKind.HighContrast, map);
         }
+
+        private static bool SameRoles(Dictionary<string, MediaColor> a, Dictionary<string, MediaColor> b)
+        {
+            if (a.Count != b.Count) return false;
+            foreach (KeyValuePair<string, MediaColor> pair in a)
+            {
+                if (!b.TryGetValue(pair.Key, out MediaColor other) || pair.Value != other)
+                    return false;
+            }
+            return true;
+        }
+
+        public KitPalette Palette()
+        {
+            ThemePalette src = ThemeManager.Palette;
+            Dictionary<string, MediaColor> roles = ReadAppStyleRoles(src);
+            PaletteSnapshot? current = _paletteSnapshot;
+            if (current == null || current.Kind != src.Kind || !SameRoles(current.Roles, roles))
+            {
+                current = new PaletteSnapshot(src.Kind, roles, BuildPaletteBridge(src, roles));
+                _paletteSnapshot = current;
+            }
+            return current.Bridge.Palette();
+        }
+
+        public IReadOnlyDictionary<string, string> PaletteKeyMap() => _paletteBridge.PaletteKeyMap();
+
+        public void PopulateExtraResources(KitPalette palette, ResourceDictionary target)
+            => _paletteBridge.PopulateExtraResources(palette, target);
 
         public KitMetrics Metrics()
         {
@@ -106,8 +191,18 @@ namespace CyrFlip.Modern.Host
             return typeof(CyrFlipKitHost).Assembly.GetManifestResourceStream(logicalName);
         }
 
+        // The kit probes ids it composes itself ("settings-form.settings.About", a focused row's id) and takes the
+        // first one that exists. Resolve answers the index for any unknown id, so only a mapped surface exists here.
         public bool HelpExists(string surfaceId, string anchor)
-            => !string.IsNullOrEmpty(surfaceId) && ContextHelp.Resolve(surfaceId, _language, string.IsNullOrEmpty(anchor) ? null : anchor) != null;
+        {
+            KitHelpSurface? surface = ContextHelp.KitMap.Find(surfaceId);
+            if (surface == null || surface.Form == KitHelpForm.None || surface.Form == KitHelpForm.Layer)
+                return false;
+            // KitHelpMap.HasTarget checks declared elements arrays; CyrFlip's help-map.json carries zero element rows,
+            // so target existence is checked via KitHelpMap and dynamic element-[0-9]+ anchors via ContextHelp.Resolve.
+            return ContextHelp.KitMap.HasTarget(surfaceId, "")
+                && ContextHelp.Resolve(surfaceId, _language, string.IsNullOrEmpty(anchor) ? null : anchor) != null;
+        }
 
         public void OpenHelp(string surfaceId, string anchor)
         {
@@ -115,11 +210,28 @@ namespace CyrFlip.Modern.Host
             ContextHelp.Open(surfaceId, _language, string.IsNullOrEmpty(anchor) ? null : anchor);
         }
 
+        private AppConfig? _settingsConfig;
+
+        /// <summary>The config the settings window's group expansion is remembered in; bind before building the window.</summary>
+        internal void BindSettingsGroups(AppConfig config) => _settingsConfig = config;
+
         public NavState LoadNavState(string contextKey)
-            => _navStates.TryGetValue(contextKey, out NavState? state) ? state : new NavState();
+        {
+            NavState state = _navStates.TryGetValue(contextKey, out NavState? held) ? held : new NavState();
+            if (_settingsConfig != null && contextKey == Ui.SettingsShell.WindowId)
+                SettingsGroupStateBridge.Apply(_settingsConfig.SettingsGroupsState, state);
+            return state;
+        }
 
         public void SaveNavState(string contextKey, NavState state)
-            => _navStates[contextKey] = state;
+        {
+            _navStates[contextKey] = state;
+            if (_settingsConfig == null || contextKey != Ui.SettingsShell.WindowId) return;
+            string groups = SettingsGroupStateBridge.Merge(_settingsConfig.SettingsGroupsState, state);
+            if (groups == _settingsConfig.SettingsGroupsState) return;
+            _settingsConfig.SettingsGroupsState = groups;
+            _settingsConfig.SaveSettingsUiState();
+        }
 
         public ListState LoadListState(string contextKey, string listId)
         {
@@ -136,10 +248,81 @@ namespace CyrFlip.Modern.Host
         public void SavePlacement(string placementKey, KitPlacement placement)
             => _placements[placementKey] = placement;
 
+        private static readonly object ReverseLookupLock = new object();
+        private static readonly Dictionary<int, Dictionary<string, string>> ReverseLookupCache
+            = new Dictionary<int, Dictionary<string, string>>();
+
+        private static Dictionary<string, string>? GetEnglishReverseMap(int languageIndex)
+        {
+            const int EnglishIndex = 1;
+            if (languageIndex == EnglishIndex) return null;
+            lock (ReverseLookupLock)
+            {
+                if (ReverseLookupCache.TryGetValue(languageIndex, out Dictionary<string, string>? cached))
+                    return cached;
+
+                var map = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (KeyValuePair<string, string[]> entry in Localization.All)
+                {
+                    if (entry.Value == null || entry.Value.Length <= languageIndex || entry.Value.Length <= EnglishIndex)
+                        continue;
+                    string localized = entry.Value[languageIndex];
+                    string english = entry.Value[EnglishIndex];
+                    if (string.IsNullOrEmpty(localized) || string.IsNullOrEmpty(english)) continue;
+                    if (string.Equals(localized, english, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (map.TryGetValue(localized, out string? existing))
+                    {
+                        if (existing.IndexOf(english, StringComparison.OrdinalIgnoreCase) < 0)
+                            map[localized] = existing + "\n" + english;
+                    }
+                    else
+                    {
+                        map[localized] = english;
+                    }
+                }
+                ReverseLookupCache[languageIndex] = map;
+                return map;
+            }
+        }
+
+        private static void AppendEnglishSource(System.Text.StringBuilder sb, Dictionary<string, string> map, string? text)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            if (map.TryGetValue(text!, out string? english))
+            {
+                sb.Append('\n');
+                sb.Append(english);
+            }
+        }
+
         public bool SearchMatches(string query, string caption, string hint, IEnumerable<string> options)
         {
             if (string.IsNullOrWhiteSpace(query)) return true;
-            string combined = string.Concat(caption ?? "", "\n", hint ?? "", "\n", options == null ? "" : string.Join("\n", options));
+            string[]? optionList = options == null ? null : options as string[] ?? new List<string>(options).ToArray();
+            var sb = new System.Text.StringBuilder(128);
+            sb.Append(caption ?? "");
+            sb.Append('\n');
+            sb.Append(hint ?? "");
+            if (optionList != null)
+            {
+                foreach (string opt in optionList)
+                {
+                    sb.Append('\n');
+                    sb.Append(opt ?? "");
+                }
+            }
+            Dictionary<string, string>? reverseMap = GetEnglishReverseMap(Localization.IndexOf(_language));
+            if (reverseMap != null)
+            {
+                AppendEnglishSource(sb, reverseMap, caption);
+                AppendEnglishSource(sb, reverseMap, hint);
+                if (optionList != null)
+                {
+                    foreach (string opt in optionList)
+                        AppendEnglishSource(sb, reverseMap, opt);
+                }
+            }
+            string combined = sb.ToString();
             foreach (string term in query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
             {
                 if (CultureInfo.InvariantCulture.CompareInfo.IndexOf(combined, term, CompareOptions.IgnoreCase) < 0)
@@ -171,6 +354,11 @@ namespace CyrFlip.Modern.Host
             ApplyTitleBar(dialogHwnd);
             ToolWindowHostBridge.AttachEnterAnswers(dialogHwnd, Ui.YtDlpLinkDialogSpec.DialogId);
             ToolWindowHostBridge.AttachCaptionAbove(dialogHwnd, Ui.YtDlpLinkDialogSpec.DialogId);
+            ToolWindowHostBridge.AttachPathRowCaptionAbove(dialogHwnd, Ui.LauncherScenarioDialogSpec.DialogId);
+            ToolWindowHostBridge.AttachClearStaleShortcutError(dialogHwnd, Ui.LayoutConversionDialogSpec.DialogId, _language);
+            ToolWindowHostBridge.AttachClearStaleShortcutError(dialogHwnd, Ui.HotkeyDialogSpec.DialogId, _language);
+            ToolWindowHostBridge.AttachFooterHelpButton(dialogHwnd, Ui.ExchangeExportDialogSpec.DialogId);
+            ToolWindowHostBridge.AttachFooterHelpButton(dialogHwnd, Ui.SettingsTransferDialogSpec.DialogId);
             if (ownerHwnd == IntPtr.Zero && dialogHwnd != IntPtr.Zero)
                 ForegroundActivator.Activate(dialogHwnd);
         }

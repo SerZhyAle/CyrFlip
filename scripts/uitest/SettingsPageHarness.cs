@@ -52,6 +52,8 @@ namespace CyrFlip
                 };
                 try
                 {
+                    ToolWindowHostBridge.AttachHideGroupRowCounts(window);
+                    SettingsSearchEnhancements.Attach(window);
                     window.Show();
                     window.Width = width; // the kit places the window itself, so its size is set after it is shown
                     window.Height = height;

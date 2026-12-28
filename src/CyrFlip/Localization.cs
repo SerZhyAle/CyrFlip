@@ -58,6 +58,8 @@ namespace CyrFlip
             AddThemeStrings();
             AddExchangeStrings();
             AddExchangeServerStrings();
+            AddScheduledStrings();
+            AddAppCommandScheduleStrings();
             AddGraphicsStrings();
             AddSettingsStrings();
             AddWelcomeStrings();
@@ -65,9 +67,11 @@ namespace CyrFlip
             AddSettingsStandardStrings();
             AddNotesSyncStrings();
             AddRemoteCommandsStrings();
+            AddPersonalAccessStrings();
             AddAppCommandStrings();
             AddAppCommandsNotesStrings();
             AddAppCommandsClipboardStrings();
+            AddAppCommandsExchangeStrings();
             AddAppCommandsLayoutTextStrings();
             AddAppCommandsScreenshotsStrings();
             AddAppCommandsScreenshotExtrasStrings();
@@ -201,6 +205,24 @@ namespace CyrFlip
         {
             string code = Codes[IndexOf(language)];
             return code == "ar" || code == "ur";
+        }
+
+        /// <summary>
+        /// Keeps a name Windows supplies (a language or layout name, often with its own brackets) in one piece
+        /// inside a right-to-left sentence; its first letter picks the direction. Left-to-right UI languages get
+        /// the name back unchanged. Embeddings, not isolates: the WPF text engine predates U+2066..U+2069.
+        /// </summary>
+        public static string IsolateName(string language, string name)
+        {
+            if (string.IsNullOrEmpty(name) || !IsRightToLeft(language)) return name;
+            bool rtlName = false;
+            foreach (char c in name)
+            {
+                if (!char.IsLetter(c)) continue;
+                rtlName = (c >= '\u0590' && c <= '\u08FF') || (c >= '\uFB1D' && c <= '\uFEFC');
+                break;
+            }
+            return (rtlName ? "\u202B" : "\u202A") + name + "\u202C";
         }
 
         /// <summary>

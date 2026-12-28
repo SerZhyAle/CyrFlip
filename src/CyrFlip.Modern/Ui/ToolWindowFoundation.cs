@@ -97,6 +97,7 @@ namespace CyrFlip.Modern.Ui
             };
 
             ToolWindowHostBridge.AttachActivationTracking(Window, options.RegistryTypeName);
+            WorkAreaFit.Attach(Window);
 
             if (options.OnBeforeHelpOpen != null && !string.IsNullOrEmpty(options.HelpSurface))
             {

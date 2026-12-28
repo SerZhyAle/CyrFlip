@@ -73,7 +73,8 @@ namespace CyrFlip
                 string message = snap.Screens.Count == 1
                     ? T("Found 1 screen.")
                     : Localization.Format(T, "Found {0} screens.", snap.Screens.Count);
-                return AppCommandResponse.Done(message, data);
+                return AppCommandResponse.Done(AppCommandsInspection.ListMessage(message, data,
+                    ("screens", new[] { "screen", "device", "primary", "x", "y", "width", "height", "scalePercent" })), data);
             }
             catch (Exception ex) when (!(ex is OutOfMemoryException))
             {

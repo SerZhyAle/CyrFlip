@@ -492,6 +492,28 @@ namespace CyrFlip.Tests
         }
 
         [Fact]
+        public void MonitorScaleRemeasuresTheTilesAndTheTitleBarAndReturnsToIt()
+        {
+            OnUiThread(() =>
+            {
+                using var window = new TrafficLightWindow(new AppConfig(), new TrafficLightBoardActions(), "English");
+                window.CreateControl();
+                window.ApplyMonitorScale(1f);
+                Size tile = window.Board.TileSize;
+                int side = window.TitleBar.Side;
+
+                window.ApplyMonitorScale(1.5f);
+                Assert.True(window.Board.TileSize.Width > tile.Width);
+                Assert.True(window.Board.TileSize.Height > tile.Height);
+                Assert.True(window.TitleBar.Side > side);
+
+                window.ApplyMonitorScale(1f);
+                Assert.Equal(tile, window.Board.TileSize);
+                Assert.Equal(side, window.TitleBar.Side);
+            });
+        }
+
+        [Fact]
         public void TheBoardIsPinnedOnTopOrNotByTheSwitchAndKeepsItsGeometryWhenHidden()
         {
             OnUiThread(() =>
@@ -1051,6 +1073,93 @@ namespace CyrFlip.Tests
                 Assert.Equal(bar.CaptionOf(TitleCommand.Add), bar.HoverTipText);
                 MoveTo(bar, new Point(2, bar.Height / 2));
                 Assert.Equal("", bar.HoverTipText);
+            });
+        }
+
+        [Fact]
+        public void SettlingATileRefreshesTheHoverTooltipWithoutMovingThePointer()
+        {
+            OnUiThread(() =>
+            {
+                using var board = new TrafficLightBoard { Size = new Size(420, 220) };
+                board.SetTranslator(s => s, () => DateTime.UtcNow);
+                board.SetColumns(3);
+                var checking = new TrafficLightTile
+                {
+                    Target = new TrafficLightTarget { Id = "a", Label = "Local Fake", Kind = "http", Address = "http://localhost:1/api" },
+                    State = TrafficState.Unknown, Checking = true,
+                };
+                board.SetTiles(new List<TrafficLightTile> { checking });
+                board.CreateControl();
+                List<BoardItem> tiles = TrafficLightBoardLayout.Compute(board.Tiles.ToList(), board.ClientSize.Width,
+                    board.EffectiveColumns, board.TileSize, board.Gap, board.Font.Height + 4, false, out _).Where(i => i.IsTile).ToList();
+
+                MoveTo(board, Centre(tiles[0].Bounds));
+                Assert.Contains("Checking..", board.HoverTipText);
+
+                var settled = new TrafficLightTile
+                {
+                    Target = checking.Target,
+                    State = TrafficState.Ok, Reason = TrafficReasons.Ok, LatencyMs = 82, CheckedAtUtc = DateTime.UtcNow,
+                };
+                board.SetTiles(new List<TrafficLightTile> { settled });
+                Assert.Equal(board.TooltipFor(0), board.HoverTipText);
+                Assert.DoesNotContain("Checking..", board.HoverTipText);
+                Assert.Contains("82 ms", board.HoverTipText);
+
+                // Removing the hovered tile clears the tooltip.
+                board.SetTiles(new List<TrafficLightTile>());
+                Assert.Equal("", board.HoverTipText);
+            });
+        }
+
+        [Fact]
+        public void CompactAndLargeBoardsKeepRoomForTitleAndGermanTileText()
+        {
+            OnUiThread(() =>
+            {
+                const string deTitle = "Verfügbarkeits-Ampel";
+                const string deInvalid = "ungültige Adresse";
+                string De(string en) => Localization.Translate("German", en);
+
+                using var compactFont = new Font("Microsoft Sans Serif", 6.2f, FontStyle.Regular, GraphicsUnit.Point);
+                using var bar = new TrafficLightTitleBar { Font = compactFont, Title = deTitle, ShowTitle = true };
+                bar.Width = bar.MinimumContentWidth;
+                bar.Height = bar.Side;
+                int titleWidth = TextRenderer.MeasureText(deTitle, compactFont, new Size(int.MaxValue, int.MaxValue),
+                    TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width;
+                Assert.True(bar.TitleTextArea().Width >= titleWidth,
+                    $"compact title area {bar.TitleTextArea().Width} < measured {titleWidth}");
+
+                // Bare square hides the title so it does not widen the bar for it.
+                bar.ShowTitle = false;
+                Assert.Equal(bar.ButtonCount * bar.Side + bar.Side / 2, bar.MinimumContentWidth);
+
+                using var compactBoard = new TrafficLightBoard { Font = compactFont };
+                compactBoard.SetTranslator(De, () => DateTime.UtcNow);
+                compactBoard.SetSizeStep(1);
+                Size compactTile = compactBoard.TileSize;
+                int compactPad = Math.Max(4, compactTile.Height / 8);
+                using var compactDetail = new Font(compactFont.FontFamily,
+                    Math.Min(compactFont.SizeInPoints, (float)Math.Max(5.0, Math.Round(compactFont.SizeInPoints * (8.0 / 9.0), 1))));
+                Assert.True(compactDetail.SizeInPoints <= compactFont.SizeInPoints);
+                Assert.True(compactTile.Height >= compactFont.Height + compactDetail.Height + 2 * compactPad,
+                    $"compact tile height {compactTile.Height} < {compactFont.Height} + {compactDetail.Height} + 2*{compactPad}");
+
+                using var largeFont = new Font("Microsoft Sans Serif", 33f, FontStyle.Regular, GraphicsUnit.Point);
+                using var largeBoard = new TrafficLightBoard { Font = largeFont };
+                largeBoard.SetTranslator(De, () => DateTime.UtcNow);
+                largeBoard.SetSizeStep(1);
+                Size largeTile = largeBoard.TileSize;
+                int largePad = Math.Max(4, largeTile.Height / 8);
+                int largeMark = largeTile.Height - 2 * largePad;
+                int largeTextWidth = largeTile.Width - largeMark - 3 * largePad;
+                using var largeDetail = new Font(largeFont.FontFamily,
+                    (float)Math.Max(5.0, Math.Round(largeFont.SizeInPoints * (8.0 / 9.0), 1)));
+                int invalidWidth = TextRenderer.MeasureText(deInvalid, largeDetail, new Size(int.MaxValue, int.MaxValue),
+                    TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width;
+                Assert.True(largeTextWidth >= invalidWidth,
+                    $"large text width {largeTextWidth} < '{deInvalid}' width {invalidWidth}");
             });
         }
 

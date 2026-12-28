@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using CyrFlip;
+using Sza.ClipboardGuard;
 using Xunit;
 
 namespace CyrFlip.Tests
@@ -19,19 +20,19 @@ namespace CyrFlip.Tests
         {
             // The chord pressed with nothing selected: our Ctrl+C produced nothing, we wrote nothing,
             // and Excel's cells, the RTF, the "marching ants" copy are all still there - untouched.
-            Assert.Equal(RestoreAction.Unchanged, ClipboardRestore.Plan(7, hasContent: true, current: 7, stillOurs: null));
+            Assert.Equal(RestoreAction.Unchanged, ClipboardRestore.Plan(7, restorable: true, current: 7, stillOurs: null));
         }
 
         [Fact]
         public void A_clipboard_the_copy_changed_is_restored()
         {
-            Assert.Equal(RestoreAction.Restore, ClipboardRestore.Plan(7, hasContent: true, current: 9, stillOurs: null));
+            Assert.Equal(RestoreAction.Restore, ClipboardRestore.Plan(7, restorable: true, current: 9, stillOurs: null));
         }
 
         [Fact]
         public void Nothing_to_restore_stays_nothing()
         {
-            Assert.Equal(RestoreAction.NothingToRestore, ClipboardRestore.Plan(7, hasContent: false, current: 9, stillOurs: null));
+            Assert.Equal(RestoreAction.NothingToRestore, ClipboardRestore.Plan(7, restorable: false, current: 9, stillOurs: null));
         }
 
         // ---- FP-1A: never over somebody else's write ----
@@ -39,14 +40,14 @@ namespace CyrFlip.Tests
         [Fact]
         public void A_paste_still_on_the_clipboard_is_restored_over()
         {
-            Assert.Equal(RestoreAction.Restore, ClipboardRestore.Plan(7, hasContent: true, current: 12, stillOurs: true));
+            Assert.Equal(RestoreAction.Restore, ClipboardRestore.Plan(7, restorable: true, current: 12, stillOurs: true));
         }
 
         [Fact]
         public void A_clipboard_written_after_the_paste_is_not_overwritten()
         {
             // The user copied something while the slow target was still pasting: it is theirs now.
-            Assert.Equal(RestoreAction.TakenOver, ClipboardRestore.Plan(7, hasContent: true, current: 14, stillOurs: false));
+            Assert.Equal(RestoreAction.TakenOver, ClipboardRestore.Plan(7, restorable: true, current: 14, stillOurs: false));
         }
 
         [Fact]
@@ -271,10 +272,10 @@ namespace CyrFlip.Tests
         [Fact]
         public void A_local_paste_is_marked_do_not_record_three_ways()
         {
-            uint[] formats = Win32Clipboard.TransientMarkers(TransientMarks.All).Select(m => m.Key).ToArray();
+            uint[] formats = ClipboardPrivacy.BuildMarkers(TransientMarks.All).Select(m => m.Key).ToArray();
 
             Assert.Equal(new[] { ClipboardFormats.ExcludeFromMonitor, ClipboardFormats.CanIncludeInHistory, ClipboardFormats.CanUploadToCloud }, formats);
-            Assert.All(Win32Clipboard.TransientMarkers(TransientMarks.All), m => Assert.Equal(new byte[4], m.Value));
+            Assert.All(ClipboardPrivacy.BuildMarkers(TransientMarks.All), m => Assert.Equal(new byte[4], m.Value));
         }
 
         [Fact]
@@ -282,7 +283,7 @@ namespace CyrFlip.Tests
         {
             // An RDP or VM clipboard bridge is a clipboard monitor itself: "exclude from monitors" could
             // keep the text from ever reaching the far side. Only the Win+V / cloud markers go up.
-            uint[] formats = Win32Clipboard.TransientMarkers(TransientMarks.HistoryOnly).Select(m => m.Key).ToArray();
+            uint[] formats = ClipboardPrivacy.BuildMarkers(TransientMarks.HistoryOnly).Select(m => m.Key).ToArray();
 
             Assert.Equal(new[] { ClipboardFormats.CanIncludeInHistory, ClipboardFormats.CanUploadToCloud }, formats);
         }
@@ -290,7 +291,7 @@ namespace CyrFlip.Tests
         [Fact]
         public void Text_meant_to_stay_carries_no_marker()
         {
-            Assert.Empty(Win32Clipboard.TransientMarkers(TransientMarks.None));
+            Assert.Empty(ClipboardPrivacy.BuildMarkers(TransientMarks.None));
         }
 
         // ---- FP-5: the busy notice ----

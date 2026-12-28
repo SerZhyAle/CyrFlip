@@ -35,17 +35,17 @@ Description: >-
   author button that packs CyrFlip's own logs into one archive for a report you send yourself. Ships
   as a single portable exe with no installer and no runtime dependencies.
 ReleaseNotes: |-
-  This release moves CyrFlip to .NET 10 with the updated settings interface and adds major improvements since 26.1127:
+  What is new since 26.12.16:
 
-  - External control (off by default): control CyrFlip from your other devices through your exchange server in both directions, plus the new External control panel to send commands and view answers.
-  - Screenshots: redaction blocks, callouts, numbered markers and redo in the annotation editor.
-  - Window video recording: record a window or screen region to MP4 or GIF from commands.
-  - Clipboard history: direct paste into the active window and filters in the history window.
-  - Translator: custom local endpoints and direction presets.
-  - Fixing the last typed word: convert just the last word without selecting it first.
-  - Timed keep-awake: keep the PC or display awake for a chosen duration.
-  - New CLI commands for scripts and agents: read windows, operate controls, arrange windows, send keys and pointer input, and check pictures or layout.
-ReleaseNotesUrl: https://github.com/SerZhyAle/CyrFlip/releases/tag/v26.12.16.2256
+  - Scheduled file operations (64-bit edition, off by default): copy, move, delete, archive and back up folders on a schedule, with a history of every run.
+  - My devices: link your devices once with a QR picture, a link file or a 6-digit code. Linked devices share the clipboard and quick notes and accept commands from each other without asking each time.
+  - Quick notes changed on another device now arrive by themselves, and you can sign in to an exchange server with a one-time pairing code.
+  - Safer text fixing: a very large picture on the clipboard is no longer lost, and a conversion stops if you switch to another window.
+  - Fixing the last typed word takes the whole word, back to the previous space. New installs also switch the layout and CapsLock after a fix.
+  - Pause all hotkeys from the tray menu, and use the keypad Enter in shortcuts.
+  - Windows stay readable and on screen at large scale, with touch and in High Contrast.
+  - For scripts: convert a whole file of lines, manage schedules and read the traffic light.
+ReleaseNotesUrl: https://github.com/SerZhyAle/CyrFlip/releases/tag/v26.12.28.1549
 PrivacyUrl: https://serzhyale.github.io/CyrFlip/privacy.html
 InstallationNotes: "This build is not code-signed, so Windows SmartScreen or an antivirus may warn when CyrFlip first starts. What the warning means and what to click: https://serzhyale.github.io/CyrFlip/trust.html"
 Moniker: cyrflip

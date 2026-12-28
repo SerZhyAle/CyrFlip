@@ -35,7 +35,7 @@
   <link rel="alternate" hreflang="zh" href="https://serzhyale.github.io/CyrFlip/zh/trust.html">
   <link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/CyrFlip/trust.html">
   <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://serzhyale.github.io/CyrFlip/#website","url":"https://serzhyale.github.io/CyrFlip/","name":"CyrFlip"},{"@type":"WebPage","@id":"https://serzhyale.github.io/CyrFlip/ru/trust.html#page","headline":"CyrFlip - почему Windows или антивирус могут предупреждать","url":"https://serzhyale.github.io/CyrFlip/ru/trust.html","description":"Что означает предупреждение Windows SmartScreen или антивируса о CyrFlip, почему оно появляется, что именно нажать и чего CyrFlip никогда не делает.","inLanguage":"ru","isPartOf":{"@id":"https://serzhyale.github.io/CyrFlip/#website"},"about":{"@type":"SoftwareApplication","name":"CyrFlip","operatingSystem":"Windows"}}]}</script>
-  <meta name="source-sha256" content="0caac4854b40308dc31f3192edacdb27b840cffc308fa0494358d7ea148af511">
+  <meta name="source-sha256" content="8032f2ef4fea5904189aff1881758ccf27bf7a0a37cda13ee8c049d4dcbf4ed8">
   <!-- /doc-quality metadata -->
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#0a0f0a" />
@@ -112,6 +112,13 @@
       <kbd>Ctrl</kbd>+<kbd>C</kbd> и <kbd>Ctrl</kbd>+<kbd>V</kbd>, читает буфер обмена и может заменять
       системный текстовый курсор. Запуск программы прямо из временной папки (изнутри ZIP или из
       <code>%TEMP%</code>) добавляет ещё один флаг репутации.</p>
+      <p>64-разрядный пакет CyrFlip также несёт внутри <code>filedo\filedo.exe</code> - собственный файловый
+      помощник FileDO того же автора с открытым исходным кодом. Он приватный для CyrFlip (не добавляется в
+      <code>PATH</code> и меню «Пуск», не выходит в сеть) и используется для массовых файловых операций:
+      сборки архива логов, переноса папки данных, резервных копий настроек и необязательных операций по
+      расписанию. В ZIP с GitHub и в пакете winget он, как и <code>CyrFlip.exe</code>, не подписан; в версии
+      из Microsoft Store Microsoft подписывает весь пакет целиком. Если антивирус удалит или заблокирует этот
+      файл, CyrFlip выполнит операцию собственным встроенным кодом.</p>
       <p>Предупреждение делает свою работу для файла, который ему незнаком. Факты ниже позволяют оценить
       файл самостоятельно.</p>
 

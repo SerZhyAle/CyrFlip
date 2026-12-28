@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Text;
 
 namespace CyrFlip
 {
@@ -47,13 +48,83 @@ namespace CyrFlip
                     // arguments: /s makes cmd strip the outer pair and run the remainder verbatim.
                     // Without /s, arguments containing quotes push the line over cmd's two-quote rule
                     // and it strips the wrong ones, mangling the command.
-                    arguments = $"/s /c \"\"{script}\"{extra}\"";
+                    // cmd reads this line itself, so both halves are escaped (CYRFLP-0460).
+                    arguments = $"/s /c \"\"{EscapePercent(script)}\"{EscapePercent(QuoteForCmd(extra))}\"";
                     return true;
 
                 default:
                     return false;
             }
         }
+
+        /// <summary>
+        /// Puts every <c>&amp; | &lt; &gt; ^</c> that stands outside the user's own quotes inside a quote
+        /// pair, so neither cmd nor the script's <c>%*</c> reads it as an operator (CYRFLP-0460). A word
+        /// with no quotes of its own is quoted whole (<c>%~1</c> then gives the text exactly); inside a
+        /// word that has quotes, or ends in a backslash, only the run of operators is wrapped. Anything
+        /// else is returned as typed, except that an unpaired quote is closed when operators are
+        /// present. A line break becomes a space: cmd would drop what follows it.
+        /// </summary>
+        private static string QuoteForCmd(string text)
+        {
+            text = text.Replace('\r', ' ').Replace('\n', ' ');
+            var result = new StringBuilder(text.Length);
+            int start = 0;
+            bool quoted = false;
+            for (int i = 0; i <= text.Length; i++)
+            {
+                if (i < text.Length)
+                {
+                    if (text[i] == '"') quoted = !quoted;
+                    if (quoted || (text[i] != ' ' && text[i] != '\t')) continue;
+                }
+                AppendWord(result, text.Substring(start, i - start));
+                if (i < text.Length) result.Append(text[i]);
+                start = i + 1;
+            }
+            // An unpaired quote would swallow the rest of the script's own line that holds %*.
+            if (quoted && text.IndexOfAny(CmdOperators) >= 0)
+                result.Append('"');
+            return result.ToString();
+        }
+
+        private static void AppendWord(StringBuilder result, string word)
+        {
+            bool quoted = false, unsafeFound = false;
+            var wrapped = new StringBuilder(word.Length + 2);
+            for (int i = 0; i < word.Length; i++)
+            {
+                char c = word[i];
+                if (c == '"') quoted = !quoted;
+                if (quoted || !IsCmdOperator(c))
+                {
+                    wrapped.Append(c);
+                    continue;
+                }
+                unsafeFound = true;
+                wrapped.Append('"');
+                while (i < word.Length && IsCmdOperator(word[i])) wrapped.Append(word[i++]);
+                wrapped.Append('"');
+                i--;
+            }
+
+            if (!unsafeFound)
+                result.Append(word);
+            else if (word.IndexOf('"') < 0 && word[word.Length - 1] != '\\')
+                result.Append('"').Append(word).Append('"');
+            else
+                result.Append(wrapped);
+        }
+
+        private static readonly char[] CmdOperators = { '&', '|', '<', '>', '^' };
+
+        private static bool IsCmdOperator(char c) => Array.IndexOf(CmdOperators, c) >= 0;
+
+        /// <summary>
+        /// cmd expands <c>%NAME%</c> even inside quotes and has no escape for <c>%</c> on a command line.
+        /// <c>%cd:~,%</c> expands to nothing, so <c>%%cd:~,%</c> arrives as one literal <c>%</c>.
+        /// </summary>
+        private static string EscapePercent(string text) => text.Replace("%", "%%cd:~,%");
 
         /// <summary>
         /// Whether <see cref="TryResolve"/> would run <paramref name="path"/> through an interpreter -

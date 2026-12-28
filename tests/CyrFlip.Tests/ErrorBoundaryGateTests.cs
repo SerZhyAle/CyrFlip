@@ -40,7 +40,9 @@ namespace CyrFlip.Tests
             // written costs this one cheap value" shape as every incremental save above.
             // +1 (reviewed 2026-12-07, release 26.12.7.1150): the External control window's bounds - a position that
             // cannot be written opens the window at its default place next time, as the catch's own comment says.
-            { "AppConfig.cs", 22 },
+            // +1 (reviewed 2026-12-23, CYRFLP-0415): SaveSymbolsHideTypable is one more incremental save of a single
+            // window preference - a value that cannot be written costs only that choice at the next opening.
+            { "AppConfig.cs", 23 },
             // +1 each (S0120 / S0121, reviewed 2026-11-19): the command's own write path deletes its dot-temp file
             // after a failed write - a best effort, the write's own failure is the answer the caller gets, and the
             // only thing a log line could add is the caller's folder, which app-commands.log never carries.
@@ -57,6 +59,9 @@ namespace CyrFlip.Tests
             { "CaretOverlay.cs", 6 },
             { "ChordMatcher.cs", 1 },
             { "ClipboardFlipLog.cs", 1 },
+            // +1 (2026-12-23, CYRFLP-0464): a failed retry of the backlog - the record was counted and reported when it
+            // first failed, and it stays queued for the next try.
+            // -1 (2026-12-28, CYRFLP-0588): TryPurge logs rewrite/temp-delete failures and uses Sza.AtomicFile.
             { "ClipboardHistoryJournal.cs", 7 },
             { "ClipboardHistoryLog.cs", 1 },
             { "ClipboardHistorySearchWindow.cs", 3 },
@@ -65,12 +70,22 @@ namespace CyrFlip.Tests
             { "ClipboardOwner.cs", 2 },
             { "CollapsibleGroup.cs", 1 },
             { "ConfirmDialog.cs", 4 },
-            { "CyrFlipContext.cs", 19 },   // -1 (2026-11-19): a silent catch was removed since the last review; the headroom is not reused
+            // +1 (2026-12-23, CYRFLP-0382): stopping the scheduled worker at session end - nothing may throw out of there.
+            // +1 (2026-12-24, CYRFLP-0521): OnSaveReported (CYRFLP-0463) advisory tray balloon while the tray icon is being torn down.
+            // -2 (2026-12-28, CYRFLP-0622): two silent catches removed from CyrFlipContext.cs.
+            { "CyrFlipContext.cs", 19 },
+            // Reviewed 2026-12-23 (CYRFLP-0382): best-effort removal of the temporary file after the answer is already decided.
+            { "AppCommandsLayoutText.cs", 1 },
             // Reviewed 2026-12-16 (CYRFLP-0242 release): monitor lookup during window capture can race with display changes; leave screen=0 rather than failing.
             { "CyrFlipContext.AppCommandsWindowInspect.cs", 1 },
             { "CyrFlipContext.ExchangeClipboard.cs", 3 },
+            // Reviewed 2026-12-27 (CYRFLP-0611): Cancel() during DisposePersonalAccess shutdown may race with disposal; nothing may throw from Dispose.
+            { "CyrFlipContext.PersonalAccess.cs", 1 },
             { "CyrFlipExchangeWriter.cs", 1 },
             { "DataFolderMigration.cs", 1 },
+            // Reviewed 2026-12-24 (CYRFLP-0521): embedded PowerShell catch {} text inside BuildPowerShellScript string literal
+            // (matched by regex), best-effort error-file cleanup in finally, and best-effort process.Kill() on timeout.
+            { "DefenderExclusion.cs", 3 },
             // Reviewed 2026-12-16 (CYRFLP-0242 release): best-effort temp/restore cleanup and Win32 Personalize/SPI fallbacks to safe defaults.
             { "DesktopLookStore.cs", 5 },
             // Reviewed 2026-12-16 (CYRFLP-0242 release): process lookup fallback when process exited or access denied.
@@ -80,6 +95,12 @@ namespace CyrFlip.Tests
             { "EditorCaretSignal.cs", 1 },
             { "ExchangeAccountDialog.cs", 2 },
             { "ExchangeAccountEntry.cs", 1 },
+            // Reviewed 2026-12-27 (CYRFLP-0606): SecureDeleteFile best-effort zero-fill and File.Delete cleanup
+            // (IOException/UnauthorizedAccessException) must not mask the caller's failure or fail cleanup.
+            { "ExchangeCircleLink.cs", 4 },
+            // Reviewed 2026-12-27 (CYRFLP-0606): DpapiRegistryCircleSecretStore.Delete mirrors ExchangeAccountEntry.cs;
+            // best-effort registry cleanup must not throw or leak secret identifiers.
+            { "ExchangeCircleSecrets.cs", 1 },
             { "ExchangeClipboardIo.cs", 1 },
             { "ExchangeClipboardService.cs", 1 },
             { "ExchangeConnection.cs", 2 },
@@ -102,7 +123,6 @@ namespace CyrFlip.Tests
             { "LauncherIpc.cs", 6 },
             { "LauncherJumpList.cs", 2 },
             { "LauncherScenarioDialog.cs", 1 },
-            { "LauncherScenarioStore.cs", 3 },
             { "LauncherShortcutIcons.cs", 1 },
             { "LaunchTarget.cs", 2 },
             // Reviewed 2026-12-16 (CYRFLP-0242 release): optional Win32 SystemParametersInfoForDpi entry point absent on older OS; falls back to 96-DPI Segoe UI.
@@ -110,7 +130,8 @@ namespace CyrFlip.Tests
             { "LayoutConversionDialog.cs", 1 },
             { "LayoutIdentity.cs", 1 },
             { "LayoutPickerDialog.cs", 1 },
-            { "LayoutPublisher.cs", 2 },
+            // -1 (2026-12-28, CYRFLP-0588): WriteFileAtomic uses Sza.AtomicFile and logs failures to TrayLog.
+            { "LayoutPublisher.cs", 1 },
             { "MailSender.cs", 1 },
             { "MarkerSize.cs", 3 },
             { "MouseHook.cs", 1 },
@@ -140,13 +161,17 @@ namespace CyrFlip.Tests
             // save's outcome is what the caller is told, and a stray ~ file is all a failed cleanup leaves.
             { "ScreenshotSaver.cs", 3 },
             { "SelectionProbe.cs", 4 },
-            { "SessionEndWatcher.cs", 7 },
+            // +1 (2026-12-28, CYRFLP-0622): StartCleanup handoff catch so one failed shutdown step leaves the rest available.
+            { "SessionEndWatcher.cs", 8 },
             { "SettingsBackup.cs", 1 },
             { "SettingsForm.cs", 11 },
             { "SettingsForm.ExchangeServer.cs", 1 },
             { "SettingsLoadingNotice.cs", 1 },
             { "SupportBundle.cs", 2 },
             { "SupportBundleDialog.cs", 2 },
+            // Reviewed 2026-12-24 (CYRFLP-0521): OpenFolder shell launch, partial registry rollback, and temp probe-file cleanup;
+            // each catch carries its reason beside it.
+            { "TempFolderManager.cs", 3 },
             { "ThemeApply.cs", 1 },
             { "ThemeManager.cs", 1 },
             { "ThemeWin32.cs", 9 },
@@ -156,6 +181,8 @@ namespace CyrFlip.Tests
             { "TranslationResultWindow.cs", 1 },
             { "TranslationService.cs", 2 },
             { "TrafficLightLog.cs", 1 },   // a diagnostic that fails must not throw into the code it describes
+            // Reviewed 2026-12-24 (CYRFLP-0521): best-effort temp cleanup after logged summary-write fault and best-effort Delete on Stop.
+            { "TrafficLightSummaryFile.cs", 2 },
             { "TrayLog.cs", 1 },
             { "UiaCaretCom.cs", 1 },
             // S0067 follow-up: +1 LoadAppIcon - a failed read of the embedded app-ico resource is

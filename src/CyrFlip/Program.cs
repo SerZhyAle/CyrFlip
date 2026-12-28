@@ -1,5 +1,5 @@
 using System;
-using System.Threading;
+using System.IO;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -7,9 +7,35 @@ namespace CyrFlip
 {
     internal static class Program
     {
+        // Frozen single-instance mutex anchor (APP-ACTIVATION rule 2): shared with earlier releases.
+        internal const string SingleInstanceMutexName = @"Local\CyrFlipSingleInstance";
+
         [STAThread]
         private static int Main(string[] args)
         {
+#if !NETFRAMEWORK
+            if (Sza.ScheduledKit.ScheduledServiceRuntime.IsServiceProcess
+                || Array.Exists(args, a => string.Equals(a, Sza.ScheduledKit.ScheduledServiceRuntime.ServiceSwitch, StringComparison.OrdinalIgnoreCase)))
+            {
+                Sza.ScheduledKit.ScheduledKitHost.Install(
+                    new CyrFlip.Modern.Host.CyrFlipScheduledHost(
+                        CyrFlip.Modern.Host.CyrFlipScheduledHost.ReadWorkerEnabledForService,
+                        () => null, _ => { }, _ => { }),
+                    CyrFlip.Modern.Host.CyrFlipScheduledHost.ProductId);
+                return Sza.ScheduledKit.ScheduledServiceRuntime.Run(args);
+            }
+            // The elevated helper checks the service record against the product id, and prompts in the person's language.
+            if (args.Length > 0 && (args[0] == Sza.ScheduledKit.ScheduledServiceRegistration.RegisterSwitch
+                || args[0] == Sza.ScheduledKit.ScheduledServiceRegistration.PasswordSwitch))
+            {
+                Sza.ScheduledKit.ScheduledKitHost.Install(
+                    new CyrFlip.Modern.Host.CyrFlipScheduledHost(() => true, AppCommandRunner.StoredLanguage, _ => { }, _ => { }),
+                    CyrFlip.Modern.Host.CyrFlipScheduledHost.ProductId);
+            }
+            int elevatedExit = 0;
+            if (Sza.ScheduledKit.ScheduledServiceRegistration.TryRunElevated(args, ref elevatedExit))
+                return elevatedExit;
+#endif
             // The role is decided before anything else is loaded (APP-COMMANDS rule 6, ticket S0107): a command of
             // the manifest, one of the spellings shipped before it (/launcher-run:{guid}, /launcher-settings, /exit,
             // /clipboard-send, /clipboard-get), or a plain start. Anything else is refused with exit 10 and nothing
@@ -26,15 +52,11 @@ namespace CyrFlip
             string? command = parsed.LegacyToken;
 
             // Single instance per user session - a second copy (e.g. autostart + manual launch)
-            // would install a second hook and fight over the system cursor. Hold the mutex for
+            // would install a second hook and fight over the system cursor. Hold the lock for
             // the app's lifetime; the OS releases it if we die.
-            Mutex single;
-            bool isFirst;
-            try
-            {
-                single = new Mutex(initiallyOwned: true, @"Local\CyrFlipSingleInstance", out isFirst);
-            }
-            catch (UnauthorizedAccessException)
+            Sza.ActivationKit.SingleInstanceLockResult lockResult =
+                Sza.ActivationKit.SingleInstanceLock.TryAcquire(SingleInstanceMutexName, TimeSpan.Zero, out Sza.ActivationKit.SingleInstanceLock? single);
+            if (lockResult == Sza.ActivationKit.SingleInstanceLockResult.AccessDenied)
             {
                 // The running copy was started as administrator and this process was not: its mutex (and its
                 // pipe) cannot be opened from here. A command says so in words (rule 11, `elevation`); a plain or a
@@ -44,10 +66,10 @@ namespace CyrFlip
                 return 0;
             }
             using (single)
-                return RunWithMutex(single, isFirst, invocation, command);
+                return RunWithMutex(single, lockResult == Sza.ActivationKit.SingleInstanceLockResult.Acquired, invocation, command);
         }
 
-        private static int RunWithMutex(Mutex single, bool isFirst, AppCommandInvocation? invocation, string? command)
+        private static int RunWithMutex(Sza.ActivationKit.SingleInstanceLock? single, bool isFirst, AppCommandInvocation? invocation, string? command)
         {
             if (!isFirst)
             {
@@ -73,8 +95,7 @@ namespace CyrFlip
             {
                 // Nothing is running: the verb's coldStart decides (rule 10). The mutex goes first - a `start` verb
                 // starts the tray copy, which has to win it, and a one-shot run must never block a real launch.
-                single.ReleaseMutex();
-                single.Dispose();
+                single?.Dispose();
                 return AppCommandRunner.ColdStart(invocation);
             }
 
@@ -89,8 +110,7 @@ namespace CyrFlip
                 // prompt can sit open for minutes and must never block a real CyrFlip launch.
                 // Releasing ownership is not enough: `createdNew` asks whether the named object
                 // exists, not whether anyone owns it, so the handle has to be closed as well.
-                single.ReleaseMutex();
-                single.Dispose();
+                single?.Dispose();
                 RunScenarioOneShot(oneShotRun.Value);
                 return 0;
             }
@@ -116,8 +136,7 @@ namespace CyrFlip
             {
                 try
                 {
-                    DiagnosticLog.Append(DiagnosticLog.Path("crash.log"),
-                        Stamp(DateTime.Now) + " - unobserved task: " + (e.Exception?.ToString() ?? "null"));
+                    CrashLogForCurrentFolder().Record(Sza.DiagnosticsKit.CrashKind.UnobservedTask, e.Exception);
                 }
                 catch { /* diagnostics must never affect the app */ }
                 e.SetObserved();
@@ -137,6 +156,7 @@ namespace CyrFlip
                 // No installer puts the portable build in the Start menu or on the desktop - the first
                 // run does, and later runs keep those links pointing at this exe. Never throws.
                 AppShortcuts.SyncOnStartup(config);
+                SyncSiblingInstallRecord();
                 // "Manage scenarios" from the Jump List while CyrFlip was not running: become the
                 // normal (single) instance and open the settings window once the tray is up.
                 using var context = new CyrFlipContext(config, openSettingsOnStart: command == LauncherIpc.SettingsCommand, initialCommand: command);
@@ -148,6 +168,32 @@ namespace CyrFlip
                 Fatal(ex);
             }
             return 0;
+        }
+
+        // Frozen product identity anchor (SIBLING-INVOCATION 0.7 rules 1 and 7).
+        internal const string SiblingProductId = "SerZhyAle.CyrFlip";
+
+        internal static void SyncSiblingInstallRecord()
+        {
+            string exe = Application.ExecutablePath;
+            if (AppShortcuts.IsTransientLocation(exe, Path.GetTempPath())) return;
+
+            bool packaged = PackageInfo.IsPackaged;
+            string aliasPath = packaged
+                ? Path.Combine(DataFolder.UnvirtualizedLocalAppData(), "Microsoft", "WindowsApps", "cyrflip.exe")
+                : "";
+            // Keep channel parity ("copy" unpackaged, "msix" packaged); the writer preserves any existing
+            // recorded Channel when refreshing versions and keeps a live record owned by another copy.
+            Sza.FileEngineKit.SiblingRecordWriter.EnsureOwnRecord(new Sza.FileEngineKit.SiblingSelf
+            {
+                ProductId = SiblingProductId,
+                ExePath = exe,
+                Version = SupportBundle.AppVersion(),
+                ManifestVersion = AppCommandManifest.Shipped.CliVersion,
+                IsPackaged = packaged,
+                AliasPath = aliasPath,
+                Channel = packaged ? "msix" : "copy",
+            });
         }
 
         /// <summary>
@@ -205,9 +251,12 @@ namespace CyrFlip
             }
         }
 
-        /// <summary>One time stamp in the format crash.log lines start with.</summary>
-        internal static string Stamp(DateTime moment)
-            => moment.ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture);
+        /// <summary>Creates a redacted, bounded <see cref="Sza.DiagnosticsKit.CrashLog"/> in the active log folder.</summary>
+        internal static Sza.DiagnosticsKit.CrashLog CrashLogForCurrentFolder()
+        {
+            string dir = Path.GetDirectoryName(DiagnosticLog.Path(Sza.DiagnosticsKit.CrashLog.FileName))!;
+            return new Sza.DiagnosticsKit.CrashLog(dir, DiagnosticRedactor.ForThisMachine().Inner);
+        }
 
         /// <summary>
         /// The OneClickRunner-equivalent one-shot launch: load the store fresh, run the scenario,
@@ -279,8 +328,7 @@ namespace CyrFlip
             // (APP-BEHAVIOUR rule 6 - the raw exception belongs to the log, never to the user).
             try
             {
-                DiagnosticLog.Append(DiagnosticLog.Path("crash.log"), Stamp(DateTime.Now) + " - fatal: "
-                    + (ex?.ToString() ?? "null"));
+                CrashLogForCurrentFolder().Record(Sza.DiagnosticsKit.CrashKind.Fatal, ex);
             }
             catch { /* diagnostics must never affect the app */ }
             LayoutCursor.ForceRestore(); // never leave the system cursor replaced
@@ -288,6 +336,7 @@ namespace CyrFlip
             // CyrFlip ran again (LAYOUT-SIGNAL rule 6). Only the primary instance gets here - the
             // forwarding and one-shot paths return before these handlers are installed.
             LayoutPublisher.Retract();
+            TrafficLightSummaryFile.Shared.Stop();
             DiagnosticLog.Flush(TimeSpan.FromMilliseconds(500));
             try
             {

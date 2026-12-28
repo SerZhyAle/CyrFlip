@@ -60,6 +60,14 @@ namespace CyrFlip
                 ur: "میرے لے آؤٹ پر دستیاب علامات چھپائیں",
                 zh: "隐藏我的键盘布局已有的符号");
 
+            Add("Hide symbols on my layouts",
+                ru: "Скрыть с моих раскладок", uk: "Приховати з моїх розкладок",
+                de: "Auf Layouts ausblenden", it: "Nascondi dai miei layout",
+                es: "Ocultar los de mis teclados", fr: "Masquer ceux de mes claviers",
+                pt: "Ocultar dos meus layouts", ar: "إخفاء رموز تخطيطاتي",
+                hi: "मेरे लेआउट के छिपाएँ", bn: "আমার লেআউটেরগুলো লুকান",
+                ur: "میرے لے آؤٹ کی چھپائیں", zh: "隐藏已有符号");
+
             Add("A palette of rare characters: clicking copies the character to the clipboard; everything stays on this computer.",
                 ru: "Палитра редких символов: клик копирует символ в буфер обмена; всё остаётся на этом компьютере.",
                 uk: "Палітра рідкісних символів: клік копіює символ у буфер обміну; все залишається на цьому комп'ютері.",
@@ -83,8 +91,8 @@ namespace CyrFlip
                 fr: "Un clic copie le symbole dans le presse-papiers. Les symboles s'accumulent dans le champ de texte de la fenêtre tant que « Fermer après la sélection » n'est pas activé. La sélection de symboles n'est pas ajoutée à l'historique du presse-papiers. Aucune donnée ne quitte cet ordinateur.",
                 pt: "Um clique copia o símbolo para a área de transferência. Os símbolos se acumulam no campo de texto da janela até que \"Fechar ao selecionar\" esteja ativado. A seleção de símbolos não é adicionada ao histórico da área de transferência. Nenhum dado sai deste computador.",
                 ar: "النقر ينسخ الرمز إلى الحافظة. تتراكم الرموز في حقل النص بالنافذة ما لم يكن خيار \"إغلاق عند الاختيار\" مفعّلاً. لا تُضاف اختيارات الرموز إلى سجل الحافظة. لا تغادر أي بيانات هذا الكمبيوتر.",
-                hi: "क्लिक करने पर प्रतीक क्लिपबोर्ड पर कॉपी होता है। जब तक \"चयन के बाद बंद करें\" चालू नहीं है, प्रतीक विंडो के टेक्स्ट फ़ील्ड में जमा होते हैं। प्रतीकों का चयन क्लिपबोर्ड इतिहास में नहीं जोड़ा जाता। कोई भी डेटा इस कंप्यूटर से बाहर नहीं जाता।",
-                bn: "একটি ক্লিকে প্রতীকটি ক্লিপবোর্ডে কপি হয়। \"নির্বাচনের পর বন্ধ করুন\" চালু না থাকলে প্রতীকগুলি উইন্ডোর টেক্সট ফিল্ডে জমা হয়। প্রতীক নির্বাচন ক্লিপবোর্ড ইতিহাসে যোগ করা হয় না। কোনো ডেটা এই কম্পিউটার ছেড়ে যায় না।",
+                hi: "क्लिक करने पर प्रतीक क्लिपबोर्ड पर कॉपी होता है। जब तक “चयन के बाद बंद करें” चालू नहीं है, प्रतीक विंडो के टेक्स्ट फ़ील्ड में जमा होते हैं। प्रतीकों का चयन क्लिपबोर्ड इतिहास में नहीं जोड़ा जाता। कोई भी डेटा इस कंप्यूटर से बाहर नहीं जाता।",
+                bn: "একটি ক্লিকে প্রতীকটি ক্লিপবোর্ডে কপি হয়। “নির্বাচনের পর বন্ধ করুন” চালু না থাকলে প্রতীকগুলি উইন্ডোর টেক্সট ফিল্ডে জমা হয়। প্রতীক নির্বাচন ক্লিপবোর্ড ইতিহাসে যোগ করা হয় না। কোনো ডেটা এই কম্পিউটার ছেড়ে যায় না।",
                 ur: "کلک کرنے سے علامت کلپ بورڈ پر کاپی ہوتی ہے۔ جب تک \"منتخب کرنے پر بند کریں\" فعال نہ ہو، علامات ونڈو کے ٹیکسٹ فیلڈ میں جمع ہوتی ہیں۔ علامات کا انتخاب کلپ بورڈ کی تاریخ میں شامل نہیں ہوتا۔ کوئی ڈیٹا اس کمپیوٹر سے باہر نہیں جاتا۔",
                 zh: "点击会将符号复制到剪贴板。未开启“选择后关闭”时，符号会累积在窗口的文本框中。选择符号不会添加到剪贴板历史记录。数据绝不离开本机。");
 
@@ -96,7 +104,7 @@ namespace CyrFlip
             Add("Clipboard is busy, please retry",
                 ru: "Буфер обмена занят, повторите", uk: "Буфер обміну зайнятий, повторіть",
                 de: "Zwischenablage ist belegt, bitte wiederholen", it: "Gli appunti sono occupati, riprova",
-                es: "El portapapeles está ocupado, inténtelo de nuevo",
+                es: "El portapapeles está ocupado, inténtalo de nuevo",
                 fr: "Le presse-papiers est occupé, veuillez réessayer",
                 pt: "A área de transferência está ocupada, tente novamente",
                 ar: "الحافظة مشغولة، يرجى إعادة المحاولة",
@@ -113,7 +121,7 @@ namespace CyrFlip
                 ur: "ٹائپ کیا جا سکتا ہے: {0} ({1})", zh: "可键入: {0} ({1})");
 
             Add("Set symbols window shortcut",
-                ru: "Задать хоткей окна символов", uk: "Задати хоткей вікна символів",
+                ru: "Задать хоткей окна символов", uk: "Задати гарячу клавішу вікна символів",
                 de: "Hotkey für Symbolfenster festlegen", it: "Imposta tasto di scelta rapida per la finestra dei simboli",
                 es: "Establecer atajo de la ventana de símbolos", fr: "Définir le raccourci de la fenêtre des symboles",
                 pt: "Definir atalho da janela de símbolos", ar: "تعيين مفتاح اختصار لنافذة الرموز",
@@ -231,7 +239,7 @@ namespace CyrFlip
 
             Add("While disabled, the symbols window is not created, no symbols item appears in the tray or context menu, and the hotkey is not bound.",
                 ru: "Пока выключено, окно символов не создаётся, в трее и контекстном меню нет пункта символов и комбинация не назначена.",
-                uk: "Поки вимкнено, вікно символів не створюється, у треї та контекстному меню немає пункту символів і комбінація не призначена.",
+                uk: "Поки вимкнено, вікно символів не створюється, у треї та контекстному меню немає пункту символів, а гарячу клавішу не призначено.",
                 de: "Im deaktivierten Zustand wird das Symbolfenster nicht erstellt, kein Symbole-Eintrag erscheint im Infobereich oder Kontextmenü und der Hotkey ist nicht belegt.",
                 it: "Mentre è disattivato, la finestra dei simboli non viene creata, nessuna voce dei simboli appare nella barra delle applicazioni o nel menu contestuale e il tasto di scelta rapida non è associato.",
                 es: "Mientras esté desactivado, la ventana de símbolos no se crea, no aparece ningún elemento de símbolos en la bandeja o menú contextual y el atajo no está asignado.",
@@ -245,7 +253,7 @@ namespace CyrFlip
 
             Add("Opens the window with focus in the search box. One combination cannot belong to two CyrFlip actions.",
                 ru: "Открывает окно с фокусом в строке поиска. Одну комбинацию нельзя отдать двум действиям CyrFlip.",
-                uk: "Відкриває вікно з фокусом у рядку пошуку. Одну комбінацію не можна віддати двом діям CyrFlip.",
+                uk: "Відкриває вікно з фокусом у рядку пошуку. Одну гарячу клавішу не можна віддати двом діям CyrFlip.",
                 de: "Öffnet das Fenster mit dem Fokus im Suchfeld. Eine Tastenkombination kann nicht für zwei CyrFlip-Aktionen verwendet werden.",
                 it: "Apre la finestra con lo stato attivo nella casella di ricerca. Una combinazione non può essere assegnata a due azioni CyrFlip.",
                 es: "Abre la ventana con el foco en el cuadro de búsqueda. Una combinación no se puede asignar a dos acciones de CyrFlip.",
@@ -266,8 +274,8 @@ namespace CyrFlip
                 fr: "Identique à l'élément « Symboles » dans le menu de la zone de notification.",
                 pt: "O mesmo que o item \"Símbolos\" no menu da bandeja.",
                 ar: "نفس عنصر \"رموز\" في قائمة علبة النظام.",
-                hi: "ट्रे मेनू में \"प्रतीक\" आइटम के समान।",
-                bn: "ট্রে মেনুতে \"প্রতীক\" আইটেমের মতো।",
+                hi: "ट्रे मेनू में “प्रतीक” आइटम के समान।",
+                bn: "ট্রে মেনুতে “প্রতীক” আইটেমের মতো।",
                 ur: "ٹرے مینو میں \"علامات\" آئٹم جیسا ہی۔",
                 zh: "与托盘菜单中的“符号”项相同。");
 

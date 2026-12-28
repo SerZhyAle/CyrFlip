@@ -14,19 +14,20 @@ $ids = @('APP-ACTIVATION','APP-STYLE','APP-SETTINGS','BOOLEAN-OPTION','BUTTONS',
 $root = (Resolve-Path -LiteralPath $CatalogRoot).Path
 $catalogHashes = Get-FileDoDirSha256Map -Path $root
 $records = @{}
-foreach ($file in Get-ChildItem -LiteralPath $root -Filter '*.md' -Recurse) {
-    if ($file.Name -like 'PROPOSAL-*' -or $file.FullName -match '[\\/]history[\\/]') { continue }
-    $text = [IO.File]::ReadAllText($file.FullName)
+$catalogFiles = @(Get-FileDoList -Path $root -Name '*.md' -Type file -Recurse | Where-Object { $_.name -notlike 'PROPOSAL-*' -and $_.fullPath -notmatch '[\\/]history[\\/]' })
+$catalogTexts = if ($catalogFiles.Count -gt 0) { Read-FileDoFiles -Path @($catalogFiles | ForEach-Object { $_.fullPath }) -As Text } else { @{} }
+foreach ($file in $catalogFiles) {
+    $text = $catalogTexts[$file.fullPath]
     foreach ($block in [regex]::Matches($text, '(?ms)^```contract\s*\r?\n(.*?)^```')) {
         $id = [regex]::Match($block.Groups[1].Value, '(?m)^id:\s*(\S+)').Groups[1].Value
         if ($ids -notcontains $id) { continue }
         $version = [regex]::Match($block.Groups[1].Value, '(?m)^version:\s*(\S+)').Groups[1].Value
-        $contractHome = $file.FullName.Substring($root.Length + 1).Replace('\','/')
+        $contractHome = $file.path
         if ($records.ContainsKey($id)) {
             # Domain indexes repeat metadata; the dedicated contract page is authoritative.
-            if ($file.Name -ne "$id.md") { continue }
+            if ($file.name -ne "$id.md") { continue }
         }
-        $sha = if ($catalogHashes.ContainsKey($contractHome)) { $catalogHashes[$contractHome] } else { Get-FileDoSha256 -Path $file.FullName }
+        $sha = if ($catalogHashes.ContainsKey($contractHome)) { $catalogHashes[$contractHome] } else { Get-FileDoSha256 -Path $file.fullPath }
         $records[$id] = [ordered]@{ id=$id; read_version=$version; home=$contractHome;
             sha256=$sha;
             consolidation=($text -match 'Amendment 2026-10-17|2026-10-17.*ownership confirmed');
@@ -36,19 +37,29 @@ foreach ($file in Get-ChildItem -LiteralPath $root -Filter '*.md' -Recurse) {
 $missing = @($ids | Where-Object { -not $records.ContainsKey($_) })
 if ($missing.Count) { Write-Host "Missing contract metadata: $($missing -join ', ')"; Write-Host 'contract-targets: COULD NOT VERIFY'; exit 2 }
 $registry = Join-Path $root '_meta/REGISTRY.md'
-$ownRows = @([IO.File]::ReadAllLines($registry) | Where-Object { $_ -match '^\|.*\| cyrflip(?: \([^|]*\))? \|' })
 $pointerRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../dev/contracts')).Path
 $pointerHashes = Get-FileDoDirSha256Map -Path $pointerRoot
-$pointers = @(Get-ChildItem -LiteralPath $pointerRoot -Filter '*.md' | ForEach-Object {
-    $text = [IO.File]::ReadAllText($_.FullName)
-    $pSha = if ($pointerHashes.ContainsKey($_.Name)) { $pointerHashes[$_.Name] } else { Get-FileDoSha256 -Path $_.FullName }
-    [ordered]@{ file=$_.Name; sha256=$pSha;
+$pointerFiles = @(Get-FileDoList -Path $pointerRoot -Name '*.md' -Type file)
+$tailPaths = @($registry) + @($pointerFiles | ForEach-Object { $_.fullPath })
+$tailTexts = Read-FileDoFiles -Path $tailPaths -As Text
+$registryLines = [System.Collections.Generic.List[string]]::new()
+$reader = [IO.StringReader]::new($tailTexts[$registry])
+try {
+    while ($null -ne ($line = $reader.ReadLine())) { $registryLines.Add($line) }
+} finally {
+    $reader.Dispose()
+}
+$ownRows = @($registryLines | Where-Object { $_ -match '^\|.*\| cyrflip(?: \([^|]*\))? \|' })
+$pointers = @($pointerFiles | ForEach-Object {
+    $text = $tailTexts[$_.fullPath]
+    $pSha = if ($pointerHashes.ContainsKey($_.name)) { $pointerHashes[$_.name] } else { Get-FileDoSha256 -Path $_.fullPath }
+    [ordered]@{ file=$_.name; sha256=$pSha;
         version_line=([regex]::Match($text, '(?m)^\| \*\*Version\*\* \| (.*)').Groups[1].Value);
         partial=($text -match '(?i)partial|unverified|not held|exception|owed|pending|not bound') }
 })
 $audit = [ordered]@{ date='2026-10-18'; contracts=@($ids | ForEach-Object { $records[$_] });
     pointer_inventory=$pointers; own_registry_row_count=$ownRows.Count;
     own_registry_rows=$ownRows; adoption_rows_advanced=$false }
-if ($OutFile) { [IO.File]::WriteAllText([IO.Path]::GetFullPath($OutFile), ($audit | ConvertTo-Json -Depth 8)) }
+if ($OutFile) { Write-FileDoText -Path ([IO.Path]::GetFullPath($OutFile)) -Content ($audit | ConvertTo-Json -Depth 8) }
 foreach ($id in $ids) { Write-Host "$id $($records[$id].read_version)" }
 Write-Host "contract-targets: PASS (run=$($ids.Count) skipped=0)"

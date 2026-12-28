@@ -96,32 +96,29 @@ namespace CyrFlip
         }
 
         /// <summary>
-        /// A clean Ctrl+Shift+<paramref name="vk"/> while the user physically holds <paramref name="held"/>:
-        /// mask and release any held Alt/Win keys, reuse held Ctrl and Shift when already held, and press
-        /// the trigger key under Ctrl+Shift (used by the last-word fallback to send Ctrl+Shift+Left).
+        /// A clean Shift+<paramref name="vk"/>, tapped <paramref name="count"/> times, while the user physically
+        /// holds <paramref name="held"/>: mask, release held Ctrl/Alt/Win (a held Ctrl would turn Shift+Home into
+        /// "to the start of the document"), reuse a held Shift (used by the last-word fallback).
         /// </summary>
         /// <param name="released">The side-specific keys the plan released; hand them to <see cref="Restore"/>.</param>
-        public static List<KeyStroke> CtrlShiftChord(SideModifiers held, int vk, out SideModifiers released)
+        public static List<KeyStroke> ShiftChord(SideModifiers held, int vk, int count, out SideModifiers released)
         {
-            SideModifiers releaseMask = SideModifiers.Alt | SideModifiers.Win;
-            released = held & releaseMask;
-            var plan = Mask(released);
+            released = held & ~SideModifiers.Shift;
+            var plan = Mask(held);
             foreach (SideModifiers side in Sides(released))
                 plan.Add(new KeyStroke(VkOf(side), true));
 
-            SideModifiers ctrl = (held & SideModifiers.RCtrl) != 0 && (held & SideModifiers.LCtrl) == 0
-                ? SideModifiers.RCtrl : SideModifiers.LCtrl;
-            bool ctrlHeld = (held & ctrl) != 0;
             SideModifiers shift = (held & SideModifiers.RShift) != 0 && (held & SideModifiers.LShift) == 0
                 ? SideModifiers.RShift : SideModifiers.LShift;
             bool shiftHeld = (held & shift) != 0;
 
-            if (!ctrlHeld) plan.Add(new KeyStroke(VkOf(ctrl), false));
             if (!shiftHeld) plan.Add(new KeyStroke(VkOf(shift), false));
-            plan.Add(new KeyStroke(vk, false));
-            plan.Add(new KeyStroke(vk, true));
+            for (int i = 0; i < count; i++)
+            {
+                plan.Add(new KeyStroke(vk, false));
+                plan.Add(new KeyStroke(vk, true));
+            }
             if (!shiftHeld) plan.Add(new KeyStroke(VkOf(shift), true));
-            if (!ctrlHeld) plan.Add(new KeyStroke(VkOf(ctrl), true));
             return plan;
         }
 

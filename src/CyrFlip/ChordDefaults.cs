@@ -30,6 +30,7 @@ namespace CyrFlip
                 case ChordKind.Symbols:
                 case ChordKind.TrafficLight:
                 case ChordKind.ExchangeSend:
+                case ChordKind.Scheduled:
                 case ChordKind.ExchangeGet:
                     return true;
                 default:
@@ -59,6 +60,7 @@ namespace CyrFlip
                 case ChordKind.TrafficLight: return AppConfig.DefaultTrafficLightHotkey;
                 case ChordKind.ExchangeSend: return AppConfig.DefaultExchangeClipboardSendHotkey;
                 case ChordKind.ExchangeGet: return AppConfig.DefaultExchangeClipboardGetHotkey;
+                case ChordKind.Scheduled: return AppConfig.DefaultScheduledManagerHotkey;
                 default: throw new ArgumentOutOfRangeException(nameof(kind), kind, "not a fixed chord");
             }
         }

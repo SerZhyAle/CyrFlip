@@ -77,7 +77,7 @@ namespace CyrFlip.Tests
             public int RegionStarts, FullStarts, Cancels, Counted, Compacts;
             private Action<CaptureResult>? _pending;
 
-            public FakeHost(int budgetMs = 5000)
+            public FakeHost(int budgetMs = 60000)
             {
                 Saver = new ScreenshotSaver(Fs, () => null, () => null, TimeSpan.FromMilliseconds(budgetMs));
             }

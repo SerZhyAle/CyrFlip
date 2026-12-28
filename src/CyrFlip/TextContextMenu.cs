@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.Windows.Forms;
 
 namespace CyrFlip
@@ -77,6 +78,25 @@ namespace CyrFlip
     /// <c>ToolStripDropDown.ShowWithoutActivation</c> opens a non-activating menu over foreign windows without
     /// breaking the user's text selection.</para>
     /// </summary>
+    /// <summary>
+    /// <see cref="ContextMenuStrip"/> whose popup window carries <c>WS_EX_TOPMOST</c> from creation
+    /// and across handle recreation. WinForms omits <c>WS_EX_TOPMOST</c> from
+    /// <c>ToolStripDropDown.CreateParams</c> and applies it only after showing, which left the
+    /// mouse-triggered selection menu behind the foreground window (CYRFLP-0392).
+    /// </summary>
+    internal sealed class TopMostContextMenuStrip : ContextMenuStrip
+    {
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                cp.ExStyle |= WindowInterop.WS_EX_TOPMOST;
+                return cp;
+            }
+        }
+    }
+
     internal static class TextContextMenu
     {
         public static void Rebuild(
@@ -145,7 +165,7 @@ namespace CyrFlip
 
             items.Add(Caption(Localization.Format(translate, "Lines selected: {0}",
                 SelectionStats.Format(state.SelectionLines, state.SelectionTruncated))));
-            items.Add(Caption(Localization.Format(translate, "characters: {0}",
+            items.Add(Caption(Localization.Format(translate, "Characters: {0}",
                 SelectionStats.Format(state.SelectionChars, state.SelectionTruncated))));
             return items;
         }
@@ -230,6 +250,7 @@ namespace CyrFlip
                 // The very same LauncherTrayMenu.Fill that builds the tray submenu and the taskbar
                 // button's menu, so the three surfaces cannot drift apart.
                 var launcher = new ToolStripMenuItem(translate("Quick launch"));
+                launcher.DropDownOpened += OnSubmenuOpened;
                 fillLauncher(launcher);
                 items.Add(launcher);
             }
@@ -241,6 +262,12 @@ namespace CyrFlip
                 items.Add(new ToolStripMenuItem(translate("Symbols"), null, (_, _) => showSymbols()));
 
             return items;
+        }
+
+        private static void OnSubmenuOpened(object? sender, EventArgs e)
+        {
+            if (sender is ToolStripDropDownItem item && item.DropDown.IsHandleCreated)
+                ForegroundActivator.EnsureTopMostNoActivate(item.DropDown.Handle);
         }
 
         /// <summary>Text that is shown as it is, never as a mnemonic: every "&amp;" doubled.</summary>
@@ -255,6 +282,130 @@ namespace CyrFlip
                 item.ShowShortcutKeys = true;
             }
             return item;
+        }
+
+        /// <summary>
+        /// Scale the menu's font, item padding, icon/check margin size, separators and nested submenus
+        /// to match <paramref name="metrics"/> (UI-SIZING sections 2-3). Leaves the ordinary 100% pointer
+        /// profile visually unchanged while resetting any previously applied scale.
+        /// </summary>
+        public static void ApplyProfile(ContextMenuStrip menu, UiMetrics metrics, ref Font? ownedFont)
+        {
+            using Font? baseFont = SystemFonts.MenuFont;
+            if (baseFont == null) return;
+            ApplyProfile(menu, metrics, baseFont, ref ownedFont);
+        }
+
+        internal static void ApplyProfile(ContextMenuStrip menu, UiMetrics metrics, Font baseFont, ref Font? ownedFont)
+        {
+            bool ordinary = !metrics.Touch
+                && metrics.InterfaceScale.Equals(1.0)
+                && metrics.TextScale.Equals(1.0);
+            bool hadOwned = ownedFont != null;
+            if (ordinary && !hadOwned) return;
+
+            float points = UiProfiles.FontPoints(baseFont.SizeInPoints, metrics);
+            bool sameFont = ownedFont != null
+                && Math.Abs(ownedFont.SizeInPoints - points) <= 0.01f
+                && ownedFont.Style == baseFont.Style
+                && ownedFont.FontFamily.Name == baseFont.FontFamily.Name;
+
+            Font activeFont;
+            if (sameFont)
+            {
+                activeFont = ownedFont!;
+                if (!ReferenceEquals(menu.Font, activeFont)) menu.Font = activeFont;
+            }
+            else
+            {
+                Font? previous = ownedFont;
+                ownedFont = new Font(baseFont.FontFamily, points, baseFont.Style, GraphicsUnit.Point);
+                activeFont = ownedFont;
+                menu.Font = activeFont;
+                previous?.Dispose();
+            }
+
+            if (ordinary)
+            {
+                menu.ImageScalingSize = new Size(16, 16);
+                ResetItems(menu.Items, activeFont);
+                return;
+            }
+
+            int glyphSize = metrics.Device(menu, metrics.Glyph);
+            int targetHeight = metrics.Touch ? metrics.Device(menu, metrics.Target) : 0;
+            int sepHeight = Math.Max(2, metrics.Device(menu, metrics.Logical(6)));
+            int vPad = metrics.InterfaceScale < 1.0 && !metrics.Touch
+                ? 0
+                : Math.Max(1, (int)Math.Round(metrics.InterfaceScale * menu.DeviceDpi / 96.0));
+            int hPad = metrics.Touch ? metrics.Device(menu, metrics.Logical(4)) : 0;
+
+            menu.ImageScalingSize = new Size(glyphSize, glyphSize);
+            ApplyItems(menu.Items, activeFont, targetHeight, sepHeight, glyphSize, vPad, hPad, metrics.Touch);
+        }
+
+        private static void ApplyItems(
+            ToolStripItemCollection items, Font font,
+            int targetHeight, int sepHeight, int glyphSize,
+            int vPad, int hPad, bool touch)
+        {
+            foreach (ToolStripItem item in items)
+            {
+                if (item is ToolStripSeparator sep)
+                {
+                    sep.AutoSize = false;
+                    sep.Height = sepHeight;
+                }
+                else if (item is ToolStripLabel label)
+                {
+                    label.Padding = new Padding(hPad, vPad, hPad, vPad);
+                }
+                else if (item is ToolStripMenuItem menuItem)
+                {
+                    menuItem.Padding = new Padding(hPad, vPad, hPad, vPad);
+                    if (touch && targetHeight > 0)
+                    {
+                        int natural = menuItem.GetPreferredSize(Size.Empty).Height;
+                        if (natural < targetHeight)
+                        {
+                            int extra = (targetHeight - natural + 1) / 2;
+                            menuItem.Padding = new Padding(hPad, vPad + extra, hPad, vPad + extra);
+                        }
+                    }
+
+                    if (menuItem.HasDropDownItems)
+                    {
+                        menuItem.DropDown.Font = font;
+                        menuItem.DropDown.ImageScalingSize = new Size(glyphSize, glyphSize);
+                        ApplyItems(menuItem.DropDownItems, font, targetHeight, sepHeight, glyphSize, vPad, hPad, touch);
+                    }
+                }
+            }
+        }
+
+        private static void ResetItems(ToolStripItemCollection items, Font font)
+        {
+            foreach (ToolStripItem item in items)
+            {
+                if (item is ToolStripSeparator sep)
+                {
+                    sep.AutoSize = true;
+                }
+                else if (item is ToolStripLabel label)
+                {
+                    label.Padding = Padding.Empty;
+                }
+                else if (item is ToolStripMenuItem menuItem)
+                {
+                    menuItem.Padding = new Padding(0, 1, 0, 1);
+                    if (menuItem.HasDropDownItems)
+                    {
+                        menuItem.DropDown.Font = font;
+                        menuItem.DropDown.ImageScalingSize = new Size(16, 16);
+                        ResetItems(menuItem.DropDownItems, font);
+                    }
+                }
+            }
         }
 
         /// <summary>Drop every item (see the class remarks for why the copy comes first).</summary>

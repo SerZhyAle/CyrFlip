@@ -100,7 +100,7 @@ try {
     }
 }
 finally {
-    Stop-Process -Id $target.Process.Id -Force -ErrorAction SilentlyContinue
+    Stop-FileDoChild $target.Process
     if ($app) { Stop-CyrFlipApp }
 }
 

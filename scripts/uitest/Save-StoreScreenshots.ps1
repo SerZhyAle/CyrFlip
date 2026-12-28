@@ -74,7 +74,7 @@ if ($Language) {
 }
 
 $key = 'HKCU:\Software\CyrFlip'
-function Get-Value([string] $name) { (Get-ItemProperty $key -Name $name -ErrorAction SilentlyContinue).$name }
+function Get-Value([string] $name) { (Get-FileDoRegistryValue $key $name) }
 function Set-Value([string] $name, $value, [string] $type) {
     if ($null -eq $value) { Remove-ItemProperty $key -Name $name -ErrorAction SilentlyContinue; return }
     New-ItemProperty $key -Name $name -Value $value -PropertyType $type -Force | Out-Null
@@ -129,7 +129,7 @@ function Write-Canvas([string] $shot, [string] $path, [bool] $mirrored) {
 $exe = Get-CyrFlipExe -Configuration $Configuration -ExePath $ExePath -Edition modern
 $wasRunning = Test-CyrFlipRunning
 Enable-UiTestDpi | Out-Null
-New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+New-FileDoDirectory -Path $OutDir -Permanent
 $temp = Join-Path $env:TEMP 'cyrflip-storeshot.png'
 
 $originalLanguage = Get-Value 'UiLanguage'
@@ -169,13 +169,13 @@ try {
 }
 finally {
     Stop-CyrFlipApp
-    if (Test-Path -LiteralPath $key) {
+    if (Test-FileDoRegistryKey $key) {
         Set-Value 'UiLanguage' $originalLanguage 'String'
         Set-Value 'SettingsTab' $originalTab 'DWord'
         Set-Value 'SettingsPageId' $originalPageId 'String'
     }
     Exit-CyrFlipSettingsProfile $profileState
-    if (Test-Path $temp) { Remove-FileDoItem -Path $temp -Permanent }
+    Remove-FileDoItem -Path $temp -Permanent
     if ($wasRunning) { Start-CyrFlipApp -ExePath $exe | Out-Null }   # leave the tray app as we found it
 }
 

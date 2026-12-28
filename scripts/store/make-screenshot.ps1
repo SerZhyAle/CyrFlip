@@ -1,4 +1,4 @@
-<#
+﻿<#
     Generates a Microsoft Store listing screenshot (1366x768 PNG, the Store minimum) by
     composing the existing brand assets - banner + the layout-aware cursor preview + a
     transliteration demo line - on a dark canvas. Output: assets/store/screenshot-1366x768.png
@@ -7,9 +7,10 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 
 $Root    = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent  # repo root
+. (Join-Path $Root 'scripts\FileDoCli.ps1')
 $Assets  = Join-Path $Root 'assets'
 $OutDir  = Join-Path $Assets 'store'
-New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
+New-FileDoDirectory -Path $OutDir -Permanent
 $OutFile = Join-Path $OutDir 'screenshot-1366x768.png'
 
 $W = 1366; $H = 768

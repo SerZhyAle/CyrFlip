@@ -36,22 +36,23 @@ if (-not $proc) {
 }
 
 # 1. Check layout files exist while running
-if (Test-Path $layout) {
-    $code = (Get-Content -LiteralPath $layout -Raw).Trim()
+$present = Test-FileDoPaths -Path $layout, $layoutKlid
+if ($present[$layout] -ne 'none') {
+    $code = ([string](Read-FileDoFiles -Path $layout -As Raw -Encoding ([Text.Encoding]::Default))[$layout]).Trim()
     Pass "layout.txt exists and contains: '$code'"
 } else {
     Fail "layout.txt does not exist while CyrFlip is running"
 }
 
-if (Test-Path $layoutKlid) {
-    $klid = (Get-Content -LiteralPath $layoutKlid -Raw).Trim()
+if ($present[$layoutKlid] -ne 'none') {
+    $klid = ([string](Read-FileDoFiles -Path $layoutKlid -As Raw -Encoding ([Text.Encoding]::Default))[$layoutKlid]).Trim()
     Pass "layout-klid.txt exists and contains: '$klid'"
 } else {
     Fail "layout-klid.txt does not exist while CyrFlip is running"
 }
 
 # Create a mock editor-caret.txt claim to test non-interference
-Set-Content -LiteralPath $claim -Value "EN $(Get-Date -Format o)" -Encoding ascii
+Write-FileDoText -Path $claim -Content ("EN $(Get-Date -Format o)" + [Environment]::NewLine) -Encoding ([Text.Encoding]::ASCII)
 Pass "Created mock editor-caret.txt"
 
 if ($Interactive) {
@@ -59,30 +60,31 @@ if ($Interactive) {
     Read-Host
 } else {
     Write-Host "Closing CyrFlip gracefully..."
-    $proc.CloseMainWindow() | Out-Null
-    Start-Sleep -Milliseconds 1500
-    if (-not $proc.HasExited) {
+    $liveProc = Get-Process -Id $proc.pid -ErrorAction SilentlyContinue
+    if ($liveProc) { $liveProc.CloseMainWindow() | Out-Null }
+    if (-not (Wait-FileDoPid -ProcessId $proc.pid -Timeout '1500ms')) {
         # Request close via tray / message
-        Stop-Process -Id $proc.Id -ErrorAction SilentlyContinue
-        Start-Sleep -Milliseconds 500
+        Stop-FileDoChild (Get-Process -Id $proc.pid -ErrorAction SilentlyContinue)
+        [void](Wait-FileDoPid -ProcessId $proc.pid -Timeout '500ms')
     }
 }
 
 # 2. Check layout files are deleted after clean exit
-if (-not (Test-Path $layout)) {
+$present = Test-FileDoPaths -Path $layout, $layoutKlid, $claim
+if ($present[$layout] -eq 'none') {
     Pass "layout.txt was retracted on exit"
 } else {
     Fail "layout.txt was NOT retracted on exit"
 }
 
-if (-not (Test-Path $layoutKlid)) {
+if ($present[$layoutKlid] -eq 'none') {
     Pass "layout-klid.txt was retracted on exit"
 } else {
     Fail "layout-klid.txt was NOT retracted on exit"
 }
 
 # 3. Check editor-caret.txt is untouched
-if (Test-Path $claim) {
+if ($present[$claim] -ne 'none') {
     Pass "editor-caret.txt was preserved (absence is not authority to destroy)"
     Remove-FileDoItem -Path $claim -Permanent -IgnoreErrors
 } else {

@@ -28,25 +28,96 @@ param()
 $ErrorActionPreference = 'Stop'
 
 $RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+. (Join-Path $RepoRoot 'scripts\FileDoCli.ps1')
 Import-Module (Join-Path $RepoRoot 'scripts\checks\CheckVerdict.psm1') -Force
 Set-CheckSubject 'site-facts'
 
+$script:pathKinds = @{}
+$script:textCache = @{}
+function Add-PathKinds([string[]]$paths) {
+    $toQuery = [System.Collections.Generic.List[string]]::new()
+    $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($p in $paths) {
+        if ([string]::IsNullOrWhiteSpace($p)) { continue }
+        $key = $p -replace '/', '\'
+        if (-not $script:pathKinds.ContainsKey($key) -and $seen.Add($key)) { $toQuery.Add($key) }
+    }
+    if ($toQuery.Count -gt 0) {
+        $found = Test-FileDoPaths -Path $toQuery.ToArray()
+        foreach ($k in $found.Keys) { $script:pathKinds[$k] = $found[$k] }
+    }
+}
+function Get-PathKind([string]$fullPath) {
+    $key = $fullPath -replace '/', '\'
+    if (-not $script:pathKinds.ContainsKey($key)) { Add-PathKinds @($key) }
+    return $script:pathKinds[$key]
+}
+
 function Read-Text([string]$relative) {
     $path = Join-Path $RepoRoot $relative
-    if (-not (Test-Path -LiteralPath $path)) {
+    if ((Get-PathKind $path) -eq 'none') {
         Add-CheckFinding -Severity notverified -Name "missing-$relative" -Reason "$relative does not exist"
         return $null
     }
-    return [System.Net.WebUtility]::HtmlDecode([IO.File]::ReadAllText($path))
+    $key = $path -replace '/', '\'
+    if (-not $script:textCache.ContainsKey($key)) {
+        $loaded = Read-FileDoFiles -Path @($key) -As Text
+        $script:textCache[$key] = $loaded[$key]
+    }
+    return [System.Net.WebUtility]::HtmlDecode($script:textCache[$key])
 }
 
 # --- the facts file --------------------------------------------------------------------------------
 $factsPath = Join-Path $RepoRoot 'scripts\site\site-facts.json'
-if (-not (Test-Path -LiteralPath $factsPath)) {
+$stampPath = Join-Path $RepoRoot '.sza-canon.json'
+Add-PathKinds @($factsPath, $stampPath)
+if ((Get-PathKind $factsPath) -eq 'none') {
     Add-CheckFinding -Severity notverified -Name 'facts-file' -Reason 'scripts/site/site-facts.json does not exist'
     Complete-Check
 }
-$facts = Get-Content $factsPath -Raw | ConvertFrom-Json
+$initPaths = @($factsPath)
+if ((Get-PathKind $stampPath) -eq 'file') { $initPaths += $stampPath }
+$initTexts = Read-FileDoFiles -Path $initPaths -As Raw
+$facts = $initTexts[$factsPath] | ConvertFrom-Json
+
+# Batch all known site-facts file guards into one FileDO exists call to keep the fast gate <= 5 s.
+$siteDirs = @(Get-FileDoList -Path (Join-Path $RepoRoot 'site') -Type dir)
+$relPaths = [System.Collections.Generic.List[string]]::new()
+foreach ($channel in $facts.channels) {
+    foreach ($rel in @($channel.evidence)) { if ($rel) { $relPaths.Add([string]$rel) } }
+    if ($channel.PSObject.Properties['namedOn']) {
+        foreach ($rel in @($channel.namedOn)) { if ($rel) { $relPaths.Add([string]$rel) } }
+    }
+    if ($channel.PSObject.Properties['namedOnByLocale']) {
+        foreach ($locale in @($channel.namedOnByLocale.PSObject.Properties.Name)) {
+            foreach ($rel in @($channel.namedOnByLocale.$locale)) { if ($rel) { $relPaths.Add([string]$rel) } }
+        }
+    }
+    if ($channel.PSObject.Properties['landingName']) {
+        foreach ($rel in @($channel.landingNamedOn)) { if ($rel) { $relPaths.Add([string]$rel) } }
+    }
+    if ($channel.PSObject.Properties['ownPage']) {
+        $relPaths.Add([string]$channel.ownPage)
+        foreach ($locale in @('ru', 'uk')) { $relPaths.Add([string]($channel.ownPage -replace '^site/', "site/$locale/")) }
+    }
+}
+foreach ($rel in @('site/guide.html', 'site/ru/guide.html', 'site/uk/guide.html',
+                   'README.md', 'README_RU.md', 'README_UK.md', 'site/index.html', 'site/trust.html',
+                   $facts.windowsMinimum.source.path, $facts.windowsMinimum.agree.path,
+                   'src/CyrFlip/Localization.cs')) {
+    if ($rel) { $relPaths.Add([string]$rel) }
+}
+foreach ($dir in $siteDirs) { $relPaths.Add('site/' + $dir.name + '/index.html') }
+Add-PathKinds @($relPaths | ForEach-Object { Join-Path $RepoRoot ($_ -replace '/', '\') })
+$toRead = [System.Collections.Generic.List[string]]::new()
+$readSeen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+foreach ($rel in $relPaths) {
+    $key = (Join-Path $RepoRoot ($rel -replace '/', '\')) -replace '/', '\'
+    if ((Get-PathKind $key) -eq 'file' -and $readSeen.Add($key)) { $toRead.Add($key) }
+}
+if ($toRead.Count -gt 0) {
+    $script:textCache = Read-FileDoFiles -Path $toRead.ToArray() -As Text
+}
 
 # --- 1. editions and the channel set ---------------------------------------------------------------
 $editionIds = @($facts.editions | ForEach-Object { [string]$_.id })
@@ -54,9 +125,8 @@ if ($editionIds.Count -eq 0 -or 'windows-x64' -notin $editionIds -or 'windows-x8
     Add-CheckFinding -Severity fail -Name 'editions' -Reason "the facts file must declare both windows-x64 and windows-x86 editions (got: $($editionIds -join ', '))"
 }
 # .sza-canon.json is local-only per REPO-LAYOUT 0.12 rule 8: verify channel parity when present on disk, skip cleanly in a fresh clone.
-$stampPath = Join-Path $RepoRoot '.sza-canon.json'
-if (Test-Path -LiteralPath $stampPath -PathType Leaf) {
-    $stampChannels = @((Get-Content -LiteralPath $stampPath -Raw | ConvertFrom-Json).channels)
+if ((Get-PathKind $stampPath) -eq 'file') {
+    $stampChannels = @(($initTexts[$stampPath] | ConvertFrom-Json).channels)
     $factChannels = @($facts.channels | ForEach-Object { $_.id })
     $missing = @($stampChannels | Where-Object { $_ -notin $factChannels })
     $extra = @($factChannels | Where-Object { $_ -notin $stampChannels })
@@ -123,9 +193,9 @@ foreach ($rel in @('site/guide.html', 'site/ru/guide.html', 'site/uk/guide.html'
                    'README.md', 'README_RU.md', 'README_UK.md', 'site/index.html', 'site/trust.html')) {
     $corpus[$rel] = Read-Text $rel
 }
-foreach ($dir in Get-ChildItem (Join-Path $RepoRoot 'site') -Directory) {
-    $rel = 'site/' + $dir.Name + '/index.html'
-    if (Test-Path (Join-Path $RepoRoot ($rel -replace '/', '\'))) { $corpus[$rel] = Read-Text $rel }
+foreach ($dir in $siteDirs) {
+    $rel = 'site/' + $dir.name + '/index.html'
+    if ((Get-PathKind (Join-Path $RepoRoot ($rel -replace '/', '\'))) -ne 'none') { $corpus[$rel] = Read-Text $rel }
 }
 foreach ($channel in $facts.channels) {
     if (-not $channel.PSObject.Properties['forbidden']) { continue }

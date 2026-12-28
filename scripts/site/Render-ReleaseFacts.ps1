@@ -28,6 +28,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 if (-not $Root) { $Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot) }
+. (Join-Path (Split-Path -Parent $PSScriptRoot) 'FileDoCli.ps1')
 
 if ($Version -notmatch '^\d{2}\.(?:[1-9]|1[0-2])\.(?:[1-9]|[12]\d|3[01])\.\d{4}$') {
     Write-Error "Version '$Version' is not the YY.M.D.HHmm shape (e.g. 26.7.22.1712)." -ErrorAction Continue
@@ -42,11 +43,11 @@ $generator = Join-Path $Root 'scripts\site\sync-doc-quality.py'
 $factsPath = Join-Path $Root 'scripts\site\release-facts.json'
 
 if ($Check) {
-    if (-not (Test-Path $factsPath)) {
+    if ((Test-FileDoPaths -Path @($factsPath))[$factsPath] -eq 'none') {
         Write-Host "release facts: FAIL - scripts/site/release-facts.json is missing, so no page states v$Version." -ForegroundColor Red
         exit 1
     }
-    try { $stated = (Get-Content $factsPath -Raw -Encoding UTF8 | ConvertFrom-Json).version }
+    try { $stated = ((Read-FileDoFiles -Path @($factsPath) -As Raw -Encoding ([Text.Encoding]::UTF8))[$factsPath] | ConvertFrom-Json).version }
     catch {
         Write-Error "scripts/site/release-facts.json does not parse: $($_.Exception.Message)" -ErrorAction Continue
         exit 2
@@ -65,7 +66,7 @@ if ($Check) {
 }
 
 # The file carries the version only; LF and no BOM like every generated site file.
-[IO.File]::WriteAllText($factsPath, "{`n  `"version`": `"$Version`"`n}`n", [Text.UTF8Encoding]::new($false))
+Write-FileDoText -Path $factsPath -Content "{`n  `"version`": `"$Version`"`n}`n" -Encoding ([Text.UTF8Encoding]::new($false))
 & $python.Source -I $generator --write
 if ($LASTEXITCODE -ne 0) {
     Write-Host "release facts: FAIL - the generator did not finish (exit $LASTEXITCODE)." -ForegroundColor Red

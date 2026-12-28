@@ -17,6 +17,8 @@ namespace CyrFlip
     internal sealed partial class SettingsForm
     {
         private readonly CheckBox _exchangeClipboardEnabled = Check("Enable the clipboard on the server");
+        private readonly RadioButton _accessModePersonal = new RadioButton { Text = "Personal", Name = RemoteControlMyDevices.AccessModePersonalId, AutoSize = true, Margin = new Padding(3, 2, 12, 2) };
+        private readonly RadioButton _accessModeStrict = new RadioButton { Text = "Strict", Name = RemoteControlMyDevices.AccessModeStrictId, AutoSize = true, Margin = new Padding(3, 2, 3, 2) };
         private readonly CheckBox _exchangeClipboardSendHotkeyEnabled = Check("Send clipboard to server");
         private readonly Label _exchangeClipboardSendHotkeyValue = new Label { AutoSize = true };
         private readonly CheckBox _exchangeClipboardGetHotkeyEnabled = Check("Get clipboard from server");
@@ -37,6 +39,9 @@ namespace CyrFlip
 
         /// <summary>An exchange account just signed in successfully (REMOTE-CONTROL 0.15 rule 8).</summary>
         internal event Action<ExchangeAccountEntry>? ExchangeAccountSignedIn;
+
+        /// <summary>Local-only personal/strict access mode choice changed (<c>REMOTE-CONTROL</c> 0.29 rule 32).</summary>
+        internal event Action<string>? RemoteAccessModeChanged;
 
         public event EventHandler? ExchangeClipboardChanged;
         public event EventHandler? ExchangeClipboardSendHotkeyChangeRequested;
@@ -82,13 +87,13 @@ namespace CyrFlip
             // What it is, before anything can be switched on. The words of the honest text are the contract's
             // (DEVICE-EXCHANGE item DE), shown whole; the portal link adds to them.
             panel.Controls.Add(Group("exchange/about", "What this is",
-                Note("Your other devices get one thing you copied: a text, a picture or one file."),
-                Note("It goes through an exchange server that you or someone you trust runs."),
-                Note("The server keeps only the last value, in its memory, for your account alone; a restart loses it."),
-                Note("One object at a time: put several files or a folder into one archive first."),
-                Note("What is sent is exactly what is on the clipboard when you press the button."),
-                Note("A picture on the clipboard goes before the text beside it: a spreadsheet range or a web selection is sent as the picture."),
-                Note("A password you copied a minute ago goes too. There is no preview and no confirmation."),
+                Tight(Note("Your other devices get one thing you copied: a text, a picture or one file."), true),
+                Tight(Note("It goes through an exchange server that you or someone you trust runs."), false),
+                Tight(Note("The server keeps only the last value, in its memory, for your account alone; a restart loses it."), false),
+                Tight(Note("One object at a time: put several files or a folder into one archive first."), false),
+                Tight(Note("What is sent is exactly what is on the clipboard when you press the button."), true),
+                Tight(Note("A picture on the clipboard goes before the text beside it: a spreadsheet range or a web selection is sent as the picture."), false),
+                Tight(Note("A password you copied a minute ago goes too. There is no preview and no confirmation."), false),
                 Note(ExchangeMessages.HonestText),
                 PortalLink("About the clipboard on the server", ExchangePortalPage.Clipboard),
                 PortalLink("About the exchange server", ExchangePortalPage.Server)));
@@ -101,15 +106,6 @@ namespace CyrFlip
                 Note("CyrFlip only signs in to an existing account. To get one, ask whoever runs the server for an invitation."),
                 TrackExchange(Button("Add account..", AppGlyphs.Add, AddExchangeAccount)),
                 _exchangeAccountsList));
-
-            panel.Controls.Add(RemoteCommandsGroup());
-
-            panel.Controls.Add(Group("exchange/standard", "Standard settings",
-                Note("Save your settings on the server as the standard and read them on your other computers. Both buttons ask first."),
-                Note("Whoever runs the server can read the saved settings."),
-                Note("Passwords, folders, addresses and window positions stay on this computer."),
-                Note("The buttons stand beside an account whose server keeps standard settings."),
-                StandardGroupsRow()));
 
             var shortcutRows = new List<Control>
             {
@@ -131,6 +127,16 @@ namespace CyrFlip
 
             panel.Controls.Add(Group("exchange/folder", "Received files", ExchangeFolderRow()));
 
+            panel.Controls.Add(RemoteCommandsGroup());
+            panel.Controls.Add(AccessModeGroup());
+
+            panel.Controls.Add(Group("exchange/standard", "Standard settings",
+                Note("Save your settings on the server as the standard and read them on your other computers. Both buttons ask first."),
+                Note("Whoever runs the server can read the saved settings."),
+                Note("Passwords, folders, addresses and window positions stay on this computer."),
+                Note("The buttons stand beside an account whose server keeps standard settings."),
+                StandardGroupsRow()));
+
             return page;
         }
 
@@ -140,6 +146,13 @@ namespace CyrFlip
             Text = english, AutoSize = true, UseMnemonic = false, MaximumSize = new Size(890, 0),
             ForeColor = ThemePalette.Light.TextMuted, Margin = new Padding(3, 4, 3, 4),
         };
+
+        /// <summary>A note of the lead set close to the one before it; <paramref name="opens"/> starts a paragraph (CYRFLP-0446).</summary>
+        private static Label Tight(Label note, bool opens)
+        {
+            note.Margin = new Padding(3, opens ? 4 : 0, 3, 0);
+            return note;
+        }
 
         /// <summary>A link to a page of the exchange portal, in the interface language when the portal has it.</summary>
         private LinkLabel PortalLink(string english, ExchangePortalPage page)
@@ -232,8 +245,57 @@ namespace CyrFlip
             _exchangeClipboardReceivedFolderBox.Text = ExchangeClipboardSink.FolderOf(_config);
 
             foreach (Control control in _exchangeControls) control.Enabled = _config.EnableExchangeClipboard;
+            // Standard settings stay greyed until an account can use them (CYRFLP-0446).
+            bool standard = _config.EnableExchangeClipboard && ExchangeSettingsStandardService.Usable(_config.ExchangeClipboardAccounts);
+            foreach (KeyValuePair<string, CheckBox> pair in _standardGroupBoxes) pair.Value.Enabled = standard;
             RebuildExchangeAccountsList();
             RefreshRemoteCommandsState();
+            RefreshAccessModeState();
+        }
+
+        private Control AccessModeGroup()
+        {
+            _accessModePersonal.CheckedChanged += (_, _) =>
+            {
+                if (_loading || !_accessModePersonal.Checked) return;
+                RemoteAccessModeChanged?.Invoke(AppConfig.RemoteAccessModePersonal);
+            };
+            _accessModeStrict.CheckedChanged += (_, _) =>
+            {
+                if (_loading || !_accessModeStrict.Checked) return;
+                RemoteAccessModeChanged?.Invoke(AppConfig.RemoteAccessModeStrict);
+            };
+
+            var choices = new FlowLayoutPanel
+            {
+                Name = RemoteControlMyDevices.AccessModeId,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = true,
+                Margin = new Padding(3, 2, 3, 2),
+            };
+            choices.Controls.Add(_accessModePersonal);
+            choices.Controls.Add(_accessModeStrict);
+
+            Label note = Note("Personal mode lets your linked devices open files and run commands without questions. Strict mode asks and checks each permission.");
+            note.Name = RemoteControlMyDevices.AccessModeNoteId;
+
+            return Group("exchange/access-mode", "Access mode", choices, note);
+        }
+
+        /// <summary>Keeps the local <c>access-mode</c> radios matched to <see cref="AppConfig.RemoteAccessMode"/>.</summary>
+        internal void RefreshAccessModeState()
+        {
+            bool wasLoading = _loading;
+            _loading = true;
+            try
+            {
+                bool personal = _config.IsPersonalMode;
+                _accessModePersonal.Checked = personal;
+                _accessModeStrict.Checked = !personal;
+            }
+            finally { _loading = wasLoading; }
         }
 
         /// <summary>Every exchange mark of the window: the band's, the About credit's and each account entry's.</summary>
@@ -303,8 +365,18 @@ namespace CyrFlip
                 FlowDirection = FlowDirection.TopDown,
                 WrapContents = false,
                 Margin = new Padding(3, 6, 3, 6),
+                Padding = new Padding(0, 0, 0, 8),
+            };
+            // A hairline closes each account, so no line reads as the next one's.
+            row.Paint += (_, e) =>
+            {
+                ThemePalette palette = ThemeApply.PaletteOf(row) ?? ThemePalette.Light;
+                using var pen = new Pen(palette.Border);
+                e.Graphics.DrawLine(pen, 3, row.Height - 1, row.Width - 3, row.Height - 1);
             };
 
+            // The display name first with the state beside it, the address under it, then the buttons (CYRFLP-0359).
+            (string name, string address) = ExchangeClipboardService.HeadingOf(entry);
             var head = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Margin = Padding.Empty };
             // Each account entry wears the exchange server's mark before its label (EXCHANGE-MARK rule 8 (b), S0079 M4).
             // The state line under it (signed in, sign-in needed, the server lacks a feature) carries none: it sits in
@@ -314,20 +386,16 @@ namespace CyrFlip
             head.Controls.Add(mark);
             head.Controls.Add(new Label
             {
-                Text = ExchangeClipboardService.LabelOf(entry), AutoSize = true, UseMnemonic = false, Font = BoldFont,
+                Text = name, AutoSize = true, UseMnemonic = false, Font = BoldFont,
                 Anchor = AnchorStyles.Left, Margin = new Padding(3, 6, 12, 4),
             });
-            if (entry.OffersSignIn)
-                head.Controls.Add(TrackExchange(Button(t("Sign in again.."), AppGlyphs.Edit, () => ReauthExchangeAccount(entry))));
-            head.Controls.Add(TrackExchange(Button(t("Remove account"), AppGlyphs.Remove, () => RemoveExchangeAccount(entry))));
-            row.Controls.Add(head);
 
             // What the entry stands at, in the words of the contract's table (item CZ), never a bare code.
             string state;
             Color ink = ThemePalette.Light.TextMuted;
             if (entry.NeedsSignIn)
             {
-                state = ExchangeMessages.SignInReason(entry, t).What;
+                state = ExchangeMessages.SignInReason(entry, t, _config.DeclareScheduleCapability).What;
                 ink = ThemePalette.Light.Danger;
             }
             else if (entry.IsGuest)
@@ -343,20 +411,33 @@ namespace CyrFlip
                 state = ExchangeMessages.Describe(ExchangeCodes.ServerNoE2e, ExchangeContext.Send, t).What;
                 ink = ThemePalette.Light.Danger;
             }
-            else if (entry.NeedsReenroll)
+            else if (entry.NeedsReenrollFor(_config.DeclareScheduleCapability))
             {
-                state = ExchangeMessages.SignInReason(entry, t).What;
+                state = ExchangeMessages.SignInReason(entry, t, _config.DeclareScheduleCapability).What;
                 ink = ThemePalette.Light.Warning;
             }
             else
             {
                 state = t("Signed in");
             }
-            row.Controls.Add(new Label
+            head.Controls.Add(new Label
             {
-                Text = state, AutoSize = true, UseMnemonic = false, MaximumSize = new Size(860, 0),
-                ForeColor = ink, Margin = new Padding(3, 0, 3, 2),
+                Text = state, AutoSize = true, UseMnemonic = false, MaximumSize = new Size(560, 0),
+                ForeColor = ink, Anchor = AnchorStyles.Left, Margin = new Padding(3, 6, 3, 4),
             });
+            row.Controls.Add(head);
+            if (address.Length > 0)
+                row.Controls.Add(new Label
+                {
+                    Text = address, AutoSize = true, UseMnemonic = false,
+                    ForeColor = ThemePalette.Light.TextMuted, Margin = new Padding(3, 0, 3, 2),
+                });
+
+            var actions = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Margin = Padding.Empty };
+            if (entry.OffersSignInFor(_config.DeclareScheduleCapability))
+                actions.Controls.Add(TrackExchange(Button(t("Sign in again.."), AppGlyphs.Edit, () => ReauthExchangeAccount(entry))));
+            actions.Controls.Add(TrackExchange(Button(t("Remove account"), AppGlyphs.Remove, () => RemoveExchangeAccount(entry))));
+            row.Controls.Add(actions);
             // Shown only when the server listed "settings" (item EO): a server without it is never sent the frames.
             if (ExchangeSettingsStandardService.Offered(entry))
                 row.Controls.Add(StandardActionsRow(entry, t));
@@ -367,7 +448,8 @@ namespace CyrFlip
         {
             string lang = _uiLanguage.SelectedItem as string ?? _config.UiLanguage;
             ExchangeAccountEntry? added;
-            using (var dlg = new ExchangeAccountDialog(lang, _config.ExchangeClipboardAccounts))
+            using (var dlg = new ExchangeAccountDialog(lang, _config.ExchangeClipboardAccounts,
+                declareSchedule: _config.DeclareScheduleCapability))
             {
                 if (dlg.ShowDialog(this) != DialogResult.OK || dlg.ResultEntry == null) return;
                 added = dlg.ResultEntry;
@@ -384,7 +466,8 @@ namespace CyrFlip
         private void ReauthExchangeAccount(ExchangeAccountEntry entry)
         {
             string lang = _uiLanguage.SelectedItem as string ?? _config.UiLanguage;
-            using (var dlg = new ExchangeAccountDialog(lang, _config.ExchangeClipboardAccounts, entry))
+            using (var dlg = new ExchangeAccountDialog(lang, _config.ExchangeClipboardAccounts, entry,
+                declareSchedule: _config.DeclareScheduleCapability))
             {
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
                 _config.SaveExchangeAccounts();

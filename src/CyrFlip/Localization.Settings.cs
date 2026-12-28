@@ -39,8 +39,8 @@ namespace CyrFlip
                 ru: "Введите слова для поиска: совпадение находится по названию настройки и по её описанию. Enter открывает найденную настройку, Esc закрывает поиск.",
                 uk: "Введіть слова для пошуку: збіг шукається за назвою налаштування та за його описом. Enter відкриває знайдене налаштування, Esc закриває пошук.",
                 de: "Geben Sie die Suchwörter ein: gesucht wird nach dem Namen einer Einstellung und nach ihrer Beschreibung. Enter öffnet die gefundene Einstellung, Esc schließt die Suche.",
-                it: "Digitare le parole da cercare: la corrispondenza viene cercata nel nome dell'impostazione e nella sua descrizione. Invio apre l'impostazione trovata, Esc chiude la ricerca.",
-                es: "Escriba las palabras que busca: la coincidencia se busca en el nombre del ajuste y en su descripción. Intro abre el ajuste encontrado, Esc cierra la búsqueda.",
+                it: "Digita le parole da cercare: la corrispondenza viene cercata nel nome dell'impostazione e nella sua descrizione. Invio apre l'impostazione trovata, Esc chiude la ricerca.",
+                es: "Escribe las palabras que buscas: la coincidencia se busca en el nombre del ajuste y en su descripción. Intro abre el ajuste encontrado, Esc cierra la búsqueda.",
                 fr: "Saisissez les mots à rechercher : la correspondance est cherchée dans le nom du paramètre et dans sa description. Entrée ouvre le paramètre trouvé, Échap ferme la recherche.",
                 pt: "Digite as palavras a procurar: a correspondência é procurada no nome da configuração e na sua descrição. Enter abre a configuração encontrada, Esc fecha a pesquisa.",
                 ar: "اكتب الكلمات المطلوب البحث عنها: يُبحث عن التطابق في اسم الإعداد وفي وصفه. Enter يفتح الإعداد الموجود، وEsc يغلق البحث.",
@@ -76,19 +76,19 @@ namespace CyrFlip
 
             // S0060 M5 (WINDOWS-UI section 3 rule 6): the sentence under a control that is unavailable, saying
             // which switch makes it so and what to do. One template for every master switch of the window.
-            Add("Unavailable while «{0}» is off - turn that switch on first.",
+            Add("Unavailable while \"{0}\" is off - turn that switch on first.",
                 ru: "Недоступно, пока выключен переключатель «{0}» - сначала включите его.",
                 uk: "Недоступно, поки вимкнено перемикач «{0}» - спершу ввімкніть його.",
-                de: "Nicht verfügbar, solange «{0}» ausgeschaltet ist - schalten Sie zuerst diesen Schalter ein.",
+                de: "Nicht verfügbar, solange „{0}“ ausgeschaltet ist - schalten Sie zuerst diesen Schalter ein.",
                 it: "Non disponibile finché «{0}» è disattivato: attiva prima quell'interruttore.",
                 es: "No disponible mientras «{0}» esté desactivado: activa antes ese interruptor.",
                 fr: "Indisponible tant que «{0}» est désactivé : activez d'abord cet interrupteur.",
                 pt: "Indisponível enquanto «{0}» estiver desligado: ligue primeiro esse interruptor.",
                 ar: "غير متاح ما دام «{0}» معطّلًا - فعّل ذلك المفتاح أولًا.",
-                hi: "जब तक «{0}» बंद है, यह उपलब्ध नहीं - पहले वह स्विच चालू करें।",
-                bn: "«{0}» বন্ধ থাকলে এটি পাওয়া যায় না - আগে ওই সুইচটি চালু করুন।",
+                hi: "जब तक “{0}” बंद है, यह उपलब्ध नहीं - पहले वह स्विच चालू करें।",
+                bn: "“{0}” বন্ধ থাকলে এটি পাওয়া যায় না - আগে ওই সুইচটি চালু করুন।",
                 ur: "جب تک «{0}» بند ہے یہ دستیاب نہیں - پہلے وہ سوئچ آن کریں۔",
-                zh: "在《{0}》关闭期间不可用 - 请先打开该开关。");
+                zh: "在“{0}”关闭期间不可用 - 请先打开该开关。");
 
             // The three restore buttons (settings snapshot, keyboard layouts, language shortcuts) are unavailable
             // for the one reason that no earlier state has been saved yet.
@@ -99,12 +99,26 @@ namespace CyrFlip
                 it: "Non c'è ancora nulla da ripristinare: CyrFlip salva lo stato originale subito prima della prima modifica.",
                 es: "Aún no hay nada que restaurar: CyrFlip guarda el estado original justo antes del primer cambio.",
                 fr: "Rien à restaurer pour l'instant : CyrFlip enregistre l'état d'origine juste avant la première modification.",
-                pt: "Ainda não há nada para restaurar: o CyrFlip guarda o estado original logo antes da primeira alteração.",
+                pt: "Ainda não há nada para restaurar: o CyrFlip salva o estado original logo antes da primeira alteração.",
                 ar: "لا يوجد ما يمكن استعادته بعد: يحفظ CyrFlip الحالة الأصلية قبل أول تغيير مباشرة.",
                 hi: "अभी पुनर्स्थापित करने को कुछ नहीं है: CyrFlip पहले बदलाव से ठीक पहले मूल स्थिति सहेजता है।",
                 bn: "এখনও পুনরুদ্ধার করার কিছু নেই: প্রথম পরিবর্তনের ঠিক আগে CyrFlip মূল অবস্থা সংরক্ষণ করে।",
                 ur: "ابھی بحال کرنے کو کچھ نہیں: CyrFlip پہلی تبدیلی سے عین پہلے اصل حالت محفوظ کرتا ہے۔",
                 zh: "暂无可还原的内容：CyrFlip 会在第一次更改之前保存原始状态。");
+
+            Add("Nothing to restore yet: CyrFlip saves the original state just before the first import.",
+                ru: "Восстанавливать пока нечего: исходное состояние CyrFlip сохраняет перед первым импортом.",
+                uk: "Відновлювати поки нічого: початковий стан CyrFlip зберігає перед першим імпортом.",
+                de: "Noch nichts wiederherzustellen: CyrFlip sichert den Ausgangszustand unmittelbar vor dem ersten Import.",
+                it: "Non c'è ancora nulla da ripristinare: CyrFlip salva lo stato originale subito prima della prima importazione.",
+                es: "Aún no hay nada que restaurar: CyrFlip guarda el estado original justo antes de la primera importación.",
+                fr: "Rien à restaurer pour l'instant : CyrFlip enregistre l'état d'origine juste avant le premier import.",
+                pt: "Ainda não há nada para restaurar: o CyrFlip salva o estado original logo antes da primeira importação.",
+                ar: "لا يوجد ما يمكن استعادته بعد: يحفظ CyrFlip الحالة الأصلية قبل أول استيراد مباشرة.",
+                hi: "अभी पुनर्स्थापित करने को कुछ नहीं है: CyrFlip पहले आयात से ठीक पहले मूल स्थिति सहेजता है।",
+                bn: "এখনও পুনরুদ্ধার করার কিছু নেই: প্রথম আমদানির ঠিক আগে CyrFlip মূল অবস্থা সংরক্ষণ করে।",
+                ur: "ابھی بحال کرنے کو کچھ نہیں: CyrFlip پہلی درآمد سے عین پہلے اصل حالت محفوظ کرتا ہے۔",
+                zh: "暂无可还原的内容：CyrFlip 会在第一次导入之前保存原始状态。");
         }
     }
 }

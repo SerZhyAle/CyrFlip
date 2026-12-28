@@ -67,7 +67,7 @@ namespace CyrFlip
             }
             Button restore = Answer(T("Restore"), DialogResult.Yes, AppGlyphs.Confirm, ButtonLook.Affirmative);
             Button notNow = Answer(T("Not now"), DialogResult.Cancel, AppGlyphs.Cancel, ButtonLook.Neutral);
-            Button fresh = Answer(T("No - start fresh"), DialogResult.No, AppGlyphs.Cancel, ButtonLook.Dismissing);
+            Button fresh = Answer(T("No - start fresh"), DialogResult.No, AppGlyphs.Reset, ButtonLook.Dismissing);
             Buttons = new[] { restore, notNow, fresh };
             AcceptButton = notNow; // the safe answer: nothing changes, the question re-asks next start
             CancelButton = notNow;

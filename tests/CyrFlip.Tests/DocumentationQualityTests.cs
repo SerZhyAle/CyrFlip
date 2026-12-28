@@ -74,6 +74,9 @@ namespace CyrFlip.Tests
             var parser = new JavaScriptSerializer();
             var rows = File.ReadAllLines(registryPath).Where(l => !string.IsNullOrWhiteSpace(l))
                 .Select(line => parser.Deserialize<Dictionary<string, object>>(line)).ToArray();
+            // PLAN/ is local-only as a whole: a copy of the tree made without it (a stage run) owes it no rows.
+            if (!Directory.Exists(Path.Combine(Repo, "PLAN")))
+                rows = rows.Where(r => !((string)r["file"]).StartsWith("PLAN/", StringComparison.Ordinal)).ToArray();
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var row in rows)
             {

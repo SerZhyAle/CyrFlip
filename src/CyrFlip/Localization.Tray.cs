@@ -55,6 +55,12 @@ namespace CyrFlip
                 ru: "Выйти", uk: "Вийти", de: "Beenden", it: "Esci", es: "Salir", fr: "Quitter",
                 pt: "Sair", ar: "خروج", hi: "बाहर निकलें", bn: "প্রস্থান করুন", ur: "باہر نکلیں", zh: "退出");
 
+            Add("Hotkeys enabled",
+                ru: "Горячие клавиши включены", uk: "Гарячі клавіші увімкнено", de: "Tastenkürzel aktiviert",
+                it: "Scorciatoie attivate", es: "Atajos activados", fr: "Raccourcis activés",
+                pt: "Atalhos ativados", ar: "الاختصارات مفعّلة", hi: "शॉर्टकट चालू हैं",
+                bn: "শর্টকাট চালু আছে", ur: "شارٹ کٹس فعال ہیں", zh: "快捷键已启用");
+
             // ---- Tooltip fragments (kept short: the shell tooltip is capped at 127 characters) ----
             Add("hotkeys are off",
                 ru: "горячие клавиши выключены", uk: "гарячі клавіші вимкнені", de: "Kürzel sind aus",

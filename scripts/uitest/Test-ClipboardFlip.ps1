@@ -104,8 +104,22 @@ function Check([string]$name, [bool]$ok, [string]$detail) {
 # ---- reflection into the built exe --------------------------------------------------------------
 $exe = Get-CyrFlipExe -Configuration $Configuration
 $asm = [Reflection.Assembly]::LoadFrom($exe)
+# CYRFLP-0595: the net48 build keeps the guard in Sza.ClipboardGuard.dll beside the exe, which
+# Assembly.GetType never searches; load it once so T() below can resolve the moved primitives.
+$guardAsm = $null
+$guardPath = Join-Path (Split-Path $exe -Parent) 'Sza.ClipboardGuard.dll'
+if ((Test-FileDoPaths -Path $guardPath)[$guardPath] -eq 'file') {
+    $guardAsm = [Reflection.Assembly]::LoadFrom($guardPath)
+}
 $bf = [Reflection.BindingFlags]'Public,NonPublic,Static,Instance'
-function T([string]$name) { $asm.GetType("CyrFlip.$name", $true) }
+function T([string]$name) {
+    # CYRFLP-0593: the clipboard primitives moved to the Sza.ClipboardGuard package; the pipeline stays in CyrFlip.
+    $t = $asm.GetType("CyrFlip.$name", $false)
+    if ($null -eq $t) { $t = $asm.GetType("Sza.ClipboardGuard.$name", $false) }
+    if ($null -eq $t -and $null -ne $guardAsm) { $t = $guardAsm.GetType("Sza.ClipboardGuard.$name", $false) }
+    if ($null -eq $t) { throw "Type not found: $name (CyrFlip / Sza.ClipboardGuard)" }
+    $t
+}
 function Call($type, [string]$method, [object[]]$arguments, $target = $null) {
     $m = $type.GetMethods($bf) | Where-Object { $_.Name -eq $method -and $_.GetParameters().Count -eq $arguments.Count } | Select-Object -First 1
     if (-not $m) { throw "No $($type.Name).$method/$($arguments.Count)" }
@@ -128,11 +142,11 @@ $ReceiptType = T 'ClipboardHandler+PasteReceipt'
 
 # The pipeline's diagnostics go to a scratch folder: this check must leave CyrFlip's real logs alone.
 $logFolder = Join-Path ([IO.Path]::GetTempPath()) ("CyrFlip-S0009-" + [Guid]::NewGuid().ToString('N'))
-[void](New-Item -ItemType Directory -Path $logFolder)
+New-FileDoDirectory -Path $logFolder -Permanent
 (T 'DiagnosticLog').GetProperty('OverrideFolder', $bf).SetValue($null, $logFolder)
 
 $CF_UNICODETEXT = [uint32]13; $CF_HDROP = [uint32]15; $CF_LOCALE = [uint32]16
-function FormatId([string]$field) { [uint32]$FormatsType.GetField($field, $bf).GetValue($null) }
+function FormatId([string]$field) { [uint32]$FormatsType.GetProperty($field, $bf).GetValue($null) }
 $ExcludeFromMonitor = FormatId 'ExcludeFromMonitor'
 $CanIncludeInHistory = FormatId 'CanIncludeInHistory'
 $PreferredDropEffect = FormatId 'PreferredDropEffect'
@@ -221,7 +235,7 @@ try {
     Check 'the clipboard owner thread starts' ($null -ne $owner) ''
     if ($null -ne $owner) {
         $allMarks = [Enum]::Parse((T 'TransientMarks'), 'All')
-        $offer = Call $OwnerType 'Offer' @('delayed-probe', [uint32]0x0419, $allMarks) $owner
+        $offer = Call $OwnerType 'Offer' @('delayed-probe', [uint32]0x0419, $allMarks, [IntPtr]::Zero) $owner
         Check 'the offer takes the clipboard' ($null -ne $offer) ''
         if ($null -ne $offer) {
             Check 'the text is announced' ([ClipFlipUi]::IsClipboardFormatAvailable($CF_UNICODETEXT)) ''
@@ -263,7 +277,7 @@ try {
     [ClipFlipUi]::SetSelectedText($edit, 'hello world')
     if (-not (Set-WindowForeground -Handle $target.Handle)) { throw 'Target window never reached the foreground.' }
     $clock = [Diagnostics.Stopwatch]::StartNew()
-    $result = (Call $HandlerType 'FlipCase' @($false) $handler).ToString()
+    $result = (Call $HandlerType 'FlipCase' @($false, $false, [IntPtr]::Zero) $handler).ToString()
     $clock.Stop()
     Start-Sleep -Milliseconds 150
     Check 'the flip reports Flipped' ($result -eq 'Flipped') "result $result"
@@ -283,7 +297,7 @@ try {
     [ClipFlipUi]::SetSelectedText($edit, '')
     if (-not (Set-WindowForeground -Handle $target.Handle)) { throw 'Target window never reached the foreground.' }
     $seq = [CyrFlipUi]::GetClipboardSequenceNumber()
-    $result = (Call $HandlerType 'FlipCase' @($false) $handler).ToString()
+    $result = (Call $HandlerType 'FlipCase' @($false, $false, [IntPtr]::Zero) $handler).ToString()
     Check 'the flip reports NoSelection' ($result -eq 'NoSelection') "result $result"
     Check 'the clipboard was not rewritten' ([CyrFlipUi]::GetClipboardSequenceNumber() -eq $seq) ''
     Check 'a format the backup never carries survives' (Same (Get-ClipBytes $Probe) ([byte[]](1, 2, 3, 4))) ''
@@ -291,7 +305,7 @@ try {
     # ---- 4. A Cut of files stays a move ---------------------------------------------------------
     Write-Host 'A Cut of files through a flip (FP-7):'
     $file = Join-Path $logFolder 'cut-me.txt'
-    Set-Content -Path $file -Value 'x'
+    Write-FileDoText -Path $file -Content ('x' + [Environment]::NewLine)
     $pathBytes = [Text.Encoding]::Unicode.GetBytes($file + "`0`0")
     $dropFiles = New-Object byte[] (20 + $pathBytes.Length)
     [BitConverter]::GetBytes([int]20).CopyTo($dropFiles, 0)   # DROPFILES.pFiles
@@ -304,16 +318,16 @@ try {
 
     [ClipFlipUi]::SetSelectedText($edit, 'hello')
     if (-not (Set-WindowForeground -Handle $target.Handle)) { throw 'Target window never reached the foreground.' }
-    $result = (Call $HandlerType 'FlipCase' @($false) $handler).ToString()
+    $result = (Call $HandlerType 'FlipCase' @($false, $false, [IntPtr]::Zero) $handler).ToString()
     Check 'the flip reports Flipped' ($result -eq 'Flipped') "result $result"
     Check 'the files are back' (Same (Get-ClipBytes $CF_HDROP) $dropFiles) ''
     Check 'Preferred DropEffect is still a move' (Same (Get-ClipBytes $PreferredDropEffect) (Dword 2)) ''
 
     $log = Join-Path $logFolder 'clipboard-flip.log'
-    if (Test-Path $log) {
+    if ((Test-FileDoPaths -Path $log)[$log] -ne 'none') {
         Write-Host ''
         Write-Host 'clipboard-flip.log:' -ForegroundColor DarkGray
-        Get-Content $log | ForEach-Object { Write-Host "  $_" -ForegroundColor DarkGray }
+        (Read-FileDoFiles -Path $log -As ContentLines -Encoding ([Text.Encoding]::Default))[$log] | ForEach-Object { Write-Host "  $_" -ForegroundColor DarkGray }
     }
 }
 finally {
@@ -330,7 +344,7 @@ finally {
     Write-Host ''
     if ($handedBack) { Write-Host 'Your clipboard has been handed back.' }
     else { Write-Host 'Your clipboard could NOT be handed back - its previous content is in Win+V and in CyrFlip''s history.' -ForegroundColor Red }
-    if ($target) { Stop-Process -Id $target.Process.Id -Force -ErrorAction SilentlyContinue }
+    if ($target) { Stop-FileDoChild $target.Process }
     try { [void]$OwnerType.GetMethod('ShutdownShared', $bf).Invoke($null, @()) } catch { }
     Remove-FileDoItem -Path $logFolder -Permanent -IgnoreErrors
 }

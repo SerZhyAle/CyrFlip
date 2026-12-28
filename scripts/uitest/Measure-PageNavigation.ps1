@@ -35,9 +35,10 @@ Write-CheckSubject 'Measure-PageNavigation'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $project = Join-Path $repo 'tests/CyrFlip.Tests/CyrFlip.Tests.csproj'
 $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)   # the test host runs elsewhere: a relative path would land beside it
-New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
+New-FileDoDirectory -Path $OutputDirectory -Permanent
 $csv = Join-Path $OutputDirectory 'raw-samples.csv'
-foreach ($f in @($csv, "$csv.meta")) { if (Test-Path -LiteralPath $f) { Remove-FileDoItem -Path $f -Permanent } }
+$seen = Test-FileDoPaths -Path @($csv, "$csv.meta")
+foreach ($f in @($csv, "$csv.meta")) { if ($seen[$f] -ne 'none') { Remove-FileDoItem -Path $f -Permanent } }
 
 if (-not (Assert-Tool -Name 'dotnet')) { Complete-Check }
 
@@ -65,7 +66,8 @@ try {
     Remove-Item Env:CYRFLIP_SWEEP, Env:CYRFLIP_NAV_OUT, Env:CYRFLIP_NAV_CYCLES, Env:CYRFLIP_NAV_RUN -ErrorAction SilentlyContinue
 }
 
-if (-not (Test-Path -LiteralPath $csv)) { Add-CheckFinding -Severity notverified -Name 'samples' -Reason 'No samples were written.'; Complete-Check }
+$seen = Test-FileDoPaths -Path @($csv, "$csv.meta")
+if ($seen[$csv] -eq 'none') { Add-CheckFinding -Severity notverified -Name 'samples' -Reason 'No samples were written.'; Complete-Check }
 
 function Get-NearestRank([double[]]$values, [double]$percentile) {
     $sorted = @($values | Sort-Object)
@@ -74,9 +76,9 @@ function Get-NearestRank([double[]]$values, [double]$percentile) {
     return $sorted[[Math]::Min($sorted.Count, [Math]::Max(1, $rank)) - 1]
 }
 
-$rows = Import-Csv -LiteralPath $csv -Header run, destination, kind, ms
+$rows = (Read-FileDoFiles -Path $csv -As ContentLines)[$csv] | ConvertFrom-Csv -Header run, destination, kind, ms
 foreach ($row in $rows) { $row.ms = [double]::Parse($row.ms, [Globalization.CultureInfo]::InvariantCulture) }
-$meta = if (Test-Path -LiteralPath "$csv.meta") { Get-Content -LiteralPath "$csv.meta" } else { @() }
+$meta = if ($seen["$csv.meta"] -ne 'none') { (Read-FileDoFiles -Path "$csv.meta" -As ContentLines)["$csv.meta"] } else { @() }
 
 $report = [System.Collections.Generic.List[string]]::new()
 $report.Add('# Page navigation timing (S0076 M4)')
@@ -120,7 +122,7 @@ foreach ($group in ($rows | Group-Object destination | Sort-Object Name)) {
 }
 
 $reportPath = Join-Path $OutputDirectory 'report.md'
-Set-Content -LiteralPath $reportPath -Value $report -Encoding UTF8
+Write-FileDoText -Path $reportPath -Content (@($report | ForEach-Object { [string]$_ + [Environment]::NewLine }) -join '') -Bom:($PSVersionTable.PSVersion.Major -lt 6)
 Write-Host "Report: $reportPath"
 Write-Host "Raw samples: $csv"
 Complete-Check

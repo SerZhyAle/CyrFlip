@@ -35,7 +35,7 @@
   <link rel="alternate" hreflang="zh" href="https://serzhyale.github.io/CyrFlip/zh/trust.html">
   <link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/CyrFlip/trust.html">
   <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://serzhyale.github.io/CyrFlip/#website","url":"https://serzhyale.github.io/CyrFlip/","name":"CyrFlip"},{"@type":"WebPage","@id":"https://serzhyale.github.io/CyrFlip/de/trust.html#page","headline":"CyrFlip - Warum Windows oder ein Virenschutz warnen kann","url":"https://serzhyale.github.io/CyrFlip/de/trust.html","description":"Was die SmartScreen- oder Virenschutz-Warnung vor CyrFlip bedeutet, warum sie erscheint, was Sie anklicken und was CyrFlip nie tut.","inLanguage":"de","isPartOf":{"@id":"https://serzhyale.github.io/CyrFlip/#website"},"about":{"@type":"SoftwareApplication","name":"CyrFlip","operatingSystem":"Windows"}}]}</script>
-  <meta name="source-sha256" content="0caac4854b40308dc31f3192edacdb27b840cffc308fa0494358d7ea148af511">
+  <meta name="source-sha256" content="8032f2ef4fea5904189aff1881758ccf27bf7a0a37cda13ee8c049d4dcbf4ed8">
   <!-- /doc-quality metadata -->
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#0a0f0a" />
@@ -112,6 +112,14 @@
       simuliert <kbd>Strg</kbd>+<kbd>C</kbd> und <kbd>Strg</kbd>+<kbd>V</kbd>, er liest die Zwischenablage
       und kann den System-Textcursor ersetzen. Das Programm direkt aus einem temporären Ordner zu starten
       (aus dem ZIP heraus oder aus <code>%TEMP%</code>) fügt ein weiteres Reputationsmerkmal hinzu.</p>
+      <p>Das 64-Bit-Paket von CyrFlip enthält außerdem <code>filedo\filedo.exe</code> - den
+      eigenen Open-Source-Dateihelfer FileDO desselben Autors, privat für CyrFlip (wird weder zu
+      <code>PATH</code> noch zum Startmenü hinzugefügt und stellt keine Netzwerkverbindungen her),
+      für größere Dateiaktionen wie das Packen des Protokollarchivs, die Migration des Datenordners,
+      Einstellungssicherungen und optionale geplante Vorgänge. In der GitHub-ZIP- und winget-Version ist
+      die Datei wie <code>CyrFlip.exe</code> unsigniert; in der Microsoft-Store-Version signiert Microsoft
+      das gesamte Paket. Falls ein Antivirusprogramm sie entfernt oder blockiert, nutzt CyrFlip seinen
+      eigenen eingebauten Dateicode.</p>
       <p>Die Warnung tut ihre Arbeit bei einer Datei, die sie nicht kennt. Mit den Fakten unten können Sie die
       Datei selbst beurteilen.</p>
 

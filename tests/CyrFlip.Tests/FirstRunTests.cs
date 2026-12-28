@@ -24,6 +24,14 @@ namespace CyrFlip.Tests
         public void MarkerIncludesExplicitReplayOverride(bool first, bool shown, bool expected)
             => Assert.Equal(expected, FirstRun.ShouldShow(first, shown));
 
+        [Theory]
+        [InlineData(true, true, false)]
+        [InlineData(true, false, true)]
+        [InlineData(false, true, false)]
+        [InlineData(false, false, false)]
+        public void RestoredBackupSkipsFirstRunTour(bool shouldShowWelcome, bool backupRestored, bool expected)
+            => Assert.Equal(expected, FirstRun.ShouldShowAfterRestoreOffer(shouldShowWelcome, backupRestored));
+
         [Fact]
         public void NewProfileAndMarkerRoundTrip()
         {

@@ -161,6 +161,17 @@ namespace CyrFlip.Tests
         }
 
         [Fact]
+        public void TheScheduleGlyphMergedFromThreePathsKeepsItsOverlapFilled()
+        {
+            // app.schedule is three <path> elements in the catalog: the tick lies over the clock's ring.
+            using Bitmap? bitmap = GlyphRenderer.Render("app.schedule", 240, Color.Black);
+            Assert.NotNull(bitmap);
+            Assert.Equal(255, bitmap!.GetPixel(190, 165).A);   // tick over ring
+            Assert.Equal(255, bitmap.GetPixel(113, 80).A);     // the hand
+            Assert.Equal(0, bitmap.GetPixel(80, 115).A);       // the face stays hollow
+        }
+
+        [Fact]
         public void ATransformIsAppliedToTheWholePath()
         {
             // translate(12 12) scale(0.5 0.5) translate(-12 -12) of a 24-square: a 12-square centred on (12,12).

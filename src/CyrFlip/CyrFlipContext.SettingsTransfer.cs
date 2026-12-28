@@ -13,7 +13,7 @@ namespace CyrFlip
         private bool _applyingSettings;
         /// <summary>The import turned the launcher switch (S0072 6.2): the apply runs the hand-flip path once.</summary>
         private bool _launcherFlipPending;
-        private bool _backupOfferDeferred;
+        private bool _backupOfferPending;
         private void TransferSettings(string operation)
         {
             string language = _config.UiLanguage;
@@ -120,20 +120,19 @@ namespace CyrFlip
         private string[] ScenariosAsXml() => _launcherStore.ReadDocuments();
 
         /// <summary>
-        /// The startup restore offer (S0072 section 4). Asked only on a fresh profile - the registry key
-        /// absent at load, or the question already open from the previous start - and only when a
-        /// readable backup sits in Documents; a profile that declined is never asked again, and a
-        /// profile that never opened the question is never asked at all. The writer stays silent until
-        /// this settles, so the offered backup is never evicted from keep-last-3.
+        /// The startup restore offer (S0072 section 4, CYRFLP-0310). Runs before the first-run welcome
+        /// tour so restoring never overwrites choices just made in the tour. Asked only on a fresh
+        /// profile - the registry key absent at load, or the question already open from the previous
+        /// start - and only when a readable backup sits in Documents; a profile that declined is never
+        /// asked again, and a profile that never opened the question is never asked at all. The writer
+        /// stays silent until this settles, so the offered backup is never evicted from keep-last-3.
+        /// Returns <c>true</c> only when the user chose Restore and the import committed.
         /// </summary>
-        private void OfferBackupRestore()
+        private bool OfferBackupRestore()
         {
-            if (_backup == null || _disposed) return;
-            // ShowDialog pumps posted callbacks while the tour is still open. Post order alone
-            // cannot guarantee that the user answers the tour before seeing the restore question.
-            if (_welcomePending || _welcome != null) { _backupOfferDeferred = true; return; }
             try
             {
+                if (_backup == null || _disposed) return false;
                 bool pending = _config.IsFirstRun || _config.BackupOfferOpen;
                 bool declined = !string.IsNullOrEmpty(_config.BackupRestoreDeclined);
                 string? backup = pending && !declined ? _backup.NewestReadable() : null;
@@ -141,7 +140,7 @@ namespace CyrFlip
                 {
                     if (_config.BackupOfferOpen) { _config.BackupOfferOpen = false; _config.Save(); } // the backup it asked about is gone
                     _backup.QuestionSettled = true;
-                    return;
+                    return false;
                 }
                 _config.BackupOfferOpen = true;
                 _config.Save();
@@ -151,10 +150,11 @@ namespace CyrFlip
                     answer = dialog.ShowDialog(DialogOwner());
                 if (answer == DialogResult.Yes)
                 {
-                    if (!ImportDocument(backup)) return; // cancelled or failed: keep the backup protected
+                    if (!ImportDocument(backup)) return false; // cancelled or failed: keep the backup protected
                     _config.BackupOfferOpen = false;
                     _config.Save();
                     _backup.QuestionSettled = true;
+                    return true;
                 }
                 else if (answer == DialogResult.No)
                 {
@@ -166,11 +166,17 @@ namespace CyrFlip
                     _backup.QuestionSettled = true;
                 }
                 // "Not now": the marker stays, the writer stays silent, the question re-asks next start.
+                return false;
             }
             catch (Exception ex)
             {
                 DiagnosticLog.Append(DiagnosticLog.Path("settings-file.log"), "backup offer failed " + ex.GetType().Name);
                 // Keep the writer gated: a failed offer must never overwrite the recovery file.
+                return false;
+            }
+            finally
+            {
+                _backupOfferPending = false;
             }
         }
 
@@ -214,7 +220,7 @@ namespace CyrFlip
             _hook.UpdateQuickNotesHotkey(_quickNotesHotkey); _hook.UpdateScreenshotHotkey(_screenshotHotkey);
             _hook.UpdateTextMenuHotkey(ParsedTextMenuHotkey());
             _hook.UpdateEnabled(_config.EnableHotkeys); _hook.UpdateCaseEnabled(_config.EnableCaseHotkey);
-            _hook.UpdateHistoryEnabled(_config.EnableHistoryHotkey); _hook.UpdateDeferInRemoteClient(_config.DeferToRemoteDesktop);
+            _hook.UpdateHistoryEnabled(HistoryChordLive); _hook.UpdateDeferInRemoteClient(_config.DeferToRemoteDesktop);
             _hook.UpdateQuickNotesEnabled(QuickNotesChordLive); _hook.UpdateScreenshotEnabled(ScreenshotChordLive);
             _screenshotFullHotkey = ParsedScreenshotFullHotkey(); _hook.UpdateScreenshotFullHotkey(_screenshotFullHotkey);
             _hook.UpdateScreenshotAnnotateAreaHotkey(ParsedScreenshotAnnotateAreaHotkey());
@@ -226,6 +232,7 @@ namespace CyrFlip
             _hook.UpdateScreenshotFullAnnotateEnabled(ScreenshotFullAnnotateChordLive);
             _hook.UpdateTextMenuEnabled(TextMenuChordLive); _hook.UpdateConversionProfiles(_config.LayoutConversionProfiles);
             BindTranslationHotkeys(); _translateWasOn = _config.EnableTranslate;
+            _historyChordWasLive = HistoryChordLive;
             _textMenuChordWasLive = TextMenuChordLive; _screenshotChordWasLive = ScreenshotChordLive; _quickNotesChordWasLive = QuickNotesChordLive;
             _screenshotFullChordWasLive = ScreenshotFullChordLive;
             _screenshotAnnotateAreaChordWasLive = ScreenshotAnnotateAreaChordLive;
@@ -236,6 +243,7 @@ namespace CyrFlip
             _caretOverlay.SetLayout(_config.EnableCaretOverlay ? _currentLayout : "", _currentKlid, _capsOn);
             if (_config.EnableCursorChange) _layoutCursor.Apply(_currentLayout, _currentKlid, _capsOn); else _layoutCursor.Restore();
             _clipboardHistory.SetEnabled(_config.EnableClipboardHistory); _clipboardHistory.SetPaused(_config.PauseClipboardHistory);
+            _showHistoryItem.Visible = _config.EnableClipboardHistory;
             _historyPauseItem.Enabled = _config.EnableClipboardHistory; _clipboardHistoryWindow.ApplyOpacity();
             bool startup = _config.ShowClipboardHistoryOnStartup;
             SetHistoryStartup(_config.EnableClipboardHistory && startup);

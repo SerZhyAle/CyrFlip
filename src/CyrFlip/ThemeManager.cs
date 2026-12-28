@@ -508,6 +508,7 @@ namespace CyrFlip
                 suggested = Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom);
             }
             bool wasNormal = WindowState == FormWindowState.Normal;
+            OnDpiChanging(oldDpi, newDpi);
             // The framework's own pass is skipped on purpose: in a process that is not per-monitor aware
             // it re-reads GetDpiForWindow - the system DPI - into every child, overwriting this update
             // asynchronously (found by the test gate). This form owns the whole story instead.
@@ -528,6 +529,11 @@ namespace CyrFlip
         }
 
         internal void RaiseDpiChanged(int oldDpi, int newDpi) => OnDpiChanged(oldDpi, newDpi);
+
+        internal void RaiseDpiChanging(int oldDpi, int newDpi) => OnDpiChanging(oldDpi, newDpi);
+
+        /// <summary>Before the suggested rectangle is applied: a window releases the pixel limits that would refuse it.</summary>
+        protected virtual void OnDpiChanging(int oldDpi, int newDpi) { }
 
         /// <summary>The window moved to a monitor of another DPI; re-derive whatever is measured in pixels.</summary>
         protected virtual void OnDpiChanged(int oldDpi, int newDpi) { }
@@ -578,13 +584,25 @@ namespace CyrFlip
             if (font != null && !_profileRetired.Contains(font)) _profileRetired.Add(font);
         }
 
+        private float _monitorFontScale = 1f;
+
+        /// <summary>This window's monitor DPI over the DPI point-sized fonts are rendered at; 1 until a window asks for it.</summary>
+        protected float MonitorFontScale => _monitorFontScale;
+
+        /// <summary>For a window that follows its monitor's scale (CYRFLP-0525): composed on top of the size profile.</summary>
+        protected void SetMonitorFontScale(float scale)
+        {
+            _monitorFontScale = scale;
+            ApplyProfileFont(UiMetrics.For(this), adoptAssigned: true);
+        }
+
         private void ApplyProfileFont(UiMetrics metrics, bool adoptAssigned)
         {
             // A font the window assigned itself since the last pass is its new base, not something to scale away.
             if (_profileBase == null || (adoptAssigned && !ReferenceEquals(Font, _profileFont) && !ReferenceEquals(Font, _profileBase)))
                 _profileBase = Font;
             Font baseFont = _profileBase;
-            float points = UiProfiles.FontPoints(baseFont.SizeInPoints, metrics);
+            float points = UiProfiles.FontPoints(baseFont.SizeInPoints, metrics) * _monitorFontScale;
             if (Math.Abs(points - baseFont.SizeInPoints) <= 0.01f)
             {
                 if (!ReferenceEquals(Font, baseFont)) Font = baseFont;

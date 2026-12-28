@@ -16,27 +16,75 @@ namespace CyrFlip.Modern.Host
     /// </summary>
     internal static class KitBootstrap
     {
+        internal const string ScheduledHistoryWindowId = "scheduled-history";
+
+        private static readonly object Gate = new object();
         private static CyrFlipKitHost? _host;
         private static KitCatalog? _catalog;
+        private static Func<WindowSpec?>? _scheduledJournalSpec;
 
         internal static CyrFlipKitHost Host => _host ?? Ensure();
+
+        internal static CyrFlipKitHost? CurrentHost => _host;
+
+        internal static void SetScheduledJournalProvider(Func<WindowSpec?>? provider)
+        {
+            lock (Gate) _scheduledJournalSpec = provider;
+        }
 
         internal static CyrFlipKitHost Ensure(AppConfig? config = null, string? language = null)
         {
             string? resolved = !string.IsNullOrWhiteSpace(language) ? language : config?.UiLanguage;
-            if (_host == null)
+            CyrFlipKitHost host;
+            bool created = false;
+            // KitApp takes one host/catalog pair per process and refuses every other one for good, so two
+            // threads making their first call together must not each build a pair (CYRFLP-0414).
+            lock (Gate)
             {
-                _host = new CyrFlipKitHost(resolved);
-                _catalog = new KitCatalog("cyrflip", Array.Empty<WindowSpec>(), Array.Empty<DialogScene>());
-                KitApp.Ensure(_host, _catalog);
+                if (_host == null)
+                {
+                    _catalog = new KitCatalog("cyrflip", new[] { CreateScheduledHistoryCatalogSpec() }, Array.Empty<DialogScene>());
+                    _host = new CyrFlipKitHost(resolved);
+                    Sza.UiKit.Dialogs.KitDialogs.QrProvider = QrCodeWpfRenderer.RenderText;
+                    created = true;
+                }
+                host = _host;
+                KitApp.Ensure(host, _catalog!);
             }
-            else
+            if (!created && !string.IsNullOrWhiteSpace(resolved))
+                host.SetLanguage(resolved!);
+            return host;
+        }
+
+        private static WindowSpec CreateScheduledHistoryCatalogSpec()
+        {
+            // Sza.ScheduledKit's Manager header History button calls IPageSession.OpenWindow("scheduled-history", "scheduled-history"),
+            // which resolves through KitApp.Catalog (CYRFLP-0440). Title and Tree delegate lazily to the live session so
+            // KitBootstrap holds no session while the worker is off and stays valid across off/on worker restarts.
+            return new WindowSpec(
+                id: ScheduledHistoryWindowId,
+                title: () => LiveScheduledJournalSpec()?.Title?.Invoke() ?? "",
+                tree: () => LiveScheduledJournalSpec()?.Tree?.Invoke() ?? new NavTree { Sections = Array.Empty<NavSection>() })
             {
-                KitApp.Ensure(_host, _catalog!);
-                if (!string.IsNullOrWhiteSpace(resolved))
-                    _host.SetLanguage(resolved!);
-            }
-            return _host;
+                Kind = WindowKind.SinglePage,
+                Modal = false,
+                DefaultWidth = 1000,
+                DefaultHeight = 640,
+                MinWidth = 860,
+                MinHeight = 420,
+                PlacementKey = "ScheduledJournalBounds",
+                ContextKey = "ScheduledJournalContext",
+                HelpSurface = "scheduled-manager",
+                Searchable = false,
+                FirstPage = ScheduledHistoryWindowId,
+            };
+        }
+
+        private static WindowSpec? LiveScheduledJournalSpec()
+        {
+            Func<WindowSpec?>? provider;
+            lock (Gate) provider = _scheduledJournalSpec;
+            return provider?.Invoke();
         }
 
         internal static void NotifyThemeChanged() => _host?.NotifyThemeChanged();

@@ -45,18 +45,16 @@ $names = @(
 
 function Read-Settings {
     $snapshot = [ordered]@{}
-    if (-not (Test-Path $key)) { return $snapshot }
-    $item = Get-Item $key
+    $values = Get-FileDoRegistryValues -Key $key
+    if ($null -eq $values) { return $snapshot }
     foreach ($name in $names) {
-        if ($item.GetValueNames() -contains $name) {
-            $snapshot[$name] = @{ Kind = [string]$item.GetValueKind($name); Value = $item.GetValue($name) }
-        }
+        if ($values.ContainsKey($name)) { $snapshot[$name] = @{ Kind = [string]$values[$name].Kind; Value = $values[$name].Value } }
     }
     $snapshot
 }
 
 function Write-Settings($snapshot) {
-    if (-not (Test-Path $key)) { New-Item -Path $key -Force | Out-Null }
+    if (-not (Test-FileDoRegistryKey $key)) { New-Item -Path $key -Force | Out-Null }
     foreach ($name in $names) {
         if ($snapshot.Contains($name)) {
             New-ItemProperty -Path $key -Name $name -Value $snapshot[$name].Value -PropertyType $snapshot[$name].Kind -Force | Out-Null
@@ -65,18 +63,19 @@ function Write-Settings($snapshot) {
     }
 }
 
-if (-not (Test-Path (Get-CyrFlipExe -Configuration $Configuration))) {
+$builtExe = Get-CyrFlipExe -Configuration $Configuration
+if ((Test-FileDoPaths -Path $builtExe)[$builtExe] -eq 'none') {
     Add-CheckFinding -Severity notverified -Name 'exe-missing' -Reason "No $Configuration build of CyrFlip.exe - build it first."
     Complete-Check
 }
 
 # 1 + 2: the backup, written and read back before anything is touched.
-New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+New-FileDoDirectory -Path $OutDir -Permanent
 $backupPath = Join-Path $OutDir ('backup-' + (Get-Date -Format 'yyMMdd_HHmmss') + '.json')
 $before = Read-Settings
 try {
-    ($before | ConvertTo-Json -Depth 4) | Set-Content -Path $backupPath -Encoding UTF8
-    $readBack = Get-Content -Path $backupPath -Raw | ConvertFrom-Json
+    Write-FileDoText -Path $backupPath -Content (($before | ConvertTo-Json -Depth 4) + [Environment]::NewLine) -Bom:($PSVersionTable.PSEdition -eq 'Desktop')
+    $readBack = (Read-FileDoFiles -Path $backupPath -As Raw -Encoding ([Text.Encoding]::Default))[$backupPath] | ConvertFrom-Json
     if (@($readBack.PSObject.Properties).Count -ne $before.Count) { throw 'the backup does not hold every value' }
 }
 catch {
@@ -103,7 +102,7 @@ try {
     #   case flip  -> a chord of the user's own and its switch ON            (differs from the shipped chord)
     #   history    -> its shipped chord with the switch OFF                  (a switch-only difference)
     #   notes      -> module off (default) with the chord kept               ("module is off", a link)
-    New-Item -Path $key -Force | Out-Null
+    if (-not (Test-FileDoRegistryKey $key)) { New-Item -Path $key -Force | Out-Null }   # -Force on an existing key deletes every value and subkey in it
     Set-ItemProperty -Path $key -Name 'EnableHotkeys' -Value 1 -Type DWord
     Set-ItemProperty -Path $key -Name 'CaseHotkey' -Value 'Ctrl+Alt+Z' -Type String
     Set-ItemProperty -Path $key -Name 'EnableCaseHotkey' -Value 1 -Type DWord

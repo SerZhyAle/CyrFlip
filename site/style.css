@@ -1,4 +1,4 @@
-/* CyrFlip docs - built on the shared SZA Web Kit (Pine + Gold, PAGE-STYLE 3.16)
+/* CyrFlip docs - built on the shared SZA Web Kit (Pine + Gold, PAGE-STYLE 3.19)
    plus the additive Sza.UiKit.Web 0.1.0 layer.
    HTML pages link assets/sza-kit.css and assets/uikit/{tokens,glyphs,sza-uikit}.css before this file.
    This file keeps only CyrFlip-specific layout, local @font-face rules, and legacy guide helpers. */
@@ -145,7 +145,7 @@ html[data-theme="light"] .langbar a { background: rgba(16, 40, 20, .05); }
 .guide-shot figcaption { margin-top: .5rem; font-size: .9rem; opacity: .8; }
 
 /* S0052 / CYRFLP-0163: CyrFlip-specific page edges, keyboard entry and guide helpers
-   over PAGE-STYLE 3.16 sza-kit.css and Sza.UiKit.Web 0.1.0. */
+   over PAGE-STYLE 3.19 sza-kit.css and Sza.UiKit.Web 0.1.0. */
 .site-header > .container { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; width: 100%; padding-inline: 0; }
 .site-header a.brand { display: inline-flex; align-items: center; min-height: 44px; }
 .site-header .cta { margin-inline-start: auto; }

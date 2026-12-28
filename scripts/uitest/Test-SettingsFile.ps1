@@ -21,31 +21,30 @@ if (-not $ExePath) { $ExePath = Get-CyrFlipExe -Configuration Debug }
 $ExePath = (Resolve-Path -LiteralPath $ExePath).Path
 $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
 $OutputDirectory = Join-Path $OutputDirectory (Get-Date -Format 'yyyyMMdd-HHmmss')
-[void][IO.Directory]::CreateDirectory($OutputDirectory)
+New-FileDoDirectory -Path $OutputDirectory -Permanent
 $assembly = [Reflection.Assembly]::LoadFrom($ExePath)
 $translate = $assembly.GetType('CyrFlip.Localization').GetMethod('Translate')
 $language = 'English'
 function T([string]$source) { $translate.Invoke($null, @($script:language,$source)) }
 $profilePath = 'Software\CyrFlip'
-$key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($profilePath)
-$original = @{}
-if ($key) {
-    try { foreach ($name in $key.GetValueNames()) { $original[$name] = @{ Value=$key.GetValue($name); Kind=$key.GetValueKind($name) } } }
-    finally { $key.Dispose() }
-}
+$original = Get-FileDoRegistryValues -Key "HKCU\$profilePath"
+if ($null -eq $original) { $original = @{} }
 $original | Export-Clixml -LiteralPath (Join-Path $OutputDirectory 'original-registry.xml')
 $previousApps = @(Get-FileDoProcesses -Name @('CyrFlip') | ForEach-Object { $_.path } | Where-Object { $_ } | Select-Object -Unique)
 $runPath = 'Software\Microsoft\Windows\CurrentVersion\Run'
-$run = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($runPath)
-$runValue = if ($run) { $run.GetValue('CyrFlip') } else { $null }
-$runKind = if ($null -ne $runValue) { $run.GetValueKind('CyrFlip') } else { [Microsoft.Win32.RegistryValueKind]::String }
-if ($run) { $run.Dispose() }
+$runEntry = Get-FileDoRegistryValues -Key "HKCU\$runPath" -Name 'CyrFlip'
+$runValue = if ($runEntry) { $runEntry['CyrFlip'].Value } else { $null }
+$runKind = if ($runEntry) { $runEntry['CyrFlip'].Kind } else { [Microsoft.Win32.RegistryValueKind]::String }
 $links = @()
-foreach ($place in @('Programs','DesktopDirectory')) {
-    $path = Join-Path ([Environment]::GetFolderPath($place)) 'CyrFlip.lnk'
+$linkPlaces = @('Programs','DesktopDirectory')
+$linkPaths = @($linkPlaces | ForEach-Object { Join-Path ([Environment]::GetFolderPath($_)) 'CyrFlip.lnk' })
+$linkState = Test-FileDoPaths -Path $linkPaths
+for ($i = 0; $i -lt $linkPlaces.Count; $i++) {
+    $place = $linkPlaces[$i]
+    $path = $linkPaths[$i]
     $saved = Join-Path $OutputDirectory ($place+'.lnk')
-    $exists = Test-Path -LiteralPath $path
-    if ($exists) { Copy-FileDoItem -Source $path -Destination $saved -Replace }
+    $exists = $linkState[$path] -ne 'none'
+    if ($exists) { Copy-FileDoItem -Source $path -Destination $saved -Replace -Permanent }
     $links += @{ Path=$path; Saved=$saved; Exists=$exists }
 }
 function Stop-Subject {
@@ -57,11 +56,11 @@ function Stop-Subject {
 $dataFolder = $assembly.GetType('CyrFlip.DataFolder').GetField('Current',[Reflection.BindingFlags]'Static,Public,NonPublic').GetValue($null)
 $snapshotFolder = [IO.Path]::GetFullPath((Join-Path $dataFolder 'backups'))
 $snapshotSaved = Join-Path $OutputDirectory 'undo-original'
-[void][IO.Directory]::CreateDirectory($snapshotSaved)
+New-FileDoDirectory -Path $snapshotSaved -Permanent
 $originalSnapshots = @()
-if (Test-Path -LiteralPath $snapshotFolder) {
-    $originalSnapshots = @(Get-ChildItem -LiteralPath $snapshotFolder -Filter '*settings-before-import-*.json' -File)
-    foreach ($file in $originalSnapshots) { Copy-FileDoItem -Source $file.FullName -Destination (Join-Path $snapshotSaved $file.Name) }
+if ((Test-FileDoPaths -Path $snapshotFolder)[$snapshotFolder] -ne 'none') {
+    $originalSnapshots = @(Get-FileDoList -Path $snapshotFolder -Name '*settings-before-import-*.json' -Type file)
+    foreach ($file in $originalSnapshots) { Copy-FileDoItem -Source $file.fullPath -Destination (Join-Path $snapshotSaved $file.name) -Permanent }
 }
 function Root($window) { [Windows.Automation.AutomationElement]::FromHandle($window.Handle) }
 function Named($window,[string]$caption) {
@@ -87,7 +86,7 @@ function Wait-Window([string]$caption) {
     throw "Window missing: $caption"
 }
 function Open-Settings {
-    $script:language = if ($original.ContainsKey('UiLanguage')) { [string](Get-ItemPropertyValue 'HKCU:\Software\CyrFlip' -Name UiLanguage) } else { 'English' }
+    $script:language = if ($original.ContainsKey('UiLanguage')) { [string](Get-FileDoRegistryValue 'HKCU:\Software\CyrFlip' UiLanguage) } else { 'English' }
     $subject = Start-Process -FilePath $ExePath -ArgumentList '/launcher-settings' -WindowStyle Hidden -PassThru
     $deadline = (Get-Date).AddSeconds(12)
     do {
@@ -137,8 +136,8 @@ function Export-Settings($settings,[string]$path) {
     File-Command $settings 'Export settings...' $path
     $result = Wait-Window 'CyrFlip'
     Click $result 'OK'
-    if (-not (Test-Path -LiteralPath $path)) { throw 'CyrFlip export failed. Refusing to change settings.' }
-    $json = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ((Test-FileDoPaths -Path $path)[$path] -eq 'none') { throw 'CyrFlip export failed. Refusing to change settings.' }
+    $json = (Read-FileDoFiles -Path $path -As Raw)[$path] | ConvertFrom-Json
     if ($json.format -ne 'CyrFlip Settings' -or $json.schemaVersion -ne 2) { throw 'Export is not a settings file.' }
     return $json
 }
@@ -196,7 +195,7 @@ try {
     $beforeImport = Export-Settings $settings (Join-Path $OutputDirectory 'settings-scrambled.json')
     Import-Settings $settings $desiredPath
     foreach ($name in $desired.Keys) {
-        $actual = Get-ItemPropertyValue 'HKCU:\Software\CyrFlip' -Name $name
+        $actual = Get-FileDoRegistryValue 'HKCU:\Software\CyrFlip' $name
         if ($actual -cne $desired[$name]) { throw "Registry did not import: $name" }
     }
     $live = Export-Settings $settings (Join-Path $OutputDirectory 'settings-live.json')
@@ -235,17 +234,19 @@ try {
     $run = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($runPath)
     try { if ($null -eq $runValue) { $run.DeleteValue('CyrFlip',$false) } else { $run.SetValue('CyrFlip',$runValue,$runKind) } }
     finally { $run.Dispose() }
+    $cleanupPaths = @($snapshotFolder) + @($links | Where-Object { -not $_.Exists } | ForEach-Object { $_.Path })
+    $cleanupState = Test-FileDoPaths -Path $cleanupPaths
     foreach ($link in $links) {
         if ($link.Exists) { Copy-FileDoItem -Source $link.Saved -Destination $link.Path -Replace }
-        elseif (Test-Path -LiteralPath $link.Path) { Remove-FileDoItem -Path $link.Path -Permanent }
+        elseif ($cleanupState[$link.Path] -ne 'none') { Remove-FileDoItem -Path $link.Path -Permanent }
     }
-    if (Test-Path -LiteralPath $snapshotFolder) {
-        foreach ($file in @(Get-ChildItem -LiteralPath $snapshotFolder -Filter '*settings-before-import-*.json' -File)) {
-            if ([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($file.FullName)) -ne $snapshotFolder) { throw 'Snapshot restore escaped its folder.' }
-            Remove-FileDoItem -Path $file.FullName -Permanent
+    if ($cleanupState[$snapshotFolder] -ne 'none') {
+        foreach ($file in @(Get-FileDoList -Path $snapshotFolder -Name '*settings-before-import-*.json' -Type file)) {
+            if ([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($file.fullPath)) -ne $snapshotFolder) { throw 'Snapshot restore escaped its folder.' }
+            Remove-FileDoItem -Path $file.fullPath -Permanent
         }
     }
-    foreach ($file in $originalSnapshots) { Copy-FileDoItem -Source (Join-Path $snapshotSaved $file.Name) -Destination (Join-Path $snapshotFolder $file.Name) -Replace }
+    foreach ($file in $originalSnapshots) { Copy-FileDoItem -Source (Join-Path $snapshotSaved $file.name) -Destination (Join-Path $snapshotFolder $file.name) -Replace }
     foreach ($app in $previousApps) { Start-Process -FilePath $app -WindowStyle Hidden | Out-Null }
     Write-Host 'Original registry settings and launch context restored.'
 }

@@ -52,6 +52,21 @@ namespace CyrFlip.Tests
             Assert.Equal("hello", short_);
         }
 
+        [Theory]
+        [InlineData(3999, 3999)] // the pair straddles the limit: step back one
+        [InlineData(3998, 4000)] // the pair ends exactly at the limit: keep it
+        [InlineData(4000, 4000)] // the pair starts past the limit
+        public void TheCutNeverSplitsASurrogatePair(int before, int expectedLength)
+        {
+            string source = new string('a', before) + "\U0001F600" + new string('b', 6000);
+
+            string cut = TranslationService.Truncate(source, TranslationService.MaxChars, out bool truncated);
+
+            Assert.True(truncated);
+            Assert.Equal(expectedLength, cut.Length);
+            Assert.False(char.IsHighSurrogate(cut[cut.Length - 1]));
+        }
+
         [Fact]
         public void AnEchoedOrEmptyAnswerIsWorthOneMoreTry()
         {
@@ -377,6 +392,40 @@ namespace CyrFlip.Tests
             Assert.False(result.Partial);
         }
 
+        [Fact]
+        public async Task AConnectionDropAfterPartialOutputPreservesTextAsPartialWithoutRetry()
+        {
+            var transport = new OllamaClientTests.FakeTransport { Body = Tags("test:1b"), PostSucceeds = false };
+            transport.Lines.Enqueue(new[] { "{\"model\":\"test:1b\",\"response\":\"PartialAnswer\",\"done\":false}" });
+            TranslationService service = Service(transport, new AppConfig { TranslateModel = "test:1b" });
+
+            TranslationResult result = await service.TranslateAsync("Hello world", "ru", null, CancellationToken.None);
+
+            Assert.Equal(TranslationStatus.Ok, result.Status);
+            Assert.True(result.Partial);
+            Assert.True(result.ConnectionDropped);
+            Assert.Equal("PartialAnswer", result.Text);
+            Assert.Equal("test:1b", result.Model);
+            Assert.Single(transport.Posts);
+        }
+
+        [Fact]
+        public async Task AConnectionDropAfterPartialOutputInRunPromptPreservesTextAsPartialWithoutRetry()
+        {
+            var transport = new OllamaClientTests.FakeTransport { Body = Tags("test:1b"), PostSucceeds = false };
+            transport.Lines.Enqueue(new[] { "{\"model\":\"test:1b\",\"response\":\"PartialPrompt\",\"done\":false}" });
+            TranslationService service = Service(transport, new AppConfig { TranslateModel = "test:1b" });
+
+            TranslationResult result = await service.RunPromptAsync("Hello world", "Summarize", null, CancellationToken.None);
+
+            Assert.Equal(TranslationStatus.Ok, result.Status);
+            Assert.True(result.Partial);
+            Assert.True(result.ConnectionDropped);
+            Assert.Equal("PartialPrompt", result.Text);
+            Assert.Equal("test:1b", result.Model);
+            Assert.Single(transport.Posts);
+        }
+
         // ---- S0010 TD-6: a remote endpoint, and a cancel before the model is asked ----
 
         [Fact]
@@ -394,6 +443,27 @@ namespace CyrFlip.Tests
             Assert.Equal("192.168.1.20:11434", result.Server);
             Assert.Equal(0, starts);
             Assert.Single(transport.Gets); // one probe, no eight-second wait
+        }
+
+        [Fact]
+        public async Task ACustomLoopbackPortThatDoesNotAnswerIsUnreachableAndNeverBlamesLocalInstall()
+        {
+            var transport = new OllamaClientTests.FakeTransport { Body = null };
+            int installedChecks = 0;
+            int starts = 0;
+            var service = new TranslationService(
+                new AppConfig { TranslateEndpoint = "http://127.0.0.1:54321", TranslateAutoStartServer = true },
+                endpoint => new OllamaClient(endpoint, transport),
+                () => { installedChecks++; return false; },
+                () => { starts++; return true; });
+
+            TranslationResult result = await service.TranslateAsync("Привет", "en", null, CancellationToken.None);
+
+            Assert.Equal(TranslationStatus.Unreachable, result.Status);
+            Assert.Equal("127.0.0.1:54321", result.Server);
+            Assert.Equal(0, installedChecks);
+            Assert.Equal(0, starts);
+            Assert.Single(transport.Gets);
         }
 
         [Fact]

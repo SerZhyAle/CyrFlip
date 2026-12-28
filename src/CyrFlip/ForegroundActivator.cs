@@ -77,6 +77,40 @@ namespace CyrFlip
         }
 
         /// <summary>
+        /// Ensures a no-activate popup window actually carries <c>WS_EX_TOPMOST</c> and sits at the
+        /// top of the topmost Z-order band without taking focus or foreground from the target app
+        /// (CYRFLP-0392). Retries once while briefly attached to a responsive foreground thread only
+        /// when Windows refused the style on the plain <c>SetWindowPos</c>.
+        /// </summary>
+        public static bool EnsureTopMostNoActivate(IntPtr target)
+        {
+            if (target == IntPtr.Zero || !IsWindow(target)) return false;
+
+            const uint flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+            SetWindowPos(target, HWND_TOPMOST, 0, 0, 0, 0, flags);
+            if (HasTopMostStyle(target)) return true;
+
+            IntPtr foreground = GetForegroundWindow();
+            uint ours = GetCurrentThreadId();
+            uint theirs = foreground == IntPtr.Zero ? 0 : GetWindowThreadProcessId(foreground, out _);
+
+            bool attached = ShouldAttach(foreground, theirs, ours) && AttachThreadInput(theirs, ours, true);
+            try
+            {
+                SetWindowPos(target, HWND_TOPMOST, 0, 0, 0, 0, flags);
+            }
+            finally
+            {
+                if (attached) AttachThreadInput(theirs, ours, false);
+            }
+
+            return HasTopMostStyle(target);
+        }
+
+        private static bool HasTopMostStyle(IntPtr hwnd)
+            => (GetWindowLong(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
+
+        /// <summary>
         /// Attach only to a foreground thread that is pumping right now: never to a hung one (no wait
         /// at all), and to anything else only once it has answered <c>WM_NULL</c> - the activation would
         /// otherwise wait on it with the hooks' thread.

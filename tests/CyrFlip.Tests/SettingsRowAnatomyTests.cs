@@ -221,7 +221,7 @@ namespace CyrFlip.Tests
                 for (Control? up = box.Parent; up != null && row == null; up = up.Parent)
                     if (up is TableLayoutPanel { Tag: SettingsForm.CaptionedRow found }) row = found;
                 Assert.NotNull(row);
-                Assert.Equal("Folder for screen region captures", row!.Caption.Text);
+                Assert.Equal("Folder for screenshots", row!.Caption.Text);
                 Assert.Contains("Screenshots", Localization.Translate("English", row.Hint.Text));
                 Assert.True(RegroupingHarness.Walk(row.Editors).Contains(box), "the box is not in the editor column");
                 Assert.True(RegroupingHarness.Walk(row.Editors).OfType<Button>().Count() == 2, "Choose and Open belong to the editor column");

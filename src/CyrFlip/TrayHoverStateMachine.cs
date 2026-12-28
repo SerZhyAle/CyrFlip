@@ -28,6 +28,12 @@ namespace CyrFlip
         /// </summary>
         public bool MenuOpen { get; private set; }
 
+        /// <summary>
+        /// True while the shell's own tooltip must stay blank (CYRFLP-0308): under an open tray menu it
+        /// covers the menu items, and during a hover it would cover our popup.
+        /// </summary>
+        public bool NativeTipSuppressed => MenuOpen || State != TrayHoverState.Idle;
+
         public int HoverDwellTimeMs { get; set; } = 400;
         public int LeaveDistanceThresholdPx { get; set; } = 28;
         public int AutoDismissTimeoutMs { get; set; } = 10000;
@@ -128,11 +134,15 @@ namespace CyrFlip
         {
             MenuOpen = true;
             OnUserActionDismiss();
+            HideNativeTipRequested?.Invoke();
         }
 
+        /// <summary>A menu of ours closed; only the tray menu's own close gives the shell tooltip back.</summary>
         public void OnMenuClosed()
         {
+            if (!MenuOpen) return;
             MenuOpen = false;
+            RestoreNativeTipRequested?.Invoke();
         }
 
         public void Dismiss()

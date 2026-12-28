@@ -103,6 +103,40 @@ namespace CyrFlip
         }
 
         /// <summary>
+        /// REMOTE-CONTROL 0.26 rule 9: copies the carrier's <c>new-devices</c> template onto each device first seen in a
+        /// directory already known, and returns the grants added. <paramref name="controllers"/> holds trusted keys only,
+        /// and a device once seen never inherits again, so a revoked or key-changed one stays without access. Call before
+        /// <see cref="ReconcileDirectory"/>, so an inheriting device is not also offered.
+        /// </summary>
+        public static List<RemoteControlGrant> InheritNewDevices(
+            RemoteControlOnboardingState state,
+            string entryId,
+            IReadOnlyList<ExchangePeer> controllers,
+            List<RemoteControlGrant> grants,
+            IReadOnlyList<RemoteControlGrant> templates)
+        {
+            var added = new List<RemoteControlGrant>();
+            RemoteControlGrant? template = RemoteControlGrants.Find(templates, entryId, RemoteControlAccessTable.NewDevicesId);
+            if (template == null || !template.HasAnyGrant) return added;
+            if (!state.SeenEntries.Contains(entryId) || state.InitialGrantEntries.Contains(entryId)) return added;
+            foreach (ExchangePeer peer in controllers)
+            {
+                // A full memory of seen devices cannot prove that one is new.
+                if (string.IsNullOrEmpty(peer.DeviceId) || state.SeenDevices.Count >= MaxTrackedItems) continue;
+                string key = KeyOf(entryId, peer.DeviceId);
+                if (!state.SeenDevices.Add(key)) continue;
+                state.OfferedDevices.Add(key);
+                if (RemoteControlGrants.Find(grants, entryId, peer.DeviceId) != null) continue;
+                RemoteControlGrant grant = template.Clone();
+                grant.DeviceId = peer.DeviceId;
+                grant.Name = ExchangeRecipients.NameOf(peer);
+                grants.Add(grant);
+                added.Add(grant);
+            }
+            return added;
+        }
+
+        /// <summary>
         /// Updates baseline/initial grants when an entry's directory arrives and returns newly joined <c>e2e-v1</c>
         /// devices to offer once while listening is on.
         /// </summary>

@@ -52,8 +52,23 @@ namespace CyrFlip
             int timeoutMs, int idleTimeoutMs, int maxAnswerMs, CancellationToken ct);
     }
 
+    /// <summary>Outcome of a streaming POST, telling an HTTP refusal apart from a dropped stream.</summary>
+    internal enum OllamaPostOutcome
+    {
+        Ok,
+        HttpError,
+        ConnectionFailed,
+    }
+
+    /// <summary>Optional extension of <see cref="IOllamaTransport"/> that reports whether a failed POST was HTTP or transport.</summary>
+    internal interface IOllamaStreamOutcomeTransport : IOllamaTransport
+    {
+        Task<OllamaPostOutcome> PostLinesWithOutcomeAsync(string url, string json, string? bearerToken,
+            Action<string> onLine, int timeoutMs, int idleTimeoutMs, int maxAnswerMs, CancellationToken ct);
+    }
+
     /// <summary>The real transport: one shared <see cref="HttpClient"/>, per-request timeouts.</summary>
-    internal sealed class HttpOllamaTransport : IAuthenticatedOllamaTransport
+    internal sealed class HttpOllamaTransport : IAuthenticatedOllamaTransport, IOllamaStreamOutcomeTransport
     {
         /// <summary>
         /// One client for the whole app: a new HttpClient per request leaks sockets in TIME_WAIT,
@@ -94,6 +109,11 @@ namespace CyrFlip
 
         public async Task<bool> PostLinesAsync(string url, string json, string? bearerToken, Action<string> onLine,
             int timeoutMs, int idleTimeoutMs, int maxAnswerMs, CancellationToken ct)
+            => await PostLinesWithOutcomeAsync(url, json, bearerToken, onLine, timeoutMs, idleTimeoutMs, maxAnswerMs, ct)
+                .ConfigureAwait(false) == OllamaPostOutcome.Ok;
+
+        public async Task<OllamaPostOutcome> PostLinesWithOutcomeAsync(string url, string json, string? bearerToken,
+            Action<string> onLine, int timeoutMs, int idleTimeoutMs, int maxAnswerMs, CancellationToken ct)
         {
             using var linked = Linked(ct, timeoutMs);
             try
@@ -114,7 +134,7 @@ namespace CyrFlip
                         if (body.Length > 0) onLine(body);
                     }
                     catch { /* no body, or unreadable - the failure itself is still reported */ }
-                    return false;
+                    return OllamaPostOutcome.HttpError;
                 }
 
                 using Stream stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
@@ -135,11 +155,12 @@ namespace CyrFlip
                         try { stream.Dispose(); } catch { }
                     }));
 
-                return await PumpAsync(_ => reader.ReadLineAsync(), onLine, linked, idleTimeoutMs, maxAnswerMs)
+                bool ok = await PumpAsync(_ => reader.ReadLineAsync(), onLine, linked, idleTimeoutMs, maxAnswerMs)
                     .ConfigureAwait(false);
+                return ok ? OllamaPostOutcome.Ok : OllamaPostOutcome.ConnectionFailed;
             }
             catch (OperationCanceledException) { throw; }
-            catch { return false; }
+            catch { return OllamaPostOutcome.ConnectionFailed; }
         }
 
         /// <summary>
@@ -225,6 +246,7 @@ namespace CyrFlip
     internal sealed class OllamaClient
     {
         public const string DefaultEndpoint = "http://localhost:11434";
+        public const int DefaultPort = 11434;
         public const string DefaultOpenAiEndpoint = "http://localhost:1234";
         private const int ProbeTimeoutMs = 2500;
         private const int TagsTimeoutMs = 4000;
@@ -286,12 +308,24 @@ namespace CyrFlip
         /// as such; starting the <i>local</i> Ollama for it only cost eight seconds and a misleading
         /// "not installed".
         /// </summary>
+        private static bool IsLoopbackUri(Uri uri)
+            => uri.IsLoopback
+               || (IPAddress.TryParse(uri.Host.Trim('[', ']'), out IPAddress? address) && IPAddress.IsLoopback(address));
+
         internal static bool IsLoopback(string baseUrl)
-        {
-            if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out Uri? uri) || uri == null) return false;
-            if (uri.IsLoopback) return true;
-            return IPAddress.TryParse(uri.Host.Trim('[', ']'), out IPAddress? address) && IPAddress.IsLoopback(address);
-        }
+            => Uri.TryCreate(baseUrl, UriKind.Absolute, out Uri? uri) && uri != null && IsLoopbackUri(uri);
+
+        /// <summary>
+        /// True when <paramref name="baseUrl"/> is this machine over HTTP on Ollama's default port
+        /// (<see cref="DefaultPort"/>) - the only endpoint where a failed probe means CyrFlip should
+        /// check for or start the local Ollama install. A custom loopback port or non-HTTP endpoint
+        /// is reported as <see cref="TranslationStatus.Unreachable"/> naming host:port instead.
+        /// </summary>
+        internal static bool IsDefaultLocalEndpoint(string baseUrl)
+            => Uri.TryCreate(baseUrl, UriKind.Absolute, out Uri? uri) && uri != null
+               && string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
+               && uri.Port == DefaultPort
+               && IsLoopbackUri(uri);
 
         /// <summary>The host (and a non-default port) of <paramref name="baseUrl"/>, for a message.</summary>
         internal static string HostOf(string baseUrl)
@@ -350,13 +384,17 @@ namespace CyrFlip
             return _transport.GetStringAsync(url, timeoutMs, ct);
         }
 
-        private Task<bool> PostLinesInternalAsync(string url, string json, Action<string> onLine,
+        private async Task<OllamaPostOutcome> PostLinesInternalAsync(string url, string json, Action<string> onLine,
             int timeoutMs, int idleTimeoutMs, int maxAnswerMs, CancellationToken ct)
         {
             string? token = IsOpenAi && _accessKey.Length > 0 ? _accessKey : null;
-            if (_transport is IAuthenticatedOllamaTransport auth)
-                return auth.PostLinesAsync(url, json, token, onLine, timeoutMs, idleTimeoutMs, maxAnswerMs, ct);
-            return _transport.PostLinesAsync(url, json, onLine, timeoutMs, idleTimeoutMs, maxAnswerMs, ct);
+            if (_transport is IOllamaStreamOutcomeTransport rich)
+                return await rich.PostLinesWithOutcomeAsync(url, json, token, onLine, timeoutMs, idleTimeoutMs, maxAnswerMs, ct)
+                    .ConfigureAwait(false);
+            bool ok = _transport is IAuthenticatedOllamaTransport auth
+                ? await auth.PostLinesAsync(url, json, token, onLine, timeoutMs, idleTimeoutMs, maxAnswerMs, ct).ConfigureAwait(false)
+                : await _transport.PostLinesAsync(url, json, onLine, timeoutMs, idleTimeoutMs, maxAnswerMs, ct).ConfigureAwait(false);
+            return ok ? OllamaPostOutcome.Ok : OllamaPostOutcome.ConnectionFailed;
         }
 
         public async Task<bool> ProbeAsync(CancellationToken ct)
@@ -467,12 +505,13 @@ namespace CyrFlip
 
             LastError = "";
             LastStoppedEarly = false;
+            LastConnectionDropped = false;
             var text = new StringBuilder();
             bool serverError = false;
-            bool ok;
+            OllamaPostOutcome outcome;
             try
             {
-                ok = await PostLinesInternalAsync(url, body, line =>
+                outcome = await PostLinesInternalAsync(url, body, line =>
                 {
                     string chunk = IsOpenAi
                         ? ParseOpenAiChunk(line, out bool _, out string? error)
@@ -489,15 +528,31 @@ namespace CyrFlip
                 return text.ToString();
             }
 
-            if (!ok || serverError) return null;
+            if (outcome == OllamaPostOutcome.ConnectionFailed && !serverError && text.Length > 0)
+            {
+                // The server accepted the request (HTTP 200) and streamed part of the answer before
+                // the connection dropped (e.g. TCP RST): keep the partial text instead of claiming
+                // the server refused the request.
+                LastStoppedEarly = true;
+                LastConnectionDropped = true;
+                return text.ToString();
+            }
+
+            if (outcome != OllamaPostOutcome.Ok || serverError) return null;
             return text.ToString();
         }
 
         /// <summary>
-        /// True when the last <see cref="GenerateAsync"/> returned text that a deadline cut short -
-        /// the model stopped answering, or wrote past the ceiling.
+        /// True when the last <see cref="GenerateAsync"/> returned text that a deadline or dropped
+        /// connection cut short.
         /// </summary>
         public bool LastStoppedEarly { get; private set; }
+
+        /// <summary>
+        /// True when the last <see cref="GenerateAsync"/> returned partial text because the
+        /// connection dropped mid-stream rather than hitting a timeout or ceiling.
+        /// </summary>
+        public bool LastConnectionDropped { get; private set; }
 
         /// <summary>
         /// What goes into <c>keep_alive</c>: the number -1 for "keep it loaded until Ollama exits",

@@ -185,9 +185,9 @@ namespace CyrFlip.Tests
         public void ManifestDeclaresTrayListAsLookingAndTrayOpenAsRealInputAt115()
         {
             AppCommandManifest m = AppCommandManifest.Shipped;
-            Assert.Equal("1.18", m.CliVersion);
+            Assert.Equal("1.27", m.CliVersion);
             string rawJson = File.ReadAllText(Path.Combine(Repo, "docs", "cli-commands.json"));
-            Assert.Contains("\"cliVersion\": \"1.18\"", rawJson);
+            Assert.Contains("\"cliVersion\": \"1.27\"", rawJson);
 
             AppCommandSpec? list = m.Find("tray list");
             Assert.NotNull(list);
@@ -561,11 +561,31 @@ namespace CyrFlip.Tests
             AppCommandResponse ambiguous = AppCommandsTray.TrayOpen(Inv("tray", "open", "--program", "app"), host, T, CancellationToken.None);
             Assert.Equal(10, ambiguous.ExitCode);
             Assert.Equal(AppCommandReasons.BadArgument, ambiguous.Reason);
+            Assert.Contains("\"App One\" (app, pid 1, visible)", ambiguous.Message);
+            Assert.Contains("\"App Two\" (app, pid 2, visible)", ambiguous.Message);
 
             AppCommandResponse badDouble = AppCommandsTray.TrayOpen(
                 Inv("tray", "open", "--tooltip", "App One", "--button", "right", "--double"), host, T, CancellationToken.None);
             Assert.Equal(10, badDouble.ExitCode);
             Assert.Equal(AppCommandReasons.BadArgument, badDouble.Reason);
+        }
+
+        [Fact]
+        public void TrayOpenAmbiguousMessageCapsCandidateListAtFive()
+        {
+            var host = new FakeTrayOpenHost();
+            for (int i = 1; i <= 7; i++)
+                host.Icons.Add(new TrayIconInfo("App " + i, "app", (uint)i, hidden: i % 2 == 0, 10 * i, 10, 20, 20));
+
+            AppCommandResponse ambiguous = AppCommandsTray.TrayOpen(Inv("tray", "open", "--program", "app"), host, T, CancellationToken.None);
+
+            Assert.Equal(10, ambiguous.ExitCode);
+            Assert.Equal(AppCommandReasons.BadArgument, ambiguous.Reason);
+            Assert.Contains("\"App 1\" (app, pid 1, visible)", ambiguous.Message);
+            Assert.Contains("\"App 2\" (app, pid 2, hidden)", ambiguous.Message);
+            Assert.Contains("\"App 5\" (app, pid 5, visible)", ambiguous.Message);
+            Assert.DoesNotContain("\"App 6\"", ambiguous.Message);
+            Assert.Contains("; +2.", ambiguous.Message);
         }
     }
 }

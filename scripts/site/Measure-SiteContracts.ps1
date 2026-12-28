@@ -46,23 +46,27 @@ $docs = Join-Path $repo 'site'
 $measure = Join-Path $PSScriptRoot 'measure'
 $python = (Get-Command python, py -ErrorAction SilentlyContinue | Select-Object -First 1).Source
 if (-not $Chrome) {
-    $Chrome = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
+    $chromeCandidates = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
         "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe",
         "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe",
-        "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe") | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+        "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe") | Where-Object { $_ }
+    if ($chromeCandidates.Count -gt 0) {
+        $chromeExists = Test-FileDoPaths -Path $chromeCandidates
+        $Chrome = $chromeCandidates | Where-Object { $chromeExists[$_] -ne 'none' } | Select-Object -First 1
+    }
 }
 if (-not $python) { Add-CheckFinding -Severity notverified -Name 'python' -Reason 'python not found on PATH' }
 if (-not $Chrome) { Add-CheckFinding -Severity notverified -Name 'chrome' -Reason 'no Chrome or Edge found; pass -Chrome' }
 if (-not $python -or -not $Chrome) { Complete-Check }
 
-New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+New-FileDoDirectory -Path $OutDir -Permanent
 foreach ($stale in 'static', 'full', 'motion', 'motion-baseline', 'findings') { Remove-FileDoItem -Path (Join-Path $OutDir "$stale.json") -Permanent -IgnoreErrors }
 
 $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
 $listener.Start(); $port = $listener.LocalEndpoint.Port; $listener.Stop()
 $base = "http://127.0.0.1:$port"
 
-$allPagePaths = @(Get-ChildItem $docs -Recurse -Filter *.html | ForEach-Object { $_.FullName.Substring($docs.Length + 1).Replace('\', '/') } | Sort-Object)
+$allPagePaths = @(Get-FileDoList -Path $docs -Name '*.html' -Type file -Recurse | ForEach-Object { $_.path } | Sort-Object)
 if ($Pages.Count -gt 0) {
     $missing = @($Pages | Where-Object { $allPagePaths -notcontains $_ })
     if ($missing.Count -gt 0) {
@@ -73,7 +77,9 @@ if ($Pages.Count -gt 0) {
     Write-Host "Requested browser sample: $($selectedPagePaths -join ', '); this is not full-corpus evidence."
 }
 else { $selectedPagePaths = $allPagePaths }
-Set-Content (Join-Path $OutDir 'pages.json') (ConvertTo-Json -InputObject @($selectedPagePaths)) -Encoding utf8
+$pagesJsonPath = Join-Path $OutDir 'pages.json'
+$pagesJsonEnc = [Text.UTF8Encoding]::new($PSVersionTable.PSVersion.Major -lt 6)
+Write-FileDoText -Path $pagesJsonPath -Content ((ConvertTo-Json -InputObject @($selectedPagePaths)) + [Environment]::NewLine) -Encoding $pagesJsonEnc
 
 $server = $null
 $browsers = @()
@@ -84,7 +90,7 @@ try {
     $server = Start-Process -FilePath $python -ArgumentList @((Join-Path $measure 'measure-server.py'), $port, $docs, $OutDir, $SiteBase) -WindowStyle Hidden -PassThru
     $up = $false
     for ($i = 0; $i -lt 40 -and -not $up; $i++) {
-        try { $up = (Invoke-WebRequest "$base/harness/measure-run.html" -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200 } catch { Start-Sleep -Milliseconds 250 }
+        try { $up = (Invoke-WebRequest "$base/harness/measure-run.html" -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200 } catch { Start-FileDoDelay -Milliseconds 250 }
     }
     if (-not $up) { throw 'the local server did not answer' }
 
@@ -100,17 +106,18 @@ try {
         $proc = Start-Process -FilePath $Chrome -ArgumentList $argList -WindowStyle Hidden -PassThru
         $browsers += $proc
         $result = Join-Path $OutDir "$($pass.name).json"
-        $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
-        while (-not (Test-Path $result) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 2 }
-        & taskkill /T /F /PID $proc.Id 2>&1 | Out-Null
-        if (-not (Test-Path $result)) { Add-CheckFinding -Severity notverified -Name "pass-$($pass.name)" -Reason "headless browser produced no result within $TimeoutSeconds s" }
+        [void](Wait-FileDoPath -Path $result -Condition exists -Timeout "${TimeoutSeconds}s")
+        try { Stop-FileDoProcess -Id $proc.Id -Name $proc.ProcessName -Tree } catch { }
+        if ((Test-FileDoPaths -Path @($result))[$result] -eq 'none') { Add-CheckFinding -Severity notverified -Name "pass-$($pass.name)" -Reason "headless browser produced no result within $TimeoutSeconds s" }
     }
 
-    if (Test-Path (Join-Path $OutDir 'full.json')) {
+    $fullResult = Join-Path $OutDir 'full.json'
+    if ((Test-FileDoPaths -Path @($fullResult))[$fullResult] -ne 'none') {
         & $python (Join-Path $measure 'measure-report.py') $OutDir (Join-Path $docs 'assets/sza-kit.css') $KitSha256 ($DeclaredOrigins -join ',') ([Uri]$SiteBase).Host
         if ($LASTEXITCODE -ne 0) { throw 'the report pass failed' }
         $severity = if ($Strict) { 'fail' } else { 'advisory' }
-        foreach ($f in (Get-Content (Join-Path $OutDir 'findings.json') -Raw | ConvertFrom-Json)) {
+        $findingsPath = Join-Path $OutDir 'findings.json'
+        foreach ($f in ((Read-FileDoFiles -Path @($findingsPath) -As Raw)[$findingsPath] | ConvertFrom-Json)) {
             if ($null -eq $f.ok) { Add-CheckFinding -Severity notverified -Name "$($f.rule) $($f.group)" -Reason $f.text }
             elseif (-not $f.ok) { Add-CheckFinding -Severity $severity -Name "$($f.rule) $($f.group)" -Reason $f.text }
         }
@@ -120,8 +127,8 @@ catch {
     Add-CheckFinding -Severity notverified -Name 'measurement' -Reason $_.Exception.Message
 }
 finally {
-    if ($server) { Stop-Process -Id $server.Id -ErrorAction SilentlyContinue }
-    foreach ($b in $browsers) { & taskkill /T /F /PID $b.Id 2>&1 | Out-Null }
+    if ($server) { try { Stop-FileDoProcess -Id $server.Id -Name $server.ProcessName } catch { } }
+    foreach ($b in $browsers) { try { Stop-FileDoProcess -Id $b.Id -Name $b.ProcessName -Tree } catch { } }
     foreach ($pass in 'full', 'motion', 'motion-baseline') { Remove-FileDoItem -Path (Join-Path $OutDir "chrome-$pass") -Permanent -IgnoreErrors }
 }
 Complete-Check

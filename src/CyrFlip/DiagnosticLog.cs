@@ -213,11 +213,13 @@ namespace CyrFlip
         /// Older builds wrote <c>--- rotated ...</c>; such a line may still open a log on disk.
         /// </summary>
         internal static string CompactedMarker(long droppedBytes, long keptTailBytes) =>
-            MarkerLine("LOG COMPACTED", droppedBytes, keptTailBytes);
+            Sza.DiagnosticsKit.DiagnosticMarkers.FormatCompacted(
+                Sza.DiagnosticsKit.DiagnosticMarkers.Compacted, droppedBytes, 0, keptTailBytes);
 
         /// <summary>The same marker's shape for a file cut on its way into the log bundle (rule 4's archive guard).</summary>
         internal static string TruncatedMarker(long droppedBytes, long keptTailBytes) =>
-            MarkerLine("LOG TRUNCATED", droppedBytes, keptTailBytes);
+            Sza.DiagnosticsKit.DiagnosticMarkers.FormatCompacted(
+                Sza.DiagnosticsKit.DiagnosticMarkers.Truncated, droppedBytes, 0, keptTailBytes);
 
         /// <summary>
         /// A source too large to be redacted before it is cut, left out whole (<c>DIAGNOSTIC-REPORT</c>
@@ -225,23 +227,19 @@ namespace CyrFlip
         /// line-based pattern, so what cannot be redacted first is not packed at all.
         /// </summary>
         internal static string OmittedMarker(long sourceBytes) =>
-            MarkerPrefix + "LOG OMITTED | reason=oversized_untrusted | source_bytes="
-            + sourceBytes.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            Sza.DiagnosticsKit.DiagnosticMarkers.FormatOmitted(
+                Sza.DiagnosticsKit.DiagnosticMarkers.ReasonOversizedUntrusted, sourceBytes);
 
         /// <summary>
         /// A whole log left out of the bundle because the archive's size budget was reached
         /// (<c>DIAGNOSTIC-REPORT</c> 0.15 item 1); <paramref name="sourceBytes"/> is the source's size as read.
         /// </summary>
         internal static string ArchiveCapMarker(long sourceBytes) =>
-            MarkerPrefix + "LOG OMITTED | reason=archive_cap | source_bytes="
-            + sourceBytes.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            Sza.DiagnosticsKit.DiagnosticMarkers.FormatOmitted(
+                Sza.DiagnosticsKit.DiagnosticMarkers.ReasonArchiveCap, sourceBytes);
 
         /// <summary>What every marker line starts with, old or new, so a scrub can let it through.</summary>
         internal const string MarkerPrefix = "[Diag] ";
-
-        private static string MarkerLine(string what, long droppedBytes, long keptTailBytes) =>
-            MarkerPrefix + what + " | dropped_middle_bytes=" + droppedBytes.ToString(System.Globalization.CultureInfo.InvariantCulture)
-            + " | kept_head_bytes=0 | kept_tail_bytes=" + keptTailBytes.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
         /// <summary>Test seam: forget which files were already checked for rotation in this process.</summary>
         internal static void ResetRotationState() => Shared.ResetRotationState();

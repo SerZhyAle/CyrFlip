@@ -20,14 +20,18 @@ namespace CyrFlip
         /// <summary>The size the first build shipped with - see the constructor for why it matters.</summary>
         private const int FirstReleaseWidth = 460;
         private const int FirstReleaseHeight = 260;
+        private const uint CB_SETITEMHEIGHT = 0x0153;
+        private const uint CB_GETITEMHEIGHT = 0x0154;
+        private const int WM_NCACTIVATE = 0x0086;
 
         private readonly AppConfig _config;
         private readonly Label _header = new Label { AutoSize = false, AutoEllipsis = true, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
+        private readonly TableLayoutPanel _headerRow = new TableLayoutPanel { ColumnCount = 2, RowCount = 1, Dock = DockStyle.Fill, Margin = Padding.Empty };
         private readonly TextBox _source = new TextBox { Multiline = true, ReadOnly = true, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Vertical, BackColor = ThemePalette.Light.SurfaceWindow };
         private readonly TextBox _result = new TextBox { Multiline = true, ReadOnly = true, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Vertical };
         // Width is measured from the widest language label in MeasureLanguageWidth - a fixed number
         // clipped "Язык активной раскладки" in the longer languages.
-        private readonly ComboBox _language = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+        private readonly HeldHeightComboBox _language = new HeldHeightComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Anchor = AnchorStyles.Left };
         private readonly FlowLayoutPanel _buttons = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight };
         private readonly TableLayoutPanel _grid = new TableLayoutPanel { ColumnCount = 1, RowCount = 4, Dock = DockStyle.Fill, Padding = new Padding(8) };
         private readonly Button _copy;
@@ -35,6 +39,7 @@ namespace CyrFlip
         private readonly Button _retry;
         private readonly Button _start;
         private readonly Button _settings;
+        private Button? _helpButton;
         private readonly Timer _autoClose = new Timer();
         private readonly Timer _watchForeground = new Timer { Interval = 400 };
 
@@ -44,10 +49,25 @@ namespace CyrFlip
         private Font? _ownFont;
         private IntPtr _openedOver = IntPtr.Zero;
         private bool _placed;
+        private bool _ready;
         private bool _busy;
         private bool _canPaste = true;
         private bool _loading;
         private bool _promptMode;
+        private bool _customSize;
+        private Size _appliedSize;
+        private bool _hasActionState;
+        private bool _showResult;
+        private bool _showSettings;
+        private bool _showRetry;
+        private bool _showStart;
+        // An error or a refusal is on screen: the window is only as tall as the message needs.
+        private bool _messageMode;
+        private bool _sourceWanted;
+        private int _heightBeforeMessage;
+        private string? _naturalComboFontKey;
+        private int _naturalComboSelectionHeight;
+        private int _naturalComboItemHeight;
 
         public TranslationResultWindow(AppConfig config, string uiLanguage)
         {
@@ -67,13 +87,16 @@ namespace CyrFlip
             int height = config.TranslateWindowHeight;
             // A size the user chose is theirs. But the first build shipped a box too small to read a
             // paragraph in, and it was written to the registry before anyone resized anything - so
-            // exactly that size means "never customised" and gets today's roomier default instead.
-            if (width == FirstReleaseWidth && height == FirstReleaseHeight)
+            // exactly that size (or today's untouched default) means "never customised" and scales
+            // with the active size profile.
+            _customSize = !IsDefaultStoredSize(width, height);
+            if (!_customSize)
             {
                 width = AppConfig.DefaultTranslateWindowWidth;
                 height = AppConfig.DefaultTranslateWindowHeight;
             }
             Size = new Size(Math.Max(MinimumSize.Width, width), Math.Max(MinimumSize.Height, height));
+            _appliedSize = Size;
 
             _copy = Command("Copy", AppGlyphs.Copy, () => CopyRequested?.Invoke(this, EventArgs.Empty));
             _paste = Command("Paste", AppGlyphs.Paste, () => PasteRequested?.Invoke(this, EventArgs.Empty));
@@ -86,6 +109,15 @@ namespace CyrFlip
                 if (_loading || !(_language.SelectedItem is LanguageItem item)) return;
                 TargetLanguageChosen?.Invoke(item.Code);
             };
+            _language.HandleCreated += (_, _) =>
+            {
+                _naturalComboFontKey = null;
+                if (_ready) ApplyLanguageComboMetrics(UiMetrics.For(this));
+            };
+            _language.FontChanged += (_, _) =>
+            {
+                _naturalComboFontKey = null;
+            };
 
             _buttons.Controls.Add(_copy);
             _buttons.Controls.Add(_paste);
@@ -94,11 +126,21 @@ namespace CyrFlip
             _buttons.Controls.Add(_settings);
             _buttons.Controls.Add(_language);
 
+            // Keep the "?" help button in the header row so it never carves a full-height outer gutter
+            // beside the text boxes and command strip.
+            _headerRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            _headerRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            _headerRow.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            _headerRow.Controls.Add(_header, 0, 0);
+
+            // Without an explicit style the column takes its content's preferred width, which collapses
+            // to a narrow strip while the commands are hidden during a translation.
+            _grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
             _grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             _grid.RowStyles.Add(new RowStyle(SizeType.Percent, 30f));
             _grid.RowStyles.Add(new RowStyle(SizeType.Percent, 70f));
             _grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            _grid.Controls.Add(_header, 0, 0);
+            _grid.Controls.Add(_headerRow, 0, 0);
             _grid.Controls.Add(_source, 0, 1);
             _grid.Controls.Add(_result, 0, 2);
             _grid.Controls.Add(_buttons, 0, 3);
@@ -112,12 +154,12 @@ namespace CyrFlip
             _watchForeground.Tick += (_, _) => WatchForeground();
             ResizeEnd += (_, _) => SaveBounds();
             FormClosing += (_, e) => { if (CloseToHide.Intercept(e)) Dismiss(); };
-            VisibleChanged += (_, _) => { if (!Visible) { _autoClose.Stop(); _watchForeground.Stop(); } };
 
             ApplyScript();
             ApplyOpacity();
             ApplyTexts();
             ShowSourcePanel(config.TranslateShowSource);
+            _ready = true;
             CompanionSurfaceRegistry.RegisterCompanion(this, CompanionSurfaceKind.TranslationResult);
             VisibleChanged += (_, _) => CompanionSurfaceRegistry.ApplyToForm(this);
         }
@@ -159,11 +201,48 @@ namespace CyrFlip
             }
         }
 
+        internal void AttachHelpButton(Button button)
+        {
+            if (_headerRow.Controls.Contains(button)) return;
+            button.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            button.Margin = new Padding(2, 0, 0, 2);
+            _headerRow.Controls.Add(button, 1, 0);
+            _helpButton = button;
+            if (_ready && UiProfileManager.IsInitialized) ApplyProfileGeometry(UiMetrics.For(this));
+        }
+
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
             // A popup of ours over the user's content: never part of a screenshot (S0026 4.2).
             ScreenCapture.ExcludeFromCapture(Handle);
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == WM_NCACTIVATE)
+            {
+                // A ShowWithoutActivation tool window otherwise paints its native title bar and
+                // close button (X) in the dimmed inactive state, barely readable in Light theme.
+                // Passing wParam=1 to DefWndProc keeps the frame painted active without taking focus.
+                m.WParam = new IntPtr(1);
+                DefWndProc(ref m);
+                return;
+            }
+            base.WndProc(ref m);
+        }
+
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            base.OnVisibleChanged(e);
+            if (!Visible)
+            {
+                _autoClose.Stop();
+                _watchForeground.Stop();
+                return;
+            }
+            if (IsHandleCreated && !IsDisposed)
+                SendMessage(Handle, WM_NCACTIVATE, (IntPtr)1, IntPtr.Zero);
         }
 
         /// <summary>
@@ -178,6 +257,7 @@ namespace CyrFlip
         /// </param>
         public void ShowTranslating(string targetCode, string sourceText, string status, IntPtr target, bool promptMode = false)
         {
+            LeaveMessageMode();
             TargetCode = targetCode;
             _promptMode = promptMode;
             _busy = true;
@@ -190,6 +270,8 @@ namespace CyrFlip
             _autoClose.Stop();
             _watchForeground.Stop();
             PlaceAtCursor();
+            ClearSelection(_source);
+            ClearSelection(_result);
         }
 
         /// <summary>A chunk of the streamed answer (already on the UI thread).</summary>
@@ -216,13 +298,15 @@ namespace CyrFlip
         public void ShowResult(string text, string note, bool? canPaste = null)
         {
             if (IsDisposed) return;
+            LeaveMessageMode();
             _busy = false;
             if (canPaste.HasValue) _canPaste = canPaste.Value;
             _result.Text = text;
-            _result.SelectionStart = 0;
-            _result.SelectionLength = 0;
+            ClearSelection(_result);
+            ClearSelection(_source);
             _header.Text = note;
             SetActions(result: true, settings: false, retry: true, start: false);
+            if (_ready && UiProfileManager.IsInitialized) ApplyProfileGeometry(UiMetrics.For(this));
             StartWatchers();
         }
 
@@ -232,15 +316,31 @@ namespace CyrFlip
             if (IsDisposed) return;
             _busy = false;
             _result.Text = message;
-            _header.Text = "";
+            ClearSelection(_result);
+            ClearSelection(_source);
+            // A title rather than an empty row above the message.
+            _header.Text = T("Translation");
             SetActions(result: false, settings: offerSettings, retry: offerRetry, start: offerStart);
+            if (!_messageMode) _heightBeforeMessage = Height;
+            _messageMode = true;
+            ApplySourceVisibility();
+            if (_ready && UiProfileManager.IsInitialized) ApplyProfileGeometry(UiMetrics.For(this));
+            else FitToMessage();
             StartWatchers();
         }
 
         public void ShowSourcePanel(bool visible)
         {
+            _sourceWanted = visible;
+            ApplySourceVisibility();
+        }
+
+        private void ApplySourceVisibility()
+        {
+            bool visible = _sourceWanted && !_messageMode;
             _source.Visible = visible;
             _grid.RowStyles[1] = visible ? new RowStyle(SizeType.Percent, 30f) : new RowStyle(SizeType.Absolute, 0f);
+            if (_ready && UiProfileManager.IsInitialized) ApplyProfileGeometry(UiMetrics.For(this));
         }
 
         public void ApplyOpacity()
@@ -253,6 +353,7 @@ namespace CyrFlip
             ApplyScript();
             ApplyTexts();
             SelectLanguage(TargetCode);
+            if (_ready && UiProfileManager.IsInitialized) ApplyProfileGeometry(UiMetrics.For(this));
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -346,17 +447,33 @@ namespace CyrFlip
             if (disposing) _ownFont?.Dispose(); // after the controls stop drawing with it
         }
 
-        /// <summary>A language family or a size profile changed the typography: the status row follows it.</summary>
+        /// <summary>The size profile changed (or was chosen at opening): scale chrome, targets, combo, minimum and default size.</summary>
+        protected override void OnUiProfileApplied(UiMetrics metrics)
+        {
+            base.OnUiProfileApplied(metrics);
+            if (_ready) ApplyProfileGeometry(metrics);
+        }
+
+        /// <summary>A language family or a size profile changed the typography: the status row and language picker follow it.</summary>
         protected override void OnFontChanged(EventArgs e)
         {
             base.OnFontChanged(e);
-            _header.Height = Math.Max(20, Font.Height + 6);
+            UiMetrics metrics = UiMetrics.For(this);
+            _header.Height = Math.Max(metrics.Device(this, metrics.Logical(20)), Font.Height + metrics.Device(this, metrics.Logical(6)));
+            if (!_ready) return;
+            MeasureLanguageWidth(metrics);
+            ApplyLanguageComboMetrics(metrics);
         }
 
         // ---- internals -------------------------------------------------------------------
 
         private void SetActions(bool result, bool settings, bool retry, bool start)
         {
+            _hasActionState = true;
+            _showResult = result;
+            _showSettings = settings;
+            _showRetry = retry;
+            _showStart = start;
             _copy.Visible = result;
             _paste.Visible = result && _canPaste;
             _retry.Visible = retry;
@@ -419,12 +536,13 @@ namespace CyrFlip
 
         private void PlaceAtCursor()
         {
+            if (_ready && UiProfileManager.IsInitialized) ApplyProfileGeometry(UiMetrics.For(this));
             Point cursor = MousePosition;
             Rectangle area = Screen.FromPoint(cursor).WorkingArea;
             // A remembered size from a bigger monitor must not hang off this one.
             int fitWidth = Math.Max(MinimumSize.Width, Math.Min(Width, area.Width - 24));
             int fitHeight = Math.Max(MinimumSize.Height, Math.Min(Height, area.Height - 24));
-            if (fitWidth != Width || fitHeight != Height) Size = new Size(fitWidth, fitHeight);
+            if (fitWidth != Width || fitHeight != Height) { Size = new Size(fitWidth, fitHeight); _appliedSize = Size; }
 
             int x = cursor.X + 12;
             int y = cursor.Y + 12;
@@ -437,6 +555,12 @@ namespace CyrFlip
             {
                 Location = new Point(x, y);
                 Show(); // ShowWithoutActivation - the source window keeps the focus
+                // Show() creates the handle and applies the active size profile, which may grow the
+                // popup past the edge computed from the pre-profile size.
+                int cx = Math.Max(area.Left, Math.Min(x, area.Right - Width));
+                int cy = Math.Max(area.Top, Math.Min(y, area.Bottom - Height));
+                if (cx != Left || cy != Top)
+                    SetWindowPos(Handle, HWND_TOPMOST, cx, cy, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
             }
             else
             {
@@ -449,15 +573,238 @@ namespace CyrFlip
         {
             // Not before the window has been placed once: a layout pass during construction would
             // otherwise persist the default size as if the user had chosen it.
-            if (!_placed || WindowState != FormWindowState.Normal) return;
+            // Moving without resizing (ResizeEnd fires for moves too) must not lock in a
+            // profile-scaled default size as a user override.
+            if (!_placed || _messageMode || WindowState != FormWindowState.Normal || Size == _appliedSize) return;
+            _customSize = true;
+            _appliedSize = Size;
             _config.TranslateWindowWidth = Width;
             _config.TranslateWindowHeight = Height;
             _config.Save();
         }
 
+        private static bool IsDefaultStoredSize(int width, int height)
+            => width <= 0 || height <= 0
+               || (width == FirstReleaseWidth && height == FirstReleaseHeight)
+               || (width == AppConfig.DefaultTranslateWindowWidth && height == AppConfig.DefaultTranslateWindowHeight);
+
+        private void ApplyProfileGeometry(UiMetrics metrics)
+        {
+            int gap = metrics.Device(this, metrics.Gap);
+            _grid.Padding = new Padding(gap);
+            _header.Height = Math.Max(metrics.Device(this, metrics.Logical(20)), Font.Height + metrics.Device(this, metrics.Logical(6)));
+            // Width first: every WinForms resize of a drop-down list puts its height back to the font's.
+            MeasureLanguageWidth(metrics);
+            ApplyLanguageComboMetrics(metrics);
+
+            Rectangle area = (Visible ? Screen.FromControl(this) : Screen.FromPoint(MousePosition)).WorkingArea;
+            int margin = metrics.Device(this, metrics.Logical(24));
+            int maxWidth = Math.Max(1, area.Width - margin);
+            int maxHeight = Math.Max(1, area.Height - margin);
+
+            int frameWidth = Math.Max(0, Width - ClientSize.Width);
+            int frameHeight = Math.Max(0, Height - ClientSize.Height);
+            int horizontalChrome = _grid.Padding.Horizontal + _buttons.Margin.Horizontal + frameWidth;
+
+            int baseMinW = metrics.Device(this, metrics.Logical(360));
+            int baseMinH = metrics.Device(this, metrics.Logical(240));
+            int rowWidth = MeasureCommandRowWidth() + horizontalChrome;
+            int buttonsHeight = MeasureCommandRowHeight(Math.Max(1, maxWidth - horizontalChrome)) + _buttons.Margin.Vertical;
+            int minLines = _source.Visible ? 6 : 4;
+            int headerHeight = Math.Max(_header.Height + _header.Margin.Vertical,
+                _helpButton != null ? _helpButton.Height + _helpButton.Margin.Vertical : 0);
+            int chromeHeight = _grid.Padding.Vertical + headerHeight + _headerRow.Margin.Vertical + buttonsHeight + frameHeight;
+            int contentMinH = chromeHeight + Math.Max(1, Font.Height) * minLines + metrics.Device(this, metrics.Logical(12));
+
+            int minW = Math.Min(maxWidth, Math.Max(baseMinW, rowWidth));
+            int minH = Math.Min(maxHeight, Math.Max(baseMinH, contentMinH));
+            MinimumSize = new Size(minW, minH);
+
+            int targetW, targetH;
+            if (!_customSize)
+            {
+                double sizeScale = ButtonGlyphs.Dpi(this) / 96.0 * metrics.InterfaceScale;
+                double heightScale = sizeScale * Math.Min(1.5, Math.Max(1.0, metrics.TextScale));
+                targetW = (int)Math.Round(AppConfig.DefaultTranslateWindowWidth * sizeScale);
+                targetH = (int)Math.Round(AppConfig.DefaultTranslateWindowHeight * heightScale);
+            }
+            else
+            {
+                targetW = Width;
+                targetH = Height;
+            }
+
+            int nextW = Math.Min(maxWidth, Math.Max(minW, targetW));
+            int nextH = Math.Min(maxHeight, Math.Max(minH, targetH));
+            if (Width != nextW || Height != nextH) Size = new Size(nextW, nextH);
+            _appliedSize = Size;
+            if (_messageMode) FitToMessage();
+        }
+
+        /// <summary>
+        /// Shrink (or grow) the popup to the header, the wrapped message and the commands. The height is
+        /// the popup's own, never the user's: it is not saved and is undone by the next translation.
+        /// </summary>
+        private void FitToMessage()
+        {
+            int textWidth = Math.Max(1, ClientSize.Width - _grid.Padding.Horizontal - _result.Margin.Horizontal
+                - SystemInformation.VerticalScrollBarWidth - SystemInformation.Border3DSize.Width * 2);
+            int textHeight = TextRenderer.MeasureText(_result.Text, _result.Font, new Size(textWidth, int.MaxValue),
+                TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl).Height
+                + _result.Font.Height + SystemInformation.Border3DSize.Height * 2;
+            int header = Math.Max(_header.Height + _header.Margin.Vertical,
+                _helpButton != null ? _helpButton.Height + _helpButton.Margin.Vertical : 0) + _headerRow.Margin.Vertical;
+            int buttons = MeasureCommandRowHeight(Math.Max(1, ClientSize.Width - _grid.Padding.Horizontal - _buttons.Margin.Horizontal))
+                + _buttons.Margin.Vertical;
+            int height = _grid.Padding.Vertical + header + textHeight + _result.Margin.Vertical + buttons
+                + Math.Max(0, Height - ClientSize.Height);
+            MinimumSize = new Size(MinimumSize.Width, Math.Min(MinimumSize.Height, height));
+            Height = height;
+            _appliedSize = Size;
+        }
+
+        private void LeaveMessageMode()
+        {
+            if (!_messageMode) return;
+            _messageMode = false;
+            MinimumSize = new Size(MinimumSize.Width, Math.Max(MinimumSize.Height, 240));
+            Height = Math.Max(MinimumSize.Height, _heightBeforeMessage);
+            _appliedSize = Size;
+            ApplySourceVisibility();
+            if (_ready && UiProfileManager.IsInitialized) ApplyProfileGeometry(UiMetrics.For(this));
+        }
+
+        private System.Collections.Generic.IEnumerable<Control> ActiveActionControls()
+        {
+            bool useResultDefault = !_hasActionState || (!_showResult && !_showSettings && !_showRetry && !_showStart);
+            if (useResultDefault || _showResult) yield return _copy;
+            if ((useResultDefault || _showResult) && _canPaste) yield return _paste;
+            if (useResultDefault || _showRetry) yield return _retry;
+            if (!useResultDefault && _showStart) yield return _start;
+            if (!useResultDefault && _showSettings) yield return _settings;
+            if (!_promptMode && (useResultDefault || _showResult || _showRetry)) yield return _language;
+        }
+
+        private int MeasureCommandRowWidth()
+        {
+            int width = 0;
+            foreach (Control control in ActiveActionControls())
+            {
+                int w = control == _language ? _language.Width : control.PreferredSize.Width;
+                width += w + control.Margin.Horizontal;
+            }
+            return width;
+        }
+
+        private int MeasureCommandRowHeight(int availableWidth)
+        {
+            int x = 0;
+            int rowHeight = 0;
+            int totalHeight = 0;
+            bool any = false;
+            foreach (Control control in ActiveActionControls())
+            {
+                any = true;
+                int w = (control == _language ? _language.Width : control.PreferredSize.Width) + control.Margin.Horizontal;
+                int h = (control == _language ? _language.Height : control.PreferredSize.Height) + control.Margin.Vertical;
+                if (x > 0 && x + w > availableWidth)
+                {
+                    totalHeight += rowHeight;
+                    x = 0;
+                    rowHeight = 0;
+                }
+                x += w;
+                rowHeight = Math.Max(rowHeight, h);
+            }
+            return any ? totalHeight + rowHeight : 0;
+        }
+
+        private void ApplyLanguageComboMetrics(UiMetrics metrics)
+        {
+            int half = metrics.Device(this, metrics.Logical(ButtonGlyphs.CommandGapLogical)) / 2;
+            int vertical = metrics.Device(this, metrics.Logical(3));
+            _language.Margin = new Padding(half, vertical, half, vertical);
+
+            // The combo of a popup that has not been shown yet has no handle, and a target measured without it
+            // would leave it at the pointer height. The popup's own handle must exist first: it attaches the profile.
+            if (!_language.IsHandleCreated)
+            {
+                if (!IsHandleCreated) return;
+                _ = _language.Handle; // HandleCreated applies the metrics; the calls below find them applied
+            }
+            Font font = _language.Font;
+            string fontKey = $"{font.FontFamily.Name}|{font.SizeInPoints:F2}|{(int)font.Style}";
+            int currentSelection = (int)SendMessage(_language.Handle, CB_GETITEMHEIGHT, (IntPtr)(-1), IntPtr.Zero);
+            int currentItem = (int)SendMessage(_language.Handle, CB_GETITEMHEIGHT, IntPtr.Zero, IntPtr.Zero);
+            if (_naturalComboFontKey != fontKey)
+            {
+                _naturalComboFontKey = fontKey;
+                _naturalComboSelectionHeight = Math.Max(1, currentSelection > 0 ? currentSelection : font.Height + 2);
+                _naturalComboItemHeight = Math.Max(1, currentItem > 0 ? currentItem : font.Height + 4);
+            }
+
+            int borderHeight = Math.Max(0, _language.Height - Math.Max(0, currentSelection));
+            int target = metrics.Touch ? metrics.Device(this, metrics.Target) : 0;
+            int wantedSelection = metrics.Touch ? Math.Max(_naturalComboSelectionHeight, target - borderHeight) : _naturalComboSelectionHeight;
+            _language.HeldSelectionHeight = metrics.Touch ? wantedSelection : 0;
+            if (wantedSelection > 0 && currentSelection != wantedSelection)
+                _language.SetSelectionHeight(wantedSelection);
+
+            int wantedItem = metrics.Touch ? Math.Max(_naturalComboItemHeight, target) : _naturalComboItemHeight;
+            if (wantedItem > 0 && currentItem != wantedItem)
+                SendMessage(_language.Handle, CB_SETITEMHEIGHT, IntPtr.Zero, (IntPtr)wantedItem);
+        }
+
+        /// <summary>
+        /// A drop-down list whose taller selection field survives a resize. WinForms puts the font's own height
+        /// into every SetBounds of such a list (a flow layout pass, a new width), and the native control shrinks
+        /// its selection field with it, so the touch height is sent again after each one.
+        /// </summary>
+        private sealed class HeldHeightComboBox : ComboBox
+        {
+            private bool _sending;
+
+            /// <summary>The selection field height to keep, in pixels; 0 keeps the control's own.</summary>
+            public int HeldSelectionHeight { get; set; }
+
+            public void SetSelectionHeight(int height)
+            {
+                Control? parent = Parent;
+                _sending = true;
+                parent?.SuspendLayout();
+                try { SendMessage(Handle, CB_SETITEMHEIGHT, (IntPtr)(-1), (IntPtr)height); }
+                finally
+                {
+                    parent?.ResumeLayout(false);
+                    _sending = false;
+                }
+            }
+
+            protected override void SetBoundsCore(int x, int y, int width, int height, BoundsSpecified specified)
+            {
+                base.SetBoundsCore(x, y, width, height, specified);
+                if (!_sending && HeldSelectionHeight > 0 && IsHandleCreated) SetSelectionHeight(HeldSelectionHeight);
+            }
+        }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            ClearSelection(_source);
+            ClearSelection(_result);
+        }
+
+        private static void ClearSelection(TextBox box)
+        {
+            box.SelectionStart = 0;
+            box.SelectionLength = 0;
+        }
+
         private void ApplyTexts()
         {
             Text = T("Translation");
+            _source.AccessibleName = T("Source");
+            _result.AccessibleName = T("Result");
             _copy.Text = T("Copy");
             _paste.Text = T("Paste");
             _retry.Text = T("Again");
@@ -479,12 +826,16 @@ namespace CyrFlip
         }
 
         /// <summary>Wide enough for the longest label in the current language, never a fixed number.</summary>
-        private void MeasureLanguageWidth()
+        private void MeasureLanguageWidth() => MeasureLanguageWidth(UiMetrics.For(this));
+
+        private void MeasureLanguageWidth(UiMetrics metrics)
         {
             int width = 0;
+            Font font = _language.Font;
             foreach (object item in _language.Items)
-                width = Math.Max(width, TextRenderer.MeasureText(item.ToString() ?? "", Font).Width);
-            _language.Width = width + SystemInformation.VerticalScrollBarWidth + 16;
+                width = Math.Max(width, TextRenderer.MeasureText(item.ToString() ?? "", font).Width);
+            int arrow = Math.Max(SystemInformation.VerticalScrollBarWidth, metrics.Device(this, metrics.Logical(17)));
+            _language.Width = width + arrow + metrics.Device(this, metrics.Logical(16));
         }
 
         private void SelectLanguage(string code)
@@ -534,6 +885,7 @@ namespace CyrFlip
             };
             button.Click += (_, _) => action();
             ButtonGlyphs.Attach(button, glyph);
+            ButtonGlyphs.UseCommandMetric(button);
             return button;
         }
 
