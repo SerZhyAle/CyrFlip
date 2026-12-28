@@ -208,7 +208,8 @@ namespace CyrFlip.Tests
                         }
                     }
                 }
-                Assert.True(journal.Drain(TimeSpan.FromSeconds(30)));
+                // Every delete rewrites the file durably: 1 s here, about 30 s on the GitHub runner. The test judges the order.
+                Assert.True(journal.Drain(TimeSpan.FromSeconds(120)));
             }
 
             Assert.True(adds > 0 && touches > 0 && pins > 0 && deletes > 0);
