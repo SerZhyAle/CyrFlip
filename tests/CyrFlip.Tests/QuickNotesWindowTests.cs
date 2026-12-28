@@ -64,22 +64,20 @@ namespace CyrFlip.Tests
             OnUiThread(() =>
             {
                 foreach (string language in new[] { "en", "ru" })
+                foreach (int width in new[] { 1400, 1000 })
                 {
-                    using QuickNotesService service = Service("layout-" + language);
+                    using QuickNotesService service = Service("layout-" + language + width);
                     using var window = new QuickNotesWindow(service, new AppConfig { UiLanguage = language }, () => { });
                     window.Show();
                     window.MinimumSize = System.Drawing.Size.Empty;
                     window.MaximumSize = new System.Drawing.Size(4000, 4000);
-                    window.ClientSize = new System.Drawing.Size(Math.Max(window.ClientSize.Width, 1400), window.ClientSize.Height);
+                    window.ClientSize = new System.Drawing.Size(width, window.ClientSize.Height);
                     Application.DoEvents();
                     // ClientSize is a cached value: a top-level window cannot be wider than the display, and when Windows keeps it
                     // there no WM_SIZE arrives, so on a 1024 px runner it still said 1400 while the window was about 1028 px
                     // wide. The width that counts is the one the window really has.
                     GetClientRect(window.Handle, out WindowInterop.RECT client);
                     int actualWidth = client.Right - client.Left;
-                    // The Russian captions need more room than a small display gives, and the layout rules are the same in every
-                    // language: the English window is always judged, the Russian one where it could be made as wide as it needs.
-                    if (language == "ru" && actualWidth < 1400) continue;
                     var split = All(window).OfType<SplitContainer>().Single();
                     Button help = All(window).OfType<Button>().Single(b => b.Name == "contextHelp");
                     Assert.Equal(0, window.Padding.Right);
@@ -89,13 +87,20 @@ namespace CyrFlip.Tests
                     var commands = (FlowLayoutPanel)typeof(QuickNotesWindow).GetField("_bottomRow", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(window)!;
                     var details = (Label)typeof(QuickNotesWindow).GetField("_dates", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(window)!;
                     Assert.Same(commands.Parent, details.Parent);
-                    Assert.True(details.Left >= commands.Right, language + ": the details sit beside the commands");
-                    Assert.Equal(commands.Top, details.Top);
+                    // Beside the commands where one line fits, otherwise a full-width row below them (CYRFLP-0431): a 1024 px
+                    // display gets the second arrangement, a wide one must get the first.
+                    if (details.Top >= commands.Bottom)
+                        Assert.True(actualWidth < 1400, language + ": a wide window keeps the details beside the commands");
+                    else
+                    {
+                        Assert.True(details.Left >= commands.Right, language + ": the details sit beside the commands");
+                        Assert.Equal(commands.Top, details.Top);
+                    }
                     string originalDetails = details.Text;
                     int oneLine = details.Height;
                     details.Text = string.Join(" ", Enumerable.Repeat("Long note details", 80));
                     right.PerformLayout();
-                    Assert.True(details.Height > oneLine, language + ": details must wrap beside the commands.");
+                    Assert.True(details.Height > oneLine, language + ": long details must wrap.");
                     Assert.True(details.Right <= details.Parent!.ClientSize.Width);
                     details.Text = originalDetails;
                     right.PerformLayout();
